@@ -2943,6 +2943,92 @@ continues to the `metrics.densityDpi` assignment at `:703`. The `detail` string 
 built afterwards at `:733`, so the `metricsDensityDpi` field reports the value
 that was actually written — 340 and 436 are real writes, not stale reads.
 
-What remains open is unchanged and now has the tooling to answer it: which writer
-produces the 340/436 values. The next capture with the `sched` category in place
-should contain `DPIS.density/<writer>/...` slices for the first time.
+### 2026-11-10: `sched` was not the reason the slices were missing
+
+The r420 capture, taken with the `sched` category added, still has zero `DPIS.*`
+slices. The category itself is the right thing to ask for and the capture now
+records it (`trace_config_pbtxt` in the trace metadata lists `atrace_categories:
+"sched"`), but it did not fix the absence, so the earlier explanation was wrong.
+
+What the same capture establishes, so the next attempt does not repeat it:
+
+| check | result |
+| --- | --- |
+| `choreographer` slices | 2119 — atrace is working |
+| `animation` / `inflate` / `animator` slices | present — app-level tags are captured |
+| `ResourcesImpl#updateConfiguration` on the QQ main thread | 8676 |
+| `DPIS.*` slices | 0 |
+| QQ main thread tid vs pid | both 12224, so the main-thread guard passes |
+| transport state in the target process | `connected` ×21, event path writable |
+| `DPIS.density/` string in the installed dex | present in `classes17.dex` |
+
+So the label exists in the shipped code, the guards that can be checked offline
+all pass, atrace delivers app-level slices in this very process, and the sections
+still do not appear. The one guard that has not been measured is
+`RuntimeTransport.isCaptureActive`: it resolves a remote session and requires the
+event path to be visible and writable from the target process, and the transport
+logs `connected` through a different code path than the one the trace guard reads.
+
+`DensityWriteTrace` now logs `DPIS_DENSITY_TRACE_GATE` with `captureActive`,
+`mainThread`, `tid`, `pid` and `sampled` for the first four calls per writer.
+That converts the remaining unknown into a single observable line instead of
+another full capture spent guessing. Until that line is read, the reason the
+slices are absent is not established, and this entry deliberately does not claim
+one.
+
+The earlier `sched` entry's reasoning about *why* the slices were missing should
+be read as superseded: the category was worth adding, but the diagnosis was a
+guess that the next capture disproved.
+
+### 2026-11-10: the font path writes 404 back to 340
+
+The r420 capture does answer the original question, without the slices. The
+`replay_metrics` counter that `ResourcesImplOverrideEngine` carries already
+records every before/after pair, and it contains:
+
+```
+font.metrics.write/404->340:2
+font.metrics.write/340->8:19
+```
+
+`applyFontOnly` is the only writer behind the `font.metrics.write` prefix, so the
+340 is written by the font path, not by the display hook or the config
+projection. The arithmetic agrees: `404 / 1.19 = 339.5`, so 340 is 404 put through
+the 119% relative scale a second time. 404 is the correct value.
+
+Two properties of that path make the wrong value stick:
+
+- `ResourcesMetricsRead.applyFontOnly` takes its target from the config:
+  `val targetDensityDpi = if (config.densityDpi > 0) config.densityDpi else metrics.densityDpi`
+  (`:400`). When the config already carries the relative result that is 404 and the
+  write is harmless; when the config has been rewritten to another rung, the font
+  path faithfully propagates that rung into `metrics`.
+- `ResourcesMetricsReadReuse.remember` stores whatever `metrics` holds at the time
+  of the call, and `applyCachedConfiguration` replays it for `REUSE_TTL_NANOS`
+  (1 s) as long as source and configuration still match. `matchesSource` asks
+  "does the cache agree with the current values", never "is this the value we
+  want", so a 340 that is written once is re-applied for a second at a time.
+
+The capture shows the consequence directly. Instance `0x11ff1b4` has 833
+`resources_lifecycle_snapshot` records: 404 on 410 of them, 340 on 379, 436 on 43,
+flipping many times per second:
+
+```
+:46.675 @340  :46.681 @404  :46.691 @340  :46.734 @436  :46.792 @404  :46.800 @340
+```
+
+All 2000 snapshot records have `density` consistent with `densityDpi` (2.525 at
+404), so this is not a torn read: the process genuinely spends about half its time
+at 340 and the UI is laid out against whichever value is current. That is the
+scaling the user sees, and it is the same mechanism as the flicker: the value does
+not converge because the font path and the viewport path disagree about which
+density the config already represents.
+
+436 is a separate value and not explained by this: `404 * 1.19 = 480`, so 436 is
+not a relative-scale rung of 404. It appears 43 times on this instance and 4 times
+in the override records. Its producer is still unidentified.
+
+This gives the earlier options a concrete target. The fix is not "add a guard in
+`AppProcessDensityProjection`" alone; the font path must stop reading its target
+density from a config that the viewport path may already have rewritten, and the
+reuse cache must stop treating "matches the current metrics" as "correct".

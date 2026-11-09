@@ -4,6 +4,7 @@ import android.os.Process
 import android.os.Trace
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -64,18 +65,65 @@ object DensityWriteTrace {
     }
 
     private fun shouldEmit(writer: String): Boolean {
-        if (!RuntimeTransport.isCaptureActive) return false
-        // A section opened on another thread would attribute the write to the wrong track.
-        if (Process.myTid() != Process.myPid()) return false
-        val counter = counters.computeIfAbsent(writer) { AtomicLong() }
-        return counter.incrementAndGet() % SAMPLE_STRIDE == 0L
+        val captureActive = RuntimeTransport.isCaptureActive
+        val mainThread = isProcessMainThread()
+        // Counted unconditionally so the stride measures calls, not accepted calls.
+        val call = counters.computeIfAbsent(writer) { AtomicLong() }.incrementAndGet()
+        val sampled = captureActive && mainThread && call % SAMPLE_STRIDE == 0L
+        reportGate(writer, captureActive, mainThread, sampled)
+        return sampled
+    }
+
+    /**
+     * `Process.myTid`/`myPid` are not mocked by the JVM unit-test harness, so the comparison
+     * is wrapped rather than called inline. A throw here would reach the caller's runtime
+     * route, and observation code must never break a write. A false result only costs one
+     * missing slice.
+     */
+    private fun isProcessMainThread(): Boolean = try {
+        Process.myTid() == Process.myPid()
+    } catch (ignored: RuntimeException) {
+        false
+    }
+
+    /**
+     * A capture cannot show why a slice was not emitted, so the first few calls per writer
+     * publish the three guard results as a log line. Two captures have already been spent
+     * establishing that the slices are absent without being able to say which guard rejects
+     * them.
+     */
+    private fun reportGate(writer: String, captureActive: Boolean, mainThread: Boolean, sampled: Boolean) {
+        val seen = gateReports.computeIfAbsent(writer) { AtomicInteger() }
+        val index = seen.incrementAndGet()
+        if (index > GATE_REPORT_LIMIT) return
+        DpisLog.i(
+            "DPIS_DENSITY_TRACE_GATE writer=$writer, call=$index" +
+                ", captureActive=$captureActive, mainThread=$mainThread" +
+                ", tid=${threadIdOrUnknown()}, pid=${processIdOrUnknown()}, sampled=$sampled",
+        )
+    }
+
+    private fun threadIdOrUnknown(): Int = try {
+        Process.myTid()
+    } catch (ignored: RuntimeException) {
+        -1
+    }
+
+    private fun processIdOrUnknown(): Int = try {
+        Process.myPid()
+    } catch (ignored: RuntimeException) {
+        -1
     }
 
     /** One counter per writer so a chatty route cannot starve a quiet one. */
     private val counters = ConcurrentHashMap<String, AtomicLong>()
 
+    /** Per-writer budget for [reportGate] so a hot route cannot flood the log. */
+    private val gateReports = ConcurrentHashMap<String, AtomicInteger>()
+
     internal fun resetForTest() {
         counters.clear()
+        gateReports.clear()
     }
 
     /**
@@ -83,4 +131,6 @@ object DensityWriteTrace {
      * stride is far tighter than the 512 used for the read route.
      */
     private const val SAMPLE_STRIDE = 16L
+
+    private const val GATE_REPORT_LIMIT = 4
 }

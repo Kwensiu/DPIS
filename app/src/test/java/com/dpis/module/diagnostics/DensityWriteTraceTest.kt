@@ -10,6 +10,12 @@ import org.junit.Test
  * The trace points sit on hot runtime routes, so the rule that matters is the negative one:
  * with no capture running, nothing is emitted and no label is built. The positive path needs a
  * real capture and a main thread, so it is verified on a device rather than here.
+ *
+ * These tests also cover a failure that is not obvious from the source: `Process.myTid` and
+ * `Process.myPid` are not mocked by the JVM harness, so calling them unguarded throws
+ * `RuntimeException` and takes down every caller on a runtime route. `instantIsSafeWhenNoCaptureIsActive`
+ * reaches the same guard chain as `ResourcesImplOverrideEngine.applyDensityOverride`, which is
+ * how that regression surfaced.
  */
 class DensityWriteTraceTest {
     @After
@@ -31,6 +37,10 @@ class DensityWriteTraceTest {
         DensityWriteTrace.end()
     }
 
+    /**
+     * Walks the full guard chain, including the `Process` reads, so an unmocked framework call
+     * fails here instead of inside a density write.
+     */
     @Test
     fun instantIsSafeWhenNoCaptureIsActive() {
         DensityWriteTrace.instant("test", 340)
