@@ -1,9 +1,12 @@
 package com.dpis.module
 
 import android.content.Intent
+import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import com.dpis.module.appconfig.AppConfigSaveHandler
 import com.dpis.module.applist.presentation.AppListScrollStateStore
 import com.dpis.module.applist.presentation.InstalledAppsLoadSession
@@ -22,6 +25,17 @@ import com.dpis.module.updates.presentation.MainUpdateSession
 class MainActivity :
     LocalizedActivity(),
     DpisApplication.ServiceStateListener {
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) {
+                showToast(R.string.feedback_diagnostic_notification_permission_denied)
+            }
+        }
+
+    private val diagnosticPermissionPreferences by lazy {
+        getSharedPreferences("diagnostic_permissions", MODE_PRIVATE)
+    }
 
     internal val updateSession: MainUpdateSession = MainUpdateSession(
         this,
@@ -159,6 +173,23 @@ class MainActivity :
         showToast(getString(messageResId, *formatArgs))
     }
 
+    internal fun requestDiagnosticNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+            || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            || diagnosticPermissionPreferences.getBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, false)
+        ) {
+            return
+        }
+        diagnosticPermissionPreferences.edit()
+            .putBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, true)
+            .apply()
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    internal fun diagnosticNotificationPermissionGranted(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+            || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     private fun showToast(message: CharSequence?) {
         if (isFinishing || isDestroyed) {
             return
@@ -179,4 +210,8 @@ class MainActivity :
 
     val hookConfigStore: DpisConfigStore?
         get() = DpisApplication.getActiveHookConfigStore(this)
+
+    private companion object {
+        const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "post_notifications_requested"
+    }
 }

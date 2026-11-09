@@ -46,6 +46,7 @@ object TargetViewportWidthResolver {
         val origin = source?.origin ?: "null-source"
         // Origin is part of the key because resources_read cannot publish a
         // fresh baseline while resources_impl can, even with identical metrics.
+        val currentGeneration = VirtualDisplayState.generation()
         val cached = resolveCacheEntry
         if (cached != null &&
             cached.packageName == packageName &&
@@ -55,11 +56,11 @@ object TargetViewportWidthResolver {
             cached.densityDpi == density &&
             cached.scope == scope &&
             cached.origin == origin &&
-            !isRelativeScaleResolution(cached.resolution) &&
+            cached.generation == currentGeneration &&
             System.nanoTime() - cached.createdAtNanos < RESOLVE_CACHE_TTL_NS
         ) return cached.resolution
         val resolved = resolveUncached(store, packageName, source)
-        if (!isRelativeScaleResolution(resolved)) resolveCacheEntry = ResolveCacheEntry(
+        resolveCacheEntry = ResolveCacheEntry(
             packageName,
             width,
             height,
@@ -68,13 +69,11 @@ object TargetViewportWidthResolver {
             scope,
             origin,
             resolved,
+            currentGeneration,
             System.nanoTime()
         )
         return resolved
     }
-
-    private fun isRelativeScaleResolution(resolution: ViewportTargetResolution?) =
-        resolution?.spec?.isRelativeScale() == true
 
     private fun resolveUncached(
         store: DpisConfigStore,
@@ -103,9 +102,8 @@ object TargetViewportWidthResolver {
         }
         // Resources.getSystem() can observe the display after the system route
         // has published it. In that case the published display is authoritative.
-        if (targetSpec.isRelativeScale() && source.displayScoped() && matchesCurrentVirtualDisplay(
-                source
-            )
+        if (targetSpec.isRelativeScale() &&
+            source.displayScoped() && matchesCurrentVirtualDisplay(source, mode)
         ) {
             return ViewportTargetResolution.resolved(
                 targetSpec,
@@ -120,9 +118,11 @@ object TargetViewportWidthResolver {
             RuntimeClock.crossProcessMarkerMillis(),
         )
         val systemMarkerRecord = systemMarker.record
-        if (systemMarker.hit &&
+        val systemMarkerAllowed = mode != ViewportApplyMode.COMPAT || targetSpec.isAbsoluteDp()
+        if (systemMarkerAllowed && systemMarker.hit &&
             systemMarkerRecord != null &&
             systemMarkerRecord.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
+            systemMarkerRecord.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
             source.sourceSignature() == systemMarkerRecord.sourceSignature
         ) {
             val importedSystemRecord = VirtualDisplayState.importMarker(
@@ -138,7 +138,10 @@ object TargetViewportWidthResolver {
             }
         }
         var record = VirtualDisplayState.findForSource(packageName, targetSpec, source)
-        if (record != null) {
+        if (record != null &&
+            (systemMarkerAllowed ||
+                record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER)
+        ) {
             resolveMarkerResultForAlreadyAppliedSource(
                 packageName,
                 targetSpec,
@@ -161,7 +164,10 @@ object TargetViewportWidthResolver {
             targetSpec,
             VirtualDisplayState.signatureForSmallestWidth(source.smallestWidthDp)
         )
-        if (record != null) {
+        if (record != null &&
+            (systemMarkerAllowed ||
+                record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER)
+        ) {
             resolveMarkerResultForAlreadyAppliedSource(
                 packageName,
                 targetSpec,
@@ -185,27 +191,37 @@ object TargetViewportWidthResolver {
             RuntimeClock.crossProcessMarkerMillis()
         )
         var imported: ViewportRuntimeRecord? = null
-        if (marker.hit) {
+        if (marker.hit &&
+            marker.record?.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+            (systemMarkerAllowed ||
+                marker.record?.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER)
+        ) {
             imported = VirtualDisplayState.importMarker(packageName, targetSpec, marker)
             val markerRecord = marker.record
             if (targetSpec.isAbsoluteDp() || hasCompleteMarkerResult(markerRecord) || source.sourceSignature() == markerRecord?.sourceSignature || source.sourceSignature() == markerRecord?.resultSignature) return ViewportTargetResolution.fromRecord(
                 imported,
                 "system-marker"
             )
-        } else if (isStaleSystemMarker(marker)) {
+        } else if (systemMarkerAllowed && isStaleSystemMarker(marker)) {
             val stale = ViewportRuntimeMarkerBridge.readAllowingStale(
                 packageName,
                 targetSpec.fingerprint(),
-                RuntimeClock.crossProcessMarkerMillis()
+                RuntimeClock.crossProcessMarkerMillis(),
             )
-            if (stale.hit && hasCompleteMarkerResult(stale.record)) {
+            if (stale.hit && hasCompleteMarkerResult(stale.record) &&
+                stale.record?.scope == ViewportSourceSnapshot.SCOPE_DISPLAY
+            ) {
                 imported = VirtualDisplayState.importMarker(packageName, targetSpec, stale)
                 return ViewportTargetResolution.fromRecord(imported, "stale-system-marker")
             }
         }
         val compatAllowed = canDeriveCompatTarget(normalizedRequestedMode, mode, targetSpec, marker)
         var displayRecord =
-            VirtualDisplayState.findDisplayRecordForTarget(packageName, targetSpec) ?: imported
+            VirtualDisplayState.findDisplayRecordForTarget(
+                packageName,
+                targetSpec,
+                includeSystemServer = systemMarkerAllowed,
+            ) ?: imported
         if (targetSpec.isRelativeScale()) {
             val baseline = relativeScaleBaselines[relativeScaleKey(packageName, targetSpec)]
             if (baseline != null && baseline.matchesTarget(source)) return ViewportTargetResolution.resolved(
@@ -318,12 +334,19 @@ object TargetViewportWidthResolver {
                     source.smallestWidthDp == it.smallestWidthDp
         } ?: false
 
-    private fun matchesCurrentVirtualDisplay(source: ViewportSourceSnapshot): Boolean =
-        VirtualDisplayState.get()?.let {
+    private fun matchesCurrentVirtualDisplay(
+        source: ViewportSourceSnapshot,
+        mode: String,
+    ): Boolean {
+        if (mode == ViewportApplyMode.COMPAT &&
+            VirtualDisplayState.currentIsSystemServerOwned()
+        ) return false
+        return VirtualDisplayState.get()?.let {
             source.widthDp == it.widthDp &&
-                    source.heightDp == it.heightDp &&
-                    source.smallestWidthDp == it.smallestWidthDp
+                source.heightDp == it.heightDp &&
+                source.smallestWidthDp == it.smallestWidthDp
         } ?: false
+    }
 
     private fun canDeriveCompatTarget(
         requested: String,
@@ -388,14 +411,22 @@ object TargetViewportWidthResolver {
             RuntimeClock.crossProcessMarkerMillis(),
         )
         val record = marker.record
-        if (!marker.hit || !hasCompleteMarkerResult(record) || record == null) return null
-        if (source.sourceSignature() != record.resultSignature) return null
+        if (!marker.hit || !hasCompleteMarkerResult(record) || record == null ||
+            record.scope != ViewportSourceSnapshot.SCOPE_DISPLAY ||
+            source.sourceSignature() != record.resultSignature
+        ) return null
         val markerRecord = VirtualDisplayState.importMarker(packageName, targetSpec, marker)
         return ViewportTargetResolution.fromRecord(markerRecord, "system-marker-result")
     }
 
     private fun hasCompleteMarkerResult(record: ViewportRuntimeMarkerBridge.MarkerRecord?) =
         record != null && record.resultWidthDp > 0 && record.resultHeightDp > 0 && record.resultSmallestWidthDp > 0 && record.resultDensityDpi > 0
+
+    @JvmStatic
+    fun resetForHotReload() {
+        resolveCacheEntry = null
+        relativeScaleBaselines.clear()
+    }
 
     @JvmStatic
     fun resetResolveCacheForTest() {
@@ -420,6 +451,7 @@ object TargetViewportWidthResolver {
         val scope: String,
         val origin: String,
         val resolution: ViewportTargetResolution,
+        val generation: Long,
         val createdAtNanos: Long
     )
 }

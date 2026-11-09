@@ -9,7 +9,13 @@ import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.application.AppProcessHookInstaller
 import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
+import com.dpis.module.viewport.ViewportRuntimeRecord
+import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -125,11 +131,35 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.viewportEnabled)
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
-        assertTrue(
+        assertFalse(
             AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
                 plan
             )
         )
+        assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
+    }
+
+    @Test
+    fun explicitCompatViewportDoesNotInstallDisplaySupplementHooks() {
+        val plan = HookExecutionPlanner.buildPlan(
+            createPolicy(safeMode = false, systemHooksEnabled = true),
+            true,
+            ViewportApplyMode.COMPAT,
+            false,
+            FontApplyMode.OFF,
+            false,
+            false,
+            DebugFontOverride.none(),
+        )
+
+        assertTrue(plan.viewportEnabled)
+        assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
+        assertFalse(
+            AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
+                plan
+            )
+        )
+        assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
     }
 
     @Test
@@ -155,6 +185,8 @@ class AppProcessHookInstallerTest {
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
         assertFalse(plan.fontDomainPlan.resourcesFontEnabled)
         assertFalse(AppProcessHookInstaller.shouldInstallResourcesImplHookForTest(plan))
+        assertFalse(AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(plan))
+        assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
     }
 
     @Test
@@ -188,7 +220,7 @@ class AppProcessHookInstallerTest {
     }
 
     @Test
-    fun fontEmulationKeepsResourcesReadViewportHandling() {
+    fun fontEmulationDoesNotInstallViewportReadHandling() {
         val plan = HookExecutionPlanner.buildPlan(
             createPolicy(safeMode = false, systemHooksEnabled = true),
             false,
@@ -202,8 +234,10 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.resourcesWriteHooksEnabled)
         assertTrue(plan.resourcesReadHooksEnabled)
-        assertTrue(plan.resourcesReadPolicy.viewportHandlingEnabled)
+        assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
         assertFalse(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
+        // A font-only process still owns its scaledDensity. Viewport handling
+        // stays off, so the read hook cannot re-enter the viewport resolver.
         assertTrue(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
     }
 
@@ -430,6 +464,80 @@ class AppProcessHookInstallerTest {
         assertFalse(fontHookPlan.emulationEnabled)
         assertFalse(fontHookPlan.fieldRewriteEnabled)
         assertTrue(plan.typefaceEnabled)
+    }
+
+    @Test
+    fun confirmedSystemOwnershipKeepsResourceHooksForWindowScopedConfigurations() {
+        val packageName = "com.example.confirmed-system"
+        val target = ViewportTargetSpec.relativeScale(80000)
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+            it.setSystemServerHooksEnabled(true)
+        }
+        val policy = HookRuntimePolicy.fromStore(store)
+        val viewportOnlyPlan = HookExecutionPlanner.buildPlan(
+            policy,
+            packageName,
+            true,
+            ViewportApplyMode.SYSTEM,
+            false,
+            FontApplyMode.OFF,
+            false,
+            false,
+            HookDomainOverride.automatic(),
+            DebugFontOverride.none(),
+        )
+
+        // Without the system_server marker the app process keeps its viewport hooks.
+        assertFalse(
+            AppProcessHookInstaller.shouldKeepConfirmedSystemViewportHooksForTest(
+                packageName,
+                store,
+                policy,
+                viewportOnlyPlan,
+            ),
+        )
+
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                target,
+                299,
+                ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+                ViewportOverride.Result(299, 658, 299, 578),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+
+        // The display result is confirmed, but later flexible-window Resources
+        // objects still need the app-process observation route.
+        assertTrue(
+            AppProcessHookInstaller.shouldInstallAppProcessViewportObservationHooksForTest(
+                viewportOnlyPlan,
+                packageName,
+            )
+        )
+
+        // The same confirmed ownership also keeps the Resources font route.
+        val resourcesFontPlan = HookExecutionPlanner.buildPlan(
+            policy,
+            packageName,
+            true,
+            ViewportApplyMode.SYSTEM,
+            true,
+            FontApplyMode.SYSTEM_EMULATION,
+            false,
+            false,
+            HookDomainOverride.automatic(),
+            DebugFontOverride.none(),
+        )
+        assertTrue(resourcesFontPlan.fontDomainPlan.resourcesFontEnabled)
+        assertTrue(resourcesFontPlan.fontDomainPlan.resourcesFontEnabled)
+        ViewportRuntimeMarkerBridge.clearForTest()
     }
 
     @Test

@@ -80,6 +80,20 @@ object ViewportOverride {
         return Result(targetWidth, targetHeight, targetWidthDp, targetDensityDpi)
     }
 
+    /** A full-width Resources frame can exclude system bars while the display remains taller. */
+    @JvmStatic
+    fun isInsetContentPixels(
+        widthPx: Int,
+        heightPx: Int,
+        displayWidthPx: Int,
+        displayHeightPx: Int,
+    ): Boolean {
+        if (widthPx <= 0 || heightPx <= 0 || displayWidthPx <= 0 || displayHeightPx <= 0) {
+            return false
+        }
+        return kotlin.math.abs(widthPx - displayWidthPx) <= 2 && heightPx < displayHeightPx - 2
+    }
+
     class FullDisplayDp(
         @JvmField val widthDp: Int,
         @JvmField val heightDp: Int,

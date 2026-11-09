@@ -10,6 +10,7 @@ class ViewportTargetResolution private constructor(
     companion object {
         const val REASON_APP_PROCESS_BORROW_TARGET = "app-process-borrow-target"
         const val REASON_APP_PROCESS_RELATIVE_SCALE = "app-process-relative-scale"
+        const val REASON_SYSTEM_MARKER = "system-marker"
 
         @JvmStatic
         fun resolved(

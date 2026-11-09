@@ -126,7 +126,7 @@ class ResourcesReadRelativeScaleTest {
             source,
             ViewportOverride.Result(360, 720, 360, 467),
             null,
-            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
         )
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
@@ -155,7 +155,7 @@ class ResourcesReadRelativeScaleTest {
             ),
         )
         assertNotNull(record)
-        assertEquals(ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER, record!!.provenance)
+        assertEquals(ViewportRuntimeRecord.PROVENANCE_APP_PROCESS, record!!.provenance)
     }
 
     @Test
@@ -457,6 +457,56 @@ class ResourcesReadRelativeScaleTest {
         assertEquals(1920, metrics.heightPixels)
     }
 
+    @Test
+    fun systemOwnedMetricsAreNotResetToPhysicalConfigurationDensity() {
+        val targetSpec = ViewportTargetSpec.relativeScale(80000)
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
+        store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.SYSTEM)
+        store.setSystemServerHooksEnabled(true)
+        ViewportRuntimeMarkerBridge.publish(
+            PACKAGE_NAME,
+            ViewportRuntimeMarkerBridge.createRecord(
+                PACKAGE_NAME,
+                targetSpec,
+                288,
+                ViewportSourceSnapshot.systemDisplayInfo(
+                    360, 792, 360, 480, 1080, 2376,
+                ),
+                ViewportOverride.Result(288, 634, 288, 600),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+        val config = Configuration().apply {
+            densityDpi = 480
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            fontScale = 1.0f
+        }
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 600
+            density = 3.75f
+            scaledDensity = 3.75f
+            widthPixels = 1080
+            heightPixels = 2376
+        }
+
+        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+            null,
+            metrics,
+            config,
+            PACKAGE_NAME,
+            false,
+            store,
+        )
+
+        assertEquals(600, metrics.densityDpi)
+        assertEquals(3.75f, metrics.density, 0.0001f)
+        assertEquals(1080, metrics.widthPixels)
+        assertEquals(2376, metrics.heightPixels)
+    }
     @Test
     fun relativeScaleMixedTargetSmallestWidthMetricsReadUsesBorrowedDensity() {
         val targetSpec = ViewportTargetSpec.relativeScale(150000)

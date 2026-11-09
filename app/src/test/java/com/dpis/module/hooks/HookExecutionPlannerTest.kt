@@ -189,7 +189,7 @@ class HookExecutionPlannerTest {
     }
 
     @Test
-    fun probesDependOnPolicyAndFinalRoutes() {
+    fun probesFollowGlobalLoggingAndAreIndependentOfSafeMode() {
         val enabled = build(
             false,
             true,
@@ -211,9 +211,9 @@ class HookExecutionPlannerTest {
         assertTrue(enabled.resourcesProbeEnabled)
         assertTrue(enabled.viewportProbeEnabled)
         assertEquals("full", enabled.probeInstallMode)
-        assertFalse(disabled.resourcesProbeEnabled)
-        assertFalse(disabled.viewportProbeEnabled)
-        assertEquals("safe mode", disabled.probeInstallMode)
+        assertTrue(disabled.resourcesProbeEnabled)
+        assertTrue(disabled.viewportProbeEnabled)
+        assertEquals("full", disabled.probeInstallMode)
     }
 
     @Test

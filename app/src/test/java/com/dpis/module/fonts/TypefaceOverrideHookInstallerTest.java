@@ -126,8 +126,8 @@ public final class TypefaceOverrideHookInstallerTest {
         String source = SourceSmokeTestPaths.read(
                 "src/main/java/com/dpis/module/diagnostics/RuntimeEvents.kt");
 
-        assertTrue(source.contains("RuntimeTransport.record("));
-        assertTrue(source.contains("\"typeface\", stage, packageName, message"));
+        assertTrue(source.contains("fun recordTypeface("));
+        assertTrue(source.contains("recordStructured(packageName, \"typeface\", stage, \"I\", message)"));
     }
 
     @Test

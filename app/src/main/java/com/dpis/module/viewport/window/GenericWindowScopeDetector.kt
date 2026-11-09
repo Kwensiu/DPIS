@@ -25,6 +25,30 @@ object GenericWindowScopeDetector : WindowScopeDetector {
 
     override fun detect(input: WindowScopeInput): WindowScopeDecision? {
         val windowConfiguration = readWindowConfiguration(input.configuration) ?: return null
+        val maxBounds = readRect(windowConfiguration, "getMaxBounds")
+        if (input.actualWindowBounds != null && maxBounds != null) {
+            if (input.actualWindowBounds.width() == maxBounds.width() &&
+                input.actualWindowBounds.height() == maxBounds.height()
+            ) {
+                return WindowScopeDecision(
+                    kind = WindowScopeKind.DISPLAY,
+                    evidence = WindowScopeEvidence.PLATFORM_MAX_BOUNDS,
+                    mode = WindowMode.FULLSCREEN,
+                )
+            }
+            if (isWindowBounds(input.actualWindowBounds, maxBounds)) {
+                return WindowScopeDecision(
+                    kind = WindowScopeKind.WINDOW,
+                    evidence = WindowScopeEvidence.ACTUAL_WINDOW_BOUNDS,
+                )
+            }
+        }
+        if (isWindowBounds(input.actualWindowBounds, maxBounds)) {
+            return WindowScopeDecision(
+                kind = WindowScopeKind.WINDOW,
+                evidence = WindowScopeEvidence.ACTUAL_WINDOW_BOUNDS,
+            )
+        }
         val windowingMode = readInt(windowConfiguration, "getWindowingMode")
         if (windowingMode != null && windowingMode > 1) {
             return WindowScopeDecision(
@@ -35,7 +59,6 @@ object GenericWindowScopeDetector : WindowScopeDetector {
         }
         val bounds = readRect(windowConfiguration, "getBounds")
         val appBounds = readRect(windowConfiguration, "getAppBounds")
-        val maxBounds = readRect(windowConfiguration, "getMaxBounds")
         if (isWindowBounds(bounds, maxBounds) || isWindowBounds(appBounds, maxBounds)) {
             return WindowScopeDecision(
                 kind = WindowScopeKind.WINDOW,
@@ -49,11 +72,19 @@ object GenericWindowScopeDetector : WindowScopeDetector {
     }
 
     @JvmStatic
+    fun isWindowBounds(bounds: Rect?, maxBounds: Rect?): Boolean {
+        if (bounds == null || maxBounds == null || bounds.isEmpty || maxBounds.isEmpty) {
+            return false
+        }
+        return isWindowBounds(bounds.width(), bounds.height(), maxBounds.width(), maxBounds.height())
+    }
+
+    @JvmStatic
     fun isWindowBounds(
         boundsWidth: Int,
         boundsHeight: Int,
         maxWidth: Int,
-        maxHeight: Int
+        maxHeight: Int,
     ): Boolean {
         if (boundsWidth <= 0 || boundsHeight <= 0 || maxWidth <= 0 || maxHeight <= 0
             || boundsWidth > maxWidth || boundsHeight > maxHeight
@@ -132,13 +163,4 @@ object GenericWindowScopeDetector : WindowScopeDetector {
         }
     }
 
-    private fun isWindowBounds(bounds: Rect?, maxBounds: Rect?): Boolean {
-        if (bounds == null || maxBounds == null || bounds.isEmpty || maxBounds.isEmpty) return false
-        return isWindowBounds(
-            abs(bounds.width()),
-            abs(bounds.height()),
-            abs(maxBounds.width()),
-            abs(maxBounds.height())
-        )
-    }
 }

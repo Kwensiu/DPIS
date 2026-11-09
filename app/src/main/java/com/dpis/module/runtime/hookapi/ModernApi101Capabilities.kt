@@ -13,4 +13,11 @@ object ModernApi101Capabilities : ModernApiCapabilities {
         builder: T,
         hookId: String?,
     ): T = builder
+
+    override fun replaceHook(
+        handle: XposedInterface.HookHandle,
+        hooker: XposedInterface.Hooker,
+    ): XposedInterface.HookHandle? = null
+
+    override fun readHookId(handle: XposedInterface.HookHandle): String? = null
 }

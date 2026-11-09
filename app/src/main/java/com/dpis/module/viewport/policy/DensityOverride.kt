@@ -1,6 +1,25 @@
 package com.dpis.module.viewport
 
 import android.util.DisplayMetrics
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+
+private val SET_DEFAULT_DENSITY: Method? by lazy {
+    runCatching {
+        Class.forName("android.graphics.Bitmap")
+            .getDeclaredMethod(
+                "setDefaultDensity",
+                Int::class.javaPrimitiveType,
+            )
+            .apply { isAccessible = true }
+    }.getOrNull()
+}
+
+private val DENSITY_DEVICE_FIELD: Field? by lazy {
+    runCatching {
+        DisplayMetrics::class.java.getField("DENSITY_DEVICE")
+    }.getOrNull()
+}
 
 object DensityOverride {
     @JvmStatic
@@ -24,12 +43,7 @@ object DensityOverride {
         }
         lastProcessBitmapDensityDpi = densityDpi
         try {
-            val method = Class.forName("android.graphics.Bitmap").getDeclaredMethod(
-                "setDefaultDensity",
-                Int::class.javaPrimitiveType,
-            )
-            method.isAccessible = true
-            method.invoke(null, densityDpi)
+            SET_DEFAULT_DENSITY?.invoke(null, densityDpi)
         } catch (_: Throwable) {
             // JVM stubs omit the hidden setter. The device density write above is the contract.
         }
@@ -54,15 +68,17 @@ object DensityOverride {
 
     private fun readDeviceDensity(): Int =
         try {
-            DisplayMetrics::class.java.getField("DENSITY_DEVICE").getInt(null)
+            DENSITY_DEVICE_FIELD?.getInt(null) ?: -1
         } catch (_: Throwable) {
             -1
         }
 
     private fun writeDeviceDensity(densityDpi: Int): Boolean =
         try {
-            DisplayMetrics::class.java.getField("DENSITY_DEVICE").setInt(null, densityDpi)
-            true
+            DENSITY_DEVICE_FIELD?.let {
+                it.setInt(null, densityDpi)
+                true
+            } ?: false
         } catch (_: Throwable) {
             false
         }

@@ -78,6 +78,17 @@ class WindowBoundsStateTest {
     }
 
     @Test
+    fun metricsShapeCanIdentifyInsetWindowBeforeConfigurationCatchesUp() {
+        VirtualDisplayState.set(
+            VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
+        )
+        WindowBoundsState.record("package", 0, 84, 1080, 2292)
+
+        assertTrue(WindowBoundsState.matchesWindowMetrics("package", 1080, 2208))
+        assertFalse(WindowBoundsState.matchesWindowMetrics("package", 1080, 2376))
+    }
+
+    @Test
     fun doesNotTreatFullscreenConfigurationAsWindowFromFullscreenSnapshot() {
         VirtualDisplayState.set(
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
@@ -89,6 +100,51 @@ class WindowBoundsStateTest {
         }
 
         assertFalse(WindowBoundsState.matchesWindowConfiguration("package", config))
+    }
+
+    @Test
+    fun copiedDisplayConfigurationStopsBeingWindowEvidenceAfterFullscreenTransitionStarts() {
+        VirtualDisplayState.set(
+            VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
+        )
+        WindowBoundsState.record("package", 759, 144, 1839, 2064)
+        val copiedDisplay = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 950
+            smallestScreenWidthDp = 432
+            densityDpi = 400
+        }
+
+        assertTrue(
+            WindowBoundsState.isWindowScopedForConfiguration("package", copiedDisplay),
+        )
+
+        WindowBoundsState.record("package", 0, 0, 1080, 2376)
+
+        assertFalse(
+            WindowBoundsState.isWindowScopedForConfiguration("package", copiedDisplay),
+        )
+        assertTrue(WindowBoundsState.hasActiveWindow("package"))
+    }
+
+    @Test
+    fun systemBarExcludedFullscreenConfigurationIsNotWindowScoped() {
+        publishSystemServerDisplay()
+        val contentConfiguration = configuration(widthDp = 360, heightDp = 736, densityDpi = 480)
+
+        assertFalse(
+            WindowBoundsState.isWindowScopedForConfiguration("package", contentConfiguration),
+        )
+    }
+
+    @Test
+    fun smallerShareConfigurationWithoutWindowMetricsRemainsWindowScoped() {
+        publishSystemServerDisplay()
+        val shareConfiguration = configuration(widthDp = 360, heightDp = 640, densityDpi = 480)
+
+        assertTrue(
+            WindowBoundsState.isWindowScopedForConfiguration("package", shareConfiguration),
+        )
     }
 
     @Test
@@ -302,6 +358,36 @@ class WindowBoundsStateTest {
             1_000L,
         )
     }
+
+    private fun publishSystemServerDisplay() {
+        val target = ViewportTargetSpec.absoluteDp(299)
+        val source = ViewportSourceSnapshot.systemDisplayInfo(
+            432,
+            950,
+            432,
+            400,
+            1080,
+            2376,
+        )
+        val result = ViewportOverride.Result(299, 658, 299, 578)
+        val display = VirtualDisplayOverride.Result(299, 658, 299, 578, 1080, 2376)
+        VirtualDisplayState.publish(
+            "package",
+            target,
+            source,
+            result,
+            display,
+            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+        )
+    }
+
+    private fun configuration(widthDp: Int, heightDp: Int, densityDpi: Int) =
+        Configuration().apply {
+            screenWidthDp = widthDp
+            screenHeightDp = heightDp
+            smallestScreenWidthDp = minOf(widthDp, heightDp)
+            this.densityDpi = densityDpi
+        }
 
     private fun rect(left: Int, top: Int, right: Int, bottom: Int): Rect {
         return Rect().apply {

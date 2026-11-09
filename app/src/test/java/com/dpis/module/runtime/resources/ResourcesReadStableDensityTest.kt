@@ -403,6 +403,35 @@ class ResourcesReadStableDensityTest {
     }
 
     @Test
+    fun transientMetricsConfigurationIsLeftUntouched() {
+        val config = Configuration().apply {
+            densityDpi = 1011
+            screenWidthDp = 171
+            screenHeightDp = 377
+            smallestScreenWidthDp = 171
+            fontScale = 1.09f
+        }
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 1011
+            density = 1011f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+            widthPixels = 1080
+            heightPixels = 2208
+        }
+
+        ResourcesReadHookInstaller.applyMetricsOverride(
+            null,
+            metrics,
+            config,
+            PACKAGE_NAME,
+        )
+
+        assertEquals(1011, metrics.densityDpi)
+        assertEquals(1080, metrics.widthPixels)
+        assertEquals(2208, metrics.heightPixels)
+    }
+
+    @Test
     fun targetMatchingSmallestWidthDoesNotRewriteWindowConfiguration() {
         val config = Configuration()
         config.densityDpi = 420

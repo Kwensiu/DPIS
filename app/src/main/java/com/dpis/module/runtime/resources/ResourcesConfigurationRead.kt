@@ -5,8 +5,11 @@ import android.content.res.Configuration
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
@@ -42,6 +45,12 @@ internal object ResourcesConfigurationRead {
         if (config == null) {
             return
         }
+        // System-emulation owns Configuration.fontScale through the launch and
+        // Resources write routes. A read with both routes disabled is a pure
+        // observation and must not enter the resources-font scheduler.
+        if (!viewportHandlingEnabled && !fontConfigurationOverrideEnabled) {
+            return
+        }
         val fontScale = FontScaleOverride.resolveForResources(
             resourceScope,
             store, packageName, config.fontScale,
@@ -59,9 +68,15 @@ internal object ResourcesConfigurationRead {
             }
             return
         }
-        val configurationOverrideEnabled = ViewportModePolicy.shouldApplyConfigurationOverride(
-            policy, store, packageName,
-        )
+        val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
+        val systemServerOwnsThisConfiguration = runtimeViewport?.owner == RuntimeOwner.SYSTEM_SERVER &&
+                RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+        val configurationOverrideEnabled = ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+            packageName,
+            ViewportModePolicy.shouldApplyConfigurationOverride(
+                policy, store, packageName,
+            ),
+        ) || (runtimeViewport?.owner == RuntimeOwner.SYSTEM_SERVER && !systemServerOwnsThisConfiguration)
         if (configurationOverrideEnabled &&
             ResourcesConfigurationReadReuse.matches(
                 resourceScope,
@@ -81,6 +96,12 @@ internal object ResourcesConfigurationRead {
             return
         }
         if (sourceTag.startsWith("ResourcesRead(getConfiguration)")
+            && runtimeViewport?.owner != RuntimeOwner.SYSTEM_SERVER
+            && AppProcessDensityProjection.shouldProbeSystemServerOwnership(
+                store,
+                packageName,
+                policy,
+            )
             && RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
         ) {
             ResourcesReadHookInstaller.retainPublishedDisplay(
@@ -142,7 +163,6 @@ internal object ResourcesConfigurationRead {
             windowScopedOverride
         } else {
             ViewportConfigurationScope.isWindowScoped(config)
-                    || WindowBoundsState.hasActiveWindow(packageName)
                     || WindowBoundsState.matchesWindowConfiguration(packageName, config)
         }
         val physicalWindowBounds = if (windowScoped) {
@@ -169,7 +189,7 @@ internal object ResourcesConfigurationRead {
         val stableTarget =
             ViewportResolvedTarget.virtualDisplayResult(resolution, targetViewportWidth)
         val resolvedRecordResult =
-            ViewportResolvedTarget.viewportResult(resolution, windowScoped)
+            ViewportResolvedTarget.viewportResult(resolution, windowScoped, config)
         val result = if (physicalWindowBounds != null) {
             ViewportOverride.deriveWindowScoped(
                 config,
@@ -204,8 +224,12 @@ internal object ResourcesConfigurationRead {
             result.widthDp != originalWidthDp || result.heightDp != originalHeightDp ||
                     result.smallestWidthDp != originalSmallestWidthDp ||
                     (result.densityDpi > 0 && result.densityDpi != originalDensityDpi)
-        val applyToConfiguration = ViewportModePolicy.shouldApplyConfigurationOverride(
-            policy, store, packageName, resolution, needsViewportUpdate,
+        val applyToConfiguration = ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+            packageName,
+            ViewportModePolicy.shouldApplyConfigurationOverride(
+                policy, store, packageName, resolution, needsViewportUpdate,
+            ),
+            windowScoped,
         )
         if (needsViewportUpdate) {
             if (applyToConfiguration) {

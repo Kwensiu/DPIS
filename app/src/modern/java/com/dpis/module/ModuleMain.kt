@@ -60,6 +60,15 @@ class ModuleMain : XposedModule() {
     private var lastPackageReadyPackageName: String? = null
     @Volatile
     private var lastPackageReadyClassLoader: ClassLoader? = null
+
+    /**
+     * The system_server ClassLoader handed to [onSystemServerStarting].
+     *
+     * It is retained so a hot-reload replay can install the same method hooks. A replay that
+     * passes null makes every method spec resolve to `missing`, which silently drops the
+     * ActivityStarter / ActivityRecord / WindowManager hooks until the next real boot.
+     */
+    private var systemServerClassLoader: ClassLoader? = null
     @Volatile
     private var lastPackageReadyApplicationInfo: ApplicationInfo? = null
 
@@ -106,6 +115,7 @@ class ModuleMain : XposedModule() {
             processName = "system"
         }
         val policy = resolveSystemServerRuntimePolicy(store, processName)
+        systemServerClassLoader = param.classLoader
         bridgeRuntimeLog(
             "system_server starting hook install enter: process=$processName, " +
                 "classLoader=${describeClassLoader(param)}",
@@ -194,6 +204,7 @@ class ModuleMain : XposedModule() {
     }
 
     override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam): Boolean {
+        hotReloadObservation("onHotReloading", param)
         log(
             android.util.Log.INFO,
             BRIDGE_LOG_PREFIX + "hot reload begin: process=$currentProcessName",
@@ -209,13 +220,37 @@ class ModuleMain : XposedModule() {
             lastPackageReadyPackageName,
             lastPackageReadyClassLoader,
             lastPackageReadyApplicationInfo,
+            // The framework ClassLoader, not a module-loaded object, so it survives the
+            // old-classloader check and lets the replay re-install system_server method hooks.
+            systemServerClassLoader,
         ))
         return true
     }
 
     override fun onHotReloaded(param: XposedModuleInterface.HotReloadedParam) {
+        hotReloadObservation("onHotReloaded.beforeReset", param)
         val replayState = restoreHotReloadState(param.getSavedInstanceState())
-        currentProcessName = replayState.processName ?: currentProcessName
+        val replayProcessName = replayState.processName ?: currentProcessName
+        val oldHandles = reflectCollection(param, "getOldHookHandles") ?: emptyList()
+        val isSystemServer = HostProcess.isSystemServer(replayProcessName, "")
+        val capabilities = getModernApiCapabilities()
+        val systemServerReconciled = isSystemServer &&
+            capabilities?.supportsHotReloadCallbacks() == true &&
+            capabilities.supportsStableHookIds()
+        val oldHandlesRemoved = if (systemServerReconciled) {
+            HookInstaller.replaceOldGenerationHooks(
+                this,
+                getOrCreateConfigStore(),
+                capabilities,
+                oldHandles,
+            )
+        } else {
+            removeOldGenerationHooks(param)
+        }
+        currentProcessName = replayProcessName
+        if (replayState.systemServerClassLoader != null) {
+            systemServerClassLoader = replayState.systemServerClassLoader
+        }
         rememberPackageReady(
             replayState.packageName,
             replayState.classLoader,
@@ -224,6 +259,11 @@ class ModuleMain : XposedModule() {
         firstPackageReadyLogged = false
         appProcessInstallAttempted = false
         AppProcessHotReloadResetter.resetAll()
+        hotReloadObservation("onHotReloaded.afterReset", param)
+        bridgeHotReloadLog(
+            "hot reload old generation hooks removed: process=$currentProcessName, " +
+                "removed=$oldHandlesRemoved",
+        )
         val store = getOrCreateConfigStore()
         try {
             log(
@@ -240,7 +280,15 @@ class ModuleMain : XposedModule() {
                     "systemServerAttempted=$systemServerInstallAttempted, " +
                     "appAttempted=$appProcessInstallAttempted",
             )
-            replaySystemServerAfterHotReload(store, currentProcessName)
+            if (!systemServerReconciled) {
+                replaySystemServerAfterHotReload(store, currentProcessName)
+            } else {
+                systemServerInstallAttempted = true
+                bridgeHotReloadLog(
+                    "system_server hot reload hooks replaced in place: process=$currentProcessName, " +
+                        "replaced=$oldHandlesRemoved",
+                )
+            }
             maybeInstallAppProcessFromModuleLoaded(store, currentProcessName)
             replayPackageReadySupplementsAfterHotReload(
                 store,
@@ -248,6 +296,7 @@ class ModuleMain : XposedModule() {
                 replayState.classLoader,
                 replayState.applicationInfo,
             )
+            hotReloadObservation("onHotReloaded.afterInstall", param)
         } finally {
             log(
                 android.util.Log.INFO,
@@ -268,6 +317,11 @@ class ModuleMain : XposedModule() {
             return
         }
         bridgeHotReloadLog("system_server hot reload replay enter: process=$processName")
+        // libxposed's default onHotReloaded unhooks the previous generation's handles. DPIS
+        // overrides that callback, so it must remove them explicitly before re-installing;
+        // otherwise the old system_server callback survives and ActivityStarter is recycled twice.
+        val unhooked = HookInstaller.unhookAllForHotReload()
+        bridgeHotReloadLog("system_server hot reload unhooked: process=$processName, handles=$unhooked")
         HookInstaller.resetForHotReload()
         systemServerInstallAttempted = false
         val policy = resolveSystemServerRuntimePolicy(store, processName)
@@ -276,7 +330,9 @@ class ModuleMain : XposedModule() {
             policy,
             processName,
             "android",
-            null,
+            // Reuse the classloader captured in onSystemServerStarting; passing null here makes
+            // every method spec resolve to `missing` and silently drops the system_server hooks.
+            systemServerClassLoader,
             "hot-reload",
         )
     }
@@ -305,7 +361,14 @@ class ModuleMain : XposedModule() {
                 val packageName = savedState.getOrNull(1) as? String
                 val classLoader = savedState.getOrNull(2) as? ClassLoader
                 val applicationInfo = savedState.getOrNull(3) as? ApplicationInfo
-                return PackageReadyReplayState(processName, packageName, classLoader, applicationInfo)
+                val systemServerClassLoader = savedState.getOrNull(4) as? ClassLoader
+                return PackageReadyReplayState(
+                    processName,
+                    packageName,
+                    classLoader,
+                    applicationInfo,
+                    systemServerClassLoader,
+                )
             }
             return PackageReadyReplayState(savedState as? String, null, null, null)
         }
@@ -359,6 +422,61 @@ class ModuleMain : XposedModule() {
 
         fun describeClassLoader(param: XposedModuleInterface.SystemServerStartingParam?): String =
             param?.classLoader?.javaClass?.name ?: "null"
+    }
+
+    private fun hotReloadObservation(stage: String, param: Any?) {
+        val handles = reflectCollection(param, "getOldHookHandles")
+        val handleIds = handles?.mapNotNull { reflectValue(it, "getId") } ?: emptyList()
+        val detail = "buildId=${com.dpis.module.BuildConfig.DPIS_BUILD_ID},stage=$stage," +
+            "process=$currentProcessName,oldHookHandles=${handles?.size ?: -1}," +
+            "oldHookIds=${handleIds.joinToString("|").ifEmpty { "unknown" }}"
+        DpisLog.i("DPIS_HOT_RELOAD_OBS $detail")
+        RuntimeEvents.recordHotReload(currentProcessName, "runtime", stage, detail)
+    }
+
+    /**
+     * Unhooks every hook installed by the previous module generation.
+     *
+     * The libxposed default implementation of [onHotReloaded] does exactly this
+     * (`param.getOldHookHandles().forEach(HookHandle::unhook)`). DPIS overrides that callback, so
+     * it must perform the removal itself. When it does not, a stale system_server callback stays
+     * installed while this generation installs the same entry again, and one ActivityStarter
+     * execution runs the recycle path twice, which surfaces as
+     * `IllegalStateException: Already in the pool!`.
+     *
+     * Resolved reflectively so the module keeps working on API 101 frameworks that predate
+     * [XposedModuleInterface.HotReloadedParam.getOldHookHandles].
+     */
+    private fun removeOldGenerationHooks(param: Any?): Int {
+        val handles = reflectCollection(param, "getOldHookHandles") ?: return 0
+        var removed = 0
+        for (handle in handles) {
+            val unhook = handle?.javaClass?.methods?.firstOrNull { it.name == "unhook" } ?: continue
+            try {
+                unhook.invoke(handle)
+                removed++
+            } catch (throwable: Throwable) {
+                DpisLog.e("DPIS_HOT_RELOAD unhook failed: ${throwable.javaClass.name}", throwable)
+            }
+        }
+        return removed
+    }
+
+    private fun reflectCollection(target: Any?, methodName: String): List<Any?>? = try {
+        val value = target?.javaClass?.methods?.firstOrNull { it.name == methodName }?.invoke(target)
+        when (value) {
+            is Iterable<*> -> value.toList()
+            is Array<*> -> value.toList()
+            else -> null
+        }
+    } catch (throwable: Throwable) {
+        DpisLog.e("DPIS_HOT_RELOAD_OBS reflection failed: method=$methodName", throwable)
+        null
+    }
+    private fun reflectValue(target: Any?, methodName: String): String? = try {
+        target?.javaClass?.methods?.firstOrNull { it.name == methodName }?.invoke(target)?.toString()
+    } catch (_: Throwable) {
+        null
     }
 
     private fun replayPackageReadySupplementsAfterHotReload(
@@ -786,5 +904,6 @@ class ModuleMain : XposedModule() {
         val packageName: String?,
         val classLoader: ClassLoader?,
         val applicationInfo: ApplicationInfo?,
+        val systemServerClassLoader: ClassLoader? = null,
     )
 }

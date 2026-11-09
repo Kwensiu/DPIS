@@ -1,8 +1,11 @@
 package com.dpis.module.diagnostics
 
 import android.annotation.SuppressLint
+import android.os.SystemClock
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.LongAdder
 
 object RuntimeHotPathEvents {
     private val active = ConcurrentHashMap<String, ActiveMeasurement>()
@@ -17,9 +20,26 @@ object RuntimeHotPathEvents {
     const val BODY_SAMPLE_STRIDE = 50
 
     private val performance = ProcessPerformance()
+    private val routeCounters = ConcurrentHashMap<String, LongAdder>()
+    private val probeDiagnosticEmitted = AtomicBoolean(false)
+    /** Keys whose first observation was already logged by [countRouteOnce]. */
+    private val loggedOnceKeys = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     private var performanceSessionPath = ""
+
+    @Volatile
+    private var counterDeadlineElapsedMs = 0L
+
+    /** Aligns diagnostic aggregate counters with the Perfetto capture window. */
+    @JvmStatic
+    fun armCounterWindow(durationMs: Long) {
+        counterDeadlineElapsedMs = if (durationMs > 0L) {
+            SystemClock.elapsedRealtime() + durationMs
+        } else {
+            0L
+        }
+    }
 
     @JvmStatic
     fun begin(packageName: String?, route: String?, detail: String?) {
@@ -80,7 +100,16 @@ object RuntimeHotPathEvents {
         detail: String?,
     ) {
         preparePerformanceSession()
+        /**
+         * calls contract:
+         * - Counts every callback entering the hook, including begin and
+         *   standalone skipped paths.
+         * - A begin -> skipped pair counts twice (historical behavior).
+         * - Do not deduplicate by checking active; that would make calls < skipped.
+         */
+        performance.call(routeName)
         RuntimeEvents.recordPerformanceCall(packageName, routeName)
+        recordDurationIfNeeded(packageName, categoryRoute, routeName, detail)
         performance.skipped(routeName, skipReason(detail))
         RuntimeEvents.recordPerformanceSkipped(
             packageName,
@@ -127,7 +156,7 @@ object RuntimeHotPathEvents {
         durationNs: Long,
         path: String? = null,
     ) {
-        if (!RuntimeTransport.isCaptureActive) {
+        if (!RuntimeTransport.isCaptureActive || !counterWindowOpen()) {
             return
         }
         preparePerformanceSession()
@@ -138,6 +167,39 @@ object RuntimeHotPathEvents {
             path,
         )
         recordPerformanceIfDue(packageName)
+    }
+
+    /** Records a diagnostic-only branch counter without entering the aggregate lock. */
+    @JvmStatic
+    fun countRoute(route: String?, path: String?) {
+        if (!RuntimeTransport.isCaptureActive || !counterWindowOpen()) {
+            return
+        }
+        val key = valueOrDefault(route, "unknown") + "/" +
+                valueOrDefault(path, "unspecified")
+        routeCounters.computeIfAbsent(key) { LongAdder() }.increment()
+    }
+
+    @JvmStatic
+    fun counterSnapshot(): Map<String, Long> = routeCounters.entries.associate { entry ->
+        entry.key to entry.value.sum()
+    }
+
+    /**
+     * Counts one diagnostic branch and logs it once per distinct [detailsKey].
+     *
+     * This exists for probes whose interesting payload is the *values* seen on the first
+     * occurrence of a state, not a per-call sample. Logging every occurrence would put a file
+     * append on a hot path that runs tens of thousands of times per capture, so only the first
+     * observation of each key is written and every occurrence is counted.
+     */
+    @JvmStatic
+    fun countRouteOnce(route: String?, path: String?, detailsKey: String?, details: String?) {
+        countRoute(route, path)
+        if (!RuntimeTransport.isCaptureActive || !counterWindowOpen()) return
+        val key = valueOrDefault(detailsKey, "unspecified")
+        if (!loggedOnceKeys.add(key)) return
+        DpisLog.i("${valueOrDefault(route, "unknown")} first observation: ${valueOrDefault(details, "")}")
     }
 
     @JvmStatic
@@ -157,6 +219,14 @@ object RuntimeHotPathEvents {
         routeName: String?,
         detail: String?,
     ) {
+        preparePerformanceSession()
+        if (RuntimeTransport.isCaptureActive && probeDiagnosticEmitted.compareAndSet(false, true)) {
+            RuntimeBridgeEvents.emitTransportDiagnostic(
+                packageName,
+                currentProcessName(),
+                "probeEntered=true, category=$categoryRoute, routeName=$routeName, stage=probe",
+            )
+        }
         record(packageName, categoryRoute, routeName, "probe", detail)
     }
 
@@ -204,7 +274,18 @@ object RuntimeHotPathEvents {
     fun resetForTest() {
         active.clear()
         performance.reset()
+        routeCounters.clear()
+        probeDiagnosticEmitted.set(false)
+        loggedOnceKeys.clear()
         performanceSessionPath = ""
+        counterDeadlineElapsedMs = 0L
+    }
+
+    @JvmStatic
+    fun resetForHotReload() {
+        routeCounters.clear()
+        loggedOnceKeys.clear()
+        counterDeadlineElapsedMs = 0L
     }
 
     private fun recordDurationIfNeeded(
@@ -220,6 +301,11 @@ object RuntimeHotPathEvents {
         val durationNs = measurement.durationNsOr(System.nanoTime())
         performance.duration(routeName, durationNs)
         RuntimeEvents.recordPerformanceDuration(packageName, routeName, durationNs)
+    }
+
+    private fun counterWindowOpen(): Boolean {
+        val deadline = counterDeadlineElapsedMs
+        return deadline == 0L || SystemClock.elapsedRealtime() <= deadline
     }
 
     private fun record(
@@ -238,14 +324,13 @@ object RuntimeHotPathEvents {
             "I",
             message,
         )
-        RuntimeTransport.record(
-            "runtime",
-            valueOrDefault(categoryRoute, ROUTE_FONT),
-            routeName,
-            stage,
-            packageName,
-            message,
-        )
+        RuntimeTransport.consumeDiscoveryDiagnostic()?.let { discovery ->
+            RuntimeBridgeEvents.emitTransportDiagnostic(
+                packageName,
+                currentProcessName(),
+                discovery,
+            )
+        }
         RuntimeBridgeEvents.emitHotPath(
             categoryRoute,
             stage,
@@ -280,6 +365,7 @@ object RuntimeHotPathEvents {
             currentProcessName(),
             currentPid(),
             performance.snapshot(),
+            counterSnapshot(),
         )
     }
 
@@ -313,6 +399,7 @@ object RuntimeHotPathEvents {
         }
         if (eventPath != performanceSessionPath) {
             performance.reset()
+            probeDiagnosticEmitted.set(false)
             performanceSessionPath = eventPath
         }
     }

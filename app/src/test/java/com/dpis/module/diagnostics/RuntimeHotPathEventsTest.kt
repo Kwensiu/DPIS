@@ -318,6 +318,70 @@ class RuntimeHotPathEventsTest {
         assertFalse(RuntimeTransport.isCaptureActive)
     }
 
+    @Test
+    fun countRouteOnceCountsEveryOccurrenceButLogsOnlyTheFirstPerKey() {
+        RuntimeTransport.start(
+            "com.example.app",
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+
+        repeat(5) {
+            RuntimeHotPathEvents.countRouteOnce(
+                "font.metrics.write",
+                "480->486",
+                "com.example.app|abc123|from=486/3.0375/3.0375,to=480/3.0/4.17",
+                "package=com.example.app, scope=abc123, from=486/3.0375/3.0375,to=480/3.0/4.17",
+            )
+        }
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "com.example.app|abc123|from=480/3.0/4.17,to=480/3.0/4.17",
+            "package=com.example.app, scope=abc123, from=480/3.0/4.17,to=480/3.0/4.17",
+        )
+
+        assertEquals(
+            6L,
+            RuntimeHotPathEvents.counterSnapshot()["font.metrics.write/480->486"],
+        )
+    }
+
+    @Test
+    fun countRouteOnceStaysInvisibleWhenCaptureIsInactive() {
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "com.example.app|abc123|from=486/3.0375/3.0375,to=480/3.0/4.17",
+            "package=com.example.app, scope=abc123",
+        )
+
+        assertTrue(RuntimeHotPathEvents.counterSnapshot().isEmpty())
+    }
+
+    @Test
+    fun countRouteOnceRelogsTheSameKeyAfterResetForTest() {
+        RuntimeTransport.start(
+            "com.example.app",
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "key-a",
+            "package=com.example.app",
+        )
+
+        RuntimeHotPathEvents.resetForHotReload()
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "key-a",
+            "package=com.example.app",
+        )
+
+        assertEquals(1L, RuntimeHotPathEvents.counterSnapshot()["font.metrics.write/480->486"])
+    }
+
     private fun request(): Coordinator.Request {
         return Coordinator.Request(
             "com.example.app",

@@ -7,6 +7,8 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
 import com.dpis.module.runtime.probe.RuntimeClock
@@ -638,12 +640,17 @@ object DisplayHookInstaller {
         if (effectivePackageName.isNullOrBlank()) {
             return false
         }
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(effectivePackageName)
+        snapshot?.viewport?.let { decision ->
+            return decision.owner == RuntimeOwner.SYSTEM_SERVER ||
+                (decision.owner == RuntimeOwner.APP_PROCESS &&
+                    decision.mode == ViewportApplyMode.COMPAT)
+        }
         return EffectiveModeResolver.resolveViewportMode(
             effectiveStore.getTargetViewportApplyMode(effectivePackageName),
             effectiveStore.isSystemServerHooksEnabled(),
         ) == ViewportApplyMode.COMPAT
     }
-
     private fun readIntField(target: Any, fieldName: String): Int? {
         try {
             val field = target.javaClass.getDeclaredField(fieldName)

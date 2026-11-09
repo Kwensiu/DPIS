@@ -5,6 +5,7 @@ import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
+import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayState
 import org.junit.After
@@ -18,6 +19,7 @@ class VirtualDisplayStateTest {
     @After
     fun tearDown() {
         VirtualDisplayState.set(null)
+        ResourcesMetricsReadReuse.clearForTest()
     }
 
     @Test
@@ -70,6 +72,42 @@ class VirtualDisplayStateTest {
 
         assertEquals(null, VirtualDisplayState.getStableTargetResult(360, 800))
     }
+
+    @Test
+    fun republishingAnIdenticalResultKeepsTheMetricsReuseEntryValid() {
+        val scope = Any()
+        val result = VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209)
+        VirtualDisplayState.set(result)
+        ResourcesMetricsReadReuse.remember(scope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 1_000L)
+
+        // A repeat publication of the same six fields changes no published state, so the reuse
+        // entry that was recorded against it is still correct.
+        VirtualDisplayState.set(VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209))
+
+        assertTrue(reusesMetrics(scope, 1_500L))
+    }
+
+    @Test
+    fun republishingAChangedResultInvalidatesTheMetricsReuseEntry() {
+        val scope = Any()
+        VirtualDisplayState.set(VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209))
+        ResourcesMetricsReadReuse.remember(scope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 1_000L)
+
+        VirtualDisplayState.set(VirtualDisplayOverride.Result(800, 1636, 800, 240, 1080, 2209))
+
+        assertFalse(reusesMetrics(scope, 1_500L))
+    }
+
+    private fun reusesMetrics(scope: Any, nowNanos: Long): Boolean =
+        ResourcesMetricsReadReuse.matchesDisplayMetrics(
+            scope,
+            480,
+            3.0f.toBits(),
+            3.0f.toBits(),
+            1080,
+            2208,
+            nowNanos,
+        )
 
     @Test
     fun recordCacheEvictsOldEntriesWithoutClearingFreshEntries() {
@@ -164,6 +202,38 @@ class VirtualDisplayStateTest {
         assertNotNull(record)
         assertEquals(540, record!!.viewportResult!!.smallestWidthDp)
         assertEquals(320, record.viewportResult.densityDpi)
+    }
+
+    @Test
+    fun importedSystemMarkerDoesNotReuseInsetWindowHeightAsDisplayPixels() {
+        VirtualDisplayState.set(VirtualDisplayOverride.Result(299, 611, 299, 578, 1080, 2208))
+        val targetSpec = ViewportTargetSpec.relativeScale(83000)
+        val marker = ViewportRuntimeMarkerBridge.MarkerRecord(
+            "package",
+            targetSpec.fingerprint(),
+            "source",
+            299,
+            "result",
+            299,
+            658,
+            299,
+            578,
+            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            1000L,
+        )
+
+        val record = VirtualDisplayState.importMarker(
+            "com.example.app",
+            targetSpec,
+            ViewportRuntimeMarkerBridge.ParseResult.hit(marker, 0L),
+        )
+
+        assertNotNull(record)
+        assertEquals(1080, record!!.virtualDisplayResult!!.widthPx)
+        assertEquals(2377, record.virtualDisplayResult.heightPx)
+        assertEquals(1080, VirtualDisplayState.get()!!.widthPx)
+        assertEquals(2377, VirtualDisplayState.get()!!.heightPx)
+        assertTrue(VirtualDisplayState.currentIsSystemServerOwned())
     }
 
     @Test

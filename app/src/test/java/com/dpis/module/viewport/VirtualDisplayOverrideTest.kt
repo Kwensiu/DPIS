@@ -158,7 +158,7 @@ class VirtualDisplayOverrideTest {
 
 
     @Test
-    fun displayMetricsProbeEvidenceIncludesCountedSamples() {
+    fun displayMetricsProbeEvidenceIsTimeRateLimited() {
         RuntimeEvents.start("com.max.xiaoheihe", request())
         DisplayHookInstaller.resetHotPathSamplerForTest()
         val metrics = DisplayMetrics()
@@ -171,15 +171,13 @@ class VirtualDisplayOverrideTest {
         }
 
         val events = RuntimeEvents.stopSnapshot()
-        assertTrue(
-            events.any { event ->
-                event.contains("route=viewport") &&
-                        event.contains("stage=probe") &&
-                        event.contains("display_metrics_override") &&
-                        event.contains("hitCount=50") &&
-                        event.contains("suppressedCount=48")
-            },
-        )
+        assertTrue(events.any { event ->
+            event.contains("route=viewport") &&
+                    event.contains("stage=probe") &&
+                    event.contains("display_metrics_override") &&
+                    event.contains("hitCount=1")
+        })
+        assertTrue(events.none { event -> event.contains("hitCount=50") })
     }
 
     @Test

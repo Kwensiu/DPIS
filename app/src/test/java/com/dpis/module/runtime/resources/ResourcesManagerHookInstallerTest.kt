@@ -24,6 +24,7 @@ import com.dpis.module.viewport.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -49,6 +50,60 @@ class ResourcesManagerHookInstallerTest {
         VirtualDisplayState.set(null)
         WindowBoundsState.clearForTest()
         ResourcesFontScheduler.clearForTest()
+    }
+
+    @Test
+    fun fontOnlyResourcesManagerRouteLeavesViewportFieldsUntouched() {
+        val packageName = "com.example.fontonly"
+        val prefs = FakePrefs()
+        prefs.edit().putInt("font.$packageName.scale_percent", 115).commit()
+        prefs.edit().putString("font.$packageName.mode", FontApplyMode.FIELD_REWRITE).commit()
+        val store = DpisConfigStore(prefs)
+        val config = Configuration()
+        config.densityDpi = 480
+        config.screenWidthDp = 600
+        config.screenHeightDp = 1000
+        config.smallestScreenWidthDp = 600
+        config.fontScale = 1.0f
+
+        ResourcesManagerHookInstaller.applyResourceOverrides(
+            config,
+            store,
+            packageName,
+            "ResourcesManager",
+            viewportHandlingEnabled = false,
+        )
+
+        assertEquals(600, config.screenWidthDp)
+        assertEquals(1000, config.screenHeightDp)
+        assertEquals(600, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
+        assertEquals(1.15f, config.fontScale, 0.0001f)
+    }
+
+    @Test
+    fun systemFontOnlyResourcesManagerRouteAppliesConfiguredFontScale() {
+        val packageName = "com.example.systemfontonly"
+        val prefs = FakePrefs()
+        prefs.edit().putInt("font.$packageName.scale_percent", 115).commit()
+        prefs.edit().putString("font.$packageName.mode", FontApplyMode.SYSTEM_EMULATION).commit()
+        val store = DpisConfigStore(prefs)
+        val config = Configuration()
+        config.densityDpi = 480
+        config.screenWidthDp = 600
+        config.screenHeightDp = 1000
+        config.smallestScreenWidthDp = 600
+        config.fontScale = 1.0f
+
+        ResourcesManagerHookInstaller.applyResourceOverrides(
+            config,
+            store,
+            packageName,
+            "ResourcesManager",
+            viewportHandlingEnabled = false,
+        )
+
+        assertEquals(1.15f, config.fontScale, 0.0001f)
     }
 
     @Test
@@ -656,6 +711,24 @@ class ResourcesManagerHookInstallerTest {
         assertNull(VirtualDisplayState.get())
     }
 
+    @Test
+    fun smallResourceCreationConfigurationWithOutlierDensityIsProjected() {
+        // 118x260dp at 1465dpi is a real small window, not an intermediate frame.
+        val config = baseConfiguration(118, 260, 118, 1465)
+        val prefs = FakePrefs()
+        putCompatViewport(prefs, 299)
+        val store = DpisConfigStore(prefs)
+
+        ResourcesManagerHookInstaller.applyResourceOverrides(
+            config,
+            store,
+            PACKAGE_NAME,
+            "ResourcesManagerCreate(createResourcesForActivity)",
+        )
+
+        assertEquals(299, config.screenWidthDp)
+        assertNotEquals(1465, config.densityDpi)
+    }
     private fun applyChromeCompat(route: String) {
         val store = DpisConfigStore(FakePrefs())
         val targetSpec = ViewportTargetSpec.relativeScale(200000)

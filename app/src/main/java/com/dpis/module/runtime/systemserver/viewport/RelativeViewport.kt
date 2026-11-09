@@ -1,22 +1,27 @@
 package com.dpis.module.runtime.systemserver.viewport
 
 import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.Process
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.systemserver.diagnostics.HookLog
+import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.PerAppDisplayOverrideCalculator
 import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.window.WindowScopeKind
+import com.dpis.module.viewport.window.WindowScopeResolver
 import kotlin.math.abs
 import kotlin.math.round
 
 /**
  * Relative scale on system_server. A current marker keeps the configuration.
- * A complete marker may be reused. An empty display marker may be scaled once
- * and then published. A window-scoped resize must not publish a new baseline,
- * but it may reuse a complete result already proven by marker evidence.
+ * A complete marker may be reused only for display-scoped results. An empty
+ * display marker may be scaled once and then published. A window-scoped resize
+ * may be applied to the window but must not publish or consume a display baseline.
  */
 object RelativeViewport {
     @JvmStatic
@@ -26,6 +31,8 @@ object RelativeViewport {
         widthPx: Int,
         heightPx: Int,
         config: PerAppDisplayConfig?,
+        userId: Int? = null,
+        actualWindowBounds: Rect? = null,
     ): PerAppDisplayEnvironment? {
         if (packageName == null || configuration == null || config == null ||
             !config.targetViewportSpec.isRelativeScale()
@@ -36,24 +43,31 @@ object RelativeViewport {
             packageName,
             config.targetViewportSpec.fingerprint(),
             RuntimeClock.crossProcessMarkerMillis(),
+            userId ?: currentUserId(),
         )
         if (isStaleMarker(marker)) {
             marker = ViewportRuntimeMarkerBridge.readAllowingStale(
                 packageName,
                 config.targetViewportSpec.fingerprint(),
                 RuntimeClock.crossProcessMarkerMillis(),
+                userId ?: currentUserId(),
             )
         }
-        val scope = if (ViewportConfigurationScope.isWindowScoped(configuration)) {
-            ViewportSourceSnapshot.SCOPE_WINDOW
-        } else {
-            ViewportSourceSnapshot.SCOPE_DISPLAY
+        val scopeDecision = WindowScopeResolver.resolve(
+            configuration,
+            null,
+            actualWindowBounds ?: Rect(0, 0, widthPx, heightPx),
+        )
+        val scope = when (scopeDecision.kind) {
+            WindowScopeKind.WINDOW -> ViewportSourceSnapshot.SCOPE_WINDOW
+            WindowScopeKind.DISPLAY -> ViewportSourceSnapshot.SCOPE_DISPLAY
+            WindowScopeKind.UNKNOWN -> ViewportSourceSnapshot.SCOPE_UNKNOWN
         }
         if (isAlreadyApplied(configuration, scope, marker)) {
             return keepingCurrentDp(configuration, widthPx, heightPx)
         }
         val record = marker.record
-        if (record != null && canReuseCompleteMarkerResult(configuration, marker)) {
+        if (record != null && canReuseCompleteMarkerResult(configuration, marker, scope)) {
             return PerAppDisplayEnvironment(
                 record.resultWidthDp,
                 record.resultHeightDp,
@@ -63,7 +77,7 @@ object RelativeViewport {
                 heightPx,
             )
         }
-        if (!canDeriveFromSystemServerSource(configuration, marker)) {
+        if (!canDeriveFromSystemServerSource(configuration, marker, scope)) {
             return null
         }
         return PerAppDisplayOverrideCalculator.calculate(
@@ -78,16 +92,33 @@ object RelativeViewport {
         source: Configuration?,
         environment: PerAppDisplayEnvironment?,
         config: PerAppDisplayConfig?,
+        userId: Int? = null,
+        actualWindowBounds: Rect? = null,
     ): PerAppDisplayEnvironment? {
         if (environment == null || config == null || !config.targetViewportSpec.isRelativeScale()) {
             return environment
         }
-        if (canApplyWindowScopedMarkerResult(packageName, source, environment, config)) {
+        val windowScope = actualWindowBounds?.let {
+            WindowScopeResolver.resolve(source, null, it)
+        }
+        if (actualWindowBounds != null && windowScope?.kind != WindowScopeKind.DISPLAY) {
             return environment
         }
-        val displaySizedWindow = ViewportConfigurationScope.isWindowScoped(source) &&
-                coversEnvironmentPixels(source, environment)
-        if (publish(packageName, source, environment, config, displaySizedWindow)) {
+        val displaySizedWindow = if (actualWindowBounds != null) {
+            windowScope?.kind == WindowScopeKind.DISPLAY
+        } else {
+            coversEnvironmentPixels(source, environment)
+        }
+        if (publish(
+                packageName,
+                source,
+                environment,
+                config,
+                displaySizedWindow,
+                userId,
+                actualWindowBounds,
+            )
+        ) {
             return environment
         }
         HookLog.logRelativeMarkerPublishFailed(
@@ -104,6 +135,8 @@ object RelativeViewport {
         baseConfiguration: Configuration?,
         environment: PerAppDisplayEnvironment?,
         config: PerAppDisplayConfig?,
+        userId: Int? = null,
+        actualWindowBounds: Rect? = null,
     ): PerAppDisplayEnvironment? = resolveMarkerGatedEnvironment(
         "launch-activity-item",
         packageName,
@@ -111,8 +144,9 @@ object RelativeViewport {
         null,
         environment,
         config,
+        userId,
+        actualWindowBounds,
     )
-
     /**
      * DisplayInfo is accepted because callers already captured it with the
      * configuration. The marker itself is read from the configuration.
@@ -126,12 +160,16 @@ object RelativeViewport {
         displayInfo: Any?,
         environment: PerAppDisplayEnvironment?,
         config: PerAppDisplayConfig?,
+        userId: Int? = null,
+        actualWindowBounds: Rect? = null,
     ): PerAppDisplayEnvironment? = gate(
         entryName,
         packageName,
         configuration,
         environment,
         config,
+        userId,
+        actualWindowBounds,
     )
 
     @JvmStatic
@@ -170,9 +208,11 @@ object RelativeViewport {
     fun canReuseCompleteMarkerResult(
         configuration: Configuration?,
         marker: ViewportRuntimeMarkerBridge.ParseResult?,
+        scope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ): Boolean {
         val record = marker?.record ?: return false
-        return hasCompleteMarkerResult(marker) &&
+        return scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                hasCompleteMarkerResult(marker) &&
                 sameOrientation(configuration, record.resultWidthDp, record.resultHeightDp)
     }
 
@@ -194,7 +234,9 @@ object RelativeViewport {
     fun canDeriveFromSystemServerSource(
         configuration: Configuration?,
         marker: ViewportRuntimeMarkerBridge.ParseResult?,
+        scope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ): Boolean = configuration != null &&
+            scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
             !ViewportConfigurationScope.isWindowScoped(configuration) &&
             marker != null &&
             marker.reason == "empty"
@@ -234,30 +276,9 @@ object RelativeViewport {
         return sourceCompare == 0 || resultCompare == 0 || sourceCompare == resultCompare
     }
 
-    private fun canApplyWindowScopedMarkerResult(
-        packageName: String?,
-        source: Configuration?,
-        environment: PerAppDisplayEnvironment?,
-        config: PerAppDisplayConfig?,
-    ): Boolean {
-        if (source == null || environment == null || config == null ||
-            !config.targetViewportSpec.isRelativeScale() ||
-            !ViewportConfigurationScope.isWindowScoped(source)
-        ) {
-            return false
-        }
-        val marker = ViewportRuntimeMarkerBridge.readAllowingStale(
-            packageName,
-            config.targetViewportSpec.fingerprint(),
-            RuntimeClock.crossProcessMarkerMillis(),
-        )
-        return environmentMatchesMarkerResult(environment, marker)
-    }
-
     /**
-     * A full-screen window reconstructs the same pixels as the display. It is
-     * the launch configuration WeChat reads, so the relative result is written
-     * there and recorded as the display baseline. A smaller window is not.
+     * A full-display window reconstructs the same pixels as the display, so its
+     * launch result can establish the display baseline. A smaller window cannot.
      */
     private fun coversEnvironmentPixels(
         source: Configuration?,
@@ -281,15 +302,30 @@ object RelativeViewport {
         environment: PerAppDisplayEnvironment?,
         config: PerAppDisplayConfig?,
         displaySizedWindow: Boolean = false,
+        userId: Int? = null,
+        actualWindowBounds: Rect? = null,
     ): Boolean {
         if (source == null || environment == null || config == null ||
             !config.targetViewportSpec.isEnabled()
         ) {
             return false
         }
-        val windowScoped = ViewportConfigurationScope.isWindowScoped(source)
+        val windowScoped = ViewportConfigurationScope.isWindowScoped(
+            source,
+            null,
+            actualWindowBounds,
+        )
         if (config.targetViewportSpec.isRelativeScale() && windowScoped && !displaySizedWindow) {
-            return false
+            // A window result is local to this launch. The shared marker is the
+            // display baseline consumed by later ActivityRecord restarts.
+            val marker = ViewportRuntimeMarkerBridge.read(
+                packageName,
+                config.targetViewportSpec.fingerprint(),
+                RuntimeClock.crossProcessMarkerMillis(),
+                userId ?: currentUserId(),
+            )
+            return marker.hit &&
+                    marker.record?.scope == ViewportSourceSnapshot.SCOPE_DISPLAY
         }
         val scope = if (windowScoped && !displaySizedWindow) {
             ViewportSourceSnapshot.SCOPE_WINDOW
@@ -303,8 +339,16 @@ object RelativeViewport {
             EnvironmentMarker(environment),
             scope,
             RuntimeClock.crossProcessMarkerMillis(),
+            userId ?: currentUserId(),
         )
     }
+
+    private fun currentUserId(): Int = try {
+        PackageUidResolver.userIdFromUid(Process.myUid()) ?: 0
+    } catch (_: RuntimeException) {
+        0
+    }
+
 
     private class ConfigurationMarker(
         private val configuration: Configuration,

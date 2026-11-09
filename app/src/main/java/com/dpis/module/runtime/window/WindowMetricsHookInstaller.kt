@@ -3,6 +3,8 @@ package com.dpis.module.runtime.window
 import android.graphics.Rect
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
@@ -77,6 +79,15 @@ object WindowMetricsHookInstaller {
                     packageName,
                     "source=WindowMetrics.getBounds, $fingerprint, bounds=${result.width()}x${result.height()}",
                 )
+                val runtimeOwner = ProcessRuntimeSnapshotRegistry.forPackage(packageName)
+                    ?.viewport?.owner
+                if (runtimeOwner != null && runtimeOwner != RuntimeOwner.APP_PROCESS) {
+                    recordSkipAtMostEvery(
+                        packageName,
+                        "source=WindowMetrics.getBounds, reason=runtime_owner_$runtimeOwner",
+                    )
+                    return@Hooker result
+                }
                 if (!WindowFrameOverride.isEnabled()) {
                     recordSkipAtMostEvery(
                         packageName,

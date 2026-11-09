@@ -26,11 +26,35 @@ import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 class ResourcesReadFontMetricsTest {
+    @Test
+    fun fontOnlySystemEmulationPathDoesNotReenterViewportDecision() {
+        assertTrue(
+            ResourcesReadHookInstaller.shouldUseFontOnlyMetricsPath(
+                viewportReadHandlingEnabled = false,
+                metricsTargetFontOverrideEnabled = true,
+            ),
+        )
+        assertFalse(
+            ResourcesReadHookInstaller.shouldUseFontOnlyMetricsPath(
+                viewportReadHandlingEnabled = true,
+                metricsTargetFontOverrideEnabled = true,
+            ),
+        )
+        assertFalse(
+            ResourcesReadHookInstaller.shouldUseFontOnlyMetricsPath(
+                viewportReadHandlingEnabled = false,
+                metricsTargetFontOverrideEnabled = false,
+            ),
+        )
+    }
+
     @Before
     fun setUp() {
         ResourcesReadHookInstaller.resetHotPathSamplerForTest()

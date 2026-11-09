@@ -49,6 +49,61 @@ class ResourcesImplHookInstallerTest {
     }
 
     @Test
+    fun transientTinyResourcesConfigurationIsLeftUntouched() {
+        val packageName = "com.example.viewport.transient"
+        val prefs = FakePrefs()
+        putCompatViewport(prefs, packageName, 299)
+        val store = DpisConfigStore(prefs)
+        val config = Configuration().apply {
+            screenWidthDp = 18
+            screenHeightDp = 31
+            smallestScreenWidthDp = 18
+            densityDpi = 9603
+            fontScale = 1.0f
+        }
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 9603
+            density = 60.01875f
+            scaledDensity = 60.01875f
+            widthPixels = 1080
+            heightPixels = 2376
+        }
+
+        applyDensityOverride(packageName, config, metrics, store)
+
+        Assert.assertEquals(18, config.screenWidthDp.toLong())
+        Assert.assertEquals(31, config.screenHeightDp.toLong())
+        Assert.assertEquals(9603, config.densityDpi.toLong())
+        Assert.assertEquals(1.0f, config.fontScale, 0.0f)
+        Assert.assertEquals(9603, metrics.densityDpi.toLong())
+        Assert.assertEquals(60.01875f, metrics.scaledDensity, 0.0f)
+    }
+
+    @Test
+    fun compactWindowConfigurationWithRealDensityIsProjected() {
+        // 248x440dp at 697dpi is a real phone form factor, not an intermediate
+        // frame, so it must keep its viewport route.
+        val packageName = "com.example.viewport.compact-window"
+        val prefs = FakePrefs()
+        putCompatViewport(prefs, packageName, 299)
+        val store = DpisConfigStore(prefs)
+        val config = Configuration().apply {
+            screenWidthDp = 248
+            screenHeightDp = 440
+            smallestScreenWidthDp = 248
+            densityDpi = 697
+            fontScale = 1.0f
+        }
+        val metrics = windowMetrics(1080, 1920)
+
+        applyDensityOverride(packageName, config, metrics, store)
+
+        Assert.assertEquals(299, config.screenWidthDp.toLong())
+        Assert.assertNotEquals(697, config.densityDpi.toLong())
+        Assert.assertEquals(1.0f, config.fontScale, 0.0f)
+    }
+
+    @Test
     fun ignoresUninitializedConfigurationInsteadOfInventingSquareViewport() {
         val config = Configuration()
         config.fontScale = 1.0f
@@ -146,6 +201,44 @@ class ResourcesImplHookInstallerTest {
         )
         Assert.assertEquals(1200, metrics.widthPixels.toLong())
         Assert.assertEquals(2000, metrics.heightPixels.toLong())
+    }
+
+    @Test
+    fun fontOnlyResourcesImplRouteLeavesViewportFieldsUntouched() {
+        val config = Configuration()
+        config.densityDpi = 480
+        config.screenWidthDp = 600
+        config.screenHeightDp = 1000
+        config.smallestScreenWidthDp = 600
+        config.fontScale = 1.0f
+        val metrics = DisplayMetrics()
+        metrics.densityDpi = 480
+        metrics.density = 3.0f
+        metrics.scaledDensity = 3.0f
+        metrics.widthPixels = 1200
+        metrics.heightPixels = 2000
+        val prefs = FakePrefs()
+        prefs.edit().putInt("font.bin.mt.plus.canary.scale_percent", 115).commit()
+        val store = DpisConfigStore(prefs)
+
+        applyDensityOverrideForTest(
+            "bin.mt.plus.canary",
+            config,
+            metrics,
+            store,
+            false,
+            false,
+        )
+
+        Assert.assertEquals(600, config.screenWidthDp.toLong())
+        Assert.assertEquals(1000, config.screenHeightDp.toLong())
+        Assert.assertEquals(600, config.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(480, config.densityDpi.toLong())
+        Assert.assertEquals(1.15f, config.fontScale, 0.0001f)
+        Assert.assertEquals(480, metrics.densityDpi.toLong())
+        Assert.assertEquals(1200, metrics.widthPixels.toLong())
+        Assert.assertEquals(2000, metrics.heightPixels.toLong())
+        Assert.assertEquals(3.45f, metrics.scaledDensity, 0.0001f)
     }
 
     @Test
@@ -722,13 +815,17 @@ class ResourcesImplHookInstallerTest {
             packageName, firstConfig, firstMetrics, store
         )
 
-        Assert.assertEquals(518, firstConfig.smallestScreenWidthDp.toLong())
+        // The 1080x2208 callback is an inset/content rectangle, so its first
+        // projection is derived from the observed content pixels. The second
+        // callback must still remain at its already-resolved target instead of
+        // compounding the relative scale.
+        Assert.assertEquals(505, firstConfig.smallestScreenWidthDp.toLong())
 
         val secondConfig = Configuration()
         secondConfig.densityDpi = 410
-        secondConfig.screenWidthDp = 518
-        secondConfig.screenHeightDp = 1059
-        secondConfig.smallestScreenWidthDp = 518
+        secondConfig.screenWidthDp = 505
+        secondConfig.screenHeightDp = 1033
+        secondConfig.smallestScreenWidthDp = 505
         secondConfig.fontScale = 1.0f
         val secondMetrics = DisplayMetrics()
         secondMetrics.widthPixels = 1080
@@ -739,9 +836,9 @@ class ResourcesImplHookInstallerTest {
             packageName, secondConfig, secondMetrics, store
         )
 
-        Assert.assertEquals(518, secondConfig.screenWidthDp.toLong())
-        Assert.assertEquals(1059, secondConfig.screenHeightDp.toLong())
-        Assert.assertEquals(518, secondConfig.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(505, secondConfig.screenWidthDp.toLong())
+        Assert.assertEquals(1033, secondConfig.screenHeightDp.toLong())
+        Assert.assertEquals(505, secondConfig.smallestScreenWidthDp.toLong())
         Assert.assertEquals(342, secondConfig.densityDpi.toLong())
         Assert.assertEquals(342, secondMetrics.densityDpi.toLong())
         Assert.assertEquals(1080, secondMetrics.widthPixels.toLong())

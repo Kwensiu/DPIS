@@ -128,7 +128,7 @@ internal object LegacySystemServerHookInstaller {
             return
         }
         val environment = if (config.hasViewportOverride()) {
-            resolveTargetEnvironment(packageName, baseConfiguration, config)
+            resolveTargetEnvironment(packageName, baseConfiguration, config, userId)
         } else {
             null
         }
@@ -165,7 +165,7 @@ internal object LegacySystemServerHookInstaller {
         val config = source.get(packageName, userId) ?: return
         val baseConfiguration = readLaunchActivityConfiguration(launchActivityItem) ?: return
         val environment = if (config.hasViewportOverride()) {
-            resolveTargetEnvironment(packageName, baseConfiguration, config)
+            resolveTargetEnvironment(packageName, baseConfiguration, config, userId)
         } else {
             null
         }
@@ -279,6 +279,7 @@ internal object LegacySystemServerHookInstaller {
         packageName: String,
         configuration: Configuration,
         config: PerAppDisplayConfig,
+        userId: Int,
     ): PerAppDisplayEnvironment? {
         if (!config.hasViewportOverride()) return null
         if (ViewportApplyMode.COMPAT == ViewportApplyMode.normalize(config.targetViewportMode)) return null
@@ -289,12 +290,13 @@ internal object LegacySystemServerHookInstaller {
             configuration,
             widthPx,
             heightPx,
-            config
+            config,
+            userId,
         )?.let { return it }
         val environment = PerAppDisplayOverrideCalculator.calculate(
             configuration, widthPx, heightPx, config.targetViewportSpec,
         )
-        publishViewportRuntimeMarker(packageName, configuration, environment, config)
+        publishViewportRuntimeMarker(packageName, configuration, environment, config, userId)
         return environment
     }
 
@@ -304,12 +306,14 @@ internal object LegacySystemServerHookInstaller {
         widthPx: Int,
         heightPx: Int,
         config: PerAppDisplayConfig,
+        userId: Int,
     ): PerAppDisplayEnvironment? {
         if (!config.targetViewportSpec.isEnabled) return null
         val marker = ViewportRuntimeMarkerBridge.read(
             packageName,
             config.targetViewportSpec.fingerprint(),
             RuntimeClock.crossProcessMarkerMillis(),
+            userId,
         )
         if (!matchesCurrentConfiguration(configuration, marker)) {
             maybeLogMarkerState(packageName, configuration, config, marker)
@@ -333,6 +337,7 @@ internal object LegacySystemServerHookInstaller {
         source: Configuration,
         environment: PerAppDisplayEnvironment?,
         config: PerAppDisplayConfig,
+        userId: Int,
     ): Boolean {
         if (!config.targetViewportSpec.isEnabled || environment == null) return false
         val published = ViewportRuntimeMarkerBridge.publishSystemServerRecord(
@@ -342,6 +347,7 @@ internal object LegacySystemServerHookInstaller {
             EnvironmentMarker(environment),
             ViewportSourceSnapshot.SCOPE_DISPLAY,
             RuntimeClock.crossProcessMarkerMillis(),
+            userId,
         )
         logIfChanged(
             "$packageName:legacy-system-marker-publish",

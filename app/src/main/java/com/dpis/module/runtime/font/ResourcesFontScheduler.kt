@@ -1,7 +1,11 @@
 package com.dpis.module.runtime.font
 
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 object ResourcesFontScheduler {
     private const val MATCH_TOLERANCE = 0.001f
@@ -13,6 +17,9 @@ object ResourcesFontScheduler {
     // Keyed by packageName|round(targetFactor*1000). Suppression is cleared by
     // event transitions (base<->target observations), not by a time-based TTL.
     private val packageStates = Collections.synchronizedMap(HashMap<String, State>())
+    private val stateGeneration = AtomicInteger()
+    private val lastObservation = ThreadLocal<Observation?>()
+    private val lastSuppression = ThreadLocal<SuppressionCache?>()
 
     @JvmStatic
     fun observe(
@@ -41,13 +48,19 @@ object ResourcesFontScheduler {
             synchronized(resourceStates) {
                 val current = resourceStates[resourceScope]
                 if (!isTargetSuppression(current, packageName, targetFactor)) {
-                    resourceStates.remove(resourceScope)
+                    if (current != null) {
+                        resourceStates.remove(resourceScope)
+                        stateGeneration.incrementAndGet()
+                    }
                 }
                 if (targetFactor > 0f) {
                     val packageKey = packageStateKey(packageName, targetFactor)
                     val packageState = packageStates[packageKey]
                     if (!isTargetSuppression(packageState, packageName, targetFactor)) {
-                        packageStates.remove(packageKey)
+                        if (packageState != null) {
+                            packageStates.remove(packageKey)
+                            stateGeneration.incrementAndGet()
+                        }
                     }
                 }
             }
@@ -64,10 +77,12 @@ object ResourcesFontScheduler {
             val packageState = packageStates[packageStateKey(packageName, targetFactor)]
             if (isTargetSuppression(packageState, packageName, targetFactor)) {
                 resourceStates[resourceScope] = packageState
+                stateGeneration.incrementAndGet()
                 return
             }
             resourceStates[resourceScope] = state
             packageStates[packageStateKey(packageName, targetFactor)] = state
+            stateGeneration.incrementAndGet()
         }
     }
 
@@ -80,14 +95,61 @@ object ResourcesFontScheduler {
     ) {
         if (packageName.isNullOrBlank() || resourceScope == null ||
             observedFontScale <= 0f || targetFactor <= 0f
-        ) return
+        ) {
+            // Baseline count for all invalid calls
+            RuntimeHotPathEvents.countRoute("font.scheduler.observe", "invalid_args")
+            // Mutually exclusive priority: report first failing condition only
+            when {
+                packageName.isNullOrBlank() -> RuntimeHotPathEvents.countRoute(
+                    "font.scheduler.observe",
+                    "invalid_packageName",
+                )
+                resourceScope == null -> RuntimeHotPathEvents.countRoute(
+                    "font.scheduler.observe",
+                    "invalid_resourceScope",
+                )
+                observedFontScale <= 0f -> RuntimeHotPathEvents.countRoute(
+                    "font.scheduler.observe",
+                    "invalid_observedFontScale",
+                )
+                targetFactor <= 0f -> RuntimeHotPathEvents.countRoute(
+                    "font.scheduler.observe",
+                    "invalid_targetFactor",
+                )
+            }
+            return
+        }
+        val generation = stateGeneration.get()
+        val cached = lastObservation.get()
+        if (cached != null && cached.matches(
+                resourceScope,
+                packageName,
+                observedFontScale,
+                targetFactor,
+                generation,
+            )
+        ) {
+            RuntimeHotPathEvents.countRoute("font.scheduler.observe", "fast_path")
+            return
+        }
+        val lockWaitStartNanos = System.nanoTime()
+        RuntimeHotPathEvents.countRoute("font.scheduler.observe", "lock_path")
         synchronized(resourceStates) {
+            val lockWaitDurationNanos = System.nanoTime() - lockWaitStartNanos
+            RuntimeHotPathEvents.recordBodySample(
+                packageName,
+                "font.scheduler.observe.lock_wait",
+                lockWaitDurationNanos,
+            )
             val state = resourceStates[resourceScope]
             if (state == null || state.packageName != packageName ||
                 !factorsMatch(state.targetFactor, targetFactor)
             ) {
                 resourceStates[resourceScope] =
                     State.observed(packageName, targetFactor, observedFontScale)
+                RuntimeHotPathEvents.countRoute("font.scheduler.observe", "lock_path_updated")
+                stateGeneration.incrementAndGet()
+                rememberObservation(resourceScope, packageName, observedFontScale, targetFactor)
                 return
             }
             val conflictBase = resolveConflictBaseFontScale(
@@ -104,9 +166,23 @@ object ResourcesFontScheduler {
                 )
                 resourceStates[resourceScope] = suppressed
                 packageStates[packageStateKey(packageName, targetFactor)] = suppressed
+                RuntimeHotPathEvents.countRoute("font.scheduler.observe", "lock_path_updated")
+                stateGeneration.incrementAndGet()
+                rememberObservation(resourceScope, packageName, observedFontScale, targetFactor)
+                return
+            }
+            if (factorsMatch(state.lastObservedFontScale, observedFontScale)) {
+                RuntimeHotPathEvents.countRoute(
+                    "font.scheduler.observe",
+                    "lock_path_found_cached",
+                )
+                rememberObservation(resourceScope, packageName, observedFontScale, targetFactor)
                 return
             }
             resourceStates[resourceScope] = state.withLastObserved(observedFontScale)
+            RuntimeHotPathEvents.countRoute("font.scheduler.observe", "lock_path_updated")
+            stateGeneration.incrementAndGet()
+            rememberObservation(resourceScope, packageName, observedFontScale, targetFactor)
         }
     }
 
@@ -141,15 +217,34 @@ object ResourcesFontScheduler {
     ): FontScaleOverride.Result {
         if (packageName.isNullOrBlank()) return result
         val targetFactor = targetFactor(result)
+        val generation = stateGeneration.get()
+        val cached = lastSuppression.get()
+        if (cached != null && cached.matches(
+                resourceScope,
+                packageName,
+                result,
+                targetFactor,
+                generation,
+            )
+        ) {
+            return cached.result
+        }
         val state = activeState(resourceScope, packageName, targetFactor)
             ?: activePackageState(packageName, targetFactor)
-            ?: return result
-        return FontScaleOverride.Result(
-            result.original,
-            state.effectiveFontScale,
-            result.targetPercent,
-            kotlin.math.abs(state.effectiveFontScale - result.original) > FontScaleOverride.EPSILON,
+        val resolved = if (state == null) {
+            result
+        } else {
+            FontScaleOverride.Result(
+                result.original,
+                state.effectiveFontScale,
+                result.targetPercent,
+                kotlin.math.abs(state.effectiveFontScale - result.original) > FontScaleOverride.EPSILON,
+            )
+        }
+        lastSuppression.set(
+            SuppressionCache(resourceScope, packageName, result, targetFactor, generation, resolved),
         )
+        return resolved
     }
 
     @JvmStatic
@@ -196,9 +291,39 @@ object ResourcesFontScheduler {
     }
 
     @JvmStatic
+    fun resetForHotReload() {
+        resourceStates.clear()
+        packageStates.clear()
+        stateGeneration.incrementAndGet()
+        lastObservation.remove()
+        lastSuppression.remove()
+    }
+
+    @JvmStatic
     fun clearForTest() {
         resourceStates.clear()
         packageStates.clear()
+        stateGeneration.set(0)
+        lastObservation.remove()
+        lastSuppression.remove()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
+    }
+
+    private fun rememberObservation(
+        resourceScope: Any,
+        packageName: String,
+        observedFontScale: Float,
+        targetFactor: Float,
+    ) {
+        lastObservation.set(
+            Observation(
+                resourceScope,
+                packageName,
+                observedFontScale.toBits(),
+                targetFactor.toBits(),
+                stateGeneration.get(),
+            ),
+        )
     }
 
     @JvmStatic
@@ -268,6 +393,50 @@ object ResourcesFontScheduler {
 
     private fun packageStateKey(packageName: String, targetFactor: Float): String =
         "$packageName|${kotlin.math.round(targetFactor * 1000f).toInt()}"
+
+    private class Observation(
+        private val scope: Any,
+        private val packageName: String,
+        private val observedFontScaleBits: Int,
+        private val targetFactorBits: Int,
+        private val generation: Int,
+    ) {
+        fun matches(
+            scope: Any,
+            packageName: String,
+            observedFontScale: Float,
+            targetFactor: Float,
+            generation: Int,
+        ): Boolean =
+            this.scope === scope &&
+                this.packageName == packageName &&
+                observedFontScaleBits == observedFontScale.toBits() &&
+                targetFactorBits == targetFactor.toBits() &&
+                this.generation == generation
+    }
+
+    private class SuppressionCache(
+        private val scope: Any?,
+        private val packageName: String,
+        private val input: FontScaleOverride.Result,
+        private val targetFactor: Float,
+        private val generation: Int,
+        val result: FontScaleOverride.Result,
+    ) {
+        fun matches(
+            scope: Any?,
+            packageName: String,
+            input: FontScaleOverride.Result,
+            targetFactor: Float,
+            generation: Int,
+        ): Boolean =
+            this.scope === scope &&
+                this.packageName == packageName &&
+                this.input.original.toBits() == input.original.toBits() &&
+                this.input.targetPercent == input.targetPercent &&
+                this.targetFactor.toBits() == targetFactor.toBits() &&
+                this.generation == generation
+    }
 
     private class State(
         val packageName: String,

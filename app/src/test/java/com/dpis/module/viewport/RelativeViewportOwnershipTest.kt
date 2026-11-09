@@ -152,6 +152,29 @@ class RelativeViewportOwnershipTest {
     }
 
     @Test
+    fun configurationWithDifferentPhysicalPixelsStaysAppOwnedWithoutWindowMetrics() {
+        val packageName = "com.example.target.float-window"
+        val store = systemOwnedStore(packageName)
+        publishSystemServerResult(packageName)
+        VirtualDisplayState.publish(
+            packageName,
+            store.getTargetViewportSpec(packageName),
+            ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+            ViewportOverride.Result(540, 1188, 540, 320),
+            VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376),
+            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+        )
+        assertFalse(
+            RelativeViewportOwnership.shouldDefer(
+                store,
+                packageName,
+                null,
+                configuration(360, 640),
+            ),
+        )
+    }
+
+    @Test
     fun physicalWidthStaysInTheAppBeforeWindowMetricsArrives() {
         val packageName = "com.example.target.marker-baseline"
         val store = systemOwnedStore(packageName)
@@ -305,6 +328,36 @@ class RelativeViewportOwnershipTest {
                 store,
                 packageName,
                 213,
+                1080,
+                2376,
+            ),
+        )
+    }
+
+    @Test
+    fun compatModeDoesNotTreatSystemMetricsAsOwned() {
+        val packageName = "com.example.target.metrics-compat"
+        val store = systemOwnedStore(packageName)
+        val target = ViewportTargetSpec.relativeScale(120000)
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                target,
+                540,
+                ViewportSourceSnapshot.systemDisplayInfo(379, 834, 379, 456, 1080, 2376),
+                ViewportOverride.Result(540, 1188, 540, 320),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+
+        assertFalse(
+            RelativeViewportOwnership.metricsCarryRelativeResult(
+                store,
+                packageName,
+                320,
                 1080,
                 2376,
             ),

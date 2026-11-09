@@ -42,8 +42,12 @@ __pycache__/
 
 /archive/
 
+# Local debug build identity counter
+/build/dpis-debug-build-number.txt
+
 # Private investigation notes (not committed)
 docs/private/
 
 # local reference repos/files
 refs/
+.run/

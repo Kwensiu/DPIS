@@ -6,24 +6,66 @@ import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.font.FontScaleOverride
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.ViewportRuntimeRecord
+import com.dpis.module.viewport.ViewportLaneResolver
 import com.dpis.module.viewport.ViewportResolvedTarget
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetResolution
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayReuse
 import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.policy.ConfigurationTransientPolicy
 import com.dpis.module.viewport.window.WindowBoundsState
 import kotlin.math.abs
 
 /** DisplayMetrics writes for the Resources read hooks. */
 internal object ResourcesMetricsRead {
+
+    /**
+     * Reuses the already projected font-only metrics before the generic display-metrics
+     * decision runs. This keeps system-emulation reads on the existing cache owner and does not
+     * introduce a second projection or alter cache invalidation rules.
+     */
+    @JvmStatic
+    internal fun reuseCachedFontOnlyMetrics(
+        resourceScope: Any?,
+        metrics: DisplayMetrics,
+        config: Configuration,
+        packageName: String?,
+        store: DpisConfigStore?,
+    ): Boolean {
+        val targetFontFactor = FontScaleOverride.targetFactorForResources(store, packageName ?: "")
+        val expectedFontScale = if (targetFontFactor > 0f) {
+            targetFontFactor
+        } else {
+            if (config.fontScale > 0f) config.fontScale else 1.0f
+        }
+        return ResourcesMetricsReadReuse.applyCachedConfiguration(
+            resourceScope,
+            config.screenWidthDp,
+            config.screenHeightDp,
+            config.smallestScreenWidthDp,
+            expectedFontScale,
+            metrics,
+            System.nanoTime(),
+            sourceDensityDpi = metrics.densityDpi,
+            sourceDensityBits = metrics.density.toBits(),
+            sourceScaledDensityBits = metrics.scaledDensity.toBits(),
+            sourceWidthPx = metrics.widthPixels,
+            sourceHeightPx = metrics.heightPixels,
+        )
+    }
     fun apply(
         resourceScope: Any?,
         metrics: DisplayMetrics?,
@@ -33,6 +75,7 @@ internal object ResourcesMetricsRead {
         store: DpisConfigStore? = null,
         viewportHandlingEnabled: Boolean = true,
         metricsTargetFontOverrideEnabled: Boolean = false,
+        policy: HookRuntimePolicy? = null,
     ) {
         var packageName = packageName
         var store = store
@@ -42,6 +85,105 @@ internal object ResourcesMetricsRead {
             ResourcesReadHookInstaller.recordMetricsSkip(
                 packageName, "null_input",
                 "source=ResourcesRead(getDisplayMetrics), reason=null_input"
+            )
+            return
+        }
+        ResourcesLifecycleEvidence.record(
+            packageName,
+            "ResourcesRead",
+            resourceScope,
+            config,
+            metrics,
+        )
+        if (ConfigurationTransientPolicy.isTransient(config)) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "transient_configuration",
+                "source=ResourcesRead(getDisplayMetrics), reason=transient_configuration",
+            )
+            return
+        }
+        if (!viewportHandlingEnabled) {
+            applyFontOnly(
+                resourceScope,
+                metrics,
+                config,
+                packageName,
+                store,
+                metricsTargetFontOverrideEnabled,
+            )
+            return
+        }
+        val ownershipContext = if (viewportHandlingEnabled) {
+            RelativeViewportOwnership.resolveContext(store, packageName, policy)
+        } else {
+            RelativeViewportOwnership.OwnershipContext(null)
+        }
+        val laneDecision = if (viewportHandlingEnabled) {
+            ViewportLaneResolver.resolve(
+                packageName,
+                config,
+                metrics,
+                ownershipContext.record,
+            )
+        } else {
+            ViewportLaneResolver.Decision(
+                ViewportLaneResolver.Lane.UNKNOWN,
+                markerDisplayPixelsMatch = false,
+                reason = "viewport_disabled",
+            )
+        }
+        val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
+        if (viewportHandlingEnabled &&
+            laneDecision.allowsDisplayResult &&
+            RelativeViewportOwnership.shouldDefer(ownershipContext, packageName, config)
+        ) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "system_server_owns_relative_viewport",
+                "source=ResourcesRead(getDisplayMetrics), reason=system_server_owns_relative_viewport",
+            )
+            return
+        }
+        if (viewportHandlingEnabled &&
+            AppProcessDensityProjection.shouldProbeSystemServerOwnership(
+                store,
+                packageName,
+                policy,
+            ) &&
+            RelativeViewportOwnership.metricsCarryRelativeResult(
+                ownershipContext,
+                metrics.densityDpi,
+                metrics.widthPixels,
+                metrics.heightPixels,
+            )
+        ) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "system_server_owns_relative_viewport",
+                "source=ResourcesRead(getDisplayMetrics), reason=system_server_owns_relative_viewport",
+            )
+            return
+        }
+        if (ResourcesMetricsReadReuse.applyCachedConfiguration(
+                resourceScope,
+                config.screenWidthDp,
+                config.screenHeightDp,
+                config.smallestScreenWidthDp,
+                if (config.fontScale > 0f) config.fontScale else 1.0f,
+                metrics,
+                System.nanoTime(),
+                sourceDensityDpi = metrics.densityDpi,
+                sourceDensityBits = metrics.density.toBits(),
+                sourceScaledDensityBits = metrics.scaledDensity.toBits(),
+                sourceWidthPx = metrics.widthPixels,
+                sourceHeightPx = metrics.heightPixels,
+            )
+        ) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "reused_stable_metrics",
+                "source=ResourcesRead(getDisplayMetrics), reason=reused_configuration_metrics",
             )
             return
         }
@@ -106,37 +248,34 @@ internal object ResourcesMetricsRead {
             metrics.density = targetDensity
             metrics.scaledDensity = targetScaledDensity
         }
-        if (!viewportHandlingEnabled) {
-            logFontMetricsIfChanged(
-                metricsChanged,
-                packageName,
-                densitySource,
-                config,
-                originalDensityDpi,
-                originalDensity,
-                originalScaledDensity,
-                originalWidthPixels,
-                originalHeightPixels,
-                metrics
-            )
-            if (!metricsChanged) {
-                ResourcesReadHookInstaller.recordMetricsSkip(
+        val effectiveWindowScoped = (windowScoped ||
+                WindowBoundsState.matchesWindowMetrics(
                     packageName,
-                    "stable_metrics",
-                    "source=ResourcesRead(getDisplayMetrics), reason=stable_metrics"
-                )
-            }
-            rememberResolvedMetrics(resourceScope, metrics)
-            return
-        }
-        val effectiveWindowScoped = windowScoped &&
+                    originalWidthPixels,
+                    originalHeightPixels,
+                )) &&
                 !differsFromRecordedWindow(
                     packageName,
                     originalWidthPixels,
                     originalHeightPixels,
                 )
-        val localViewportResult =
-            resolveLocalMetricsViewportResult(config, packageName, store, effectiveWindowScoped)
+        // A display-scoped system_server marker is already the authoritative
+        // viewport result. Re-resolving the target from properties for every
+        // font-driven metrics callback only repeats reflection and ownership
+        // work; window/inset callbacks still use the local resolver because
+        // their geometry can differ from the published display result.
+        val localViewportResult = if (!effectiveWindowScoped) {
+            systemServerDisplayViewportResult(
+                ownershipContext,
+                packageName,
+                originalWidthPixels,
+                originalHeightPixels,
+                laneDecision,
+            )
+                ?: resolveLocalMetricsViewportResult(config, packageName, store, false)
+        } else {
+            resolveLocalMetricsViewportResult(config, packageName, store, true)
+        }
         if (localViewportResult != null && localViewportResult.densityDpi > 0) {
             targetDensityDpi = RelativeViewportOwnership.publishedMetricsDensityDpi(
                 store,
@@ -170,8 +309,6 @@ internal object ResourcesMetricsRead {
             metrics.densityDpi = targetDensityDpi
             metrics.density = targetDensity
             metrics.scaledDensity = targetScaledDensity
-            // A still-physical configuration must not reset the process bitmap
-            // density. Only a resolved viewport density may replace it.
             if (viewportDensityKnown) {
                 DensityOverride.alignProcessBitmapDensity(targetDensityDpi)
             }
@@ -201,7 +338,15 @@ internal object ResourcesMetricsRead {
                 "source=ResourcesRead(getDisplayMetrics), reason=stable_metrics"
             )
         }
-        rememberResolvedMetrics(resourceScope, metrics)
+        rememberResolvedMetrics(
+            resourceScope,
+            metrics,
+            originalDensityDpi,
+            originalDensity,
+            originalScaledDensity,
+            originalWidthPixels,
+            originalHeightPixels,
+        )
 
         logMetricsIfChanged(
             metricsChanged,
@@ -227,6 +372,125 @@ internal object ResourcesMetricsRead {
     ): Boolean {
         val window = WindowBoundsState.currentWindowBounds(packageName) ?: return false
         return abs(widthPixels - window.width) > 1 || abs(heightPixels - window.height) > 1
+    }
+
+    /**
+     * Font-only resources reads have no viewport ownership to resolve. Keep
+     * this path independent from marker, lane, window, and viewport caches.
+     */
+    private fun applyFontOnly(
+        resourceScope: Any?,
+        metrics: DisplayMetrics,
+        config: Configuration,
+        packageName: String?,
+        store: DpisConfigStore?,
+        metricsTargetFontOverrideEnabled: Boolean,
+    ) {
+        val targetDensityDpi = if (config.densityDpi > 0) config.densityDpi else metrics.densityDpi
+        if (targetDensityDpi <= 0) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "invalid_target_density",
+                "source=ResourcesRead(getDisplayMetrics), reason=invalid_target_density",
+            )
+            return
+        }
+        val originalDensityDpi = metrics.densityDpi
+        val originalDensity = metrics.density
+        val originalScaledDensity = metrics.scaledDensity
+        val originalWidthPixels = metrics.widthPixels
+        val originalHeightPixels = metrics.heightPixels
+        val targetFontFactor = FontScaleOverride.targetFactorForResources(store, packageName ?: "")
+        val expectedFontScale = if (metricsTargetFontOverrideEnabled && targetFontFactor > 0f) {
+            targetFontFactor
+        } else {
+            if (config.fontScale > 0f) config.fontScale else 1.0f
+        }
+        if (ResourcesMetricsReadReuse.applyCachedConfiguration(
+                resourceScope,
+                config.screenWidthDp,
+                config.screenHeightDp,
+                config.smallestScreenWidthDp,
+                expectedFontScale,
+                metrics,
+                System.nanoTime(),
+                sourceDensityDpi = originalDensityDpi,
+                sourceDensityBits = originalDensity.toBits(),
+                sourceScaledDensityBits = originalScaledDensity.toBits(),
+                sourceWidthPx = originalWidthPixels,
+                sourceHeightPx = originalHeightPixels,
+            )
+        ) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "reused_stable_metrics",
+                "source=ResourcesRead(getDisplayMetrics), reason=reused_font_only_metrics",
+            )
+            return
+        }
+        if (!metricsTargetFontOverrideEnabled) {
+            ResourcesFontScheduler.observeResourcesFontScale(
+                resourceScope,
+                packageName,
+                if (config.fontScale > 0f) config.fontScale else 1.0f,
+                targetFontFactor,
+            )
+        }
+        val fontScale = resolveMetricsFontScale(
+            resourceScope,
+            packageName,
+            if (config.fontScale > 0f) config.fontScale else 1.0f,
+            targetFontFactor,
+            metricsTargetFontOverrideEnabled,
+        )
+        val targetDensity = DensityOverride.densityFromDpi(targetDensityDpi)
+        val targetScaledDensity = DensityOverride.scaledDensityFrom(targetDensityDpi, fontScale)
+        val metricsChanged = originalDensityDpi != targetDensityDpi ||
+            abs(originalDensity - targetDensity) > FontScaleOverride.EPSILON ||
+            abs(originalScaledDensity - targetScaledDensity) > FontScaleOverride.EPSILON
+        if (metricsChanged) {
+            recordMetricsProbe(
+                packageName,
+                resourceScope,
+                originalDensityDpi,
+                originalDensity,
+                originalScaledDensity,
+                targetDensityDpi,
+                targetDensity,
+                targetScaledDensity,
+            )
+            metrics.densityDpi = targetDensityDpi
+            metrics.density = targetDensity
+            metrics.scaledDensity = targetScaledDensity
+        }
+        logFontMetricsIfChanged(
+            metricsChanged,
+            packageName,
+            if (config.densityDpi > 0) "configuration" else "metrics",
+            config,
+            originalDensityDpi,
+            originalDensity,
+            originalScaledDensity,
+            originalWidthPixels,
+            originalHeightPixels,
+            metrics,
+        )
+        if (!metricsChanged) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "stable_metrics",
+                "source=ResourcesRead(getDisplayMetrics), reason=stable_metrics",
+            )
+        }
+        rememberResolvedMetrics(
+            resourceScope,
+            metrics,
+            originalDensityDpi,
+            originalDensity,
+            originalScaledDensity,
+            originalWidthPixels,
+            originalHeightPixels,
+        )
     }
 
     private fun resolveMetricsFontScale(
@@ -324,7 +588,15 @@ internal object ResourcesMetricsRead {
         return true
     }
 
-    private fun rememberResolvedMetrics(resourceScope: Any?, metrics: DisplayMetrics) {
+    private fun rememberResolvedMetrics(
+        resourceScope: Any?,
+        metrics: DisplayMetrics,
+        sourceDensityDpi: Int? = null,
+        sourceDensity: Float? = null,
+        sourceScaledDensity: Float? = null,
+        sourceWidthPixels: Int? = null,
+        sourceHeightPixels: Int? = null,
+    ) {
         ResourcesMetricsReadReuse.remember(
             resourceScope,
             metrics.densityDpi,
@@ -333,6 +605,11 @@ internal object ResourcesMetricsRead {
             metrics.widthPixels,
             metrics.heightPixels,
             System.nanoTime(),
+            sourceDensityDpi = sourceDensityDpi ?: metrics.densityDpi,
+            sourceDensityBits = (sourceDensity ?: metrics.density).toBits(),
+            sourceScaledDensityBits = (sourceScaledDensity ?: metrics.scaledDensity).toBits(),
+            sourceWidthPx = sourceWidthPixels ?: metrics.widthPixels,
+            sourceHeightPx = sourceHeightPixels ?: metrics.heightPixels,
         )
     }
 
@@ -419,6 +696,40 @@ internal object ResourcesMetricsRead {
         return if (result != null) LocalMetricsViewportResult(resolution, result) else null
     }
 
+    private fun systemServerDisplayViewportResult(
+        context: RelativeViewportOwnership.OwnershipContext,
+        packageName: String?,
+        widthPixels: Int,
+        heightPixels: Int,
+        laneDecision: ViewportLaneResolver.Decision,
+    ): LocalMetricsViewportResult? {
+        if (!laneDecision.allowsDisplayResult) {
+            return null
+        }
+        val record = context.record ?: return null
+        if (record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
+            record.scope != ViewportSourceSnapshot.SCOPE_DISPLAY ||
+            record.resultDensityDpi <= 0 || record.resultWidthDp <= 0 ||
+            record.resultHeightDp <= 0
+        ) {
+            return null
+        }
+        // A display marker is authoritative only for display-shaped metrics.
+        // During startup QQ can expose an inset/content object before its
+        // WindowConfiguration is updated; that object must not inherit the
+        // fullscreen marker merely because no active window is recorded yet.
+        // The shared lane decision already proved that these exact pixels are
+        // the published display rectangle. Never re-infer display ownership
+        // from the mutable VirtualDisplayState here.
+        val result = ViewportOverride.Result(
+            record.resultWidthDp,
+            record.resultHeightDp,
+            record.resultSmallestWidthDp,
+            record.resultDensityDpi,
+        )
+        return LocalMetricsViewportResult(null, result)
+    }
+
     private fun describeVirtualDisplayResult(result: VirtualDisplayOverride.Result?): String {
         if (result == null) {
             return "none"
@@ -440,6 +751,36 @@ internal object ResourcesMetricsRead {
                 + ",record=" + (if (resolution.record != null) "yes" else "no") + "}")
     }
 
+    /**
+     * Records which three-field state DPIS was about to overwrite and what it wrote.
+     *
+     * The capturing question is whether a density that the incoming configuration does not
+     * describe ever reaches this route. That cannot be answered by logging only DPIS's own
+     * target, so the pre-write values are part of the counter key. See the font-only
+     * `applyFontOnly` path: DPIS derives its target from `config.densityDpi` alone and is
+     * therefore a one-directional writer.
+     */
+    private fun recordMetricsProbe(
+        packageName: String?,
+        resourceScope: Any?,
+        originalDensityDpi: Int,
+        originalDensity: Float,
+        originalScaledDensity: Float,
+        targetDensityDpi: Int,
+        targetDensity: Float,
+        targetScaledDensity: Float,
+    ) {
+        val scope = Integer.toHexString(System.identityHashCode(resourceScope))
+        val state = "from=${originalDensityDpi}/${originalDensity}/${originalScaledDensity}" +
+            ",to=${targetDensityDpi}/${targetDensity}/${targetScaledDensity}"
+        RuntimeHotPathEvents.countRouteOnce(
+            METRICS_PROBE_ROUTE,
+            "$originalDensityDpi->$targetDensityDpi",
+            "$packageName|$scope|$state",
+            "package=$packageName, scope=$scope, $state",
+        )
+    }
+
     private fun describeLocalMetricsResult(result: LocalMetricsViewportResult?): String {
         if (result == null || result.viewportResult == null) {
             return "none"
@@ -457,4 +798,6 @@ internal object ResourcesMetricsRead {
             this.densityDpi = if (viewportResult != null) viewportResult.densityDpi else 0
         }
     }
+
+    private const val METRICS_PROBE_ROUTE = "font.metrics.write"
 }

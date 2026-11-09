@@ -4,9 +4,13 @@ package com.dpis.module.runtime.resources
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.BuildConfig
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
 import com.dpis.module.runtime.webapk.WebApkCarrierResolver
@@ -24,15 +28,27 @@ import com.dpis.module.viewport.ViewportRuntimeMarkerProbe
 import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetResolution
+import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayPlan
 import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.policy.ConfigurationTransientPolicy
 import com.dpis.module.viewport.window.WindowBoundsState
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object ResourcesImplOverrideEngine {
     private val LAST_MESSAGES = ConcurrentHashMap<String, String>()
+    private val GATE_MARKERS = ConcurrentHashMap.newKeySet<String>()
     private val HOTPATH_SAMPLER = RuntimeHotPathEvidenceSampler()
+
+    init {
+        emitGateMarker(
+            null,
+            "loaded",
+            "buildId=${BuildConfig.DPIS_BUILD_ID},gateVersion=2",
+        )
+    }
 
     fun apply(
         packageName: String?,
@@ -40,8 +56,19 @@ object ResourcesImplOverrideEngine {
         metrics: DisplayMetrics?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy? = null,
+        viewportHandlingEnabled: Boolean = true,
+        resourceScope: Any? = null,
     ) {
-        applyDensityOverride(packageName, config, metrics, store, policy, null)
+        applyDensityOverride(
+            packageName,
+            config,
+            metrics,
+            store,
+            policy,
+            null,
+            viewportHandlingEnabled,
+            resourceScope,
+        )
     }
 
     fun applyForTest(
@@ -50,8 +77,18 @@ object ResourcesImplOverrideEngine {
         metrics: DisplayMetrics?,
         store: DpisConfigStore?,
         windowScoped: Boolean,
+        viewportHandlingEnabled: Boolean = true,
     ) {
-        applyDensityOverride(packageName, config, metrics, store, null, windowScoped)
+        applyDensityOverride(
+            packageName,
+            config,
+            metrics,
+            store,
+            null,
+            windowScoped,
+            viewportHandlingEnabled,
+            null,
+        )
     }
 
     private fun applyDensityOverride(
@@ -60,21 +97,72 @@ object ResourcesImplOverrideEngine {
         metrics: DisplayMetrics?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
-        windowScopedOverride: Boolean?
+        windowScopedOverride: Boolean?,
+        viewportHandlingEnabled: Boolean,
+        resourceScope: Any?,
     ) {
         var packageName = packageName
         var store = store
         packageName = WebApkRuntimeOwnerBridge.resolveEffectivePackage(store, packageName)
         store = WebApkRuntimeOwnerBridge.resolveEffectiveStore(store, packageName)
         if (config == null) {
-            logIfChanged(packageName + ":skip", "ResourcesImpl skip: config is null")
+            logIfChanged(packageName + ":skip") { "ResourcesImpl skip: config is null" }
             return
         }
-        val fontScale = FontScaleOverride.resolveForResources(
-            store, packageName, config.fontScale
+        ResourcesLifecycleEvidence.record(
+            packageName,
+            "ResourcesImpl",
+            resourceScope,
+            config,
+            metrics,
         )
+        if (ConfigurationTransientPolicy.isTransient(config)) {
+            logIfChanged(packageName + ":transient") {
+                "ResourcesImpl skip: reason=transient_configuration, widthDp=" +
+                    config.screenWidthDp + ", heightDp=" + config.screenHeightDp +
+                    ", densityDpi=" + config.densityDpi
+            }
+            return
+        }
+        val viewportDisabled = !viewportHandlingEnabled
+        val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
+        val fontScale = FontScaleOverride.resolveForResources(store, packageName, config.fontScale)
         val fontScaleApplied = FontScaleOverride.applyToConfiguration(config, fontScale)
-        if (RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)) {
+        val owner = runtimeViewport?.owner ?: RuntimeOwner.UNRESOLVED
+        val runtimeOwnsViewport = owner == RuntimeOwner.SYSTEM_SERVER
+        val shouldDefer = RelativeViewportOwnership.shouldDefer(
+            store, packageName, policy, config,
+        )
+        val systemServerOwnsThisConfiguration = runtimeOwnsViewport && shouldDefer
+        val dynamicSystemOwnershipCheck = owner != RuntimeOwner.APP_PROCESS
+        if (viewportDisabled || systemServerOwnsThisConfiguration) {
+            RuntimeHotPathEvents.countRoute("viewport.gate", "early_return")
+            // A disabled viewport route takes precedence when both conditions are true.
+            if (viewportDisabled) {
+                RuntimeHotPathEvents.countRoute(
+                    "viewport.gate",
+                    "early_return_viewport_disabled",
+                )
+            } else if (owner == RuntimeOwner.SYSTEM_SERVER) {
+                RuntimeHotPathEvents.countRoute(
+                    "viewport.gate",
+                    "early_return_owner_system_server",
+                )
+            } else {
+                RuntimeHotPathEvents.countRoute(
+                    "viewport.gate",
+                    "early_return_owner_unknown",
+                )
+            }
+            applyScaledDensityIfChanged(metrics, config)
+            return
+        }
+        if (dynamicSystemOwnershipCheck && shouldDefer) {
+            RuntimeHotPathEvents.countRoute("viewport.gate", "defer_path")
+            RuntimeHotPathEvents.countRoute(
+                "viewport.gate",
+                "defer_path_owner_system_server",
+            )
             ResourcesReadHookInstaller.retainPublishedDisplay(
                 store,
                 packageName,
@@ -97,16 +185,20 @@ object ResourcesImplOverrideEngine {
             }
             return
         }
+        RuntimeHotPathEvents.countRoute("viewport.gate", "passed_gate")
+        val passedOwnerPath = when (owner) {
+            RuntimeOwner.APP_PROCESS -> "passed_gate_owner_app_process"
+            RuntimeOwner.SYSTEM_SERVER -> "passed_gate_owner_system_server"
+            else -> "passed_gate_owner_unknown"
+        }
+        RuntimeHotPathEvents.countRoute("viewport.gate", passedOwnerPath)
         if (!ViewportConfigurationScope.isValidDisplayConfiguration(config)) {
-            logIfChanged(
-                packageName + ":invalid-config",
-                ("ResourcesImpl viewport skip: invalid display configuration"
-                        + ", widthDp=" + config.screenWidthDp
-                        + ", heightDp=" + config.screenHeightDp
-                        + ", smallestWidthDp=" + config.smallestScreenWidthDp
-                        + ", densityDpi=" + config.densityDpi
-                        + ", fontScale=" + config.fontScale)
-            )
+            logIfChanged(packageName + ":invalid-config") {
+                "ResourcesImpl viewport skip: invalid display configuration, " +
+                    "widthDp=${config.screenWidthDp}, heightDp=${config.screenHeightDp}, " +
+                    "smallestWidthDp=${config.smallestScreenWidthDp}, densityDpi=${config.densityDpi}, " +
+                    "fontScale=${config.fontScale}"
+            }
             return
         }
         val originalWidthDp = config.screenWidthDp
@@ -149,16 +241,29 @@ object ResourcesImplOverrideEngine {
         if (ownPixelsMatchDisplay) {
             windowScoped = false
         }
-        if (!windowScoped && differsFromPublishedDisplay(packageName, config, resolution)) {
+
+        if (!windowScoped && differsFromPublishedDisplay(packageName, config, resolution, metrics)) {
             windowScoped = true
         }
         val sourceWidthPx = if (metrics != null) metrics.widthPixels else 0
         val sourceHeightPx = if (metrics != null) metrics.heightPixels else 0
+        val displayBaseline = VirtualDisplayState.get()
+        val observedInsetContent = metrics != null && displayBaseline != null &&
+                ViewportOverride.isInsetContentPixels(
+                    sourceWidthPx,
+                    sourceHeightPx,
+                    displayBaseline.widthPx,
+                    displayBaseline.heightPx,
+                )
         val physicalWindowBounds = if (windowScoped) {
             if (metrics != null && metrics.widthPixels > 0 && metrics.heightPixels > 0) {
                 WindowBoundsState.pixelsForCallback(
                     packageName, metrics.widthPixels, metrics.heightPixels,
-                )
+                ) ?: if (windowScopedOverride == true) {
+                    WindowBoundsState.PhysicalBounds(metrics.widthPixels, metrics.heightPixels)
+                } else {
+                    null
+                }
             } else {
                 WindowBoundsState.pixelsForConfiguration(packageName, config)
             }
@@ -191,8 +296,11 @@ object ResourcesImplOverrideEngine {
             if (stableTargetForResult != null) stableTargetForResult else pixelDerivedTarget
         val resolvedRecordResult =
             ViewportResolvedTarget.viewportResult(resolution, windowScoped, config)
-        val windowLikeBorrowResult =
-            resolveWindowLikeBorrowResult(config, resolution, windowScoped)
+        val windowLikeBorrowResult = resolveWindowLikeBorrowResult(
+            config,
+            resolution,
+            windowScoped,
+        )
         val appProcessWindowMetricsResult =
             if (windowScoped && resolution.isAppProcessBorrowTarget)
                 physicalWindowBounds?.let { bounds ->
@@ -203,23 +311,46 @@ object ResourcesImplOverrideEngine {
                         bounds.width,
                         bounds.height,
                     )
-                } ?: ViewportResolvedTarget.appProcessWindowMetricsResult(
-                    config, resolution, targetViewportWidth, stableTarget
-                )
+                }
             else
                 null
         val windowOwnsThisCallback =
             windowScoped && physicalWindowBounds != null && !ownPixelsMatchDisplay
-        val trustedDisplayViewportResult =
-            if (resolution.isAppProcessBorrowTarget || windowOwnsThisCallback)
-                null
+        // An inset-content callback carries the display width but the content
+        // height. A display result derived from max bounds would report a taller
+        // rectangle than these pixels, which leaves the Configuration height and
+        // the DisplayMetrics height describing two different rectangles. Derive
+        // from the observed pixels instead so both describe the same rectangle.
+        val insetContentResult =
+            if (observedInsetContent && !windowOwnsThisCallback &&
+                (targetViewportWidth == null ||
+                    originalSmallestWidthDp != targetViewportWidth ||
+                    originalWidthDp <= 0 || originalHeightDp <= 0)
+            )
+                ViewportOverride.deriveWindowScoped(
+                    config,
+                    targetViewportWidth ?: 0,
+                    stableTarget,
+                    sourceWidthPx,
+                    sourceHeightPx,
+                )
             else
+                null
+        val trustedDisplayViewportResult =
+            if (insetContentResult != null ||
+                resolution.isAppProcessBorrowTarget ||
+                windowOwnsThisCallback
+            ) {
+                null
+            } else {
                 ViewportResolvedTarget.viewportResult(trustedDisplayVirtualTarget)
-        val selection = ResourcesImplResultSelector.select(
+            }
+        var selection = ResourcesImplResultSelector.select(
             windowLikeBorrow = windowLikeBorrowResult,
             appProcessWindowMetrics = appProcessWindowMetricsResult,
             publishedRecord = resolvedRecordResult,
             trustedDisplay = trustedDisplayViewportResult,
+            insetContent = insetContentResult,
         ) {
             if (physicalWindowBounds != null) {
                 ViewportOverride.deriveWindowScoped(
@@ -229,16 +360,129 @@ object ResourcesImplOverrideEngine {
                     physicalWindowBounds.width,
                     physicalWindowBounds.height,
                 )
+            } else if (windowScoped && metrics != null &&
+                metrics.widthPixels > 0 && metrics.heightPixels > 0
+            ) {
+                null
             } else {
+                // Configuration-only callbacks (or callbacks whose pixel
+                // dimensions are unavailable) still need the target viewport
+                // projection. There is no physical rectangle to protect in
+                // this branch, so use the configuration-derived result.
                 ViewportOverride.derive(
                     config,
                     targetViewportWidth ?: 0,
-                    windowScoped,
+                    false,
                     stableTarget,
                 )
             }
         }
-        val result = selection.result
+        // Final rectangle invariant: a display/published result may only be
+        // applied when its physical pixels describe this callback's metrics.
+        // Upstream marker/window evidence can be incomplete during QQ startup;
+        // this last gate prevents a 2377px display result being written into a
+        // 2208px inset resource even when lane state is temporarily unknown.
+        val displayLikeSelection = selection.source == ResourcesImplResultSelector.Source.PUBLISHED_RECORD ||
+                selection.source == ResourcesImplResultSelector.Source.TRUSTED_DISPLAY ||
+                resolution.isAppProcessDisplayBorrowTarget
+        val systemMarkerSelection =
+                resolution.reason?.startsWith(ViewportTargetResolution.REASON_SYSTEM_MARKER) == true
+        val hasTrustedInputPixels = metrics != null &&
+            originalWidthPixels > 0 && originalHeightPixels > 0
+        val originalDisplayGateMatches = if (!hasTrustedInputPixels) {
+            // No physical rectangle is available (Configuration-only or
+            // zero-sized metrics callback), so a display candidate cannot be
+            // rejected for a pixel mismatch.
+            true
+        } else if (systemMarkerSelection) {
+            // Compare the callback with the marker's published physical display
+            // rectangle. Comparing selection.result here is unsafe because it
+            // may already be derived from the callback's inset metrics.
+            systemMarkerPixelsMatchInput(
+                packageName,
+                resolution,
+                originalWidthPixels,
+                originalHeightPixels,
+            )
+        } else {
+            selection.result?.let {
+                abs(resultPixels(it).first - originalWidthPixels) <= 2 &&
+                    abs(resultPixels(it).second - originalHeightPixels) <= 2
+            } == true
+        }
+        val gateDecision = if (systemMarkerSelection) {
+            if (originalDisplayGateMatches) "ALLOW" else "REJECT"
+        } else if (!displayLikeSelection || originalDisplayGateMatches) {
+            "ALLOW"
+        } else {
+            "REJECT"
+        }
+        val preservesWindowOrInsetProjection =
+            selection.source == ResourcesImplResultSelector.Source.INSET_CONTENT ||
+                selection.source == ResourcesImplResultSelector.Source.APP_PROCESS_WINDOW_METRICS ||
+                selection.source == ResourcesImplResultSelector.Source.WINDOW_LIKE_BORROW ||
+                (selection.source == ResourcesImplResultSelector.Source.DERIVED && windowScoped)
+        if (selection.result != null && !originalDisplayGateMatches &&
+            (!systemMarkerSelection || !preservesWindowOrInsetProjection)
+        ) {
+            if (systemMarkerSelection) {
+                val rejectedTargetPixels = resolution.record?.virtualDisplayResult?.let {
+                    it.widthPx to it.heightPx
+                } ?: resultPixels(selection.result)
+                // A system marker is a display-scoped publication. Once its
+                // physical rectangle disagrees with this callback, do not
+                // synthesize an inset display result: returning without a
+                // viewport mutation is safer than writing a second rectangle.
+                selection = ResourcesImplResultSelector.Selection(
+                    null,
+                    ResourcesImplResultSelector.Source.DERIVED,
+                )
+                RuntimeHotPathEvents.skipped(
+                    packageName,
+                    "viewport",
+                    "resources_impl_system_marker_gate",
+                    "path=ResourcesImpl,reason=${resolution.reason}," +
+                        "inputMetrics=${originalWidthPixels}x${originalHeightPixels}," +
+                        "targetMetrics=${rejectedTargetPixels.first}x${rejectedTargetPixels.second}," +
+                        "decision=REJECT,enteredViewportApply=false",
+                )
+            } else {
+            val alreadyAtTarget = targetViewportWidth != null &&
+                    originalSmallestWidthDp == targetViewportWidth &&
+                    originalWidthDp > 0 && originalHeightDp > 0
+            val inset = if (alreadyAtTarget) {
+                // Preserve the already-resolved dp rectangle and density, but
+                // change the lane to inset-content so a display result cannot
+                // be reported for 2208px metrics.
+                ViewportOverride.Result(
+                    originalWidthDp,
+                    originalHeightDp,
+                    originalSmallestWidthDp,
+                    selection.result.densityDpi,
+                )
+            } else {
+                ViewportOverride.deriveWindowScoped(
+                    config,
+                    targetViewportWidth ?: 0,
+                    stableTarget,
+                    originalWidthPixels,
+                    originalHeightPixels,
+                )
+            }
+            if (inset != null) {
+                selection = ResourcesImplResultSelector.Selection(
+                    inset,
+                    ResourcesImplResultSelector.Source.INSET_CONTENT,
+                )
+            } else {
+                selection = ResourcesImplResultSelector.Selection(
+                    null,
+                    ResourcesImplResultSelector.Source.DERIVED,
+                )
+            }
+            }
+        }
+        var result = selection.result
         val usesWindowLikeBorrow =
             selection.source == ResourcesImplResultSelector.Source.WINDOW_LIKE_BORROW
         val usesAppProcessWindowMetrics =
@@ -255,17 +499,12 @@ object ResourcesImplOverrideEngine {
                         + ", fontScale=" + fontScale.original + "->" + config.fontScale
                         + ", scaledDensity=" + originalScaledDensity + "->"
                         + (if (metrics != null) metrics.scaledDensity else -1f))
-                if (logIfChanged(
-                        packageName + ":observe",
-                        ("DPIS_VIEWPORT ResourcesImpl observe: widthDp=" + originalWidthDp
-                                + ", heightDp=" + originalHeightDp
-                                + ", smallestWidthDp=" + originalSmallestWidthDp
-                                + ", densityDpi=" + originalDensityDpi
-                                + ", fontScale=" + fontScale.original + " -> " + config.fontScale
-                                + ", scaledDensity=" + originalScaledDensity + " -> "
-                                + (if (metrics != null) metrics.scaledDensity else -1f))
-                    )
-                ) {
+                if (logIfChanged(packageName + ":observe") {
+                        "DPIS_VIEWPORT ResourcesImpl observe: widthDp=$originalWidthDp, " +
+                            "heightDp=$originalHeightDp, smallestWidthDp=$originalSmallestWidthDp, " +
+                            "densityDpi=$originalDensityDpi, fontScale=${fontScale.original} -> ${config.fontScale}, " +
+                            "scaledDensity=$originalScaledDensity -> ${if (metrics != null) metrics.scaledDensity else -1f}"
+                    }) {
                     RuntimeHotPathEvents.applied(
                         packageName,
                         "viewport",
@@ -276,6 +515,13 @@ object ResourcesImplOverrideEngine {
             }
             return
         }
+        result = canonicalDisplayResult(
+            result,
+            stableTarget,
+            windowScoped,
+            ownPixelsMatchDisplay,
+            metrics,
+        ) ?: result
         val needsViewportUpdate =
             result.widthDp != originalWidthDp || result.heightDp != originalHeightDp ||
                     result.smallestWidthDp != originalSmallestWidthDp ||
@@ -287,13 +533,31 @@ object ResourcesImplOverrideEngine {
                 packageName, resolution, source, result, windowScoped
             )
         }
-        val applyToConfiguration = ViewportModePolicy.shouldApplyConfigurationOverride(
-            policy, store, packageName, resolution, needsViewportUpdate
-        )
-                && !usesAppProcessWindowMetrics
+        val applyToConfiguration = (
+                ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+                    packageName,
+                    ViewportModePolicy.shouldApplyConfigurationOverride(
+                        policy, store, packageName, resolution, needsViewportUpdate,
+                    ),
+                    windowScoped,
+                ) && !usesAppProcessWindowMetrics
+                ) || (runtimeOwnsViewport && windowScoped && !systemServerOwnsThisConfiguration)
+        if (systemMarkerSelection) {
+            val markerPixels = resolution.record?.virtualDisplayResult
+            emitGateMarker(
+                packageName,
+                "decision",
+                "buildId=${BuildConfig.DPIS_BUILD_ID},rawPx=" +
+                    "${markerPixels?.widthPx ?: -1}x${markerPixels?.heightPx ?: -1}," +
+                    "curPx=${originalWidthPixels}x${originalHeightPixels},tolerance=2," +
+                    "decision=$gateDecision,enteredApply=${gateDecision == "ALLOW" && applyToConfiguration}",
+            )
+        }
         val sharedResult =
             if (trustedDisplayVirtualTarget != null)
                 trustedDisplayVirtualTarget
+            else if (!windowScoped && observedInsetContent)
+                VirtualDisplayState.getForTarget(targetViewportWidth)
             else
                 VirtualDisplayPlan.derivePublishableResult(
                     originalWidthDp,
@@ -304,13 +568,13 @@ object ResourcesImplOverrideEngine {
                     sourceHeightPx,
                     result.smallestWidthDp
                 )
-        val publishableSharedResult = if (windowScoped) null else sharedResult
+        val publishableSharedResult = if (windowScoped || observedInsetContent) null else sharedResult
         val canPublishFromResourcesImpl =
             !usesWindowLikeBorrow && !usesAppProcessWindowMetrics && shouldPublishResourcesImplResult(
                 packageName,
                 resolution,
                 needsViewportUpdate
-            )
+            ) && !observedInsetContent
         if (canPublishFromResourcesImpl && publishableSharedResult != null) {
             val canPublishState = VirtualDisplayState.setUnlessDerivedFromTargetConfig(
                 publishableSharedResult, originalSmallestWidthDp, targetViewportWidth
@@ -365,17 +629,12 @@ object ResourcesImplOverrideEngine {
                         + ", inputMetricsHeightPx=" + originalHeightPixels
                         + ", metricsWidthPx=" + metrics.widthPixels
                         + ", metricsHeightPx=" + metrics.heightPixels)
-                if (logIfChanged(
-                        packageName + ":window-like-borrow",
-                        ("DPIS_VIEWPORT ResourcesImpl window-like borrow: widthDp="
-                                + config.screenWidthDp
-                                + ", heightDp=" + config.screenHeightDp
-                                + ", smallestWidthDp=" + config.smallestScreenWidthDp
-                                + ", metricsDensityDpi=" + metrics.densityDpi
-                                + ", metricsWidthPx=" + metrics.widthPixels
-                                + ", metricsHeightPx=" + metrics.heightPixels)
-                    )
-                ) {
+                if (logIfChanged(packageName + ":window-like-borrow") {
+                        "DPIS_VIEWPORT ResourcesImpl window-like borrow: widthDp=${config.screenWidthDp}, " +
+                            "heightDp=${config.screenHeightDp}, smallestWidthDp=${config.smallestScreenWidthDp}, " +
+                            "metricsDensityDpi=${metrics.densityDpi}, metricsWidthPx=${metrics.widthPixels}, " +
+                            "metricsHeightPx=${metrics.heightPixels}"
+                    }) {
                     RuntimeHotPathEvents.applied(
                         packageName,
                         "viewport",
@@ -407,22 +666,14 @@ object ResourcesImplOverrideEngine {
                         + ", inputMetricsHeightPx=" + originalHeightPixels
                         + ", metricsWidthPx=" + (if (metrics != null) metrics.widthPixels else -1)
                         + ", metricsHeightPx=" + (if (metrics != null) metrics.heightPixels else -1))
-                if (logIfChanged(
-                        packageName + ":stable-target",
-                        ("DPIS_VIEWPORT ResourcesImpl stable target: widthDp="
-                                + config.screenWidthDp
-                                + ", heightDp=" + config.screenHeightDp
-                                + ", smallestWidthDp=" + config.smallestScreenWidthDp
-                                + ", densityDpi " + originalDensityDpi
-                                + " -> " + config.densityDpi
-                                + ", metricsDensityDpi="
-                                + (if (metrics != null) metrics.densityDpi else -1)
-                                + ", metricsWidthPx="
-                                + (if (metrics != null) metrics.widthPixels else -1)
-                                + ", metricsHeightPx="
-                                + (if (metrics != null) metrics.heightPixels else -1))
-                    )
-                ) {
+                if (logIfChanged(packageName + ":stable-target") {
+                        "DPIS_VIEWPORT ResourcesImpl stable target: widthDp=${config.screenWidthDp}, " +
+                            "heightDp=${config.screenHeightDp}, smallestWidthDp=${config.smallestScreenWidthDp}, " +
+                            "densityDpi $originalDensityDpi -> ${config.densityDpi}, " +
+                            "metricsDensityDpi=${if (metrics != null) metrics.densityDpi else -1}, " +
+                            "metricsWidthPx=${if (metrics != null) metrics.widthPixels else -1}, " +
+                            "metricsHeightPx=${if (metrics != null) metrics.heightPixels else -1}"
+                    }) {
                     RuntimeHotPathEvents.applied(
                         packageName,
                         "viewport",
@@ -458,14 +709,32 @@ object ResourcesImplOverrideEngine {
             }
         }
         val modeLabel = if (applyToConfiguration) "config" else "metrics"
+        val scopeLabel = if (windowScoped) "window" else "display"
+        ResourcesLifecycleEvidence.record(
+            packageName,
+            "ResourcesImpl(after)",
+            resourceScope,
+            config,
+            metrics,
+            "wDp=" + result.widthDp + ",hDp=" + result.heightDp +
+                ",swDp=" + result.smallestWidthDp + ",dpi=" + result.densityDpi +
+                ",inset=" + observedInsetContent +
+                ",pixels=" + (publishableSharedResult?.let { it.widthPx.toString() + "x" + it.heightPx }
+                ?: "retained") +
+                ",reason=" + (resolution.reason ?: "none"),
+            scopeLabel,
+        )
         val detail = ("source=ResourcesImpl"
                 + ", mode=" + modeLabel
-                + ", scope=" + (if (windowScoped) "window" else "display")
+                + ", scope=" + scopeLabel
                 + ", widthDp=" + originalWidthDp + "->" + result.widthDp
                 + ", heightDp=" + originalHeightDp + "->" + result.heightDp
                 + ", smallestWidthDp=" + originalSmallestWidthDp + "->" + result.smallestWidthDp
                 + ", densityDpi=" + originalDensityDpi + "->" + result.densityDpi
-                + ", resolutionReason=" + (resolution.reason ?: "none")
+                + ", resolutionReason=" + (resolution.reason ?: "unknown")
+                + ", selectionSource=" + selection.source.name
+                + ", gateDecision=" + gateDecision
+                + ", enteredViewportApply=" + (gateDecision == "ALLOW" && applyToConfiguration)
                 + ", fontScale=" + fontScale.original + "->" + config.fontScale
                 + ", metricsDensityDpi=" + (if (metrics != null) metrics.densityDpi else -1)
                 + ", inputMetricsWidthPx=" + originalWidthPixels
@@ -473,23 +742,18 @@ object ResourcesImplOverrideEngine {
                 + ", metricsWidthPx=" + (if (metrics != null) metrics.widthPixels else -1)
                 + ", metricsHeightPx=" + (if (metrics != null) metrics.heightPixels else -1))
 
-        if (logIfChanged(
-                packageName + ":override",
-                ("DPIS_VIEWPORT ResourcesImpl (" + modeLabel + ") override: scope="
-                        + (if (windowScoped) "window" else "display")
-                        + ", widthDp "
-                        + originalWidthDp + " -> " + result.widthDp
-                        + ", heightDp " + originalHeightDp + " -> " + result.heightDp
-                        + ", smallestWidthDp " + originalSmallestWidthDp + " -> "
-                        + result.smallestWidthDp
-                        + ", resolution=" + describeResolution(resolution)
-                        + ", densityDpi " + originalDensityDpi + " -> " + result.densityDpi
-                        + ", fontScale " + fontScale.original + " -> " + config.fontScale
-                        + ", metricsDensityDpi=" + (if (metrics != null) metrics.densityDpi else -1)
-                        + ", metricsWidthPx=" + (if (metrics != null) metrics.widthPixels else -1)
-                        + ", metricsHeightPx=" + (if (metrics != null) metrics.heightPixels else -1))
-            )
-        ) {
+        if (logIfChanged(packageName + ":override") {
+                "DPIS_VIEWPORT ResourcesImpl ($modeLabel) override: scope=$scopeLabel, " +
+                    "widthDp $originalWidthDp -> ${result.widthDp}, " +
+                    "heightDp $originalHeightDp -> ${result.heightDp}, " +
+                    "smallestWidthDp $originalSmallestWidthDp -> ${result.smallestWidthDp}, " +
+                    "resolution=${describeResolution(resolution)}, " +
+                    "densityDpi $originalDensityDpi -> ${result.densityDpi}, " +
+                    "fontScale ${fontScale.original} -> ${config.fontScale}, " +
+                    "metricsDensityDpi=${if (metrics != null) metrics.densityDpi else -1}, " +
+                    "metricsWidthPx=${if (metrics != null) metrics.widthPixels else -1}, " +
+                    "metricsHeightPx=${if (metrics != null) metrics.heightPixels else -1}"
+            }) {
             RuntimeHotPathEvents.applied(
                 packageName,
                 "viewport",
@@ -497,19 +761,139 @@ object ResourcesImplOverrideEngine {
                 detail
             )
         }
+
     }
 
-    private fun logIfChanged(key: String?, message: String): Boolean {
-        if (key == null) {
-            DpisLog.i(message)
+    internal fun shouldAcceptDisplayResultForMetricsForTest(
+        result: ViewportOverride.Result?,
+        widthPixels: Int,
+        heightPixels: Int,
+    ): Boolean {
+        if (result == null || widthPixels <= 0 || heightPixels <= 0) return false
+        return abs(resultPixels(result).first - widthPixels) <= 2 &&
+                abs(resultPixels(result).second - heightPixels) <= 2
+    }
+
+    internal fun shouldRejectSystemMarkerForMetricsForTest(
+        reason: String?,
+        result: ViewportOverride.Result?,
+        widthPixels: Int,
+        heightPixels: Int,
+        publishedWidthPixels: Int? = null,
+        publishedHeightPixels: Int? = null,
+    ): Boolean = reason?.startsWith(ViewportTargetResolution.REASON_SYSTEM_MARKER) == true &&
+            result != null &&
+            if (publishedWidthPixels != null && publishedHeightPixels != null) {
+                abs(publishedWidthPixels - widthPixels) > 2 ||
+                        abs(publishedHeightPixels - heightPixels) > 2
+            } else {
+                !shouldAcceptDisplayResultForMetricsForTest(result, widthPixels, heightPixels)
+            }
+
+    /**
+     * A display-scoped system marker is only valid for the same physical
+     * rectangle that it published. VirtualDisplayState can temporarily carry
+     * an inset rectangle during startup, so it is not a sufficient authority
+     * for this check.
+     */
+    private fun systemMarkerPixelsMatchInput(
+        packageName: String?,
+        resolution: ViewportTargetResolution,
+        widthPixels: Int,
+        heightPixels: Int,
+    ): Boolean {
+        val record = resolution.record ?: return true
+        if (record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
+            !record.displayScoped()
+        ) {
             return true
         }
-        val previous = LAST_MESSAGES.put(key, message)
-        if (message != previous) {
-            DpisLog.i(message)
+        val published = record.virtualDisplayResult ?: return false
+        emitGateMarker(
+            packageName,
+            "entered",
+            "buildId=${BuildConfig.DPIS_BUILD_ID},rawMarkerW=${published.widthPx}," +
+                "rawMarkerH=${published.heightPx},curMetricsW=$widthPixels," +
+                "curMetricsH=$heightPixels,reason=${resolution.reason}",
+        )
+        return abs(published.widthPx - widthPixels) <= 2 &&
+            abs(published.heightPx - heightPixels) <= 2
+    }
+
+    private fun emitGateMarker(packageName: String?, stage: String, detail: String) {
+        val key = "$stage|$detail"
+        if (!GATE_MARKERS.add(key)) return
+        val routeName = "system_marker_gate_v2_$stage"
+        RuntimeEvents.recordStructured(packageName, "viewport", routeName, "probe", "I", detail)
+        DpisLog.i("DPIS_GATE_V2_${stage.uppercase()} $detail")
+    }
+
+    private fun resultPixels(result: ViewportOverride.Result): Pair<Int, Int> =
+        Pair(
+            kotlin.math.round(result.widthDp * (result.densityDpi / 160f)).toInt(),
+            kotlin.math.round(result.heightDp * (result.densityDpi / 160f)).toInt(),
+        )
+
+    private fun canonicalDisplayResult(
+        result: ViewportOverride.Result?,
+        stableTarget: VirtualDisplayOverride.Result?,
+        windowScoped: Boolean,
+        ownPixelsMatchDisplay: Boolean,
+        metrics: DisplayMetrics?,
+    ): ViewportOverride.Result? {
+        if (result == null || windowScoped || !ownPixelsMatchDisplay ||
+            stableTarget == null || metrics == null ||
+            abs(metrics.widthPixels - stableTarget.widthPx) > 2 ||
+            abs(metrics.heightPixels - stableTarget.heightPx) > 2 ||
+            result.widthDp != stableTarget.widthDp ||
+            result.smallestWidthDp != stableTarget.smallestWidthDp ||
+            result.densityDpi != stableTarget.densityDpi ||
+            abs(result.heightDp - stableTarget.heightDp) > 1
+        ) {
+            return result
+        }
+        return ViewportOverride.Result(
+            stableTarget.widthDp,
+            stableTarget.heightDp,
+            stableTarget.smallestWidthDp,
+            stableTarget.densityDpi,
+        )
+    }
+    private fun logIfChanged(key: String?, message: () -> String): Boolean {
+        if (key == null) {
+            DpisLog.i(message())
+            return true
+        }
+        val rendered = message()
+        val previous = LAST_MESSAGES.put(key, rendered)
+        if (rendered != previous) {
+            DpisLog.i(rendered)
             return true
         }
         return false
+    }
+
+    /** Preserve a published relative display width for a shorter window callback. */
+    private fun resolveWindowLikeBorrowResult(
+        config: Configuration?,
+        resolution: ViewportTargetResolution?,
+        windowScoped: Boolean,
+    ): ViewportOverride.Result? {
+        if (config == null || windowScoped || resolution?.record?.viewportResult == null ||
+            !resolution.spec.isRelativeScale
+        ) return null
+        val displayResult = resolution.record.viewportResult
+        val matchesTargetWidth = config.screenWidthDp == displayResult.widthDp &&
+            config.smallestScreenWidthDp == displayResult.smallestWidthDp
+        val shorterThanDisplay = config.screenHeightDp > 0 &&
+            config.screenHeightDp < displayResult.heightDp
+        if (!matchesTargetWidth || !shorterThanDisplay) return null
+        return ViewportOverride.Result(
+            config.screenWidthDp,
+            config.screenHeightDp,
+            config.smallestScreenWidthDp,
+            displayResult.densityDpi,
+        )
     }
 
     private fun applyScaledDensityIfChanged(
@@ -547,7 +931,7 @@ object ResourcesImplOverrideEngine {
         resolution: ViewportTargetResolution?,
         needsViewportUpdate: Boolean
     ): Boolean {
-        if (resolution == null || resolution.spec == null || !resolution.spec.isEnabled) {
+        if (resolution == null || !resolution.spec.isEnabled) {
             return false
         }
         if (resolution.isAppProcessDisplayBorrowTarget
@@ -565,43 +949,40 @@ object ResourcesImplOverrideEngine {
         packageName: String?,
         config: Configuration,
         resolution: ViewportTargetResolution,
+        metrics: DisplayMetrics?,
     ): Boolean {
-        if (config.screenWidthDp <= 0 || config.screenHeightDp <= 0) {
+        if (config.screenWidthDp <= 0 || config.screenHeightDp <= 0 ||
+            metrics == null || metrics.widthPixels <= 0 || metrics.heightPixels <= 0
+        ) {
             return false
         }
         val reference = ViewportConfigurationScope.publishedRelativeResult(packageName, resolution)
+            ?: resolution.record?.viewportResult
             ?: return false
+        val displayDensity = reference.densityDpi
+        if (displayDensity > 0) {
+            val publishedDisplayWidthPx =
+                (reference.widthDp * displayDensity / 160f).roundToInt()
+            val publishedDisplayHeightPx =
+                (reference.heightDp * displayDensity / 160f).roundToInt()
+            if (abs(metrics.widthPixels - publishedDisplayWidthPx) <= 2 &&
+                metrics.heightPixels < publishedDisplayHeightPx
+            ) {
+                return false
+            }
+        }
+        val display = VirtualDisplayState.get()
+        if (display != null &&
+            abs(metrics.widthPixels - display.widthPx) <= 2 &&
+            metrics.heightPixels < display.heightPx
+        ) {
+            return false
+        }
         return ViewportConfigurationScope.isDifferentDisplayAspect(
             config.screenWidthDp,
             config.screenHeightDp,
             reference.widthDp,
             reference.heightDp,
-        )
-    }
-
-    private fun resolveWindowLikeBorrowResult(
-        config: Configuration?,
-        resolution: ViewportTargetResolution?,
-        windowScoped: Boolean
-    ): ViewportOverride.Result? {
-        if (config == null || windowScoped
-            || resolution == null || resolution.record == null || resolution.record.viewportResult == null || resolution.spec == null || !resolution.spec.isRelativeScale
-        ) {
-            return null
-        }
-        val displayResult = resolution.record.viewportResult
-        val matchesTargetWidth = config.screenWidthDp == displayResult.widthDp
-                && config.smallestScreenWidthDp == displayResult.smallestWidthDp
-        val shorterThanDisplay = config.screenHeightDp > 0
-                && config.screenHeightDp < displayResult.heightDp
-        if (!matchesTargetWidth || !shorterThanDisplay) {
-            return null
-        }
-        return ViewportOverride.Result(
-            config.screenWidthDp,
-            config.screenHeightDp,
-            config.smallestScreenWidthDp,
-            displayResult.densityDpi
         )
     }
 

@@ -36,6 +36,7 @@ object HookCallback {
         val configuration: Configuration?,
         val frame: Rect?,
         val displayInfo: Any?,
+        val actualWindowBounds: Rect?,
     )
 
     @JvmStatic
@@ -185,7 +186,7 @@ object HookCallback {
                 return chain.proceed()
             }
             val before = capture(contextObject, contextArgs)
-            val preEnvironment = resolveTarget(packageName, before, before, config)
+            val preEnvironment = resolveTarget(packageName, before, before, config, targetUserId)
             if (MutationPolicy.shouldApplyPreProceedMutations(entryName)) {
                 val applyEnvironment = RelativeViewport.resolveMarkerGatedEnvironment(
                     entryName,
@@ -194,6 +195,8 @@ object HookCallback {
                     before.displayInfo,
                     preEnvironment,
                     config,
+                    targetUserId,
+                    before.actualWindowBounds,
                 )
                 var changed = EnvironmentWrite.apply(
                     entryName,
@@ -217,7 +220,7 @@ object HookCallback {
             result = chain.proceed()
             proceeded = true
             val after = capture(contextObject, contextArgs)
-            val environment = resolveTarget(packageName, before, after, config)
+            val environment = resolveTarget(packageName, before, after, config, targetUserId)
             val effectiveEnvironment = afterEnvironment(preEnvironment, environment)
             if (EntryRoute.isConfigDispatch(entryName)) {
                 EnvironmentWrite.applyConfigDispatch(
@@ -256,7 +259,10 @@ object HookCallback {
                     after.displayInfo,
                     effectiveEnvironment,
                     config,
+                    targetUserId,
+                    after.actualWindowBounds ?: before.actualWindowBounds,
                 )
+
                 val viewportAllowed = applyEnvironment != null &&
                         ConfigSelection.hasSystemServerViewportOverride(config) &&
                         MutationPolicy.shouldApplyMutationField(
@@ -378,6 +384,7 @@ object HookCallback {
         SnapshotProbe.configuration(self, args),
         SnapshotProbe.frame(self, args),
         SnapshotProbe.displayInfo(self, args),
+        SnapshotProbe.windowBounds(self, args),
     )
 
     private fun resolveTarget(
@@ -385,6 +392,7 @@ object HookCallback {
         before: Captured,
         after: Captured,
         config: PerAppDisplayConfig,
+        targetUserId: Int,
     ): PerAppDisplayEnvironment? {
         if (!ConfigSelection.hasSystemServerViewportOverride(config)) {
             return null
@@ -393,9 +401,16 @@ object HookCallback {
         val frame = after.frame ?: before.frame
         val widthPx = DisplayPixels.widthPx(configuration, frame)
         val heightPx = DisplayPixels.heightPx(configuration, frame)
+        val actualWindowBounds = after.actualWindowBounds ?: before.actualWindowBounds
         if (config.targetViewportSpec.isRelativeScale()) {
             return RelativeViewport.resolve(
-                packageName, configuration, widthPx, heightPx, config,
+                packageName,
+                configuration,
+                widthPx,
+                heightPx,
+                config,
+                targetUserId,
+                actualWindowBounds,
             )
         }
         return PerAppDisplayOverrideCalculator.calculate(

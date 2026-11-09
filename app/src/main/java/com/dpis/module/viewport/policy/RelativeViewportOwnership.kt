@@ -10,6 +10,66 @@ import kotlin.math.round
 
 /** Identifies relative viewport configurations owned by system_server. */
 object RelativeViewportOwnership {
+    /** Marker-derived ownership snapshot shared across one Resources callback. */
+    data class OwnershipContext(
+        val record: ViewportRuntimeMarkerBridge.MarkerRecord?,
+    ) {
+        val systemServerOwned: Boolean
+            get() = record?.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER
+    }
+
+    @JvmStatic
+    fun resolveContext(
+        store: DpisConfigStore?,
+        packageName: String?,
+        policy: HookRuntimePolicy? = null,
+    ): OwnershipContext = OwnershipContext(relativeResult(store, packageName, policy))
+
+    @JvmStatic
+    fun shouldDefer(
+        context: OwnershipContext,
+        packageName: String?,
+        config: Configuration?,
+    ): Boolean {
+        if (!context.systemServerOwned || belongsToActiveWindow(packageName, config)) return false
+        if (alreadyCarriesRelativeResult(context, config) &&
+            WindowBoundsState.isWindowScopedForConfiguration(packageName, config) &&
+            !WindowBoundsState.matchesWindowConfiguration(packageName, config)
+        ) return false
+        return configurationCarriesPublishedResultDimensions(context, config) ||
+            alreadyCarriesRelativeResult(context, config)
+    }
+
+    @JvmStatic
+    fun metricsCarryRelativeResult(
+        context: OwnershipContext,
+        densityDpi: Int,
+        widthPixels: Int,
+        heightPixels: Int,
+    ): Boolean {
+        val record = context.record ?: return false
+        if (densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0 ||
+            record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
+            record.resultDensityDpi != densityDpi
+        ) return false
+        return pixelsMatchPublishedResult(
+            pixelsFor(record.resultWidthDp, record.resultDensityDpi), widthPixels,
+        ) && pixelsMatchPublishedResult(
+            pixelsFor(record.resultHeightDp, record.resultDensityDpi), heightPixels,
+        )
+    }
+
+    @JvmStatic
+    fun hasPendingSystemServerDisplayResult(
+        context: OwnershipContext,
+        config: Configuration?,
+    ): Boolean {
+        if (config == null || ViewportConfigurationScope.isWindowScoped(config)) return false
+        val record = context.record ?: return false
+        return record.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+            !matchesPublishedResultDimensions(record, config)
+    }
+
     @JvmStatic
     fun shouldDefer(store: DpisConfigStore?, packageName: String?): Boolean =
         shouldDefer(store, packageName, store?.isSystemServerHooksEnabled() == true)
@@ -117,27 +177,95 @@ object RelativeViewportOwnership {
         return if (followsPublishedWidth) record.resultDensityDpi else localDensityDpi
     }
 
+    fun publishedMetricsDensityDpi(
+        context: OwnershipContext,
+        config: Configuration?,
+        localDensityDpi: Int,
+    ): Int {
+        val record = context.record ?: return localDensityDpi
+        if (record.resultDensityDpi <= 0 || localDensityDpi == record.resultDensityDpi) {
+            return localDensityDpi
+        }
+        val followsPublishedWidth = config != null &&
+            (config.screenWidthDp == record.resultWidthDp ||
+                config.smallestScreenWidthDp == record.resultSmallestWidthDp)
+        return if (followsPublishedWidth) record.resultDensityDpi else localDensityDpi
+    }
+
     /**
      * Display metrics stay untouched only when their density is already the
      * relative result. Physical metrics are still rewritten once.
      */
+    fun systemServerWindowMetricsTargetDpi(
+        store: DpisConfigStore?,
+        packageName: String?,
+        densityDpi: Int,
+        widthPixels: Int,
+        heightPixels: Int,
+        policy: HookRuntimePolicy? = null,
+    ): Int? {
+        if (densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0) return null
+        val record = relativeResult(store, packageName, policy) ?: return null
+        if (record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
+            record.resultDensityDpi <= 0
+        ) {
+            return null
+        }
+        val windowBounds = WindowBoundsState.currentWindowBounds(packageName) ?: return null
+        if (windowBounds.width != widthPixels || windowBounds.height != heightPixels) {
+            return null
+        }
+        if (metricsCarryRelativeResult(
+                store,
+                packageName,
+                densityDpi,
+                widthPixels,
+                heightPixels,
+                policy,
+            )
+        ) {
+            return null
+        }
+        return record.resultDensityDpi
+    }
+
+    fun hasPendingSystemServerDisplayResult(
+        store: DpisConfigStore?,
+        packageName: String?,
+        config: Configuration?,
+    ): Boolean {
+        if (config == null || ViewportConfigurationScope.isWindowScoped(config)) return false
+        val record = relativeResult(store, packageName) ?: return false
+        if (record.scope != ViewportSourceSnapshot.SCOPE_DISPLAY) return false
+        return !matchesPublishedResultDimensions(record, config)
+    }
+
     fun metricsCarryRelativeResult(
         store: DpisConfigStore?,
         packageName: String?,
         densityDpi: Int,
         widthPixels: Int,
         heightPixels: Int,
+        policy: HookRuntimePolicy? = null,
     ): Boolean {
         if (densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0) return false
-        val record = relativeResult(store, packageName) ?: return false
+        val record = relativeResult(store, packageName, policy) ?: return false
         if (record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
             record.resultDensityDpi != densityDpi
         ) {
             return false
         }
-        return pixelsFor(record.resultWidthDp, record.resultDensityDpi) == widthPixels &&
-            pixelsFor(record.resultHeightDp, record.resultDensityDpi) == heightPixels
+        return pixelsMatchPublishedResult(
+            pixelsFor(record.resultWidthDp, record.resultDensityDpi),
+            widthPixels,
+        ) && pixelsMatchPublishedResult(
+            pixelsFor(record.resultHeightDp, record.resultDensityDpi),
+            heightPixels,
+        )
     }
+
+    private fun pixelsMatchPublishedResult(expected: Int, actual: Int): Boolean =
+        expected > 0 && actual > 0 && kotlin.math.abs(expected - actual) <= 2
 
     @JvmStatic
     fun shouldDefer(
@@ -174,7 +302,7 @@ object RelativeViewportOwnership {
         config: Configuration?,
     ): Boolean {
         if (!alreadyCarriesRelativeResult(store, packageName, config)) return false
-        if (!WindowBoundsState.hasActiveWindow(packageName)) return false
+        if (!WindowBoundsState.isWindowScopedForConfiguration(packageName, config)) return false
         return !WindowBoundsState.matchesWindowConfiguration(packageName, config)
     }
 
@@ -192,6 +320,11 @@ object RelativeViewportOwnership {
         val record = relativeResult(store, packageName) ?: return false
         return matchesPublishedResultDimensions(record, config)
     }
+
+    private fun configurationCarriesPublishedResultDimensions(
+        context: OwnershipContext,
+        config: Configuration?,
+    ): Boolean = context.record?.let { matchesPublishedResultDimensions(it, config) } == true
 
     private fun matchesPublishedResultDimensions(
         record: ViewportRuntimeMarkerBridge.MarkerRecord,
@@ -231,6 +364,9 @@ object RelativeViewportOwnership {
         if (config == null) return false
         if (ViewportConfigurationScope.isWindowScoped(config)) return true
         if (WindowBoundsState.matchesWindowConfiguration(packageName, config)) return true
+        if (!WindowBoundsState.hasActiveWindow(packageName) &&
+            WindowBoundsState.isWindowScopedForConfiguration(packageName, config)
+        ) return true
         if (!WindowBoundsState.hasActiveWindow(packageName)) return false
         if (config.densityDpi <= 0 || config.screenWidthDp <= 0 || config.screenHeightDp <= 0) {
             return false
@@ -262,20 +398,49 @@ object RelativeViewportOwnership {
         ) == record.resultSignature
     }
 
+    private fun alreadyCarriesRelativeResult(
+        context: OwnershipContext,
+        config: Configuration?,
+    ): Boolean {
+        if (config == null) return false
+        val record = context.record ?: return false
+        val scope = if (ViewportConfigurationScope.isWindowScoped(config)) {
+            ViewportSourceSnapshot.SCOPE_WINDOW
+        } else {
+            ViewportSourceSnapshot.SCOPE_DISPLAY
+        }
+        return ViewportRuntimeMarkerBridge.configurationSignature(
+            config.screenWidthDp,
+            config.screenHeightDp,
+            config.smallestScreenWidthDp,
+            config.densityDpi,
+            scope,
+        ) == record.resultSignature
+    }
+
     private fun relativeResult(
         store: DpisConfigStore?,
         packageName: String?,
+        policy: HookRuntimePolicy? = null,
     ): ViewportRuntimeMarkerBridge.MarkerRecord? {
         if (store == null || packageName.isNullOrEmpty()) return null
         val spec = store.getTargetViewportSpec(packageName)
-        if (!spec.isRelativeScale) return null
+        if (!spec.isRelativeScale() ||
+            EffectiveModeResolver.resolveViewportMode(
+                store.getTargetViewportApplyMode(packageName),
+                policy?.systemServerHooksEnabled ?: store.isSystemServerHooksEnabled(),
+            ) != ViewportApplyMode.SYSTEM
+        ) return null
         val marker = ViewportRuntimeMarkerBridge.read(
             packageName,
             spec.fingerprint(),
             RuntimeClock.crossProcessMarkerMillis(),
         )
         val record = marker.record
-        if (!marker.hit || record == null || record.resultDensityDpi <= 0) return null
+        if (!marker.hit || record == null ||
+            record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
+            record.resultDensityDpi <= 0
+        ) return null
         return record
     }
 }

@@ -394,13 +394,6 @@ object HookLog {
                 // Diagnostic bridge output must not affect hook behavior.
             }
         }
-        RuntimeTransport.record(
-            "runtime",
-            "system_server",
-            stage,
-            packageName,
-            message,
-        )
     }
 
     @JvmStatic

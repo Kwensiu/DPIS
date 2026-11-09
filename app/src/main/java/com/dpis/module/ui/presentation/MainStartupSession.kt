@@ -261,6 +261,7 @@ class MainStartupSession(
     fun onResume() {
         hostWiringSession.toolsWorkspace?.onResume()
         hostWiringSession.settingsWorkspaceSession?.onResume()
+        feedbackDiagnostic?.onDpisForegroundResumed()
     }
 
     fun onStop() {

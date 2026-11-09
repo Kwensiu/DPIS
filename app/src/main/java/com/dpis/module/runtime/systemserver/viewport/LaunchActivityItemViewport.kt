@@ -1,8 +1,11 @@
 package com.dpis.module.runtime.systemserver.viewport
 
 import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.Process
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.PerAppDisplayOverrideCalculator
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -23,12 +26,14 @@ object LaunchActivityItemViewport {
         widthPx: Int,
         heightPx: Int,
         config: PerAppDisplayConfig?,
+        userId: Int? = null,
+        actualWindowBounds: Rect? = null,
     ): PerAppDisplayEnvironment? {
         if (baseConfiguration == null || config == null) {
             return null
         }
         val alreadyApplied = alreadyAppliedRelativeScale(
-            packageName, baseConfiguration, widthPx, heightPx, config,
+            packageName, baseConfiguration, widthPx, heightPx, config, userId, actualWindowBounds,
         )
         if (alreadyApplied != null) {
             return alreadyApplied
@@ -47,6 +52,8 @@ object LaunchActivityItemViewport {
             baseConfiguration,
             environment,
             config,
+            userId,
+            actualWindowBounds,
         )
     }
 
@@ -86,13 +93,20 @@ object LaunchActivityItemViewport {
         widthPx: Int,
         heightPx: Int,
         config: PerAppDisplayConfig?,
+        userId: Int? = null,
+        actualWindowBounds: Rect? = null,
     ): PerAppDisplayEnvironment? {
         if (packageName == null || configuration == null || config == null ||
             !config.targetViewportSpec.isRelativeScale()
         ) {
             return null
         }
-        val scope = if (ViewportConfigurationScope.isWindowScoped(configuration)) {
+        val scope = if (ViewportConfigurationScope.isWindowScoped(
+                configuration,
+                null,
+                actualWindowBounds,
+            )
+        ) {
             ViewportSourceSnapshot.SCOPE_WINDOW
         } else {
             ViewportSourceSnapshot.SCOPE_DISPLAY
@@ -101,7 +115,15 @@ object LaunchActivityItemViewport {
             packageName,
             config.targetViewportSpec.fingerprint(),
             RuntimeClock.crossProcessMarkerMillis(),
+            userId ?: currentUserId(),
         )
+        if (!markerResultMatchesPixels(marker, widthPx, heightPx)) {
+            // A persisted marker may outlive a window/display transition. Do
+            // not treat an impossible result (for example 299x658@650 for a
+            // 1080x2376 display) as already applied; that would dispatch a
+            // wrong configuration and force a visible second relaunch.
+            return null
+        }
         if (RelativeViewport.isAlreadyApplied(configuration, scope, marker)) {
             return environmentKeepingCurrentDp(configuration, widthPx, heightPx)
         }
@@ -115,6 +137,29 @@ object LaunchActivityItemViewport {
             return environmentKeepingCurrentDp(configuration, widthPx, heightPx)
         }
         return null
+    }
+
+    private fun markerResultMatchesPixels(
+        marker: ViewportRuntimeMarkerBridge.ParseResult?,
+        widthPx: Int,
+        heightPx: Int,
+    ): Boolean {
+        val record = marker?.record ?: return true
+        if (!marker.hit || record.resultWidthDp <= 0 || record.resultHeightDp <= 0 ||
+            record.resultDensityDpi <= 0 || widthPx <= 0 || heightPx <= 0
+        ) {
+            return true
+        }
+        val expectedWidth = (record.resultWidthDp * record.resultDensityDpi / 160f).roundToInt()
+        val expectedHeight = (record.resultHeightDp * record.resultDensityDpi / 160f).roundToInt()
+        return kotlin.math.abs(expectedWidth - widthPx) <= 2 &&
+            kotlin.math.abs(expectedHeight - heightPx) <= 2
+    }
+
+    private fun currentUserId(): Int = try {
+        PackageUidResolver.userIdFromUid(Process.myUid()) ?: 0
+    } catch (_: RuntimeException) {
+        0
     }
 
     private fun configurationForPhysicalDisplay(

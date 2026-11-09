@@ -16,6 +16,7 @@ import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.display.DisplayHookInstaller
 import com.dpis.module.runtime.font.ForceTextSizeHookRuntime
 import com.dpis.module.runtime.font.PaintTextSizeFallbackHookInstaller
@@ -111,6 +112,15 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                     + ", targetViewportSpec=" + plan.targetViewportSpec
                     + ", targetFontScalePercent=" + plan.targetFontScalePercent
                     + ", targetTypefaceId=" + plan.targetTypefaceId)
+        )
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            plan.targetViewportSpec,
+            plan.targetViewportMode,
+            plan.targetFontScalePercent,
+            plan.targetFontMode,
+            plan.viewportEnabled,
+            store.isSystemServerHooksEnabled(),
         )
         val resourceHooksNeeded = plan.viewportEnabled
                 || (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))

@@ -8,6 +8,7 @@ import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.display.DisplayHookInstaller
 import com.dpis.module.runtime.font.ActivityThreadFontHookInstaller
@@ -22,6 +23,7 @@ import com.dpis.module.runtime.hookapi.ModernApiCapabilities
 import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
+import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller
 import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
 import com.dpis.module.runtime.resources.ResourcesProbeHookInstaller
@@ -32,6 +34,9 @@ import com.dpis.module.runtime.window.WindowManagerProbeHookInstaller
 import com.dpis.module.runtime.window.WindowMetricsHookInstaller
 import com.dpis.module.runtime.window.WindowSessionProbeHookInstaller
 import com.dpis.module.viewport.AppProcessViewportStateSeeder
+import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportRuntimeRecord
+import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import io.github.libxposed.api.XposedInterface
 
 object AppProcessHookInstaller {
@@ -68,6 +73,15 @@ object AppProcessHookInstaller {
         val debugOverride = resolveDebugFontOverrideForPackage(packageName)
         val runtimePolicy = policy
         val plan = packagePlan.buildExecutionPlan(requireNotNull(runtimePolicy), debugOverride)
+        val confirmedSystemViewportOwnership =
+            hasConfirmedSystemViewportOwnership(packageName, store, policy, plan)
+        val runtimeSnapshot = ProcessRuntimeSnapshotRegistry.install(
+            packageName,
+            packagePlan.targetViewportSpec,
+            packagePlan.targetFontScalePercent,
+            plan,
+            confirmedSystemViewportOwnership,
+        )
         DpisLog.i(
             "DPIS_FONT app hook plan: package=" + packageName +
                     ", " + RuntimeDiagnosticLogFingerprint.field() +
@@ -75,6 +89,9 @@ object AppProcessHookInstaller {
                     ", fontMode=" + packagePlan.targetFontMode +
                     ", resolvedFontMode=" + plan.resolvedFontMode +
                     ", resolvedViewportMode=" + plan.resolvedViewportMode +
+                    ", runtimeGeneration=" + runtimeSnapshot?.generation +
+                    ", viewportOwner=" + runtimeSnapshot?.viewport?.owner +
+                    ", fontConfigOwner=" + runtimeSnapshot?.font?.configurationOwner +
                     ", domain=" + plan.fontDomainPlan.reason +
                     ", flutterSettings=" + plan.flutterSettingsEnabled +
                     ", hyperOsNativeFlutter=" + plan.hyperOsNativeFlutterEnabled +
@@ -92,7 +109,7 @@ object AppProcessHookInstaller {
             installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId)
             HyperOsFlutterFontHookInstaller.installTypefaceProbe(xposed, packageName, store)
         }
-        if (plan.viewportEnabled) {
+        if (plan.viewportEnabled && !confirmedSystemViewportOwnership) {
             AppProcessViewportStateSeeder.seedDisplayBaseline(
                 packageName,
                 packagePlan.targetViewportSpec,
@@ -101,7 +118,14 @@ object AppProcessHookInstaller {
             )
         }
         WebApkRuntimeOwnerBridge.installLifecycleHooks(xposed, packageName, apiCapabilities)
-        installFromPlan(xposed, packageName, store, policy, plan, apiCapabilities)
+        installFromPlan(
+            xposed,
+            packageName,
+            store,
+            policy,
+            plan,
+            apiCapabilities,
+        )
         if (plan.probeHooksRequested) {
             DpisLog.i(
                 "hooks installed (full): viewportEnabled=" + plan.viewportEnabled +
@@ -261,6 +285,13 @@ object AppProcessHookInstaller {
                 plan.hookDomainSource,
             )
         }
+        // A confirmed system-server result owns the display, not every later
+        // Activity Resources object. Keep the app-process resource hooks alive
+        // so a smaller flexible-window configuration can still be projected
+        // locally without publishing another display marker.
+        // Font-only Resources hooks must not enter the viewport resolver. The
+        // font configuration/metrics paths remain installed independently.
+        val viewportHandlingEnabled = plan.viewportEnabled
         if (plan.resourcesHooksEnabled) {
             if (plan.resourcesWriteHooksEnabled) {
                 ResourcesManagerHookInstaller.install(
@@ -269,6 +300,7 @@ object AppProcessHookInstaller {
                     store,
                     policy,
                     apiCapabilities,
+                    viewportHandlingEnabled,
                 )
             } else {
                 DpisLog.i("Resources write hooks skipped: package=$packageName")
@@ -288,6 +320,7 @@ object AppProcessHookInstaller {
                     store,
                     policy,
                     apiCapabilities,
+                    viewportHandlingEnabled,
                 )
             }
             if (!plan.resourcesReadHooksEnabled) {
@@ -304,7 +337,11 @@ object AppProcessHookInstaller {
                     packageName,
                     store,
                     policy,
-                    plan.resourcesReadPolicy,
+                    plan.resourcesReadPolicy.copy(
+                        viewportHandlingEnabled =
+                            plan.resourcesReadPolicy.viewportHandlingEnabled &&
+                                viewportHandlingEnabled,
+                    ),
                     apiCapabilities,
                 )
             }
@@ -337,16 +374,16 @@ object AppProcessHookInstaller {
         if (plan.webViewTextZoomEnabled) {
             WebViewFontHookInstaller.install(xposed, packageName, store, apiCapabilities)
         }
-        if (!isViewportDisplaySupplementDisabled(packageName)) {
+        if (shouldInstallAppProcessViewportObservationHooks(plan, packageName)) {
             // Keep 102 replaceable anchors for the small viewport supplement hooks.
             // Recording window bounds is required in system mode: system_server
             // copies the display result onto a smaller window, and the app
             // process needs those pixels to restore the window height. Frame
             // replacement stays off, so the rect itself remains system-owned.
-            // Display metrics still have to be installed: React Native copies
-            // Display.getRealMetrics density for drawing and Resources
-            // scaledDensity for measuring, and leaves the text clipped when
-            // those two differ.
+            // Display metrics still have to be installed for the fallback route:
+            // React Native copies Display.getRealMetrics density for drawing and
+            // Resources scaledDensity for measuring, and leaves the text clipped
+            // when those two differ.
             if (shouldInstallAppProcessViewportHooks(plan)) {
                 WindowMetricsHookInstaller.install(xposed, packageName)
                 DisplayHookInstaller.install(xposed, packageName, store)
@@ -363,9 +400,49 @@ object AppProcessHookInstaller {
     }
 
     @JvmStatic
+    fun shouldKeepConfirmedSystemViewportHooksForTest(
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+        plan: HookExecutionPlan?,
+    ): Boolean = hasConfirmedSystemViewportOwnership(packageName, store, policy, plan)
+
+    private fun hasConfirmedSystemViewportOwnership(
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+        plan: HookExecutionPlan?,
+    ): Boolean {
+        if (packageName.isNullOrBlank() || store == null || plan == null ||
+            plan.resolvedViewportMode != ViewportApplyMode.SYSTEM ||
+            !(policy?.systemServerHooksEnabled ?: true)
+        ) {
+            return false
+        }
+        val targetSpec = store.getTargetViewportSpec(packageName)
+        if (!targetSpec.isEnabled()) return false
+        val marker = ViewportRuntimeMarkerBridge.read(
+            packageName,
+            targetSpec.fingerprint(),
+            RuntimeClock.crossProcessMarkerMillis(),
+        )
+        val record = marker.record
+        return marker.hit && record != null &&
+            record.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
+            record.resultWidthDp > 0 && record.resultHeightDp > 0 &&
+            record.resultDensityDpi > 0
+    }
+
+    @JvmStatic
     fun shouldInstallAppProcessViewportSupplementHooksForTest(plan: HookExecutionPlan?): Boolean {
         return shouldInstallAppProcessViewportHooks(plan)
     }
+
+    @JvmStatic
+    fun shouldInstallAppProcessViewportObservationHooksForTest(
+        plan: HookExecutionPlan?,
+        packageName: String?,
+    ): Boolean = shouldInstallAppProcessViewportObservationHooks(plan, packageName)
 
     @JvmStatic
     fun shouldInstallDisplayMetricsHooksForTest(plan: HookExecutionPlan?): Boolean {
@@ -378,8 +455,16 @@ object AppProcessHookInstaller {
     }
 
     private fun shouldInstallAppProcessViewportHooks(plan: HookExecutionPlan?): Boolean {
-        return plan != null && plan.viewportEnabled
+        return plan != null &&
+            plan.viewportEnabled &&
+            plan.resolvedViewportMode == ViewportApplyMode.SYSTEM
     }
+
+    private fun shouldInstallAppProcessViewportObservationHooks(
+        plan: HookExecutionPlan?,
+        packageName: String?,
+    ): Boolean = !isViewportDisplaySupplementDisabled(packageName) &&
+        shouldInstallAppProcessViewportHooks(plan)
 
     private fun shouldInstallResourcesImplHook(plan: HookExecutionPlan?): Boolean {
         return plan != null && (plan.resourcesWriteHooksEnabled || plan.resourcesImplHookEnabled)

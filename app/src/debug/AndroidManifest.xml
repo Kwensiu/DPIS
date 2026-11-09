@@ -1,7 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <!-- Internal automation entry point; the activity still requires the debug token. -->
+        <activity
+            android:name=".diagnostics.DiagnosticAutomationActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            tools:replace="android:exported" />
+        <receiver
+            android:name=".diagnostics.DiagnosticAutomationMarkerReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.dpis.module.action.AUTOMATION_WORKLOAD_START" />
+                <action android:name="com.dpis.module.action.AUTOMATION_WORKLOAD_END" />
+                <action android:name="com.dpis.module.action.AUTOMATION_DIAGNOSTIC_STOP" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".DebugConfigActivity"
             android:excludeFromRecents="true"

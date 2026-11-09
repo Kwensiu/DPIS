@@ -67,7 +67,9 @@ object DisplayManagerInfo {
             displayInfo,
             environment,
             config,
+            userId,
         )
+
         if (!EnvironmentWrite.applyDisplayInfo(displayInfo, applyEnvironment)) {
             if (DpisLog.isLoggingEnabled()) {
                 HookLog.logMutationOutcome(

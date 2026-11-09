@@ -5,6 +5,12 @@ import java.lang.reflect.Method
 import java.util.Locale
 
 object ViewportPropertyBridge {
+    private val SYSTEM_PROPERTY_GET_METHOD: Method? by lazy {
+        runCatching {
+            Class.forName("android.os.SystemProperties")
+                .getDeclaredMethod("get", String::class.java, String::class.java)
+        }.getOrNull()
+    }
     private const val PROPERTY_PREFIX = "debug.dpis.vp."
     private const val TARGET_TYPE_PROPERTY_PREFIX = "debug.dpis.vptype."
     private const val SCALE_PROPERTY_PREFIX = "debug.dpis.vpscale."
@@ -139,10 +145,7 @@ object ViewportPropertyBridge {
     )
 
     private fun readSystemProperty(key: String): String = try {
-        val systemProperties = Class.forName("android.os.SystemProperties")
-        val getMethod: Method =
-            systemProperties.getDeclaredMethod("get", String::class.java, String::class.java)
-        val value = getMethod.invoke(null, key, "")
+        val value = SYSTEM_PROPERTY_GET_METHOD?.invoke(null, key, "")
         return value as? String ?: ""
     } catch (_: Throwable) {
         ""

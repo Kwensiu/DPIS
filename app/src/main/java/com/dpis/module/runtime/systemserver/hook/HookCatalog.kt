@@ -77,4 +77,10 @@ object HookCatalog {
 
     @JvmStatic
     fun methodHookSpecs(): Array<HookSpec> = METHOD_HOOK_SPECS.clone()
+
+    @JvmStatic
+    fun findByHookId(id: String): HookSpec? =
+        (arrayOf(LAUNCH_ACTIVITY_ITEM) + METHOD_HOOK_SPECS).firstOrNull { spec ->
+            id.startsWith(spec.hookIdPrefix + "_")
+        }
 }

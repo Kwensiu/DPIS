@@ -245,6 +245,13 @@ class MutationPolicyTest {
             densityDpi = 480
         }
         assertTrue(RelativeViewport.canReuseCompleteMarkerResult(portrait, marker))
+        assertFalse(
+            RelativeViewport.canReuseCompleteMarkerResult(
+                portrait,
+                marker,
+                ViewportSourceSnapshot.SCOPE_WINDOW,
+            )
+        )
         assertFalse(RelativeViewport.canReuseCompleteMarkerResult(landscape, marker))
     }
 

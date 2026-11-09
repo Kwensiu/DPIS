@@ -4,6 +4,10 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.hooks.FontRouteDecision
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.EffectiveModeResolver
@@ -50,22 +54,74 @@ object FontScaleOverride {
         packageName: String,
         currentFontScale: Float
     ): Result {
-        val targetFactor = targetFactorForResources(store, packageName)
-        ResourcesFontScheduler.observeResourcesFontScale(
+        val captureActive = RuntimeTransport.isCaptureActive
+        val snapshotStartedAt = if (captureActive) System.nanoTime() else 0L
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.font
+        val targetFactor = snapshot?.targetFactor ?: targetFactorForResources(store, packageName)
+        if (captureActive) {
+            RuntimeHotPathEvents.recordBodySample(
+                packageName,
+                "font.resources.snapshot",
+                System.nanoTime() - snapshotStartedAt,
+            )
+        }
+        // The owner-aware scheduler can only retain state for a concrete Resources owner.
+        // ResourcesImpl/ResourcesManager callers use the overload without an owner; keep their
+        // font result unchanged but avoid a guaranteed invalid_resourceScope observation.
+        if (resourceScope != null) {
+            val observeStartedAt = if (captureActive) System.nanoTime() else 0L
+            ResourcesFontScheduler.observeResourcesFontScale(
+                resourceScope,
+                packageName,
+                if (currentFontScale > 0f) currentFontScale else 1.0f,
+                targetFactor
+            )
+            if (captureActive) {
+                RuntimeHotPathEvents.recordBodySample(
+                    packageName,
+                    "font.resources.observe",
+                    System.nanoTime() - observeStartedAt,
+                )
+            }
+        }
+        val resolveStartedAt = if (captureActive) System.nanoTime() else 0L
+        val resolved = snapshot?.let {
+            resolveFromSnapshot(it, currentFontScale)
+        } ?: resolve(store, packageName, currentFontScale)
+        val result = ResourcesFontScheduler.maybeSuppressResourcesFont(
             resourceScope,
             packageName,
-            if (currentFontScale > 0f) currentFontScale else 1.0f,
-            targetFactor
+            resolved,
         )
-        return ResourcesFontScheduler.maybeSuppressResourcesFont(
-            resourceScope,
-            packageName,
-            resolve(store, packageName, currentFontScale)
+        if (captureActive) {
+            RuntimeHotPathEvents.recordBodySample(
+                packageName,
+                "font.resources.resolve",
+                System.nanoTime() - resolveStartedAt,
+            )
+        }
+        return result
+    }
+
+    private fun resolveFromSnapshot(
+        snapshot: FontRouteDecision,
+        currentFontScale: Float,
+    ): Result {
+        val original = if (currentFontScale > 0f) currentFontScale else 1.0f
+        val effective = if (snapshot.enabled) snapshot.targetFactor else original
+        return Result(
+            original,
+            effective,
+            snapshot.targetPercent,
+            abs(effective - original) > EPSILON,
         )
     }
 
     @JvmStatic
     fun targetFactorForResources(store: DpisConfigStore?, packageName: String): Float {
+        ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.font?.let {
+            return it.targetFactor
+        }
         val targetPercent =
             if (store != null) store.getTargetFontScalePercent(packageName) else null
         if (targetPercent == null || targetPercent <= 0) {

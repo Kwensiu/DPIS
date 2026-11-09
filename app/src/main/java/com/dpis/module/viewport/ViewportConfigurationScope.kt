@@ -20,11 +20,11 @@ object ViewportConfigurationScope {
     }
 
     @JvmStatic
-    fun isWindowScoped(config: Configuration?): Boolean = WindowScopeResolver.isWindowScoped(config)
+    fun isWindowScoped(config: Configuration?, taskInfo: Any? = null): Boolean = WindowScopeResolver.isWindowScoped(config, taskInfo)
 
     @JvmStatic
-    fun isWindowScoped(config: Configuration?, taskInfo: Any?): Boolean =
-        WindowScopeResolver.isWindowScoped(config, taskInfo)
+    fun isWindowScoped(config: Configuration?, taskInfo: Any?, actualWindowBounds: Rect?): Boolean =
+        WindowScopeResolver.isWindowScoped(config, taskInfo, actualWindowBounds)
 
     /**
      * A freeform window can keep the display's smallest width while its other

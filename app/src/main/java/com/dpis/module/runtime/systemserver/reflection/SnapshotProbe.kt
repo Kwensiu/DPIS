@@ -18,6 +18,12 @@ object SnapshotProbe {
     private val FRAME_NESTED_FIELD_NAMES = arrayOf(
         "frames", "windowFrames", "clientWindowFrames", "outFrames", "result",
     )
+    private val WINDOW_BOUNDS_FIELD_NAMES = arrayOf(
+        "taskBounds", "taskFragmentBounds", "windowBounds",
+    )
+    private val WINDOW_BOUNDS_METHOD_NAMES = arrayOf(
+        "getTaskBounds", "getTaskFragmentBounds", "getWindowBounds",
+    )
 
     @JvmStatic
     fun configuration(self: Any?, args: List<*>?): Configuration? {
@@ -53,6 +59,44 @@ object SnapshotProbe {
             findDisplayInfo(arg, 0)?.let { return it }
         }
         return null
+    }
+
+    @JvmStatic
+    fun windowBounds(self: Any?, args: List<*>?): Rect? {
+        findWindowBounds(self, 0)?.let { return it }
+        if (args == null) {
+            return null
+        }
+        for (arg in args) {
+            findWindowBounds(arg, 0)?.let { return it }
+        }
+        return null
+    }
+
+    private fun findWindowBounds(target: Any?, depth: Int): Rect? {
+        if (target == null || depth > 3) {
+            return null
+        }
+        for (fieldName in WINDOW_BOUNDS_FIELD_NAMES) {
+            val value = Reflection.readField(target, fieldName)
+            if (value is Rect) {
+                return copyRect(value)
+            }
+        }
+        for (methodName in WINDOW_BOUNDS_METHOD_NAMES) {
+            val value = Reflection.invokeObjectMethod(target, methodName)
+            if (value is Rect) {
+                return copyRect(value)
+            }
+        }
+        return walkFields(target, depth, ::findWindowBounds)
+    }
+
+    private fun copyRect(value: Rect): Rect = Rect().apply {
+        left = value.left
+        top = value.top
+        right = value.right
+        bottom = value.bottom
     }
 
     private fun findConfiguration(target: Any?, depth: Int): Configuration? {

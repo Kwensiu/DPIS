@@ -18,9 +18,26 @@ object VirtualDisplayState {
     @Volatile
     private var current: VirtualDisplayOverride.Result? = null
 
+    @Volatile
+    private var generation: Long = 0L
+
+    @Volatile
+    private var currentProvenance: String? = null
+
+    @JvmStatic
+    fun resetForHotReload() {
+        generation++
+        current = null
+        currentProvenance = null
+        synchronized(records) {
+            records.clear()
+        }
+        ResourcesMetricsReadReuse.bump()
+    }
+
     @JvmStatic
     fun set(result: VirtualDisplayOverride.Result?) {
-        replaceCurrent(result)
+        replaceCurrent(result, ViewportRuntimeRecord.PROVENANCE_APP_PROCESS)
         if (result == null) {
             synchronized(records) {
                 records.clear()
@@ -95,7 +112,7 @@ object VirtualDisplayState {
         ) {
             return false
         }
-        replaceCurrent(result)
+        replaceCurrent(result, ViewportRuntimeRecord.PROVENANCE_APP_PROCESS)
         return true
     }
 
@@ -137,7 +154,7 @@ object VirtualDisplayState {
             source.scope,
         )
         if (virtualDisplayResult != null) {
-            replaceCurrent(virtualDisplayResult)
+            replaceCurrent(virtualDisplayResult, provenance)
         }
         putRecord(
             recordKey(record.packageName, record.targetFingerprint, record.sourceSignature),
@@ -168,6 +185,9 @@ object VirtualDisplayState {
             return null
         }
         val marker = parseResult.record ?: return null
+        if (marker.scope != ViewportSourceSnapshot.SCOPE_DISPLAY) {
+            return null
+        }
         val hasCompleteResult = marker.resultWidthDp > 0 &&
                 marker.resultHeightDp > 0 &&
                 marker.resultSmallestWidthDp > 0 &&
@@ -188,7 +208,7 @@ object VirtualDisplayState {
             )
         }
         val virtualDisplayResult = completeMarkerVirtualDisplayResult(
-            targetSpec, marker, hasCompleteResult,
+            marker, hasCompleteResult,
         )
         val record = ViewportRuntimeRecord(
             packageName,
@@ -203,7 +223,7 @@ object VirtualDisplayState {
             ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
         if (virtualDisplayResult != null) {
-            replaceCurrent(virtualDisplayResult)
+            replaceCurrent(virtualDisplayResult, marker.provenance)
         }
         putRecord(recordKey(packageName, record.targetFingerprint, record.sourceSignature), record)
         putRecord(recordKey(packageName, record.targetFingerprint, record.resultSignature), record)
@@ -234,13 +254,17 @@ object VirtualDisplayState {
     fun findDisplayRecordForTarget(
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
+        includeSystemServer: Boolean = true,
     ): ViewportRuntimeRecord? {
         if (packageName == null || targetSpec == null) {
             return null
         }
         synchronized(records) {
             return records.values.firstOrNull { record ->
-                record.matchesPackageAndTarget(packageName, targetSpec) && record.displayScoped()
+                record.matchesPackageAndTarget(packageName, targetSpec) &&
+                    record.displayScoped() &&
+                    (includeSystemServer ||
+                        record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER)
             }
         }
     }
@@ -276,7 +300,13 @@ object VirtualDisplayState {
     }
 
     @JvmStatic
+    fun generation(): Long = generation
+
+    @JvmStatic
     fun get(): VirtualDisplayOverride.Result? = current
+    @JvmStatic
+    fun currentIsSystemServerOwned(): Boolean =
+        currentProvenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER
 
     /** Invalidates a freeform display result once fullscreen bounds contradict it. */
     @JvmStatic
@@ -312,7 +342,9 @@ object VirtualDisplayState {
             ) {
                 return null
             }
+            generation++
             current = null
+            currentProvenance = null
             synchronized(records) {
                 records.clear()
             }
@@ -334,55 +366,70 @@ object VirtualDisplayState {
     }
 
     private fun completeMarkerVirtualDisplayResult(
-        targetSpec: ViewportTargetSpec?,
         marker: ViewportRuntimeMarkerBridge.MarkerRecord,
         hasCompleteResult: Boolean,
     ): VirtualDisplayOverride.Result? {
-        val currentResult = current
-        if (!hasCompleteResult ||
-            currentResult == null ||
-            currentResult.widthPx <= 0 ||
-            currentResult.heightPx <= 0 ||
-            !acceptsMarkerDisplay(targetSpec, marker, currentResult)
-        ) {
+        if (!hasCompleteResult) {
             return null
+        }
+        val density = marker.resultDensityDpi / 160f
+        val markerWidthPx = kotlin.math.round(marker.resultWidthDp * density).toInt()
+        val markerHeightPx = kotlin.math.round(marker.resultHeightDp * density).toInt()
+        if (markerWidthPx <= 0 || markerHeightPx <= 0) {
+            return null
+        }
+        val currentResult = current
+        // Reuse exact pixels only when they agree with the complete marker;
+        // app-resource metrics can otherwise leak a system-bar-inset height.
+        val matchingCurrentResult = currentResult?.takeIf {
+            kotlin.math.abs(it.widthPx - markerWidthPx) <= MARKER_PIXEL_TOLERANCE &&
+                kotlin.math.abs(it.heightPx - markerHeightPx) <= MARKER_PIXEL_TOLERANCE
         }
         return VirtualDisplayOverride.Result(
             marker.resultWidthDp,
             marker.resultHeightDp,
             marker.resultSmallestWidthDp,
             marker.resultDensityDpi,
-            currentResult.widthPx,
-            currentResult.heightPx,
+            matchingCurrentResult?.widthPx ?: markerWidthPx,
+            matchingCurrentResult?.heightPx ?: markerHeightPx,
         )
-    }
-
-    /**
-     * A complete marker is the one-scale display result. Also accept a local
-     * state that applied that same scale a second time, and replace it.
-     */
-    private fun acceptsMarkerDisplay(
-        targetSpec: ViewportTargetSpec?,
-        marker: ViewportRuntimeMarkerBridge.MarkerRecord,
-        currentResult: VirtualDisplayOverride.Result,
-    ): Boolean {
-        if (currentResult.smallestWidthDp == marker.resultSmallestWidthDp) return true
-        if (targetSpec == null || !targetSpec.isRelativeScale || marker.resultSmallestWidthDp <= 0) {
-            return false
-        }
-        val compounded = kotlin.math.round(
-            marker.resultSmallestWidthDp * (targetSpec.scaleMilliPercent() / 100000f),
-        ).toInt()
-        return compounded == currentResult.smallestWidthDp
     }
 
     private fun legacySignature(result: VirtualDisplayOverride.Result?): String {
         return signatureForSmallestWidth(result?.smallestWidthDp ?: 0)
     }
 
-    private fun replaceCurrent(result: VirtualDisplayOverride.Result?) {
+    private const val MARKER_PIXEL_TOLERANCE = 2
+
+    private fun replaceCurrent(
+        result: VirtualDisplayOverride.Result?,
+        provenance: String?,
+    ) {
+        // A resolved metrics reuse entry is only worth invalidating when the published result
+        // actually changed. Re-incrementing on an identical replacement discarded a reuse entry
+        // that was still correct, which forced the next read through the full viewport resolve
+        // for no state change. `sameResult` is the same predicate that already guards this
+        // object's own generation, so reuse stays bounded by the TTL and by `matchesSource`.
+        if (!sameResult(current, result) || currentProvenance != provenance) {
+            generation++
+            ResourcesMetricsReadReuse.bump()
+        }
         current = result
-        ResourcesMetricsReadReuse.bump()
+        currentProvenance = provenance
+    }
+
+    private fun sameResult(
+        left: VirtualDisplayOverride.Result?,
+        right: VirtualDisplayOverride.Result?,
+    ): Boolean = when {
+        left === right -> true
+        left == null || right == null -> false
+        else -> left.widthDp == right.widthDp &&
+                left.heightDp == right.heightDp &&
+                left.smallestWidthDp == right.smallestWidthDp &&
+                left.densityDpi == right.densityDpi &&
+                left.widthPx == right.widthPx &&
+                left.heightPx == right.heightPx
     }
 
     private fun recordKey(

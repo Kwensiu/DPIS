@@ -3,10 +3,13 @@ package com.dpis.module.runtime.resources
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.hookapi.ModernApiCapabilities
 import com.dpis.module.runtime.probe.DebugPackageOverride
@@ -23,10 +26,12 @@ import com.dpis.module.viewport.ViewportResolvedTarget
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeMarkerProbe
 import com.dpis.module.viewport.ViewportRuntimeRecord
+import com.dpis.module.viewport.ViewportLaneResolver
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetResolution
 import com.dpis.module.viewport.VirtualDisplayPlan
 import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.policy.ConfigurationTransientPolicy
 import com.dpis.module.viewport.window.WindowBoundsState
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.HookBuilder
@@ -74,7 +79,8 @@ object ResourcesManagerHookInstaller {
         packageName: String?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: ModernApiCapabilities,
+        viewportHandlingEnabled: Boolean = true,
     ) {
         if (hookInstalled) {
             return
@@ -102,7 +108,7 @@ object ResourcesManagerHookInstaller {
                     val config = chain!!.getArg(0) as Configuration?
                     applyResourceOverrides(
                         config, store, packageName, "ResourcesManager",
-                        policy
+                        policy, viewportHandlingEnabled,
                     )
                     chain.proceed()
                 })
@@ -119,16 +125,18 @@ object ResourcesManagerHookInstaller {
                     val overrideConfig = chain!!.getArg(1) as Configuration?
                     applyResourceOverrides(
                         overrideConfig, store, packageName,
-                        "ResourcesManagerActivity", policy
+                        "ResourcesManagerActivity", policy, viewportHandlingEnabled,
                     )
                     chain.proceed()
                 })
 
             val createHookCount = installResourceCreationHooks(
-                xposed, resourcesManagerClass, packageName, store, policy, apiCapabilities
+                xposed, resourcesManagerClass, packageName, store, policy,
+                apiCapabilities, viewportHandlingEnabled,
             )
             val keyHookCount = installResourcesKeyHooks(
-                xposed, resourcesManagerClass, packageName, store, policy, apiCapabilities
+                xposed, resourcesManagerClass, packageName, store, policy,
+                apiCapabilities, viewportHandlingEnabled,
             )
             hookInstalled = true
             DpisLog.i(
@@ -161,7 +169,8 @@ object ResourcesManagerHookInstaller {
         packageName: String?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: ModernApiCapabilities,
+        viewportHandlingEnabled: Boolean,
     ): Int {
         return hookMatchingMethods(
             xposed,
@@ -178,7 +187,8 @@ object ResourcesManagerHookInstaller {
             val config = chain.getArg(configArgIndex) as Configuration?
             applyResourceOverrides(
                 config, store, packageName,
-                "ResourcesManagerCreate(" + method.name + ")", policy
+                "ResourcesManagerCreate(" + method.name + ")", policy,
+                viewportHandlingEnabled,
             )
         }
     }
@@ -189,7 +199,8 @@ object ResourcesManagerHookInstaller {
         packageName: String?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: ModernApiCapabilities,
+        viewportHandlingEnabled: Boolean,
     ): Int {
         return hookMatchingMethods(
             xposed,
@@ -205,7 +216,13 @@ object ResourcesManagerHookInstaller {
             },
         ) { method, chain ->
             maybeApplyKeyOverride(
-                chain.thisObject, chain.getArg(0), store, packageName, method.name, policy
+                chain.thisObject,
+                chain.getArg(0),
+                store,
+                packageName,
+                method.name,
+                policy,
+                viewportHandlingEnabled,
             )
         }
     }
@@ -243,27 +260,22 @@ object ResourcesManagerHookInstaller {
         store: DpisConfigStore?,
         packageName: String?,
         sourceTag: String,
-        policy: HookRuntimePolicy? = HookRuntimePolicy.fromStore(store)
+        policy: HookRuntimePolicy? = HookRuntimePolicy.fromStore(store),
+        viewportHandlingEnabled: Boolean = true,
     ) {
         var store = store
         var packageName = packageName
         packageName = WebApkRuntimeOwnerBridge.resolveEffectivePackage(store, packageName)
         store = WebApkRuntimeOwnerBridge.resolveEffectiveStore(store, packageName)
+        if (!viewportHandlingEnabled) {
+            return
+        }
         if (resourcesManager == null || key == null) {
             recordViewportSkip(
                 packageName, "resources_manager_key_override",
                 "missing_resources_manager_or_key",
                 ("source=ResourcesManagerKey(" + sourceTag
                         + "), reason=missing_resources_manager_or_key")
-            )
-            return
-        }
-        if (!ViewportModePolicy.shouldApplyConfigurationOverride(policy, store, packageName)) {
-            recordViewportSkip(
-                packageName, "resources_manager_key_override",
-                "configuration_override_disabled",
-                ("source=ResourcesManagerKey(" + sourceTag
-                        + "), reason=configuration_override_disabled")
             )
             return
         }
@@ -309,6 +321,36 @@ object ResourcesManagerHookInstaller {
         }
         val targetConfig = Configuration()
         val sourceConfig = if (isEffectivelyEmpty(override)) baseConfig else override
+        val sourceResolution = TargetViewportWidthResolver.resolve(
+            store,
+            packageName,
+            ViewportSourceSnapshot.fromConfiguration(
+                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
+                sourceConfig,
+                null,
+            ),
+        )
+        val lane = configurationLane(packageName, sourceConfig, store, policy)
+        val windowScoped = lane == ViewportLaneResolver.Lane.WINDOW ||
+                lane == ViewportLaneResolver.Lane.INSET_CONTENT ||
+                ViewportConfigurationScope.isWindowScoped(sourceConfig) ||
+                WindowBoundsState.matchesWindowConfiguration(packageName, sourceConfig) ||
+                isLikelyWindowScopedRelativeConfiguration(packageName, sourceConfig, sourceResolution)
+        val configurationOverrideEnabled =
+            ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+                packageName,
+                ViewportModePolicy.shouldApplyConfigurationOverride(policy, store, packageName),
+                windowScoped,
+            )
+        if (!configurationOverrideEnabled) {
+            recordViewportSkip(
+                packageName, "resources_manager_key_override",
+                "configuration_override_disabled",
+                ("source=ResourcesManagerKey(" + sourceTag
+                        + "), reason=configuration_override_disabled")
+            )
+            return
+        }
         if (!isEffectivelyEmpty(override)
             && shouldPreserveWindowLikeResourcesKeyOverride(
                 sourceConfig, store, packageName, sourceTag
@@ -326,7 +368,8 @@ object ResourcesManagerHookInstaller {
         targetConfig.fontScale = sourceConfig.fontScale
         applyResourceOverrides(
             targetConfig, store, packageName,
-            "ResourcesManagerKey(" + sourceTag + ")", policy
+            "ResourcesManagerKey(" + sourceTag + ")", policy,
+            viewportHandlingEnabled,
         )
         if (!hasViewportOverride(targetConfig, sourceConfig)) {
             recordViewportSkip(
@@ -462,7 +505,8 @@ object ResourcesManagerHookInstaller {
         store: DpisConfigStore?,
         packageName: String?,
         sourceTag: String,
-        policy: HookRuntimePolicy? = HookRuntimePolicy.fromStore(store)
+        policy: HookRuntimePolicy? = HookRuntimePolicy.fromStore(store),
+        viewportHandlingEnabled: Boolean = true,
     ) {
         var store = store
         var packageName = packageName
@@ -476,14 +520,49 @@ object ResourcesManagerHookInstaller {
             )
             return
         }
+        ResourcesLifecycleEvidence.record(
+            packageName,
+            "ResourcesManager:$sourceTag",
+            null,
+            config,
+            null,
+        )
+        if (ConfigurationTransientPolicy.isTransient(config)) {
+            recordViewportSkip(
+                packageName,
+                "resources_manager_config_override",
+                "transient_configuration",
+                "source=" + sourceTag + ", reason=transient_configuration",
+            )
+            return
+        }
         val fontScale = FontScaleOverride.resolveForResources(
-            store, packageName, config.fontScale
+            store, packageName, config.fontScale,
         )
         FontScaleOverride.applyToConfiguration(config, fontScale)
-        // Font scaling stays independent of viewport ownership. Fullscreen
-        // configuration, including one that is still physical, stays with
-        // system_server. A smaller window is still scaled here.
-        if (RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)) {
+        val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
+        val runtimeOwnsViewport = runtimeViewport?.owner == RuntimeOwner.SYSTEM_SERVER
+        val systemServerOwnsThisConfiguration = runtimeOwnsViewport &&
+                RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+        val runtimeAppOwnsViewport = runtimeViewport?.owner == RuntimeOwner.APP_PROCESS
+        if (!viewportHandlingEnabled) {
+            return
+        }
+        if (systemServerOwnsThisConfiguration) {
+            recordViewportSkip(
+                packageName,
+                "resources_manager_config_override",
+                "system_server_owns_configuration",
+                "source=" + sourceTag + ", reason=system_server_owns_configuration" +
+                    ", configMatchesWindow=" +
+                    WindowBoundsState.matchesWindowConfiguration(packageName, config) +
+                    ", windowScoped=" + ViewportConfigurationScope.isWindowScoped(config),
+            )
+            return
+        }
+        if (!runtimeAppOwnsViewport &&
+            RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+        ) {
             ResourcesReadHookInstaller.retainPublishedDisplay(
                 store,
                 packageName,
@@ -559,10 +638,12 @@ object ResourcesManagerHookInstaller {
                 packageName, resolution.spec, sourceTag
             )
         }
-        val windowScoped = isWindowScoped(config)
-                || WindowBoundsState.hasActiveWindow(packageName)
-                || WindowBoundsState.matchesWindowConfiguration(packageName, config)
-                || isLikelyWindowScopedRelativeConfiguration(packageName, config, resolution)
+        val lane = configurationLane(packageName, config, store, policy)
+        val windowScoped = lane == ViewportLaneResolver.Lane.WINDOW ||
+                lane == ViewportLaneResolver.Lane.INSET_CONTENT ||
+                isWindowScoped(config) ||
+                WindowBoundsState.isWindowScopedForConfiguration(packageName, config) ||
+                isLikelyWindowScopedRelativeConfiguration(packageName, config, resolution)
         val stableTarget =
             ViewportResolvedTarget.virtualDisplayResult(resolution, targetViewportWidth)
         val physicalWindowBounds = if (windowScoped)
@@ -642,8 +723,12 @@ object ResourcesManagerHookInstaller {
                 packageName, resolution, source, result, windowScoped
             )
         }
-        val applyToConfiguration = ViewportModePolicy.shouldApplyConfigurationOverride(
-            policy, store, packageName, resolution, needsViewportUpdate
+        val applyToConfiguration = ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+            packageName,
+            ViewportModePolicy.shouldApplyConfigurationOverride(
+                policy, store, packageName, resolution, needsViewportUpdate,
+            ),
+            windowScoped,
         )
         if (!needsViewportUpdate
             && !fontScale.changed
@@ -756,12 +841,35 @@ object ResourcesManagerHookInstaller {
     }
 
     private fun logIfChanged(key: String?, message: String): Boolean {
+        if (key == null) {
+            DpisLog.i(message)
+            return true
+        }
         val previous = LAST_MESSAGES.put(key, message)
         if (message != previous) {
             DpisLog.i(message)
             return true
         }
         return false
+    }
+
+
+    /** Configuration-only adapter for the shared lane resolver. */
+    private fun configurationLane(
+        packageName: String?,
+        config: Configuration,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+    ): ViewportLaneResolver.Lane {
+        val densityDpi = config.densityDpi
+        val metrics = DisplayMetrics().apply {
+            if (densityDpi > 0) {
+                widthPixels = (config.screenWidthDp * (densityDpi / 160f)).toInt()
+                heightPixels = (config.screenHeightDp * (densityDpi / 160f)).toInt()
+            }
+        }
+        val context = RelativeViewportOwnership.resolveContext(store, packageName, policy)
+        return ViewportLaneResolver.resolve(packageName, config, metrics, context.record).lane
     }
 
     private fun isLikelyWindowScopedRelativeConfiguration(

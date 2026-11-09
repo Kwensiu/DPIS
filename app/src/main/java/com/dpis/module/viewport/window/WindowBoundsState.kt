@@ -15,6 +15,7 @@ object WindowBoundsState {
     private const val FULLSCREEN_CONFIRMATION_COUNT = 2
     private const val MAX_TRACKED_METRICS_SOURCES = 8
     private const val DISPLAY_PIXEL_TOLERANCE = 1
+    private const val NEAR_FULLSCREEN_HEIGHT_RATIO = 0.9f
 
     private class PackageState(
         var displayBaseline: PhysicalBounds? = null,
@@ -107,6 +108,14 @@ object WindowBoundsState {
         val bounds = PhysicalBounds(right - left, bottom - top)
         val state = states.getOrPut(packageName) { PackageState() }
         val displayBounds = display?.let { PhysicalBounds(it.widthPx, it.heightPx) }
+        if (displayBounds != null && left == 0 && top == 0 &&
+            isNearFullscreenContentArea(bounds, displayBounds)
+        ) {
+            // A system-bar-excluded content area is not proof of a separate
+            // window. In particular, ColorOS reports 1080x2208 for a
+            // fullscreen surface on a 1080x2376 display.
+            return
+        }
         if (left == 0 && top == 0 && displayBounds != null && bounds == displayBounds) {
             // Keep the known physical display baseline after the shared state
             // is invalidated by a stale fullscreen observation.
@@ -197,6 +206,45 @@ object WindowBoundsState {
         val configurationAspect = config.screenWidthDp.toFloat() / config.screenHeightDp
         val boundsAspect = window.width.toFloat() / window.height.toFloat()
         return abs(boundsAspect - configurationAspect) <= CONFIGURATION_ASPECT_TOLERANCE
+    }
+
+    /**
+     * Keeps copied display-shaped launch data window-scoped only until the
+     * fullscreen transition has started. Retained activeWindow evidence is
+     * confirmation state after that point, not ownership for every callback.
+     */
+    @JvmStatic
+    @Synchronized
+    fun isWindowScopedForConfiguration(packageName: String?, config: Configuration?): Boolean {
+        if (matchesWindowConfiguration(packageName, config)) {
+            return true
+        }
+        if (packageName.isNullOrBlank() || config == null ||
+            config.screenWidthDp <= 0 || config.screenHeightDp <= 0 ||
+            config.densityDpi <= 0
+        ) {
+            return false
+        }
+        val state = states[packageName]
+        if (state?.fullscreenStreak ?: 0 > 0 && state?.activeWindow != null) {
+            return false
+        }
+        val display = state?.displayBaseline ?: VirtualDisplayState.get()?.let {
+            PhysicalBounds(it.widthPx, it.heightPx)
+        } ?: return false
+        val width = round(config.screenWidthDp * (config.densityDpi / 160f)).toInt()
+        val height = round(config.screenHeightDp * (config.densityDpi / 160f)).toInt()
+        // Some floating-window implementations never expose WindowMetrics to
+        // the app process. A configuration whose physical pixels differ from
+        // the published display is still unambiguous window evidence.
+        if (state?.activeWindow == null) {
+            val bounds = PhysicalBounds(width, height)
+            return VirtualDisplayState.currentIsSystemServerOwned() &&
+                width > 0 && height > 0 &&
+                !matchesDisplay(width, height, display) &&
+                !isNearFullscreenContentArea(bounds, display)
+        }
+        return matchesDisplay(width, height, display)
     }
 
     /**
@@ -293,6 +341,22 @@ object WindowBoundsState {
         return matchesDisplayPixels(width, height)
     }
 
+    /**
+     * Metrics can arrive before WindowConfiguration catches up. Treat a
+     * known window rectangle as WINDOW evidence when it is not the display
+     * rectangle, so display-scoped results cannot overwrite inset metrics.
+     */
+    fun matchesWindowMetrics(packageName: String?, width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0) return false
+        val window = currentWindowBounds(packageName) ?: return false
+        if (abs(width - window.width) > DISPLAY_PIXEL_TOLERANCE ||
+            abs(height - window.height) > DISPLAY_PIXEL_TOLERANCE
+        ) {
+            return false
+        }
+        return !matchesDisplayPixels(packageName, width, height)
+    }
+
     /** True when these pixels are the stored display, within one pixel. */
     @JvmStatic
     fun matchesDisplayPixels(width: Int, height: Int): Boolean {
@@ -310,6 +374,15 @@ object WindowBoundsState {
     private fun matchesDisplay(width: Int, height: Int, display: PhysicalBounds): Boolean {
         return abs(width - display.width) <= DISPLAY_PIXEL_TOLERANCE &&
                 abs(height - display.height) <= DISPLAY_PIXEL_TOLERANCE
+    }
+
+    private fun isNearFullscreenContentArea(
+        bounds: PhysicalBounds,
+        display: PhysicalBounds,
+    ): Boolean {
+        return bounds.width == display.width &&
+            bounds.height < display.height &&
+            bounds.height.toFloat() / display.height >= NEAR_FULLSCREEN_HEIGHT_RATIO
     }
 
     private fun sameOrientation(left: PhysicalBounds, right: PhysicalBounds): Boolean {

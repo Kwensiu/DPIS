@@ -113,8 +113,12 @@ object HookExecutionPlanner {
         val resourcesRead =
             !debug.flutterSettingsOnly && (viewportEnabledBase || resourcesImpl)
         val readPolicy = ResourcesReadHookPolicy(
-            !debug.flutterSettingsOnly && (viewportEnabledBase || emulationEnabled),
+            !debug.flutterSettingsOnly && viewportEnabledBase,
             !debug.flutterSettingsOnly && fieldRewriteEnabled && domainPlan.hasResourcesFont(),
+            // The font-metrics route is independent of the viewport route: a
+            // font-only process still needs scaledDensity. Viewport work inside
+            // the read hooks stays gated by viewportHandlingEnabled, so enabling
+            // this flag cannot re-open the viewport resolver.
             !debug.flutterSettingsOnly && emulationEnabled && domainPlan.hasResourcesFont(),
         )
         val resourcesHooks = resourcesWrite || resourcesImpl || resourcesRead

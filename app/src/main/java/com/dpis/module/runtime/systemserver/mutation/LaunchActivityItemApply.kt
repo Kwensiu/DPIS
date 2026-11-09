@@ -11,17 +11,29 @@ import com.dpis.module.runtime.systemserver.HookInstaller
 import com.dpis.module.runtime.systemserver.MutationPolicy
 import com.dpis.module.runtime.systemserver.diagnostics.HookLog
 import com.dpis.module.runtime.systemserver.reflection.Reflection
+import com.dpis.module.runtime.systemserver.reflection.SnapshotProbe
 import com.dpis.module.runtime.systemserver.selection.ConfigSelection
 import com.dpis.module.runtime.systemserver.selection.ConfiguredPackage
 import com.dpis.module.runtime.systemserver.selection.PackageNames
 import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
 import com.dpis.module.runtime.systemserver.viewport.DisplayPixels
+import com.dpis.module.viewport.LaunchConfigurationFieldPolicy
 import com.dpis.module.viewport.PerAppDisplayEnvironment
+import com.dpis.module.viewport.window.WindowScopeKind
+import com.dpis.module.viewport.window.WindowScopeResolver
 import io.github.libxposed.api.XposedInterface
 import java.util.StringJoiner
+import java.util.WeakHashMap
 
 /** Viewport and font written onto LaunchActivityItem before and after it is constructed. */
 object LaunchActivityItemApply {
+    private data class PreparedEnvironment(
+        val environment: PerAppDisplayEnvironment,
+        val windowScoped: Boolean,
+    )
+
+    private val PRE_CONSTRUCTOR_ENVIRONMENTS = WeakHashMap<Any, PreparedEnvironment>()
+
     @JvmStatic
     fun handleConstructor(source: PerAppDisplayConfigSource, chain: XposedInterface.Chain): Any? {
         try {
@@ -79,45 +91,53 @@ object LaunchActivityItemApply {
             lookup.config,
         )
         val baseConfiguration = findFirstConfiguration(arguments) ?: return
-        var environment: PerAppDisplayEnvironment? = null
-        if (ConfigSelection.hasSystemServerViewportOverride(config)) {
-            environment = HookInstaller.resolveLaunchViewportEnvironment(
+        val actualWindowBounds = SnapshotProbe.windowBounds(null, arguments)
+        val environment = HookInstaller.resolveLaunchViewportEnvironment(
                 packageName,
                 baseConfiguration,
-                DisplayPixels.widthPx(baseConfiguration, null),
-                DisplayPixels.heightPx(baseConfiguration, null),
+                actualWindowBounds?.width() ?: DisplayPixels.widthPx(baseConfiguration, null),
+                actualWindowBounds?.height() ?: DisplayPixels.heightPx(baseConfiguration, null),
                 config,
+                userId,
+                actualWindowBounds,
             )
-        }
+        val windowScoped = isWindowScoped(baseConfiguration, actualWindowBounds)
         val beforeSummary =
             if (DpisLog.isLoggingEnabled()) describeConfigurationArgs(arguments) else null
         val beforeFontScale = baseConfiguration.fontScale
         var changed = false
         var fontChanged = false
-        for (arg in arguments) {
-            if (arg is Configuration) {
-                val configuration = arg
-                if (environment != null &&
-                    MutationPolicy.shouldApplyMutationField(
-                        "launch-activity-item",
-                        MutationField.VIEWPORT,
-                    )
-                ) {
-                    changed = changed or
-                            EnvironmentWrite.applyConfiguration(configuration, environment)
-                }
-                val appliedFont = MutationPolicy.shouldApplyMutationField(
+        val configurations = arguments.filterIsInstance<Configuration>()
+        val replaceLaunchConfiguration =
+            LaunchConfigurationFieldPolicy.replacesLaunchConfiguration(windowScoped)
+        for (configuration in configurations) {
+            if (environment != null &&
+                replaceLaunchConfiguration &&
+                MutationPolicy.shouldApplyMutationField(
                     "launch-activity-item",
-                    MutationField.FONT_SCALE,
-                ) && FontScale.apply(configuration, config)
-                fontChanged = fontChanged or appliedFont
-                changed = changed or appliedFont
+                    MutationField.VIEWPORT,
+                )
+            ) {
+                changed = changed or EnvironmentWrite.applyConfiguration(configuration, environment)
             }
+            val applyFont = replaceLaunchConfiguration && MutationPolicy.shouldApplyMutationField(
+                "launch-activity-item",
+                MutationField.FONT_SCALE,
+            )
+            val appliedFont = applyFont && FontScale.apply(configuration, config)
+            fontChanged = fontChanged or appliedFont
+            changed = changed or appliedFont
         }
         val activityItem = findLaunchActivityItem(arguments)
         if (activityItem != null && environment != null) {
-            changed =
-                changed or applyLaunchActivityItemConfigurationFields(activityItem, environment)
+            synchronized(PRE_CONSTRUCTOR_ENVIRONMENTS) {
+                PRE_CONSTRUCTOR_ENVIRONMENTS[activityItem] = PreparedEnvironment(environment, windowScoped)
+            }
+            changed = changed or applyLaunchActivityItemConfigurationFields(
+                activityItem,
+                environment,
+                windowScoped,
+            )
         }
         if (fontChanged) {
             HyperOsFlutterFontBridge.publishTarget(packageName, config, userId)
@@ -174,15 +194,55 @@ object LaunchActivityItemApply {
         if (!ConfigSelection.hasSystemServerViewportOverride(config)) {
             return
         }
+        val prepared = synchronized(PRE_CONSTRUCTOR_ENVIRONMENTS) {
+            PRE_CONSTRUCTOR_ENVIRONMENTS.remove(launchActivityItem)
+        }
+        if (prepared != null) {
+            if (applyLaunchActivityItemConfigurationFields(
+                    launchActivityItem,
+                    prepared.environment,
+                    prepared.windowScoped,
+                ) &&
+                DpisLog.isLoggingEnabled()
+            ) {
+                HookLog.logDiagnosticIfChanged(
+                    "launch-activity-item-object|$packageName",
+                    "system_server launch-activity-item object apply: package=" +
+                            resolvedPackage + ", target=" +
+                            HookLog.describeEnvironment(prepared.environment),
+                    HookLog.resolveLogMinIntervalMs("launch-activity-item"),
+                    packageName,
+                    "mutation_applied",
+                )
+            }
+            return
+        }
+        if (config?.targetViewportSpec?.isRelativeScale() == true) {
+            // The constructor argument pass is the single source of truth for
+            // relative scale. Re-resolving the mutated object would scale it
+            // again (for example 299dp -> 248dp).
+            return
+        }
         val baseConfiguration = readLaunchActivityConfiguration(launchActivityItem) ?: return
+        val actualWindowBounds = SnapshotProbe.windowBounds(
+            launchActivityItem,
+            listOf(launchActivityItem),
+        )
         val environment = HookInstaller.resolveLaunchViewportEnvironment(
             resolvedPackage,
             baseConfiguration,
-            DisplayPixels.widthPx(baseConfiguration, null),
-            DisplayPixels.heightPx(baseConfiguration, null),
+            actualWindowBounds?.width() ?: DisplayPixels.widthPx(baseConfiguration, null),
+            actualWindowBounds?.height() ?: DisplayPixels.heightPx(baseConfiguration, null),
             config,
+            userId,
+            actualWindowBounds,
         ) ?: return
-        if (applyLaunchActivityItemConfigurationFields(launchActivityItem, environment) &&
+        val windowScoped = isWindowScoped(baseConfiguration, actualWindowBounds)
+        if (applyLaunchActivityItemConfigurationFields(
+                launchActivityItem,
+                environment,
+                windowScoped,
+            ) &&
             DpisLog.isLoggingEnabled()
         ) {
             HookLog.logDiagnosticIfChanged(
@@ -233,16 +293,28 @@ object LaunchActivityItemApply {
     private fun applyLaunchActivityItemConfigurationFields(
         launchActivityItem: Any?,
         environment: PerAppDisplayEnvironment?,
+        windowScoped: Boolean,
     ): Boolean {
         if (launchActivityItem == null || environment == null) {
             return false
         }
         var changed = false
-        changed = changed or applyConfigurationField(launchActivityItem, "mCurConfig", environment)
-        changed =
-            changed or applyConfigurationField(launchActivityItem, "mOverrideConfig", environment)
+        if (LaunchConfigurationFieldPolicy.replacesLaunchConfiguration(windowScoped)) {
+            changed = changed or applyConfigurationField(launchActivityItem, "mCurConfig", environment)
+            changed = changed or
+                    applyConfigurationField(launchActivityItem, "mOverrideConfig", environment)
+        }
         return changed
     }
+
+    private fun isWindowScoped(
+        configuration: Configuration?,
+        actualWindowBounds: android.graphics.Rect?,
+    ): Boolean = WindowScopeResolver.resolve(
+        configuration,
+        null,
+        actualWindowBounds,
+    ).kind == WindowScopeKind.WINDOW
 
     private fun applyConfigurationField(
         target: Any,

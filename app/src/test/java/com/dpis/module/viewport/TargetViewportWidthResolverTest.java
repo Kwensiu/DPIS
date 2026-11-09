@@ -23,6 +23,7 @@ import com.dpis.module.config.DpisConfigStore;
 public class TargetViewportWidthResolverTest {
     @After
     public void tearDown() {
+        ViewportRuntimeMarkerBridge.clearForTest();
         VirtualDisplayState.set(null);
     }
 
@@ -227,6 +228,91 @@ public class TargetViewportWidthResolverTest {
         assertNotNull(resolution.record);
         assertEquals(ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
                 resolution.record.provenance);
+    }
+
+    @Test
+    public void compatModeIgnoresPreviousSystemServerMarker() {
+        String packageName = "com.example.viewport.compat-marker";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+        ViewportRuntimeMarkerBridge.publish(
+                packageName,
+                ViewportRuntimeMarkerBridge.createRecord(
+                        packageName,
+                        targetSpec,
+                        461,
+                        source,
+                        new ViewportOverride.Result(461, 1014, 461, 375),
+                        ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                        RuntimeClock.crossProcessMarkerMillis()));
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("relative-scale", resolution.reason);
+        assertEquals(461, resolution.effectiveSmallestWidthDp);
+        assertNull(resolution.record);
+    }
+
+    @Test
+    public void compatModeDoesNotImportStaleSystemServerMarker() {
+        String packageName = "com.example.viewport.compat-stale-marker";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+        ViewportRuntimeMarkerBridge.publish(
+                packageName,
+                ViewportRuntimeMarkerBridge.createRecord(
+                        packageName,
+                        targetSpec,
+                        461,
+                        source,
+                        new ViewportOverride.Result(461, 1014, 461, 375),
+                        ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                        1L));
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("relative-scale", resolution.reason);
+        assertEquals(461, resolution.effectiveSmallestWidthDp);
+        assertNull(resolution.record);
+    }
+
+    @Test
+    public void compatModeDoesNotBorrowOldSystemDisplayRecord() {
+        String packageName = "com.example.viewport.compat-old-record";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
+        ViewportSourceSnapshot systemSource = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+        VirtualDisplayState.publish(
+                packageName,
+                targetSpec,
+                systemSource,
+                new ViewportOverride.Result(461, 1014, 461, 375),
+                new com.dpis.module.viewport.VirtualDisplayOverride.Result(
+                        461, 1014, 461, 375, 1080, 2376),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER);
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.fromConfiguration(
+                ViewportSourceSnapshot.ORIGIN_RESOURCES_READ,
+                configuration(360, 640, 360, 480),
+                null);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("relative-scale-no-display-baseline", resolution.reason);
+        assertNull(resolution.record);
     }
 
     @Test

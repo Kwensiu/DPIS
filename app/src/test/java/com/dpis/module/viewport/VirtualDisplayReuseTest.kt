@@ -49,7 +49,7 @@ class VirtualDisplayReuseTest {
     fun activeWindowCannotReuseDisplayBaseline() {
         val cached = cachedDisplay()
         VirtualDisplayState.set(cached)
-        WindowBoundsState.record(PACKAGE_NAME, 0, 0, 1080, 2208)
+        WindowBoundsState.record(PACKAGE_NAME, 0, 0, 1080, 1920)
 
         assertNull(
             VirtualDisplayReuse.forMetrics(

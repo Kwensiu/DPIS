@@ -14,8 +14,7 @@ class RuntimeHotPathEvidenceSampler {
         synchronized(state) {
             state.hitCount++
             val shouldLog = state.hitCount == 1L ||
-                    now - state.lastLoggedAtMillis >= LOG_MIN_INTERVAL_MILLIS ||
-                    state.hitCount % LOG_EVERY_HITS == 0L
+                    now - state.lastLoggedAtMillis >= LOG_MIN_INTERVAL_MILLIS
             if (!shouldLog) {
                 state.suppressedSinceLastLog++
                 return Sample.skip()
@@ -54,7 +53,6 @@ class RuntimeHotPathEvidenceSampler {
 
     private companion object {
         const val LOG_MIN_INTERVAL_MILLIS = 2_000L
-        const val LOG_EVERY_HITS = 50L
         const val MAX_KEYS = 128
     }
 }
