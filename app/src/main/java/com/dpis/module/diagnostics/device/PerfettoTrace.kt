@@ -361,6 +361,8 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
             return StartResult.ready(trace)
         }
 
+        internal fun configForTest(durationMs: Long): String = config(durationMs)
+
         private fun config(durationMs: Long): String {
             val boundedDurationMs = durationMs.coerceIn(1_000L, MAX_CAPTURE_DURATION_MS)
             return ("buffers { size_kb: " + TRACE_BUFFER_KB + " fill_policy: DISCARD }\n"
@@ -388,6 +390,10 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
                     + "atrace_categories: \"res\" "
                     + "atrace_categories: \"dalvik\" "
                     + "atrace_categories: \"art\" "
+                    // Trace.beginSection from app code lands under `sched`. Without this
+                    // category every DPIS-authored slice (DensityWriteTrace, the
+                    // ResourcesRead sections) is silently dropped from the capture.
+                    + "atrace_categories: \"sched\" "
                     + "} } }\n"
                     // Keep the first diagnostic profile focused on scheduler and frame evidence.
                     // If those signals cannot explain a reproduced stall, restore the omitted

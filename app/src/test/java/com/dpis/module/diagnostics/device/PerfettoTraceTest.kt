@@ -280,4 +280,23 @@ class PerfettoTraceTest {
         assertTrue(started.available)
         return started
     }
+
+    /**
+     * Pins the `sched` atrace category.
+     *
+     * `Trace.beginSection` from app code is filed under `sched`. A config without that
+     * category still captures `gfx` slices such as `Choreographer`, so a capture looks
+     * healthy while every DPIS-authored slice is silently missing. That is exactly what the
+     * 2026-11-10 QQ captures showed: 585571 slices, 3019 of them `Choreographer`, and zero
+     * `DPIS.*`.
+     */
+    @Test
+    fun configRequestsSchedCategorySoAppTraceSectionsAreCaptured() {
+        val config = PerfettoTrace.configForTest(30_000L)
+
+        assertTrue(
+            "missing sched category; Trace.beginSection output will be dropped",
+            config.contains("atrace_categories: \"sched\""),
+        )
+    }
 }

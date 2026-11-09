@@ -2910,3 +2910,39 @@ unbalanced section.
 What this does not do: it does not change any write, decision, or ordering. It is
 observation only. The attribution still needs one capture taken with these points
 present; nothing in this entry claims the 340 source has been found.
+
+### 2026-11-10: the trace points were invisible, and the gate reading was wrong
+
+The first capture taken with `DensityWriteTrace` installed still had zero
+`DPIS.*` slices. So did the `DPIS.ResourcesRead.slow` sections that had been in
+the tree for longer. The cause is the perfetto config, not the trace points:
+`Trace.beginSection` is filed under the `sched` atrace category, and
+`PerfettoTrace.config` requested `gfx`, `input`, `app`, `view`, `wm`, `res`,
+`dalvik` and `art` but never `sched`.
+
+The capture looked healthy, which is what made this easy to miss: 585571 slices
+in total and 3019 named `Choreographer`. Those come from `gfx` and `app`, so
+atrace itself was working and every DPIS-authored section was silently dropped.
+`sched` is present on the device (`atrace --list_categories` lists it), so the
+fix is one extra category. `PerfettoTraceTest` now pins it, because the failure
+mode is invisible rather than loud.
+
+This also corrects the previous entry's claim that the `stale-system-marker`
+branch is *the* gate that lets a foreign density through. That reading came from
+the r2 capture, where all 7 anomalous records carried `reason=stale-system-marker`.
+The next capture, on the same config, had `reason=system-marker` on all 398
+records and still produced 340 and 436. The stale branch is unchecked, which is
+still true, but it is not what produces the anomalous values.
+
+A second correction: `gateDecision=REJECT` does not mean the write was skipped.
+In this capture all 398 records are REJECT yet `enteredViewportApply=false` only
+for the config write. `preservesWindowOrInsetProjection` is true whenever the
+selection is `DERIVED` and the callback is window-scoped, which is the case for
+every record here, so the reject branch at `:426` is never entered and execution
+continues to the `metrics.densityDpi` assignment at `:703`. The `detail` string is
+built afterwards at `:733`, so the `metricsDensityDpi` field reports the value
+that was actually written — 340 and 436 are real writes, not stale reads.
+
+What remains open is unchanged and now has the tooling to answer it: which writer
+produces the 340/436 values. The next capture with the `sched` category in place
+should contain `DPIS.density/<writer>/...` slices for the first time.
