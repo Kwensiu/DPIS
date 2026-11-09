@@ -2739,3 +2739,87 @@ taking, because the redundancy is provable without a performance claim. It
 must not be reported as a jank fix. Nothing above establishes that any DPIS
 write causes the frame gaps; the two configurations differ by the viewport
 route being live, and that route was not isolated.
+
+### 2026-11-09: the density values in the Perfetto-off capture
+
+One capture with the trace disabled (`available=false`, so counts are the only
+evidence), QQ 9.3.25, viewport `relative_scale` 119% + font `system_emulation`
+139%, 150200ms:
+
+- Every `resources_impl_override` record agreed on one target:
+  `metricsDensityDpi=404` and `widthDp` out `=428`, 64 records, no exception.
+- 404 is the *correct* result of the route, not a double application. The
+  display is 1080px wide at an effective 480dpi, so the source width is
+  `1080*160/480 = 360dp`; `360 * 1.19 = 428dp`; and `1080*160/428 = 404dpi`.
+  `DisplayHookInstaller.derivePackageScopedOverride` produces exactly this, and
+  its early return already guards the "re-derive from an already published
+  target" case.
+- `119%` means "target width in dp is 1.19x larger", i.e. more dp on screen and
+  therefore smaller content. A first reading that 404 < 480 implies inverted
+  scaling was wrong. So was the correction offered for it: 404 is *not* above a
+  640-derived target, which would be 538dpi for this display. 480 is the
+  density the process actually reads (`wm density` override), and 404 is the
+  correct 119% result computed from that 480 baseline.
+- `resources_impl.replay_metrics` records `config.densityDpi -> metrics.densityDpi`
+  *before* `applyDensityOverride` runs. Its right-hand side is therefore the
+  value left by the previous hook entry, never the value the current entry will
+  write. `101->340`, `202->340` and `404->340` describe state inherited from an
+  earlier write, not three applications in one call.
+- The one path that really does write something other than 404 is the font-only
+  read route: `font.metrics.write/404->340` (2), `404->240` (3), `404->10` (1),
+  `404->8` (20). `applyFontOnly` sets `metrics.densityDpi` to
+  `config.densityDpi`, so these are reads whose carried configuration had not
+  yet reached 404. They are a separate route from the override record above.
+
+So this capture does not show viewport being applied twice. What it does show
+is that two different density values (404 and 340, a ratio of 1/1.19) exist in
+the process at the same time, and that `applyFontOnly` propagates whichever
+`config.densityDpi` it was handed.
+
+#### The repeated-scaling ladder is real, and it is in the configuration
+
+The density values in this capture are not a scatter around 404. They are a
+geometric ladder. Every observed `config.densityDpi` is `404 / 1.19^k`:
+
+    404  340  286  240  202  170  143  120  101  85  60  50  42  35  29  24  20  17  14  12  10  8
+
+Each step is the previous value divided by 1.19, within rounding. A single
+application can only produce two values (the source 480 and the target 404);
+a ladder of 22 values means the same ratio was applied again to an already
+scaled value.
+
+`AppProcessDensityProjection.targetDensityDpi` has no fixed point. It returns
+`sourceDensityDpi * sourceSmallestWidthDp / targetSmallestWidthDp`, and for a
+relative spec `targetSmallestWidthDp = sourceSmallestWidthDp * 1.19`, so the
+result is always `sourceDensityDpi / 1.19` regardless of what the source
+already is. `applyConfiguration` then rescales the dp fields by
+`sourceDensityDpi / targetDensityDpi` and rewrites `config.densityDpi`, which
+leaves the physical pixel width unchanged. Feeding the output back in
+reproduces the observed ladder exactly:
+
+    call 0: dpi=480 swdp=360  px=1080
+    call 1: dpi=404 swdp=428  px=1081
+    call 2: dpi=340 swdp=509  px=1082
+    call 3: dpi=286 swdp=605  px=1081
+    ...
+
+The idempotence guard that should stop this is the final rectangle invariant in
+`ResourcesImplOverrideEngine`, which allows a display-shaped result only when
+its physical pixels match the callback. It cannot fire here: every rung of the
+ladder describes the same 1080px rectangle, so the pixel comparison matches at
+every step while the dp and dpi drift. The guard protects the physical
+rectangle, and the corruption is in the dp/dpi pair that the rectangle is
+expressed in.
+
+Why the relative-ownership guards do not cover it: `RelativeViewportOwnership.shouldDefer`
+requires `ViewportApplyMode.SYSTEM`, and `auto` does resolve to `SYSTEM` when
+`systemHooksEnabled` is true (this capture: `systemHooksEnabled: true`), so the
+deferrals are eligible. Both observed selection sources are still `DERIVED`
+(35) and `PUBLISHED_RECORD` (29); the `DERIVED` entries are the ones that
+re-derive from the callback instead of retaining the published result.
+
+Not established by this capture: whether the ladder is walked within one process
+lifetime or re-entered across restarts, and which of the two sources is the
+first rung. Answering that needs the `Resources` identity in the counter key,
+which `recordMetricsProbe` already includes but this capture's counters only
+expose as aggregate `A->B` totals.

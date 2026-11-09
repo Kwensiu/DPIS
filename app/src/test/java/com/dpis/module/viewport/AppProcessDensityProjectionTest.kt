@@ -283,4 +283,44 @@ class AppProcessDensityProjectionTest {
         assertEquals(2.34375f, metrics.density, 0.001f)
         assertEquals(2.8125f, metrics.scaledDensity, 0.001f)
     }
+
+    /**
+     * Pins the defect behind the QQ 2026-11-09 ladder capture.
+     *
+     * `applyConfiguration` derives its target from the configuration it is handed, so feeding its
+     * own output back in divides the density by the scale again instead of converging. A capture
+     * showed the resulting ladder (404, 340, 286, 240, 202, 170, ...) as real `config.densityDpi`
+     * values. The physical pixel width stays constant on every rung, which is why the
+     * `ResourcesImplOverrideEngine` rectangle invariant cannot reject them.
+     *
+     * This test documents current behaviour, not desired behaviour. When the projection gains a
+     * fixed point, the second and later assertions here must change to expect 404 throughout.
+     */
+    @Test
+    fun reapplyRelativeScaleDividesDensityAgainInsteadOfConverging() {
+        val packageName = "com.example.reapply"
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
+
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+
+        val widths = mutableListOf<Int>()
+        val densities = mutableListOf<Int>()
+        repeat(3) {
+            assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
+            widths += config.smallestScreenWidthDp
+            densities += config.densityDpi
+            // Every rung describes the same physical rectangle, up to integer rounding.
+            val widthPx = config.smallestScreenWidthDp * config.densityDpi / 160
+            assertTrue("widthPx was $widthPx, expected 1080 +- 2", kotlin.math.abs(widthPx - 1080) <= 2)
+        }
+
+        assertEquals(listOf(428, 509, 605), widths)
+        assertEquals(listOf(404, 340, 286), densities)
+    }
 }
