@@ -76,7 +76,15 @@ object RuntimeTransport {
 
     @Volatile
     private var writerThread: Thread? = null
-    private var linesBeingWritten = 0
+
+    /**
+     * Lines enqueued but not yet written or rejected.
+     *
+     * Counted from the enqueue side so a flush cannot observe an empty queue while a writer is
+     * between taking a batch and accounting for it. [PENDING_LINES] alone misses the window
+     * where the batch has left the queue but the write has not started.
+     */
+    private val OUTSTANDING_LINES = java.util.concurrent.atomic.AtomicLong(0L)
 
     data class WriteStats(
         val enqueueCount: Long,
@@ -688,6 +696,7 @@ object RuntimeTransport {
             TOTAL_DROPPED_LINES.incrementAndGet()
             return
         }
+        OUTSTANDING_LINES.incrementAndGet()
         ENQUEUED_LINES.incrementAndGet()
         ensureWriter()
     }
@@ -714,9 +723,6 @@ object RuntimeTransport {
                             appendToBatch(batches, next)
                         }
                         val batchLineCount = countLines(batches)
-                        synchronized(WRITER_LOCK) {
-                            linesBeingWritten += batchLineCount
-                        }
                         try {
                             for (entry in batches.entries) {
                                 val eventPath = entry.key ?: continue
@@ -745,7 +751,7 @@ object RuntimeTransport {
                             }
                         } finally {
                             synchronized(WRITER_LOCK) {
-                                linesBeingWritten -= batchLineCount
+                                OUTSTANDING_LINES.addAndGet(-batchLineCount.toLong())
                                 (WRITER_LOCK as Object).notifyAll()
                             }
                         }
@@ -795,9 +801,10 @@ object RuntimeTransport {
         ensureWriter()
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2L)
         synchronized(WRITER_LOCK) {
-            while ((!PENDING_LINES.isEmpty() || linesBeingWritten > 0)
-                && System.nanoTime() < deadline
-            ) {
+            // A line leaves PENDING_LINES on take() before the write starts, so the
+            // queue alone can read as drained while a batch is still in flight.
+            // OUTSTANDING_LINES is decremented only after a line is written or rejected.
+            while (OUTSTANDING_LINES.get() > 0L && System.nanoTime() < deadline) {
                 try {
                     (WRITER_LOCK as Object).wait(25L)
                 } catch (ignored: InterruptedException) {
@@ -833,6 +840,12 @@ object RuntimeTransport {
         WRITE_FAILURES.set(0L)
         TOTAL_DROPPED_LINES.set(0L)
         LAST_WRITE_ERROR.set("")
+        OUTSTANDING_LINES.set(0L)
+        // A temp path can be recreated between tests while its previous
+        // writability verdict is still inside the TTL, which would make a
+        // fresh writable file look closed. The production cache is keyed by
+        // path and only invalidated on close, so tests must drop it too.
+        WRITABLE_PATH_CACHE.clear()
     }
 
     private fun recordWriteFailure(message: String) {
