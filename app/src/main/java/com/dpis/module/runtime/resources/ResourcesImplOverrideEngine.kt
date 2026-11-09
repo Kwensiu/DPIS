@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.BuildConfig
+import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
@@ -694,6 +695,11 @@ object ResourcesImplOverrideEngine {
             result.densityDpi, config.fontScale
         )
         if (metrics != null) {
+            DensityWriteTrace.instant(
+                "resources_impl",
+                result.densityDpi,
+                "from=${originalDensityDpi}",
+            )
             metrics.densityDpi = result.densityDpi
             metrics.density = targetDensity
             metrics.scaledDensity = targetScaledDensity

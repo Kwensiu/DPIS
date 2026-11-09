@@ -1,6 +1,7 @@
 package com.dpis.module.viewport
 
 import android.content.res.Resources
+import com.dpis.module.diagnostics.DensityWriteTrace
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
@@ -204,6 +205,7 @@ object ResourcesMetricsReadReuse {
         ) {
             return false
         }
+        DensityWriteTrace.instant("reuse_source", entry.densityDpi, "from=$densityDpi")
         metrics.densityDpi = entry.densityDpi
         metrics.density = Float.fromBits(entry.densityBits)
         metrics.scaledDensity = Float.fromBits(entry.scaledDensityBits)
@@ -251,6 +253,7 @@ object ResourcesMetricsReadReuse {
         ) {
             return false
         }
+        DensityWriteTrace.instant("reuse_configuration", entry.densityDpi, "from=$sourceDensityDpi")
         metrics.densityDpi = entry.densityDpi
         metrics.density = Float.fromBits(entry.densityBits)
         metrics.scaledDensity = Float.fromBits(entry.scaledDensityBits)

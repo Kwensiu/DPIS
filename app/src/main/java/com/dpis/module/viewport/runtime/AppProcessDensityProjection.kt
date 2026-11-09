@@ -3,6 +3,7 @@ package com.dpis.module.viewport
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import java.util.concurrent.ConcurrentHashMap
@@ -36,6 +37,7 @@ object AppProcessDensityProjection {
             config.screenHeightDp = scaleDp(config.screenHeightDp, scale)
             config.smallestScreenWidthDp = scaleDp(config.smallestScreenWidthDp, scale)
         }
+        DensityWriteTrace.instant("config_projection", targetDensityDpi, "from=${config.densityDpi}")
         config.densityDpi = targetDensityDpi
         return true
     }

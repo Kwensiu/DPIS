@@ -2878,3 +2878,35 @@ place. `applyScaledDensityIfChanged` only touches `scaledDensity`, and the
 only `metrics.densityDpi` write on that path, so the 340 has to come from another
 route (`DisplayHookInstaller`, `ResourcesMetricsRead.applyFontOnly`, or the reuse
 cache). The trace has no DPIS-authored slices, so it cannot attribute it.
+
+### 2026-11-09: density writes now carry a slice
+
+`DensityWriteTrace` emits a Perfetto slice on every `densityDpi` write, named
+`DPIS.density/<writer>/<value>/from=<previous>`. Writers wired so far:
+
+| writer label | site |
+| --- | --- |
+| `config_projection` | `AppProcessDensityProjection.applyConfiguration` |
+| `resources_impl` | `ResourcesImplOverrideEngine` (the record that showed 340) |
+| `display` | `DisplayHookInstaller` |
+| `metrics_read_viewport` | `ResourcesMetricsRead` viewport read path |
+| `metrics_read_window` | `ResourcesMetricsRead` window read path |
+| `font_only` | `ResourcesMetricsRead.applyFontOnly` |
+| `reuse_source` | `ResourcesMetricsReadReuse.applyCachedSource` |
+| `reuse_configuration` | `ResourcesMetricsReadReuse.applyCachedConfiguration` |
+
+The two reuse writers matter most for the open question: a cache replay restores
+a `densityDpi` captured earlier, which is the one path that can plausibly put a
+value back after something else changed it.
+
+Guards follow `ResourcesReadHookInstaller.beginPerfettoRouteSection`: nothing is
+emitted unless `RuntimeTransport.isCaptureActive`, the calling thread must be the
+process main thread, and emission is sampled at stride 16 per writer with a
+separate counter each. The label is built only after those checks, so an
+unsampled call allocates nothing. `begin` returns `false` on every early exit
+before the section opens, so a caller that pairs it with `end()` cannot leave an
+unbalanced section.
+
+What this does not do: it does not change any write, decision, or ordering. It is
+observation only. The attribution still needs one capture taken with these points
+present; nothing in this entry claims the 340 source has been found.

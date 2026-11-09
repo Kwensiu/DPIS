@@ -4,6 +4,7 @@ package com.dpis.module.runtime.display
 import android.graphics.Point
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
@@ -276,6 +277,7 @@ object DisplayHookInstaller {
         if (fontScale <= 0f) {
             fontScale = 1.0f
         }
+        DensityWriteTrace.instant("display", override.densityDpi, "from=${metrics.densityDpi}")
         metrics.densityDpi = override.densityDpi
         metrics.density = DensityOverride.densityFromDpi(override.densityDpi)
         metrics.scaledDensity = metrics.density * fontScale

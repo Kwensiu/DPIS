@@ -4,6 +4,7 @@ package com.dpis.module.runtime.resources
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
@@ -244,6 +245,11 @@ internal object ResourcesMetricsRead {
                 originalScaledDensity - targetScaledDensity
             ) > FontScaleOverride.EPSILON
         if (metricsChanged) {
+            DensityWriteTrace.instant(
+                "metrics_read_viewport",
+                targetDensityDpi,
+                "from=${originalDensityDpi}",
+            )
             metrics.densityDpi = targetDensityDpi
             metrics.density = targetDensity
             metrics.scaledDensity = targetScaledDensity
@@ -306,6 +312,11 @@ internal object ResourcesMetricsRead {
             originalScaledDensity - targetScaledDensity
         ) > FontScaleOverride.EPSILON
         if (metricsChanged) {
+            DensityWriteTrace.instant(
+                "metrics_read_window",
+                targetDensityDpi,
+                "from=${originalDensityDpi}",
+            )
             metrics.densityDpi = targetDensityDpi
             metrics.density = targetDensity
             metrics.scaledDensity = targetScaledDensity
@@ -458,6 +469,11 @@ internal object ResourcesMetricsRead {
                 targetDensityDpi,
                 targetDensity,
                 targetScaledDensity,
+            )
+            DensityWriteTrace.instant(
+                "font_only",
+                targetDensityDpi,
+                "from=${originalDensityDpi}",
             )
             metrics.densityDpi = targetDensityDpi
             metrics.density = targetDensity
