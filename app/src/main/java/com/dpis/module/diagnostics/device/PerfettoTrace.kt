@@ -6,8 +6,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
-import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
 /**
@@ -21,6 +21,8 @@ import kotlin.math.max
 internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
     internal fun interface ShellRunner {
         fun run(command: String): ShellResult
+
+        fun run(command: String, timeoutMs: Long): ShellResult = run(command)
     }
 
     private val tracePath: String
@@ -29,6 +31,21 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
     private val configPath: String
     private val shellRunner: ShellRunner
     private var started = false
+    @Volatile
+    internal var lastProbe: LivenessProbe? = null
+
+    internal enum class Liveness {
+        ALIVE,
+        FINISHED,
+        UNKNOWN,
+    }
+
+    internal data class LivenessProbe(
+        val state: Liveness,
+        val shellExitCode: Int,
+        val elapsedMs: Long,
+        val output: String,
+    )
 
     init {
         val id = UUID.randomUUID().toString()
@@ -85,6 +102,41 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
         }
     }
 
+    /**
+     * Checks the traced client without sending it a signal. The pid file is
+     * created for this trace instance before launch, so a dead recorded pid
+     * means the --background-wait client has finished its duration or exited.
+     * Missing or unreadable state remains UNKNOWN and must not finish a session.
+     */
+    fun liveness(): Liveness {
+        val startedAt = monotonicTimeMs()
+        if (!started) {
+            lastProbe = LivenessProbe(Liveness.UNKNOWN, -1, 0L, "not-started")
+            return Liveness.UNKNOWN
+        }
+        val result = shellRunner.run(
+            "if [ -s ${quote(pidPath)} ] && kill -0 \$(cat ${quote(pidPath)}) 2>/dev/null; " +
+                "then printf alive; else if [ -s ${quote(pidPath)} ]; " +
+                "then printf finished; else printf unknown; fi; fi",
+            LIVENESS_COMMAND_TIMEOUT_MS,
+        )
+        val output = result.output().trim().replace(Regex("\\s+"), " ").take(LIVENESS_OUTPUT_LIMIT)
+        val state = if (result.code() != 0) {
+            Liveness.UNKNOWN
+        } else when (output) {
+            "alive" -> Liveness.ALIVE
+            "finished" -> Liveness.FINISHED
+            else -> Liveness.UNKNOWN
+        }
+        lastProbe = LivenessProbe(
+            state,
+            result.code(),
+            monotonicTimeMs() - startedAt,
+            output,
+        )
+        return state
+    }
+
     fun discard() {
         if (!started) {
             return
@@ -111,56 +163,45 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
         }
         if (stoppedTrace.truncated) {
             discardCompletedTrace()
-            return StopResult.ready(
-                stoppedTrace.sizeBytes, true, ByteArray(0),
-                null,
-                "trace exceeded device-side size limit and was not exported"
+            return StopResult.unavailable(
+                stoppedTrace.sizeBytes, true,
+                "trace_export_status=failed_size_limit; trace exceeded device-side size limit and was not exported"
             )
         }
-        val traceBytes = if (destination == null) {
-            ByteArrayOutputStream(
-                stoppedTrace.sizeBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if (destination == null) {
+            discardCompletedTrace()
+            return StopResult.unavailable(
+                stoppedTrace.sizeBytes,
+                false,
+                "Perfetto trace export destination unavailable",
             )
-        } else {
-            null
         }
-        val traceOutput = destination?.let {
-            it.parentFile?.mkdirs()
-            FileOutputStream(it)
-        }
-        var offset = 0L
+        destination.parentFile?.mkdirs()
+        FileOutputStream(destination).use { }
         var exported = false
         try {
-            while (offset < stoppedTrace.sizeBytes) {
-                val count = minOf(TRACE_TRANSFER_CHUNK_BYTES, stoppedTrace.sizeBytes - offset)
-                val result = shellRunner.run(
-                    ("dd if=" + quote(tracePath) + " bs=" + TRACE_TRANSFER_CHUNK_BYTES
-                            + " skip=" + (offset / TRACE_TRANSFER_CHUNK_BYTES)
-                            + " count=1 2>/dev/null | base64")
-                )
-                if (result.code() != 0 || result.output().isBlank()) {
-                    return StopResult.unavailable(
-                        "Perfetto trace export failed: " + compact(result.output())
-                    )
-                }
-                val bytes = Base64.getMimeDecoder().decode(result.output())
-                if (bytes.size.toLong() != count) {
-                    return StopResult.unavailable("Perfetto trace export size mismatch")
-                }
-                traceOutput?.write(bytes) ?: traceBytes?.write(bytes)
-                offset += count
+            if (Thread.currentThread().isInterrupted) {
+                return StopResult.unavailable("cancelled")
             }
-            traceOutput?.flush()
-            val bytes = traceBytes?.toByteArray() ?: ByteArray(0)
+            val result = shellRunner.run(
+                "dd if=${quote(tracePath)} of=${quote(destination.absolutePath)} " +
+                    "bs=8M conv=notrunc 2>/dev/null",
+                TRACE_TRANSFER_COMMAND_TIMEOUT_MS,
+            )
+            if (result.code() != 0 || destination.length() != stoppedTrace.sizeBytes) {
+                return StopResult.unavailable(
+                    "Perfetto trace export failed: " + compact(result.output()) +
+                        " (copied=${destination.length()}, expected=${stoppedTrace.sizeBytes})",
+                )
+            }
             exported = true
             return StopResult.ready(
-                stoppedTrace.sizeBytes, false, bytes, destination?.absolutePath,
+                stoppedTrace.sizeBytes, false, ByteArray(0), destination.absolutePath,
                 "trace exported with diagnostic package"
             )
         } catch (exception: IllegalArgumentException) {
             return StopResult.unavailable("Perfetto trace export was invalid")
         } finally {
-            traceOutput?.close()
             if (destination != null && !exported) {
                 destination.delete()
             }
@@ -238,7 +279,11 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
 
             @JvmStatic
             fun unavailable(note: String?): StopResult {
-                return StopResult(false, 0L, false, ByteArray(0), null, note)
+                return unavailable(0L, false, note)
+            }
+
+            fun unavailable(sizeBytes: Long, truncated: Boolean, note: String?): StopResult {
+                return StopResult(false, sizeBytes, truncated, ByteArray(0), null, note)
             }
         }
     }
@@ -246,23 +291,40 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
     companion object {
         private const val DIRECTORY = "/data/local/tmp/dpis-feedback-diagnostic"
         const val MAX_CAPTURE_DURATION_MS = 86_400_000L
-        private const val TRACE_BUFFER_KB = 128L * 1024L
-        private const val TRACE_MAX_FILE_BYTES = 128L * 1024L * 1024L
+        // Keep the default capture at 40s while leaving headroom for the
+        // expanded diagnostic categories and ftrace events.
+        const val SAFE_CAPTURE_DURATION_MS = 40_000L
+        private const val TRACE_BUFFER_KB = 512L * 1024L
+        private const val TRACE_MAX_FILE_BYTES = 512L * 1024L * 1024L
 
-        // Keep shell output bounded while preserving Base64 block alignment.
-        private const val TRACE_TRANSFER_CHUNK_BYTES = 3L * 1024L * 1024L
+        // A single bounded root copy avoids many large shell/IPC round trips.
+        private const val TRACE_TRANSFER_COMMAND_TIMEOUT_MS = 30_000L
+        private const val GENERAL_COMMAND_TIMEOUT_MS = 120_000L
+        private const val LIVENESS_COMMAND_TIMEOUT_MS = 3_000L
+        private const val READER_JOIN_TIMEOUT_MS = 500L
+        private const val LIVENESS_OUTPUT_LIMIT = 120
+
+        private fun monotonicTimeMs(): Long = System.nanoTime() / 1_000_000L
 
         @JvmStatic
         @JvmOverloads
         fun start(
             shellRunner: ShellRunner? = null,
-            durationMs: Long = MAX_CAPTURE_DURATION_MS,
+            durationMs: Long = SAFE_CAPTURE_DURATION_MS,
         ): StartResult {
             val trace =
                 PerfettoTrace(
                     if (shellRunner != null)
                         shellRunner
-                    else ShellRunner { command: String? -> runSuCommand(command) })
+                    else object : ShellRunner {
+                        override fun run(command: String): ShellResult {
+                            return runSuCommand(command, GENERAL_COMMAND_TIMEOUT_MS)
+                        }
+
+                        override fun run(command: String, timeoutMs: Long): ShellResult {
+                            return runSuCommand(command, timeoutMs)
+                        }
+                    })
             val result = trace.shellRunner.run(
                 ("mkdir -p " + quote(DIRECTORY)
                         + " && rm -f " + quote(trace.tracePath)
@@ -308,12 +370,24 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
                     + "ftrace_events: \"sched/sched_switch\" "
                     + "ftrace_events: \"sched/sched_wakeup\" "
                     + "ftrace_events: \"sched/sched_waking\" "
+                    + "ftrace_events: \"sched/sched_blocked_reason\" "
                     + "ftrace_events: \"sched/sched_process_exit\" "
                     + "ftrace_events: \"sched/sched_process_free\" "
                     + "ftrace_events: \"task/task_newtask\" "
                     + "ftrace_events: \"task/task_rename\" "
+                    + "ftrace_events: \"power/cpu_frequency\" "
+                    + "ftrace_events: \"power/cpu_idle\" "
+                    + "ftrace_events: \"binder/binder_transaction\" "
+                    + "ftrace_events: \"binder/binder_transaction_received\" "
+                    + "ftrace_events: \"binder/binder_return\" "
                     + "atrace_categories: \"gfx\" "
                     + "atrace_categories: \"input\" "
+                    + "atrace_categories: \"app\" "
+                    + "atrace_categories: \"view\" "
+                    + "atrace_categories: \"wm\" "
+                    + "atrace_categories: \"res\" "
+                    + "atrace_categories: \"dalvik\" "
+                    + "atrace_categories: \"art\" "
                     + "} } }\n"
                     // Keep the first diagnostic profile focused on scheduler and frame evidence.
                     // If those signals cannot explain a reproduced stall, restore the omitted
@@ -321,23 +395,47 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
                     + "data_sources { config { name: \"android.surfaceflinger.frametimeline\" } }\n")
         }
 
-        private fun runSuCommand(command: String?): ShellResult {
-            try {
-                val process = SecureProcessLauncher.start("su", "-c", command)
-                val input = process.inputStream
-                val outputBytes = ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                var read: Int
-                while ((input.read(buffer).also { read = it }) != -1) {
-                    outputBytes.write(buffer, 0, read)
-                }
-                val output = outputBytes.toString(StandardCharsets.UTF_8.name())
-                return ShellResult(process.waitFor(), output)
-            } catch (exception: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return ShellResult(-1, exception.message)
+        private fun runSuCommand(command: String?, timeoutMs: Long): ShellResult {
+            val process = try {
+                SecureProcessLauncher.start("su", "-c", command)
             } catch (exception: Exception) {
                 return ShellResult(-1, exception.message)
+            }
+            val outputBytes = ByteArrayOutputStream()
+            val reader = Thread {
+                try {
+                    process.inputStream.use { input ->
+                        val buffer = ByteArray(4096)
+                        var read: Int
+                        while ((input.read(buffer).also { read = it }) != -1) {
+                            synchronized(outputBytes) { outputBytes.write(buffer, 0, read) }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Process termination closes the stream; the exit result is still useful.
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+            return try {
+                if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                    process.destroyForcibly()
+                    reader.join(READER_JOIN_TIMEOUT_MS)
+                    ShellResult(-1, "su command timed out after ${timeoutMs}ms")
+                } else {
+                    reader.join(READER_JOIN_TIMEOUT_MS)
+                    val output = synchronized(outputBytes) {
+                        outputBytes.toString(StandardCharsets.UTF_8.name())
+                    }
+                    ShellResult(process.exitValue(), output)
+                }
+            } catch (exception: InterruptedException) {
+                process.destroyForcibly()
+                Thread.currentThread().interrupt()
+                ShellResult(-1, "interrupted")
+            } finally {
+                if (process.isAlive) process.destroyForcibly()
             }
         }
 

@@ -17,9 +17,13 @@ from __future__ import annotations
 
 import argparse
 import collections
+import csv
 import io
+import json
 import re
+import subprocess
 import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,24 +46,34 @@ class AppliedRow:
 class Pack:
     root_name: str
     files: dict[str, str]
+    binaries: dict[str, bytes] | None = None
 
 
 def load_pack(path: Path) -> Pack:
     if path.is_file() and zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as zf:
-            files = {
-                name: zf.read(name).decode("utf-8", errors="replace")
-                for name in zf.namelist()
-                if not name.endswith("/")
-            }
-        return Pack(path.name, files)
+            files = {}
+            binaries = {}
+            for name in zf.namelist():
+                if name.endswith("/"):
+                    continue
+                raw = zf.read(name)
+                if name.endswith(".pftrace") or name.endswith(".perfetto-trace"):
+                    binaries[name] = raw
+                else:
+                    files[name] = raw.decode("utf-8", errors="replace")
+        return Pack(path.name, files, binaries)
     if path.is_dir():
-        files = {
-            child.name: child.read_text(encoding="utf-8", errors="replace")
-            for child in path.iterdir()
-            if child.is_file()
-        }
-        return Pack(path.name, files)
+        files = {}
+        binaries = {}
+        for child in path.iterdir():
+            if not child.is_file():
+                continue
+            if child.name.endswith(".pftrace") or child.name.endswith(".perfetto-trace"):
+                binaries[child.name] = child.read_bytes()
+            else:
+                files[child.name] = child.read_text(encoding="utf-8", errors="replace")
+        return Pack(path.name, files, binaries)
     raise SystemExit(f"not a diagnostic zip or directory: {path}")
 
 
@@ -178,7 +192,10 @@ def parse_route_counts(aggregate_message: str) -> dict[str, dict[str, int]]:
         if not fields:
             continue
         route = fields[0]
-        parsed = {"calls": 0, "applied": 0, "skipped": 0, "kept": 0}
+        parsed = {
+            "calls": 0, "applied": 0, "skipped": 0, "kept": 0,
+            "measuredCalls": 0, "p50Us": 0, "p95Us": 0, "maxUs": 0,
+        }
         for field in fields[1:]:
             name, _, value = field.partition("=")
             if name in parsed:
@@ -188,6 +205,313 @@ def parse_route_counts(aggregate_message: str) -> dict[str, dict[str, int]]:
                     pass
         counts[route] = parsed
     return counts
+
+
+def identity_section(diagnostic: str, heading: str) -> dict[str, str]:
+    body = heading_section(diagnostic, heading + "\n")
+    result: dict[str, str] = {}
+    for line in body.splitlines():
+        name, separator, value = line.partition(":")
+        if separator:
+            result[name.strip()] = value.strip()
+    return result
+
+
+def evidence_ref(pack: Pack, line: str, index: int) -> dict[str, object]:
+    return {"pack": pack.root_name, "event_index": index, "timestamp": line[:18]}
+
+
+def frame_timeline_summary(pack: Pack, package: str) -> dict[str, object]:
+    binaries = pack.binaries or {}
+    trace_names = list(binaries)
+    if not trace_names:
+        return {"has_data": None, "trace_files": [], "missing_reason": "trace_file_missing"}
+    processor = Path(__file__).resolve().parents[1] / "trace_processor"
+    if not processor.is_file():
+        return {"has_data": None, "trace_files": trace_names, "missing_reason": "trace_processor_missing"}
+
+    def query(trace: Path, sql: str) -> str | None:
+        result = subprocess.run(
+            [sys.executable, str(processor), "query", str(trace), sql],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        return result.stdout if result.returncode == 0 else None
+
+    with tempfile.TemporaryDirectory(prefix="dpis-frame-") as temp_dir:
+        trace = Path(temp_dir) / trace_names[0]
+        trace.write_bytes(binaries[trace_names[0]])
+        tables = query(trace, "select name from sqlite_master where type='table' and name in ('actual_frame_timeline_slice','expected_frame_timeline_slice','android_frame_stats','process');")
+        if tables is None:
+            return {"has_data": None, "trace_files": trace_names, "missing_reason": "trace_processor_query_failed"}
+        table_names = {row[0] for row in csv.reader(io.StringIO(tables)) if row and row[0] != "name"}
+        if "actual_frame_timeline_slice" not in table_names:
+            return {"has_data": False, "trace_files": trace_names, "missing_reason": "frame_timeline_absent", "tables": sorted(table_names)}
+        actual = query(trace, "select count(*) from actual_frame_timeline_slice;")
+        expected = query(trace, "select count(*) from expected_frame_timeline_slice;") if "expected_frame_timeline_slice" in table_names else None
+        package_sql = package.replace("'", "''")
+        suffix_sql = package[-15:].replace("'", "''")
+        process_sql = "select p.upid,p.pid,p.name,p.start_ts,count(a.id) as frame_rows from actual_frame_timeline_slice a left join process p using(upid) group by p.upid,p.pid,p.name,p.start_ts order by frame_rows desc limit 50;"
+        process_rows = query(trace, process_sql)
+        target_sql = "select count(*) from actual_frame_timeline_slice a left join process p using(upid) where p.name = '" + package_sql + "' or p.name glob '" + package_sql + ":*' or p.name like '%" + suffix_sql + "';"
+        duration_sql = "select count(*),sum(case when dur>16.67*1000000 then 1 else 0 end),sum(case when dur>33.3*1000000 then 1 else 0 end),sum(case when dur>50*1000000 then 1 else 0 end),min(dur)/1000000.0,max(dur)/1000000.0,percentile(dur,50)/1000000.0,percentile(dur,95)/1000000.0,percentile(dur,99)/1000000.0 from actual_frame_timeline_slice a left join process p using(upid) where p.name = '" + package_sql + "' or p.name glob '" + package_sql + ":*' or p.name like '%" + suffix_sql + "';"
+        duration_rows = query(trace, duration_sql)
+        expected_target = query(trace, "select count(*) from expected_frame_timeline_slice a left join process p using(upid) where p.name = '" + package_sql + "' or p.name glob '" + package_sql + ":*' or p.name like '%" + suffix_sql + "';") if "expected_frame_timeline_slice" in table_names else None
+        target = query(trace, target_sql)
+        main_thread = trace_main_thread_summary(lambda sql: query(trace, sql), package)
+
+    def scalar(text: str | None) -> int | None:
+        if not text:
+            return None
+        rows = list(csv.reader(io.StringIO(text)))
+        try:
+            return int(rows[-1][0])
+        except (IndexError, ValueError):
+            return None
+
+    process_list = []
+    if process_rows:
+        for row in csv.reader(io.StringIO(process_rows)):
+            if row and row[0] != "upid" and len(row) >= 5:
+                raw_name = row[2]
+                pid = int(row[1])
+                if raw_name == "encent.mobileqq":
+                    resolved_name = package
+                    match_method = "comm_suffix_15"
+                    unresolved_reason = None
+                elif raw_name == "[NULL]":
+                    resolved_name = None
+                    match_method = None
+                    unresolved_reason = "process_name_and_thread_identity_missing"
+                else:
+                    resolved_name = raw_name
+                    match_method = "exact" if raw_name == package else None
+                    unresolved_reason = None if match_method else "package_identity_not_matching"
+                process_list.append({"upid": int(row[0]), "pid": pid, "name": raw_name, "resolved_name": resolved_name, "match_method": match_method, "unresolved_reason": unresolved_reason, "start_ts": None if row[3] == "[NULL]" else int(row[3]), "frame_rows": int(row[4])})
+    actual_rows = scalar(actual)
+    target_rows = scalar(target)
+    duration_values = []
+    if duration_rows:
+        rows = list(csv.reader(io.StringIO(duration_rows)))
+        if len(rows) > 1:
+            duration_values = rows[-1]
+    frame_stats = {
+        "total": int(duration_values[0]) if duration_values else None,
+        "gt16_67ms": int(duration_values[1]) if duration_values else None,
+        "gt33_3ms": int(duration_values[2]) if duration_values else None,
+        "gt50ms": int(duration_values[3]) if duration_values else None,
+        "min_ms": float(duration_values[4]) if duration_values else None,
+        "max_ms": float(duration_values[5]) if duration_values else None,
+        "p50_ms": float(duration_values[6]) if duration_values else None,
+        "p95_ms": float(duration_values[7]) if duration_values else None,
+        "p99_ms": float(duration_values[8]) if duration_values else None,
+    }
+    if frame_stats["total"]:
+        total = frame_stats["total"]
+        for key in ("gt16_67ms", "gt33_3ms", "gt50ms"):
+            frame_stats[key + "_ratio"] = frame_stats[key] / total
+    return {
+        "has_data": bool(actual_rows), "trace_files": trace_names,
+        "actual_rows": actual_rows, "expected_rows": scalar(expected),
+        "target_rows": target_rows, "process_table_target_rows": len(process_list),
+        "processes": process_list[:50],
+        "target_frame_duration": frame_stats,
+        "expected_target_rows": scalar(expected_target),
+        "deadline_jank_missing_reason": "expected_actual_jank_type_not_joined",
+        "missing_reason": None if target_rows else "frame_timeline_present_target_process_missing",
+        "frame_stats_missing_reason": "frame_stats_table_missing" if "android_frame_stats" not in table_names else None,
+        "tables": sorted(table_names),
+        "main_thread": main_thread,
+    }
+
+
+def trace_main_thread_summary(query, package: str) -> dict[str, object]:
+    """Collect scheduler/slice evidence without making old traces fatal."""
+    suffix = package[-15:].replace("'", "''")
+    proc = query("select upid,pid from process where name = '" + package.replace("'", "''") + "' or name like '%" + suffix + "' order by start_ts desc limit 1;")
+    p_rows = [r for r in csv.reader(io.StringIO(proc or "")) if r]
+    if len(p_rows) < 2:
+        return {"missing_reason": "thread_table_or_target_process_absent"}
+    upid, pid = int(p_rows[-1][0]), int(p_rows[-1][1])
+    threads = [r for r in csv.reader(io.StringIO(query("select utid,tid,name,upid,is_main_thread from thread where upid=" + str(upid) + ";") or "")) if r]
+    main = next((r for r in threads[1:] if int(r[1]) == pid), None) or next((r for r in threads[1:] if len(r) > 4 and r[4] == "1"), None)
+    if main is None:
+        return {"missing_reason": "thread_state_table_absent"}
+    utid, tid = int(main[0]), int(main[1])
+    def csv_rows(text: str | None) -> list[list[str]]:
+        return [r for r in csv.reader(io.StringIO(text or "")) if r]
+    states = {}
+    for r in csv_rows(query("select end_state,count(*),sum(dur)/1000000.0 from __intrinsic_sched_slice where utid=" + str(utid) + " group by end_state;"))[1:]:
+        states[r[0]] = float(r[2])
+    def slices(depth: str = "", limit: int = 30) -> list[dict[str, object]]:
+        sql = "select s.name,count(*),sum(s.dur)/1000000.0,avg(s.dur)/1000000.0,percentile(s.dur,95)/1000000.0,max(s.dur)/1000000.0 from slice s join thread_track tt on s.track_id=tt.id where tt.utid=" + str(utid) + depth + " group by s.name order by sum(s.dur) desc limit " + str(limit) + ";"
+        return [{"name":r[0],"count":int(r[1]),"total_ms":float(r[2]),"avg_ms":float(r[3]),"p95_ms":float(r[4]),"max_ms":float(r[5])} for r in csv_rows(query(sql))[1:]]
+    wbase = "select ts.waker_utid,count(*),sum(ts.dur)/1000000.0,avg(ts.dur)/1000000.0,th.name,p.name,th.tid,p.pid from thread_state ts left join thread th on ts.waker_utid=th.utid left join process p on th.upid=p.upid where ts.utid=" + str(utid) + " and ts.waker_utid is not null group by ts.waker_utid,th.name,p.name,th.tid,p.pid order by "
+    def waker_rows(sql: str) -> list[dict[str, object]]:
+        return [{"utid":int(r[0]),"count":int(r[1]),"total_ms":float(r[2]),"avg_ms":float(r[3]),"thread_name":r[4],"process_name":r[5],"tid":r[6],"pid":r[7]} for r in csv_rows(query(sql))[1:]]
+    wakers_total = waker_rows(wbase + "sum(ts.dur) desc limit 10;")
+    wakers_count = waker_rows(wbase + "count(*) desc,sum(ts.dur) desc limit 10;")
+    blocked = csv_rows(query("select count(*),sum(blocked_function is not null),sum(waker_utid is not null),sum(io_wait is not null) from thread_state where utid=" + str(utid) + ";"))
+    b = blocked[-1] if len(blocked) > 1 else [0,0,0,0]
+    raw = csv_rows(query("select count(*) from raw where name='sched_blocked_reason';"))
+    cov = csv_rows(query("select count(*),sum(s.dur)/1000000.0 from slice s join thread_track tt on s.track_id=tt.id where tt.utid=" + str(utid) + ";"))
+    cov_row = cov[-1] if len(cov) > 1 else [0, 0]
+    total_ms = float(cov_row[1])
+    running_ms = states.get("R", 0.0)
+    return {"utid":utid,"tid":tid,"thread_name":main[2],"process_name":package,"pid":pid,"running_ms":running_ms,"sleeping_ms":states.get("S",0.0),"runnable_ms":states.get("R+",0.0),"disk_sleep_ms":states.get("D",0.0),"slice_coverage":{"total_ms":total_ms,"row_count":int(cov_row[0]),"ratio":total_ms / running_ms if running_ms else None,"missing_reason":None},"top_slices_by_total":slices(),"top_slices_depth0":slices(" and s.depth=0", 20),"top_wakers":{"by_total":wakers_total,"by_count":wakers_count},"blocked_reason":{"raw_event_count":int(raw[-1][0]) if len(raw)>1 else None,"thread_state_rows":int(b[0]),"blocked_function_nonnull":int(b[1]),"waker_utid_nonnull":int(b[2]),"io_wait_nonnull":int(b[3]),"missing_reason":None}}
+
+
+def summary_json(pack: Pack) -> dict[str, object]:
+    diagnostic = pack.files.get("diagnostic.txt", "")
+    lines = timeline_lines(pack)
+    build = identity_section(diagnostic, "[build-identity]")
+    runtime = identity_section(diagnostic, "[runtime-package-identity]")
+    identity_keys = ("versionName", "versionCode", "buildId", "gitCommit", "variant", "buildTime", "apkSha256")
+    identity_match = all(build.get(key) and build.get(key) == runtime.get(key) for key in identity_keys)
+    identity_reason = "all_identity_fields_match" if identity_match else "missing_or_mismatched_identity_fields"
+    sha256 = runtime.get("apkSha256") or build.get("apkSha256")
+    sha256_status = "valid_sha256" if sha256 and re.fullmatch(r"[0-9a-fA-F]{64}", sha256) else "invalid_or_missing_sha256"
+    manifest = identity_section(diagnostic, "[manifest]")
+    duration_ms = None
+    try:
+        duration_ms = int(manifest.get("durationMs", ""))
+    except ValueError:
+        pass
+
+    display_2208: list[dict[str, object]] = []
+    gate_allow = 0
+    gate_reject = 0
+    rejected_after_write: list[dict[str, object]] = []
+    marker_display_rejected_but_applied: list[dict[str, object]] = []
+    marker_display_allowed: list[dict[str, object]] = []
+    inset_window_preserved: list[dict[str, object]] = []
+    cross_counts: collections.Counter[str] = collections.Counter()
+    selection_source_field_seen = False
+    resolution_reason_field_seen = False
+    write_points: collections.Counter[str] = collections.Counter()
+    for index, line in enumerate(lines):
+        message = message_of(line)
+        fields = kv_map(message)
+        if fields.get("inputMetricsHeightPx") == "2208" and fields.get("scope") == "display":
+            display_2208.append(evidence_ref(pack, line, index))
+        decision = fields.get("gateDecision")
+        source = fields.get("selectionSource", "unknown")
+        reason = fields.get("resolutionReason", "unknown")
+        selection_source_field_seen |= "selectionSource" in fields
+        resolution_reason_field_seen |= "resolutionReason" in fields
+        stage = fields.get("stage", token(line, "stage") or "unknown")
+        marker_reason = reason.startswith("system-marker")
+        display_source = source in {"PUBLISHED_RECORD", "TRUSTED_DISPLAY"}
+        preserved_source = source in {
+            "INSET_CONTENT", "WINDOW", "WINDOW_LIKE_BORROW",
+            "APP_PROCESS_WINDOW_METRICS",
+        }
+        cross_counts[f"{source}|{reason}|{decision or 'unknown'}|{stage}"] += 1
+        if decision == "ALLOW":
+            gate_allow += 1
+        elif decision == "REJECT" or fields.get("decision") == "REJECT":
+            gate_reject += 1
+        route = token(line, "routeName") or token(line, "route") or "unknown"
+        if "stage=applied" in line or "stage=mutation_applied" in line:
+            write_points[route] += 1
+            if decision == "REJECT" or fields.get("decision") == "REJECT":
+                rejected_after_write.append(evidence_ref(pack, line, index))
+            ref = evidence_ref(pack, line, index)
+            if marker_reason and display_source and decision == "REJECT":
+                marker_display_rejected_but_applied.append(ref)
+            if marker_reason and display_source and decision == "ALLOW":
+                marker_display_allowed.append(ref)
+            if preserved_source and source != "unknown":
+                inset_window_preserved.append(ref)
+
+    aggregates = last_aggregates(lines)
+    aggregate_rows: list[dict[str, object]] = []
+    for process, (timestamp, message) in aggregates.items():
+        for route, counts in parse_route_counts(message).items():
+            aggregate_rows.append({"process": process, "timestamp": timestamp, "route": route, **counts})
+    primary = max(
+        (row for row in aggregate_rows if row.get("calls", 0) > 0),
+        key=lambda row: row.get("calls", 0),
+        default=None,
+    )
+    if primary:
+        calls = primary.get("calls")
+        slow = primary.get("skipped")
+        measured = primary.get("measuredCalls", 0)
+        calls_per_second = (calls * 1000.0 / duration_ms) if duration_ms and calls is not None else None
+        slow_per_second = (slow * 1000.0 / duration_ms) if duration_ms and slow is not None else None
+        perf = {
+            "calls": calls,
+            "slow_calls": slow,
+            "calls_per_second": calls_per_second,
+            "slow_calls_per_second": slow_per_second,
+            "p50Us": primary.get("p50Us") if measured else None,
+            "p95Us": primary.get("p95Us") if measured else None,
+            "maxUs": primary.get("maxUs") if measured else None,
+            "measuredCalls": measured,
+            "missing_reason": None if duration_ms else "session_duration_not_emitted",
+        }
+    else:
+        perf = {"calls": None, "slow_calls": None, "calls_per_second": None,
+                "slow_calls_per_second": None, "p50Us": None, "p95Us": None,
+                "maxUs": None, "measuredCalls": None,
+                "missing_reason": "performance_aggregate_not_found"}
+
+    package = manifest.get("package", "") or re.search(r"^package: (.+)$", diagnostic, re.MULTILINE).group(1) if re.search(r"^package: (.+)$", diagnostic, re.MULTILINE) else ""
+    frame = frame_timeline_summary(pack, package)
+    return {
+        "schemaVersion": 2,
+        "criteria_version": "lane-aware-marker-v1",
+        "success_criteria": {
+            "count_2208_display": "descriptive_only; retained 2208 inset content is valid",
+            "marker_display_rejected_but_applied": "must_be_zero",
+            "marker_display_allowed": "reported_for_matching_marker_display_callbacks",
+            "inset_window_preserved": "must_remain_nonzero_when inset/window callbacks are observed",
+        },
+        "pack": pack.root_name,
+        "buildId": build.get("buildId"),
+        "identity": {"match": identity_match, "reason": identity_reason,
+                     "apkSha256Status": sha256_status,
+                     "build": build, "runtime": runtime},
+        "count_2208_display": {"value": len(display_2208), "evidence": display_2208[:50]},
+        "gate": {"allow": gate_allow, "reject": gate_reject},
+        "lane_gate": {
+            "marker_display_rejected_but_applied": {
+                "value": len(marker_display_rejected_but_applied),
+                "evidence": marker_display_rejected_but_applied[:50],
+                "missing_reason": None if selection_source_field_seen and resolution_reason_field_seen
+                else "selection_source_or_resolution_reason_not_emitted",
+            },
+            "marker_display_allowed": {
+                "value": len(marker_display_allowed),
+                "evidence": marker_display_allowed[:50],
+                "missing_reason": None if selection_source_field_seen and resolution_reason_field_seen
+                else "selection_source_or_resolution_reason_not_emitted",
+            },
+            "inset_window_preserved": {
+                "value": len(inset_window_preserved),
+                "evidence": inset_window_preserved[:50],
+                "missing_reason": None if selection_source_field_seen else "selection_source_not_emitted",
+            },
+            "field_coverage": {
+                "selectionSource": selection_source_field_seen,
+                "resolutionReason": resolution_reason_field_seen,
+                "missing_reason": None if selection_source_field_seen and resolution_reason_field_seen
+                else "selection_source_or_resolution_reason_not_emitted",
+            },
+            "cross_counts": dict(cross_counts),
+        },
+        "reject_after_write_conflict": {"value": len(rejected_after_write),
+                                         "evidence": rejected_after_write[:50],
+                                         "missing_reason": None},
+        "writePoint_distribution": {
+            "value": dict(write_points),
+            "missing_reason": None if write_points else "no_mutation_events",
+        },
+        "resources": perf,
+        "session_duration_ms": duration_ms,
+        "frameTimeline": frame,
+        "evidence": {"timeline_event_count": len(lines), "aggregate_rows": aggregate_rows},
+    }
 
 
 def infer_factor(rows: list[AppliedRow], fallback: float) -> float:
@@ -447,13 +771,24 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run synthetic packing checks and exit",
     )
+    parser.add_argument(
+        "--summary-json",
+        type=Path,
+        help="also write the machine-readable summary JSON to this path",
+    )
     args = parser.parse_args(argv)
     if args.self_check:
         return self_check()
     if args.path is None:
         parser.error("path is required unless --self-check is set")
     pack = load_pack(args.path)
-    sys.stdout.write(report(pack, args.factor))
+    text = report(pack, args.factor)
+    sys.stdout.write(text)
+    if args.summary_json:
+        Path(args.summary_json).write_text(
+            json.dumps(summary_json(pack), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
     return 0
 
 

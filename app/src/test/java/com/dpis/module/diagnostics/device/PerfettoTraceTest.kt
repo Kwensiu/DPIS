@@ -7,7 +7,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.charset.StandardCharsets
 
 class PerfettoTraceTest {
     @Test
@@ -31,9 +30,9 @@ class PerfettoTraceTest {
         assertFalse(launch.contains("write_into_file"))
         assertFalse(launch.contains("output_path"))
         assertTrue(launch.contains("fill_policy: DISCARD"))
-        assertTrue(launch.contains("duration_ms: 86400000"))
-        assertTrue(launch.contains("size_kb: 131072"))
-        assertFalse(launch.contains("atrace_categories: \"view\""))
+        assertTrue(launch.contains("duration_ms: 40000"))
+        assertTrue(launch.contains("size_kb: 524288"))
+        assertTrue(launch.contains("atrace_categories: \"view\""))
         assertFalse(launch.contains("atrace_categories: \"binder_driver\""))
         assertFalse(launch.contains("linux.process_stats"))
         assertTrue(launch.contains("android.surfaceflinger.frametimeline"))
@@ -57,7 +56,45 @@ class PerfettoTraceTest {
     }
 
     @Test
-    fun exportsCompletedTraceAndCleansUpDeviceFiles() {
+    fun reportsPerfettoLivenessWithoutStoppingTheTrace() {
+        val started = startedWith { command ->
+            when {
+                command.contains("printf alive") -> RootAppProcessLauncher.ShellResult(0, "alive")
+                else -> RootAppProcessLauncher.ShellResult(0, "")
+            }
+        }
+
+        val trace = started.trace!!
+        assertEquals(PerfettoTrace.Liveness.ALIVE, trace.liveness())
+        assertTrue(trace.liveness() == PerfettoTrace.Liveness.ALIVE)
+    }
+
+    @Test
+    fun reportsFinishedWhenPerfettoPidHasExited() {
+        val started = startedWith { command ->
+            when {
+                command.contains("printf alive") -> RootAppProcessLauncher.ShellResult(0, "finished")
+                else -> RootAppProcessLauncher.ShellResult(0, "")
+            }
+        }
+
+        assertEquals(PerfettoTrace.Liveness.FINISHED, started.trace!!.liveness())
+    }
+
+    @Test
+    fun doesNotTreatMissingPidStateAsFinished() {
+        val started = startedWith { command ->
+            when {
+                command.contains("printf alive") -> RootAppProcessLauncher.ShellResult(0, "unknown")
+                else -> RootAppProcessLauncher.ShellResult(0, "")
+            }
+        }
+
+        assertEquals(PerfettoTrace.Liveness.UNKNOWN, started.trace!!.liveness())
+    }
+
+    @Test
+    fun rejectsCompletedTraceWithoutFileDestination() {
         val commands = ArrayList<String>()
         val started = PerfettoTrace.start(PerfettoTrace.ShellRunner { command ->
             commands += command
@@ -77,9 +114,27 @@ class PerfettoTraceTest {
         val exported = trace.consumeStoppedTrace(stopped)
 
         assertTrue(stopped.available)
-        assertTrue(exported.available)
-        assertEquals("abc", String(exported.traceBytes!!, StandardCharsets.UTF_8))
-        assertTrue(commands.any { it.contains("| base64") })
+        assertFalse(exported.available)
+        assertTrue(exported.note.contains("destination unavailable"))
+        assertFalse(commands.any { it.contains("| base64") })
+    }
+
+    @Test
+    fun rejectsLargeCompletedTraceWithoutAllocatingAnInMemoryBuffer() {
+        val started = startedWith { command ->
+            if (command.contains("available:size")) {
+                RootAppProcessLauncher.ShellResult(0, "available:size=241744571")
+            } else {
+                RootAppProcessLauncher.ShellResult(0, "")
+            }
+        }
+
+        val exported = started.trace!!.consumeStoppedTrace(
+            PerfettoTrace.StopResult.ready(241_744_571L, false, "trace ready"),
+        )
+
+        assertFalse(exported.available)
+        assertTrue(exported.note.contains("destination unavailable"))
     }
 
     @Test
@@ -92,7 +147,10 @@ class PerfettoTraceTest {
                     "available:size=3"
                 )
 
-                command.contains("| base64") -> RootAppProcessLauncher.ShellResult(0, "YWJj")
+                command.contains(" of=") -> {
+                    destination.writeText("abc")
+                    RootAppProcessLauncher.ShellResult(0, "")
+                }
                 else -> RootAppProcessLauncher.ShellResult(0, "")
             }
         })
@@ -163,23 +221,25 @@ class PerfettoTraceTest {
         val trace = started.trace!!
         val exported = trace.consumeStoppedTrace(trace.stop())
 
-        assertTrue(exported.available)
+        assertFalse(exported.available)
         assertTrue(exported.truncated)
         assertEquals(0, exported.traceBytes?.size ?: 0)
-        assertTrue(exported.note.orEmpty().contains("not exported"))
+        assertTrue(exported.note.orEmpty().contains("failed_size_limit"))
         assertFalse(commands.any { it.startsWith("base64 ") })
     }
 
     @Test
-    fun exportRejectsInvalidOrMismatchedBase64Payloads() {
-        val invalid = startedWith { command ->
+    fun exportRejectsFailedOrMismatchedRootCopy() {
+        val failedDestination = File.createTempFile("dpis-invalid", ".pftrace")
+        val mismatchDestination = File.createTempFile("dpis-mismatch", ".pftrace")
+        val failed = startedWith { command ->
             when {
                 command.contains("available:size") -> RootAppProcessLauncher.ShellResult(
                     0,
                     "available:size=3"
                 )
 
-                command.contains("| base64") -> RootAppProcessLauncher.ShellResult(0, "not base64")
+                command.contains(" of=") -> RootAppProcessLauncher.ShellResult(1, "permission denied")
                 else -> RootAppProcessLauncher.ShellResult(0, "")
             }
         }
@@ -190,20 +250,29 @@ class PerfettoTraceTest {
                     "available:size=4"
                 )
 
-                command.contains("| base64") -> RootAppProcessLauncher.ShellResult(0, "YWJj")
+                command.contains(" of=") -> {
+                    mismatchDestination.writeText("abc")
+                    RootAppProcessLauncher.ShellResult(0, "")
+                }
                 else -> RootAppProcessLauncher.ShellResult(0, "")
             }
         }
 
-        val invalidTrace = invalid.trace!!
+        val failedTrace = failed.trace!!
         val mismatchTrace = mismatch.trace!!
-        assertTrue(
-            invalidTrace.consumeStoppedTrace(invalidTrace.stop()).note.orEmpty().contains("invalid")
-        )
-        assertTrue(
-            mismatchTrace.consumeStoppedTrace(mismatchTrace.stop()).note.orEmpty()
-                .contains("size mismatch")
-        )
+        try {
+            assertTrue(
+                failedTrace.consumeStoppedTrace(failedTrace.stop(), failedDestination)
+                    .note.orEmpty().contains("permission denied")
+            )
+            assertTrue(
+                mismatchTrace.consumeStoppedTrace(mismatchTrace.stop(), mismatchDestination)
+                    .note.orEmpty().contains("copied=3")
+            )
+        } finally {
+            failedDestination.delete()
+            mismatchDestination.delete()
+        }
     }
 
     private fun startedWith(runner: PerfettoTrace.ShellRunner): PerfettoTrace.StartResult {

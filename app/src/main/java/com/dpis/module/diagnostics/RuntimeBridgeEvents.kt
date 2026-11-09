@@ -81,23 +81,67 @@ object RuntimeBridgeEvents {
         packageName: String?,
         detail: String?,
     ) {
-        val message = HOT_PATH_PREFIX +
+        val baseMessage = HOT_PATH_PREFIX +
                 " route=" + valueOrDefault(categoryRoute, "font") +
                 " stage=" + valueOrDefault(stage, "event") +
                 " routeName=" + valueOrDefault(routeName, "unknown") +
-                " package=" + valueOrDefault(packageName, "unknown") +
-                " detail=" + valueOrDefault(detail, "")
+                " package=" + valueOrDefault(packageName, "unknown")
         if (!canDeliverHotPath()) {
             // Display metrics can mutate before the bridge sink or capture
             // session exists. Keep that one applied record so the density
             // before/after still reaches the diagnostic pack.
             if (stage == "applied") {
-                retainApplied("$message, delivery=retained-until-bridge")
+                retainApplied(
+                    "$baseMessage delivery=retained-until-bridge detail=" +
+                            valueOrDefault(detail, "")
+                )
             }
             return
         }
         flushRetainedApplied()
-        enqueueHotPathMessage(message)
+        val queued = pendingHotPathEvents.offer(
+            PendingHotPathEvent.Message(
+                baseMessage +
+                        " delivery=queued detail=" + valueOrDefault(detail, "")
+            )
+        )
+        if (queued) {
+            ensureDispatcher()
+        } else {
+            droppedHotPathEvents.incrementAndGet()
+        }
+    }
+
+    /** Emits sampled diagnostic evidence even when Java transport writability is unavailable. */
+    @JvmStatic
+    fun emitDiagnosticHotPath(
+        categoryRoute: String?,
+        stage: String?,
+        routeName: String?,
+        packageName: String?,
+        detail: String?,
+    ) {
+        if (bridgeSink == null || !RuntimeTransport.isCaptureAdvertised()) {
+            return
+        }
+        val message = HOT_PATH_PREFIX +
+                " route=" + valueOrDefault(categoryRoute, "font") +
+                " stage=" + valueOrDefault(stage, "probe") +
+                " routeName=" + valueOrDefault(routeName, "unknown") +
+                " package=" + valueOrDefault(packageName, "unknown") +
+                " delivery=queued detail=" + valueOrDefault(detail, "")
+        if (enqueueHotPathMessage(message)) {
+            ensureDispatcher()
+        }
+    }
+
+    /** Records the first remote-session resolution outcome in the LSPosed log. */
+    @JvmStatic
+    fun emitTransportDiagnostic(packageName: String?, processName: String?, detail: String?) {
+        emitBridgeMessage(
+            "$SESSION_PREFIX transport-record: package=$packageName, process=$processName, " +
+                    "detail=" + valueOrDefault(detail, "unknown"),
+        )
     }
 
     @JvmStatic
@@ -107,7 +151,10 @@ object RuntimeBridgeEvents {
         }
         val dropped = droppedHotPathEvents.getAndSet(0L)
         val suffix = if (dropped > 0L) ",bridgeDroppedHotPath=$dropped" else ""
-        emitBridgeMessage(PERFORMANCE_PREFIX + " " + valueOrDefault(message, "") + suffix)
+        if (!canDeliverHotPath()) {
+            return
+        }
+        enqueueHotPathMessage(PERFORMANCE_PREFIX + " " + valueOrDefault(message, "") + suffix)
     }
 
     private fun emitBridgeMessage(message: String) {
@@ -119,12 +166,13 @@ object RuntimeBridgeEvents {
         }
     }
 
-    private fun enqueueHotPathMessage(message: String) {
+    private fun enqueueHotPathMessage(message: String): Boolean {
         if (!pendingHotPathEvents.offer(PendingHotPathEvent.Message(message))) {
             droppedHotPathEvents.incrementAndGet()
-            return
+            return false
         }
         ensureDispatcher()
+        return true
     }
 
     private fun canDeliverHotPath(): Boolean {

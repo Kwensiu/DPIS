@@ -1,5 +1,599 @@
 # App-process density projection baseline
 
+## 2026-11-09 Ownerless font observation is not scheduled
+
+`FontScaleOverride.resolveForResources()` still resolves the configured font result for
+`ResourcesImpl` and `ResourcesManager` callers that do not provide a concrete `Resources`
+owner. Those callers cannot participate in `ResourcesFontScheduler` owner arbitration, so
+the scheduler now observes only when `resourceScope` is non-null. This removes a repeated
+`invalid_resourceScope` diagnostic branch without changing `Configuration.fontScale`,
+`DisplayMetrics.scaledDensity`, or the owner-aware `ResourcesRead` path.
+
+## 2026-11-09 Diagnostic workload markers
+
+The debug-only `DiagnosticAutomationMarkerReceiver` records external workload
+boundaries in `diagnostic-automation-status.txt`. Codeg/ADB automation owns the
+actual gesture injection and sends `AUTOMATION_WORKLOAD_START` immediately
+before the fixed scroll window and `AUTOMATION_WORKLOAD_END` immediately after
+it. The receiver does not touch runtime hooks, resources, font settings, or
+viewport behavior; it only makes the frame-analysis window explicit.
+
+### 2026-11-09 A window must be validated against its own capture
+
+The first export contract dumped `diagnostic-automation-status.txt` into the
+package verbatim. That produced two opposite failures on real captures. The
+r356 package shipped an aborted attempt (`workload_started` immediately followed
+by `stop_requested`, never a `workload_ended`) as if it were the analysed
+workload, and the r358 package shipped no workload evidence at all, so
+"no workload was recorded" was indistinguishable from "the marker pipeline never
+ran".
+
+`WorkloadWindow` now owns that decision. A marker counts only when its emission
+time falls inside the exported capture's `startedAtMillis..finishedAtMillis`,
+the start and end must belong to the same `sessionId`, and the end must be
+strictly later than the start. A retried driver keeps its last complete attempt
+instead of merging attempts into one long window. Every rejection carries a
+stable reason token: `no_marker_stream`, `outside_session`, `no_end_marker`,
+`no_start_marker`, `end_not_after_start`, or `mixed_sessions`.
+
+`diagnostic.txt` always reports the decision in `[automation-workload]` as
+`state=available` or `state=unavailable` plus its reason. The separate
+`workload-window.txt` entry appears only for a validated window, so an ordinary
+feedback package gains no empty artifact and the result sheet keeps its current
+file cards. For an available window the entry carries both clock domains:
+`workloadStartedEpochMs`/`workloadEndedEpochMs` identify the capture, and
+`workloadStartedElapsedMs`/`workloadEndedElapsedMs` are the boot-clock bounds
+that `scripts/analyze-feedback-diagnostic.py` compares with Perfetto `ts`. The
+analyzer now validates that record instead of re-deriving a window from the raw
+marker stream, and it reports `UNAVAILABLE (<reason>)` rather than silence when
+no window exists.
+
+The marker stream reader is injected through `ExportBuilder.MarkerStreamReader`
+like the existing log readers, so the rule is covered on the JVM without a
+device or an Android `Context`.
+
+## 2026-11-03 Resources ownership lookup cache
+
+`ResourcesRead(getDisplayMetrics)` may run at high frequency when system-emulation
+font scaling is enabled alongside viewport. The marker bridge now caches only
+successfully parsed marker records, keyed by package, user, target fingerprint,
+and the raw marker value. A new publication or hot reload clears the cache;
+empty system properties still fall through to the process-local marker.
+
+`ResourcesMetricsRead` resolves one marker-derived ownership context per callback
+and reuses it for the ownership gates. This reduces repeated marker parsing
+without caching a scope decision across configuration, window, inset, or
+fullscreen changes. Font-scale and metrics reuse rules remain separate.
+
+## 2026-11-03 Display-scoped inset callback keeps one rectangle
+
+A device capture of a viewport-on QQ session showed the display at
+`1080x2376` while one early `ResourcesImpl` callback carried
+`Configuration ~1080x2209` and `DisplayMetrics 1080x2208`. The route then
+performed a real `resources_impl_override` that moved the configuration height
+from `685dp` to `737dp` and left the metrics at `2208px`. The two therefore
+described different rectangles for the same callback.
+
+The cause was selection order, not the inset-content rule. An inset-content
+callback already identifies its own rectangle through
+`ViewportOverride.isInsetContentPixels`, and the shared selector derived from
+those pixels only when no other source matched. A published record or a
+trusted display target matched first, so the projection came from max bounds
+(`2376px`) while the caller's metrics stayed at the content height.
+
+`ResourcesImplResultSelector` now lets an inset-content result outrank both
+`PUBLISHED_RECORD` and `TRUSTED_DISPLAY`. A callback that carries the content
+height of the display is projected from its own pixels, so `Configuration` and
+`DisplayMetrics` describe the same rectangle. `ResourcesImplRouteScenarioTest`
+pins both directions: an inset callback and a full-display callback each keep
+one rectangle within the 2px marker tolerance.
+
+An inset callback also refuses to publish a display baseline and does not
+publish a shared result, so it cannot poison `VirtualDisplayState` for later
+callbacks. This is unchanged from the 2026-11-02 inset-content entry.
+
+`ResourcesLifecycleEvidence` now records `metricsPixels`, `pixelsAgree`,
+`insetContent`, `result` and `resultScope` so a future capture can show the
+classification and the mutation that followed it in one record.
+
+Status: JVM verified with `ResourcesImplRouteScenarioTest`; device A/B
+pending.
+
+## 2026-11-03 Font-metrics route is independent of the viewport route
+
+`HookExecutionPlanner` briefly gated `metricsTargetFontOverrideEnabled` on
+`viewportEnabledBase`. A font-only configuration (`viewport=off` with
+`font=system_emulation`) then produced a read policy of
+`(viewportHandlingEnabled=false, metricsTargetFontOverrideEnabled=false)`, and
+`ResourcesReadHookInstaller` returned from the `getDisplayMetrics` hook before
+any `scaledDensity` write. `ResourcesImpl` skipped its font write for the same
+reason because it receives `plan.viewportEnabled`. The result was a silent
+`scaledDensity` regression for the most common DPIS configuration.
+
+The flag is now independent of the viewport route again. Viewport work inside
+the read hooks stays gated by `viewportHandlingEnabled`, so restoring the flag
+cannot re-open the viewport resolver. `AppProcessHookInstallerTest` pins
+"viewport handling off, font metrics on" together.
+
+## 2026-11-03 Transient configuration needs two agreeing signals
+
+`ConfigurationTransientPolicy` (moved to `viewport/policy/`) replaces the
+previous three-range heuristic. That heuristic OR-ed independent ranges, so
+`densityDpi > 1000` alone rejected a configuration, and
+`screenWidthDp in 200..250 && screenHeightDp in 430..470` alone rejected a real
+697dpi phone. It also treated any configuration without dimensions as
+transient, which disabled font handling for callbacks that legitimately carry a
+density without a surface size.
+
+A rejection now requires an implausible density **and** a dp rectangle outside
+any real screen. A compact watch, a landscape phone, a small window and a large
+tablet therefore keep their route. The rule is JVM-tested per boundary in
+`ConfigurationTransientPolicyTest`, and `ResourcesImpl` now records
+`reason=transient_configuration` instead of returning silently.
+
+## 2026-11-03 Inconclusive actual bounds do not veto the detector chain
+
+`WindowScopeResolver` used to return `UNKNOWN` when actual bounds proved
+neither a smaller window nor a full-display match, and `RelativeViewport`
+treated that as "give up", so a launch could lose its viewport entirely on
+ROMs whose `ActivityWindowInfo` bounds were transient. Only conclusive
+actual-bounds evidence may short-circuit now; an inconclusive value falls
+through to the ordered vendor and configuration detectors. `RelativeViewport`
+no longer drops the environment on `UNKNOWN`.
+
+## 2026-11-02 QQ diagnostic 2036 display-pixel ownership
+
+Diagnostic 2036 recorded a complete system-server result of `299x658@578dpi`,
+whose display-sized pixels are approximately `1080x2377`. In the same startup,
+Resources callbacks also carried `1080x2208` and a later lifecycle snapshot
+reported that size as `publishedDisplay`; other Resources evidence carried
+`1080x2376`/`1080x2377`. This establishes a display-pixel ownership mismatch,
+but the capture does not identify the exact `VirtualDisplayState` write that
+first supplied `1080x2208`.
+
+Review found that importing a complete marker could combine its system-server
+dp/density result with cached process pixels based only on matching smallest
+width. A system-bar-inset Resources height could therefore be retained as the
+display height. Marker import now derives pixel bounds from the complete marker
+and reuses cached pixels only when both dimensions agree within two pixels. A
+behavior test covers the `1080x2208` versus `299x658@578dpi` mismatch; the same
+rule is shared by Legacy.
+
+The trace has no QQ FrameTimeline rows. Its `dispatchInputEvent MOVE` slice is
+167.24ms, but this is not proof of DPIS causality. The diagnostic aggregate
+reports 35,356 Resources display-metrics calls (sampled p50/p95/p99 22/49/97us,
+maximum 87,082us); this shows a hot path worth measuring, not the source of
+visible jank. The package does not record a verifiable DPIS build identifier,
+so it cannot establish whether this capture ran the latest local build.
+
+## 2026-11-02 QQ floating-window resource route remains installed
+
+Diagnostic 23 confirmed that QQ's flexible share Activity receives physical
+window pixels (`1080x1920`) while its resource Configuration remains
+`360x640@480`. The process-wide system-server display marker was correct, but
+the app-process hook installer was using that marker to disable the entire
+Resources and WindowMetrics observation chain. As a result, the secondary
+Activity could only expose metrics changes and never reach the window-scoped
+Configuration projection path.
+
+Confirmed system-server ownership now suppresses only display-owned mutation
+semantics. Resources, ResourcesImpl, Resources read, and WindowMetrics hooks
+remain installed so a later Activity/window can be classified and projected
+locally. Window-scoped results remain local and must not publish a replacement
+display marker. The intermittent blank share symptom remains a separate,
+unreproduced issue.
+
+## 2026-11-02 Marker user scope and system_server hook selection
+
+Two route-boundary defects found during review of the floating-window work are
+corrected here.
+
+`RelativeViewport.publish()` already received the target Activity user ID but
+read the shared marker through the three-argument `read()` overload, which falls
+back to the calling process user. In `system_server` that user is always 0, so a
+work-profile or secondary-user launch gated its publish on user 0's marker. The
+read now uses the same `userId` that the surrounding publish path resolved.
+Marker ownership is user-scoped by design (`debug.dpis.vprtm.<userId>.<hash>`),
+so this was an internal inconsistency rather than an intentional fallback.
+
+`HookInstaller.installTargetHooks()` now hooks only the first class in a hook
+spec that yields a matching method. Several `HookCatalog` entries list both the
+legacy and the modern system_server class name for one entry; hooking every
+matching class in every candidate class loader runs the same entry callback more
+than once per framework operation, duplicating marker reads, environment
+resolution, and mutation attempts. Method-level overloads of a matched class are
+still hooked, which is unchanged behavior.
+
+Marker values are now `v3` and carry a scope field. `v1` and `v2` remain
+parseable, but a parsed `v1`/`v2` record has `scope == null` and is therefore not
+a display-scope record. Consumers that require a display baseline ignore those
+records, so a pre-upgrade persisted marker is inert until system_server
+publishes a `v3` record again. That is the intended migration shape: the marker
+is a short-lived cross-process hint, not durable state.
+
+Scoped marker publication is also deduplicated by result rather than by source
+signature, and hot reload clears the process-local marker, virtual-display,
+projection, resolver, and Resources font state.
+
+## 2026-11-02 QQ floating-window evidence enrichment
+
+## 2026-11-02 QQ dual-rectangle callback boundary
+
+## 2026-11-03 Font-only Resources route boundary
+
+The standard QQ capture used `viewport=off` with `font=system_emulation`, but
+the app-process planner still enabled viewport handling whenever the Resources
+font route was installed. The final installer also forced that flag to `true`.
+As a result, a font-only process entered the full `Resources.getDisplayMetrics`
+viewport resolver and produced hundreds of thousands of calls even though no
+viewport target was configured. Font configuration and font-metric hooks remain
+installed; only viewport ownership, projection, and display-metrics handling are
+disabled when `plan.viewportEnabled` is false. The behavior is covered by a
+planner test and must be validated with a same-workload QQ A/B capture.
+
+The same boundary keeps the shared ResourcesRead hook installed for lifecycle
+compatibility, but its `getDisplayMetrics()` callback returns before any
+viewport ownership, cache, projection, or performance sampling when both
+viewport handling and font-metrics override are disabled. `ResourcesImpl`
+remains the owner of system-emulated font configuration.
+
+System-emulated font metrics are also disabled on the ResourcesRead route when
+viewport is off. The system font route remains owned by ResourcesImpl and
+ActivityThread; this prevents a font-only process from re-entering the
+DisplayMetrics hook solely to perform a second projection.
+
+Diagnostic `qq-manual-diagnostic-20261102-03` contains a single callback where
+the configuration projection used the max-bounds display height (`658dp`, about
+`2377px`) while the returned `DisplayMetrics` remained the inset content height
+(`2208px`). This is two different rectangles, not a stable display baseline.
+The app-process Resources route now recognizes a full-width, shorter metrics
+frame as inset content, keeps the local result based on the observed pixels,
+and refuses to publish that callback as a display baseline. A real smaller
+floating window remains eligible for a window-scoped projection. The existing
+marker import pixel-consistency rule remains necessary for callbacks that carry
+stale cached pixels.
+
+The same evidence also exposed diagnostic-only gaps: skip callbacks now count
+and measure like other route outcomes, performance bridge aggregates use the
+queued bridge path, and hot-path evidence sampling is time-limited rather than
+forced every 50 hits. Manual Perfetto capture now includes scheduler wake/switch,
+gfx/input, frame timeline, process lifecycle events, and a 128 MiB DISCARD
+buffer so main-thread attribution is possible.
+
+Resources lifecycle snapshots now include configuration-derived physical pixels,
+the remembered active window bounds, the published display pixels, and explicit
+configuration matches for the active window and display. The ResourcesManager
+configuration route also records when a system-server-owned configuration causes
+an early defer, including whether the configuration is window-scoped. This is
+diagnostic evidence only; it does not claim to fix QQ floating-window scaling or
+the separate intermittent blank share symptom.
+
+## 2026-11-01 Floating-window configuration projection correction
+
+The follow-up QQ capture showed the floating Activity could retain
+`360x640@480` while its `DisplayMetrics` reached `@578`; metrics-only density
+does not scale dp-based layout. A system-server-owned display result therefore
+must not blanket-block configuration projection for a separately classified
+window. Resources configuration consumers now allow the app process to project
+window-scoped Configuration locally only when system_server owns the display;
+compat keeps its existing metrics-only window-borrow behavior. Display-scoped
+Configuration and display marker ownership remain with system_server. This
+fixes the identified ownership gate; a fresh device run is still required. The
+intermittent blank share window is a separate, unreproduced symptom and is not
+attributed to this change.
+
+## 2026-11-01 Launch configuration ownership repair
+
+The first repair kept a smaller actual-window result in the Activity override
+configuration while protecting the current/display configuration. QQ diagnostic
+1144 showed that this still coincided with another QQ process entry shortly
+after the window launch. The window launch write is therefore disabled in
+system_server: smaller-window viewport and launch-only fontScale values are no
+longer written to either LaunchActivityItem Configuration. Full-display launch
+mutation remains unchanged. The app-process Resources metrics route remains the
+owner of a window-local density projection and must not publish it as a display
+marker. Device validation of this revised boundary remains pending.
+
+## 2026-10-30 Window evidence follow-up
+
+Real Chrome -> Android Sharesheet -> QQ -> send-to-my-computer probing showed
+`qfileJumpActivity` and the following `ChatActivity` can report
+`mWindowingMode=fullscreen` while their actual bounds are `1080x1920` inside a
+`1080x2376` display. Window scope now accepts an explicit actual-window-bounds
+evidence channel before windowing mode or configuration bounds. The
+LaunchActivityItem route reads `ActivityWindowInfo.taskBounds` (with reflective
+field/method fallbacks), passes those bounds into launch pixel calculation and
+marker gating, and refuses to publish a display baseline for a smaller window.
+A full-display bound is still allowed to establish the display baseline.
+
+The device re-check reproduced the original failure before the final gate
+change (`299x532@578dpi` for a `1080x1920` window). The gate was then refined
+so a smaller launch window may apply that window-scoped result without
+publishing a display baseline. A fresh device run of this final window-scaled
+behavior is pending because the ADB target went offline; the earlier final-gate
+run only proved the no-viewport path and must not be treated as proof of the
+intended viewport result.
+
+Status: JVM and Debug APK builds verified; final device behavior is pending.
+
+The unresolved system-route snapshot now allows configuration fallback only when
+its explicit `fallbackAllowed` contract and the route policy both permit it.
+Resources, ResourcesImpl, and ResourcesManager use that configuration-specific
+decision; WindowMetrics remains system-owned for physical bounds and does not
+turn unresolved state into a bounds rewrite. A confirmed system marker also
+prevents the app-process baseline seeder from replacing system-owned virtual
+display state.
+
+Legacy system-server marker publication and reuse now carry the target Activity
+user ID end to end, so work-profile and secondary-user routes do not read the
+system_server process's default user namespace. Hot-reload reset clears process-
+local marker, virtual-display, projection, resolver, and Resources font state.
+The direct Resources configuration path also validates cached viewport records
+against the current orientation before applying them.
+
+
+## 2026-10-30 Unified process runtime snapshot
+
+Status: first migration wave implemented; full route performance A/B remains pending.
+
+Modern and Legacy app-process entrypoints now publish one immutable
+`ProcessRuntimeSnapshot` per target package. It carries a monotonic generation,
+viewport mode/spec/owner/fallback state, and font configuration/metrics owners.
+`AppProcessDensityProjection` reads the viewport decision from this snapshot
+before using its compatibility fallback cache. Font Resources reads use the
+same snapshot directly; the former font-only registry was removed to avoid a
+second source of truth.
+
+The snapshot distinguishes hook installation from result ownership. An
+unresolved system route is allowed to use the app-process fallback but is not
+reported as system-owned. `compat` owns viewport output in the app process,
+while system font configuration and app-process font metrics may have separate
+owners. This is an architectural migration only; existing marker checks remain
+at result boundaries until each consumer is migrated.
+
+
+## 2026-10-30 Resources consumers read unified ownership snapshot
+
+Status: JVM verified; device performance A/B remains pending.
+
+`ResourcesConfigurationRead` and `ResourcesMetricsRead` now consult the
+process-level viewport decision before entering stable reuse and system-marker
+checks. A compat snapshot is treated as app-process-owned; a confirmed system
+snapshot does not re-probe ownership; an unresolved system snapshot still
+allows the existing dynamic marker check and fallback route. Font configuration
+and metrics handling remain independent from the viewport owner.
+
+The projection test also verifies that after a process snapshot fixes compat at
+80%, changing the backing store to viewport off does not change the active
+process route. This is the first Resources adapter migration; resolver and
+marker cleanup at `ResourcesImpl`, `ResourcesManager`, Display, and Window
+boundaries remains a later wave.
+
+## 2026-10-30 Snapshot ownership cleanup
+
+Status: JVM verified; device performance A/B remains pending.
+
+The app-process projection no longer keeps a second per-store route snapshot.
+When a process snapshot exists, its viewport decision is the only stable route
+fact. Calls made before snapshot publication retain a direct store-based
+fallback without adding another cache. Configuration writes in Resources read,
+ResourcesImpl, and ResourcesManager use the same `appProcessOwnsViewport`
+adapter, so a backing-store change cannot disagree with an already-published
+process route.
+
+
+Status: JVM verified; device performance A/B remains pending.
+
+The remaining app-process adapters now consult the unified process snapshot
+before applying viewport results. `ResourcesImpl` and `ResourcesManager` keep
+font/scaled-density handling independent, skip viewport writes for confirmed
+system ownership, and allow compat ownership to proceed without re-running the
+system ownership path. `DisplayHookInstaller` uses the snapshot for its
+system/compat supplement gate, while retaining the old store fallback before
+snapshot publication. `WindowMetricsHookInstaller` records bounds but only
+rewrites them for an app-process owner.
+
+These gates do not change physical display pixels or create an owner from hook
+installation alone. An unresolved route remains eligible for the existing
+marker-based fallback. The next migration should remove duplicate fallback
+checks only after runtime evidence confirms snapshot publication precedes every
+callback boundary.
+
+
+Status: JVM verified; the device is online and the optimized APK is installed;
+post-change channel-page performance comparison remains pending.
+
+Compat viewport handling remains in the Resources projection route, but the app
+process no longer installs `WindowMetricsHookInstaller` or `DisplayHookInstaller`
+for effective `compat`. Those hooks previously returned late from each callback
+after package resolution, window-bound recording, or diagnostic sampling, despite
+not owning compat output. Effective `system` still installs the supplement hooks;
+font-only confirmed system ownership still disables viewport handling while
+retaining the font route.
+
+The previous fixed QQ compat sample remains the evidence motivating this change:
+`394` Buffer Stuffing, `36` App Deadline Missed, and `48` late finishes in a
+30-second sample. A post-change device comparison has not yet been collected.
+
+## 2026-10-29 App-process route snapshot for hot reads
+
+Status: JVM verified; device performance re-test is pending.
+
+`AppProcessDensityProjection` now snapshots the target spec and effective mode
+per `DpisConfigStore` and package for the process lifetime. Repeated
+`Resources.getConfiguration()` and `Resources.getDisplayMetrics()` calls no
+longer re-read the same target configuration and mode before applying the same
+projection. Compat also skips the system-server ownership/marker probe entirely;
+that probe remains available for relative system ownership. The snapshot follows
+the existing process-restart boundary for target configuration changes.
+
+The channel-page compat trace showed the likely cost of the previous path: QQ's
+main thread was Running for `25.684s` in a 30-second capture, with repeated
+Buffer Stuffing and Deadline events. The 2026-10-29 QQ diagnostic package then
+showed `279980` `getDisplayMetrics` route calls in the main process, including
+`96444` `slow_path_resolve` entries and a sampled maximum of `58.452ms`. The
+trace covered `20.238s`; QQ's main thread was Running for `10.557s`, and its
+FrameTimeline contained `667` Buffer Stuffing rows and `19` App Deadline Missed
+rows. The projection early-return path did not remember the returned metrics,
+so subsequent reads repeatedly re-entered the route. The fix now remembers the
+projected Configuration and DisplayMetrics for the same Resources scope. The
+optimized APK is installed; a post-fix channel-page trace is still pending.
+
+## 2026-10-29 Font decision snapshot for Resources reads
+
+Status: JVM verified; device A/B remains pending.
+
+The app-process installer now publishes the resolved font target and mode into
+a process-lifetime snapshot. `FontScaleOverride` uses that snapshot in
+ResourcesManager, ResourcesImpl, and Resources read paths instead of reading
+font percent/mode/system-hook state from the config store on every callback.
+`ResourcesFontScheduler` also memoizes stable per-Resources observations and
+suppression results; its generation invalidates those memos when Compose font
+state changes or hot reload resets the process route.
+
+This keeps `system_emulation` out of the TextView/Paint field-rewrite route while
+making its Resources path a stable-read path. It does not claim that QQ's own
+110% text layout cost is zero; the required follow-up is a same-channel-page
+font-on/font-off A/B with viewport configuration unchanged.
+
+## 2026-10-28 Compat ownership rejects stale system evidence
+
+Status: JVM regression coverage added; device verification remains limited to the
+existing fixed QQ captures.
+
+Relative system ownership is now mode-aware at every shared consumer boundary.
+`metricsCarryRelativeResult`, published-density normalization, and system-window
+metrics normalization accept a `provenance=system_server` marker only when the
+effective viewport mode is `system`. The resolver does not import a stale system
+marker in relative `compat`, and display-record lookup excludes old system-owned
+records in that mode. This prevents Configuration, DisplayMetrics, and
+VirtualDisplayState from mixing system and app-process ownership after a mode
+change without relying on marker freshness alone.
+
+The app-process hook installer reads the ownership marker once per process install
+and preserves the confirmed-system fast path. Target mode changes still require
+restarting the target process so process-scoped display/window hooks are installed
+for the new route. Resource callbacks independently re-check mode-aware marker
+ownership before consuming a system result when the resource route is enabled.
+
+## 2026-10-28 Compat mode ignores prior system relative marker
+
+Status: implemented and device-verified for the mode boundary; compat scrolling
+still has residual dropped frames and needs a separate old-commit comparison.
+
+When the selected viewport mode resolves to `compat`, a prior
+`provenance=system_server` relative marker is no longer imported or treated as
+a system result. This prevents a mode switch from mixing system-owned results
+with app-process projection. App-process marker publication also deduplicates
+across different source configurations when the target/result signature is
+unchanged.
+
+On the fixed QQ font-on workload, the clean compat sample had no
+`system-marker` events, no repeated app-process marker publication, `7.25s`
+main-thread Running in a `29.96s` trace, `0` App Deadline Missed, and `26`
+dropped frames. This is better than the earlier mixed compat/system sample but
+is not an old-commit comparison.
+
+## 2026-10-28 Font-enabled system ownership domain gate
+
+Status: implemented and JVM/device A/B verified for the gate boundary. This
+is not yet an old-commit comparison.
+
+The app process now separates viewport handling from font handling when a fresh,
+target-matching `provenance=system_server` marker confirms system ownership.
+`ResourcesManager`, `ResourcesImpl`, and `Resources.getConfiguration()` /
+`getDisplayMetrics()` retain the font-only path but skip viewport resolution,
+window derivation, app-process marker publication, and display supplement hooks.
+The existing full resource-hook skip remains unchanged for system-owned routes
+with font disabled. Compat and unconfirmed system fallback routes still retain
+viewport handling.
+
+The new contract is covered by `ResourcesImplHookInstallerTest` and
+`ResourcesManagerHookInstallerTest`: font-only application changes
+`fontScale`/`scaledDensity` without changing viewport dp, density, or physical
+pixels. Full debug unit tests and both debug flavor builds pass. On the fixed
+QQ workload, the gate changed main-thread Running from `7.77s` to `5.26s` and
+`5.24s` across two runs; `App Deadline Missed` changed from `74` to `0` and
+`10`, while `Buffer Stuffing` changed from `526` to `0` and `48`. This is a
+gate-before/after result, not an old-commit comparison.
+
+## 2026-10-28 QQ font route window metrics re-projection
+
+The 19:25 QQ capture selected `auto` viewport and `system_emulation` font. The
+package reports `110%` effective font scale even though the user configured
+100%, because the device baseline font scale is 110%. The main process entered
+`resources_read_display_metrics_override` 8,296 times; 7,904 went through the
+slow resolver path. Perfetto recorded 12.86 seconds of main-thread Running in
+a 17.09-second trace, 358 frames with 173 janky frames, 44 `App Deadline
+Missed`, and 80 `Buffer Stuffing` events.
+
+The repeated applied records show `582dpi -> 600dpi`, `scaledDensity 3.645 ->
+4.125`, and window pixels changing between `2376` and `2208`. A confirmed
+system-server marker plus current window bounds now takes a direct density
+normalization path: it preserves window pixels, applies the configured font
+factor, and avoids the full viewport resolver. Full-display metrics,
+compatibility mode, and unconfirmed markers retain the existing route.
+
+## 2026-10-28 Confirmed system ownership removes redundant app-process hooks
+
+Status: implemented; device verification requires installing the new build.
+
+A current, target-matching marker with `provenance=system_server` is now treated
+as the ownership boundary during app-process hook installation. When the system
+route is confirmed and no Resources font route is enabled, DPIS skips the
+app-process viewport Resources and Display supplement hooks entirely. This
+removes repeated hook-entry work instead of relying only on a fast path inside
+the hooks. Compat mode, font-enabled routes, and system routes without a
+confirmed marker still install the app-process fallback hooks.
+
+## 2026-10-28 QQ system startup hook-entry overhead
+
+Status: fast path added; device verification requires installing the new build.
+
+The QQ 18:33 capture was in scope and selected `auto` at `80%`. Unlike the
+previous system capture, it showed no app-process viewport mutation and no
+`600dpi -> 480dpi` reset. The system-owned result was stable, but the main
+process still entered the Resources hooks thousands of times during startup;
+the sampled aggregates recorded 18 slow-path metrics resolutions with a
+maximum of about `1.79ms`, while configuration reads repeatedly reported
+`system_server_owns_relative_viewport`. The `MSF` process showed the same shape
+with a maximum of about `1.93ms`.
+
+For a system-owned viewport with font configuration override disabled, the
+Resources getConfiguration/getDisplayMetrics hooks now return at the hook
+entry after the ownership check. This avoids repeating the full resolver,
+font/resource scheduling, and reuse bookkeeping for a result that system_server
+already owns. Font-enabled paths, compat mode, and unconfirmed system fallback
+paths retain the existing processing.
+
+The package contains a Perfetto trace, but this environment has no
+`trace_processor_shell`; the trace is retained for device-side slice analysis.
+
+## 2026-10-28 System result protection at a 2px display baseline boundary
+
+Status: fixed in shared ownership and projection policy; QQ device effectiveness
+requires a fresh in-scope diagnostic capture.
+
+The QQ comparison packages selected the same `relative_scale:80000` target but
+contained no QQ-process hook events: both reported `inScope=false`, and the
+LSPosed filtered window was empty. They therefore do not prove the route result
+by themselves. The runtime path did expose a real risk found while correlating
+the existing Chrome baseline: a system result such as `288x634@600dpi` can
+reconstruct to `1080x2378`, while an app `DisplayMetrics` callback may still
+report `1080x2376`. Exact pixel matching then misclassified the system result as
+app-owned and allowed the app-process projection to apply 80% a second time.
+
+`AppProcessDensityProjection` now refuses configurations and metrics already
+owned by a matching system-server marker. `RelativeViewportOwnership` accepts
+up to a 2px physical baseline difference when recognizing the published system
+metrics. This protects the system route from a second density projection while
+leaving compat and unconfirmed system fallback behavior unchanged.
+
+A new in-scope QQ capture must include `viewport_marker_app_consume`, a
+system-server mutation event, and the resulting `Configuration`/metrics values
+before visual system-versus-compat conclusions are treated as verified.
+
+
 The viewport app-process route now uses `AppProcessDensityProjection` as its
 first consumer-facing boundary. It projects the configured target density into
 `Resources.getConfiguration()`, `Resources.getDisplayMetrics()`,
@@ -1893,3 +2487,255 @@ available because no compatible Studio bridge instance was running. Native
 transport was also rebuilt/tested with C++20, -Wall, -Wextra and -Werror; its
 temporary device executable was removed. HyperOS Gallery/Weather are not
 installed on this device, so their native app effects could not be tested.
+
+## 2026-10-30 Window/display consumer boundary
+
+The QQ cold-start share diagnostic showed that a ColorOS fullscreen content
+area (`1080x2208`) must not create active window evidence, while a real share
+window (`1080x1920`) may use the system-published `299x532` target. The
+app-process consumer now requires physical window bounds before constructing a
+window-scoped result; configuration-only window inference fails open. The
+package-wide applied-viewport deduplication and broad forced-display shortcut
+were removed because they could suppress a required window-to-display
+transition or share stale state across QQ resources/process lifetimes. Display
+consumers continue to use the published display record (`299x658`) and window
+consumers remain separate from that record.
+
+Verification: focused Modern route tests passed after this change. A fresh
+cold-start device run is still required to establish launch latency, window
+visual correctness, fullscreen transition stability, and QQ crash absence.
+Runtime transport events remain unavailable when `runtime-events.jsonl` is
+empty; that file must not be used as negative evidence.
+
+## 2026-10-30 Generation-scoped resolution cache
+
+Diagnostic 25 showed that transient tiny configurations were observed but no
+longer overridden; the remaining startup cost was repeated resolution and
+application of stable `299x531` window and `299x658` display results. The
+resolver now caches the resolution only within the current process-local
+`VirtualDisplayState` generation and source signature. A generation changes
+when the display target, ownership, or invalidation state changes, so a
+window-to-display transition cannot consume an old resolution. The cache does
+not skip per-ResourcesImpl configuration mutation, and equal target values do
+not create a new generation merely because a new result object was imported.
+
+Verification: full Modern/Legacy debug unit tests and both Debug APK builds
+passed. Device validation of startup latency remains pending.
+
+## 2026-11-01 Resources metrics ownership before reuse
+
+QQ diagnostic 19 showed that launch-field ownership was corrected, but the
+app process still alternated between fullscreen `1080x2376@578`, stale window
+`1080x2208`, and `650dpi`. The cause was the Resources display-metrics fast
+path: raw metrics returned while `system_server` owned the relative viewport
+could be reused before ownership was checked, and the raw result was also
+remembered as a stable cache entry. A later window/fullscreen transition could
+therefore bypass the app-process projection and preserve the raw density.
+
+The read hook now resolves `metricsCarryRelativeResult` before either metrics
+reuse check and does not cache raw system-owned metrics. This keeps the
+system-server route authoritative while allowing the app-process projection
+to recompute after bounds or ownership changes.
+
+Verification: focused Modern Resources reuse tests passed. A new device run is
+still required to confirm that QQ no longer shows `650dpi`, `1080x2208`, or a
+visible white reload during the window/fullscreen transition.
+
+## 2026-11-01 Stale launch marker rejection
+
+Diagnostic 20 showed a persisted system-server marker being treated as already
+applied even though its result did not reconstruct the current physical bounds:
+QQ briefly exposed `299x658@650` for a `1080x2208`/`1080x2376` surface before
+the valid `299x532@578` or `299x658@578` result arrived. Launch resolution now
+rejects a complete marker whose result dp and density cannot reproduce the
+callback pixels within a small rounding tolerance. That stale marker no longer
+gets copied into `LaunchActivityItem` and cannot trigger the first wrong
+configuration dispatch.
+
+## 2026-11-01 Window return-transition ownership
+
+The QQ window-to-fullscreen path exposed a remaining ownership ambiguity.
+`WindowBoundsState` keeps the last `activeWindow` until two fullscreen
+observations confirm the episode ended, but Resources consumers were treating
+that retained state as window ownership for every callback. The first
+fullscreen callback could therefore still be projected with the old window
+geometry, causing a second configuration transition and visible white reload.
+
+ResourcesManager and Resources read routes now classify a configuration against
+the active window's shape. A display-shaped configuration is no longer treated
+as window-scoped once the fullscreen confirmation streak starts, while a
+configuration matching the real window shape remains window-scoped. The
+retained window is still kept for transition confirmation and is not cleared
+early. Focused Modern tests pass; device verification is still required.
+
+## 2026-11-01 Window launch mutation disabled
+
+Diagnostic 1144 showed that the current Activity override-only launch policy
+still allowed a new QQ app-process entry about 3.5 seconds after the smaller
+window launch. The system_server window launch mutation is now fail-open: a
+smaller window receives the platform Configuration unchanged, including
+launch-only `fontScale`, while full-display launches retain the system route.
+The app-process `Resources.getDisplayMetrics()` window path is the only place
+allowed to apply the window-local density; physical pixels and display marker
+ownership remain unchanged. This is intended to avoid a DPIS-induced Activity
+Configuration dispatch during window entry/resize. Device validation is
+required because diagnostic 1144 has no explicit lifecycle or frame trace.
+
+## 2026-11-01 QQ secondary window ownership
+
+Diagnostic 2204 separates the QQ list Activity from the floating share
+Activity. The list path receives the system-server result (`299x658@578`),
+while the share path creates `360x640@480` resources backed by
+`1080x1920` physical pixels. The process snapshot was treating the successful
+system-server launch result as ownership of every later `Resources` object, so
+the secondary Activity was skipped before app-process projection could run.
+
+ResourcesImpl, ResourcesManager, and configuration reads now defer to
+system-server only when the current configuration itself matches the published
+system-server result. A different window-local configuration remains eligible
+for the app-process density/configuration projection without publishing a new
+display marker or dispatching a global configuration change. Device validation
+is still required.
+## 2026-11-02 Window configuration without WindowMetrics evidence
+
+Diagnostic 23 showed that QQ's floating process did not emit any app-process
+WindowMetrics callback. Its Resources configuration nevertheless represented a
+smaller physical surface (`360x640@480` or `360x736@480`, equivalent to
+`1080x1920` or `1080x2208`) while the published system display was
+`1080x2376`. The previous ownership check required `activeWindow` evidence and
+therefore classified this configuration as system-server-owned, leaving the
+configuration at the source values while only metrics were rewritten.
+
+Window scope now also accepts a configuration whose density-converted physical
+pixels differ from the published display when no active WindowMetrics evidence
+exists. The display result remains system-server-owned; only the distinct
+window-local Resources projection is allowed in the app process.
+
+Follow-up review found that the physical-bounds path already rejects a
+full-width system-bar-excluded content area (`1080x2208` on a `1080x2376`
+display), but the configuration-only path treated every different pixel size as
+a floating window. Both paths now share the same near-fullscreen geometry rule:
+that content area is not window evidence, while the smaller `1080x1920` QQ share
+window remains eligible for local projection without WindowMetrics evidence.
+This changes only inferred scope; observed smaller window bounds and display
+marker ownership remain unchanged. JVM coverage is added; device performance
+and visual validation remain pending.
+### 2026-11-03: system-property reflection handle reuse
+
+The viewport target-spec and runtime-marker readers now resolve the reflective
+`SystemProperties.get(String, String)` method once per process and invoke that
+method for each read. Property values are not cached, so cross-process marker
+changes remain visible; this only removes repeated class/method lookup from the
+Resources slow path.
+
+### 2026-11-03: font-enabled metrics reuse
+
+The app-process display-metrics hook keeps source/output reuse enabled when
+system-emulation font metrics are active. The cache includes source density,
+scaled density, pixels, and configuration identity, so a changed font or
+inset/fullscreen source still invalidates reuse while stable reads no longer
+re-enter viewport resolution on every callback.
+
+### 2026-11-03: system-owned display fast path
+
+When a Resources metrics callback already has a valid display-scoped
+system_server marker, the app-process route reuses the published density and
+viewport result instead of resolving the target properties again. Window and
+inset-scoped callbacks continue through the local resolver because their
+geometry may differ from the display result.
+
+### 2026-11-03: metrics shape can establish the window lane
+
+When a metrics callback arrives before `WindowConfiguration` reflects the new
+window, a known current-window pixel rectangle that differs from the display
+rectangle is treated as WINDOW evidence. This prevents the display marker
+result from being applied to inset resources during the transition.
+
+### 2026-11-03: distinguish configuration and metrics window evidence
+
+Lifecycle evidence now reports `configMatchesWindow` and
+`metricsMatchesWindow` separately. During a transition, Configuration may still
+describe the display while DisplayMetrics already describes the inset window;
+the latter is the evidence used by the metrics lane classifier.
+
+### 2026-11-03: display marker requires display-shaped metrics
+
+The system-owned display fast path now requires the incoming metrics pixels to
+match the known display baseline. An inset/content metrics object cannot inherit
+the fullscreen marker just because WindowConfiguration has not exposed window
+evidence yet; it falls back to the local window/inset resolver instead.
+
+### 2026-11-03: marker pixels are the display authority
+
+ResourcesImpl now validates a display-scoped system marker against the marker's
+own published pixel rectangle before selecting the trusted display result.
+`VirtualDisplayState` is not used as the sole baseline because startup inset
+callbacks can temporarily replace that state with content pixels.
+
+### 2026-11-03: final ResourcesImpl rectangle invariant
+
+After source selection, a published or trusted display result is accepted only
+when its derived physical pixels match the callback metrics within two pixels.
+If it does not, the engine derives an inset-content result from the callback's
+own pixels or declines the viewport result. This final invariant covers startup
+callbacks where upstream lane evidence is incomplete.
+
+### 2026-11-03: shared viewport lane decision
+
+`ViewportLaneResolver` is now the shared ownership decision for resource
+callbacks. It accepts a system-server display result only when its published
+pixels match the current metrics; WINDOW and INSET_CONTENT callbacks use local
+geometry, and UNKNOWN never borrows the display marker. `ResourcesMetricsRead`
+and `ResourcesManagerHookInstaller` consume this decision instead of making
+independent display/window guesses.
+
+
+### 2026-11-09: what the QQ scroll captures actually ruled out
+
+Three separate captures on QQ 9.3.25 (Android 17, 139% font) produced a set of
+measured results that contradict the first three explanations this session
+produced. Recorded here so the next investigation does not restart from them.
+
+Measured, same protocol, workload window taken from the validated markers:
+
+- font `system_emulation`, viewport off: 1105 frames, gap p50 11.8ms,
+  p95 27.7ms, p99 197ms, `viewport.gate/passed_gate: 0`.
+- font `system_emulation` + viewport `relative_scale` 119%: 327 frames,
+  gap p50 31.1ms, p95 85.7ms, p99 1084ms, `passed_gate: 23783`.
+
+Ruled out:
+
+- Viewport writes are not reachable while viewport is off; `passed_gate: 0`
+  and `early_return_viewport_disabled` accounting for every hook entry. Any
+  claim that viewport replay caused the viewport-off jank is unsupported.
+- `ResourcesImpl#updateConfiguration` is cheap on its own: 37101 slices
+  totalling 507ms across a 106s capture, about 13.7us each. It is not a
+  stall source by itself.
+- `generation_mismatch` was zero in every capture, and `ttl_expired` was 26
+  against `decision_miss: 86097`. The metrics reuse misses are not caused by
+  generation churn or TTL expiry, so tightening `bump()` cannot explain the
+  miss count even though the unconditional call was a real defect.
+
+Still open:
+
+- `decision_miss` is dominated by `FIRST_SCOPE`, and the `entries` map is a
+  `WeakHashMap` keyed by the resource scope, so a collected key is the
+  current suspect. `decision_miss` has no per-reason breakdown for this case,
+  which is an observability gap rather than a conclusion.
+- The replay counter reads the hook argument before DPIS rewrites it. A
+  capture showed `font.metrics.write/486->480: 40686` against
+  `resources_impl.replay_metrics/480->480: 40373`, so a 486-dpi metrics value
+  keeps reappearing between DPIS hooks while the incoming configuration stays
+  at 480. DPIS derives its target from `config.densityDpi` alone and cannot
+  produce 486, but no reachable producer for it exists in this checkout.
+- The largest single cost in the UI-thread budget of the traced window was
+  not on the DPIS path at all: `Fetching RGB` 131 slices totalling 39.7s,
+  plus 5.8s in concurrent mark-compact GC and about 1.5s waiting on the
+  `Resources$Theme.obtainStyledAttributes` monitor across the async inflate
+  threads.
+
+Discipline note: a shortcut that removes redundant work is still worth
+taking, because the redundancy is provable without a performance claim. It
+must not be reported as a jank fix. Nothing above establishes that any DPIS
+write causes the frame gaps; the two configurations differ by the viewport
+route being live, and that route was not isolated.

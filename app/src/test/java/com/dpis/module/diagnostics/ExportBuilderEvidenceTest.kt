@@ -78,7 +78,9 @@ class ExportBuilderEvidenceTest {
             ExportBuilderFixtures.result(emptyList()),
         )
 
-        assertTrue(text.contains("[runtime-summary]\ntimelineEvents: 0\nruntimeEvents: 0"))
+        assertTrue(text.contains("[runtime-summary]"))
+        assertTrue(text.contains("timelineEvents: 0"))
+        assertTrue(text.contains("runtimeEvents: 0"))
         assertTrue(text.contains("[runtime-anomalies]\nnone observed"))
         assertTrue(
             ExportBuilderFixtures.section(text, "[runtime-timeline]", "[raw-log]")

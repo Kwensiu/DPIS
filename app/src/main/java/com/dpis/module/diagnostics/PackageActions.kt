@@ -48,7 +48,9 @@ class PackageActions(
         executor.execute {
             val success = try {
                 activity.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    outputStream.write(diagnosticPackage.zipBytes)
+                    diagnosticPackage.zipFile?.inputStream()?.use { input ->
+                        input.copyTo(outputStream)
+                    } ?: throw IOException("Diagnostic ZIP file is unavailable")
                 } ?: throw IOException("Unable to open diagnostic output")
                 true
             } catch (_: IOException) {
@@ -128,7 +130,9 @@ class PackageActions(
         }
         val file = File(directory, diagnosticPackage.fileName)
         FileOutputStream(file, false).use { outputStream ->
-            outputStream.write(diagnosticPackage.zipBytes)
+            diagnosticPackage.zipFile?.inputStream()?.use { input ->
+                input.copyTo(outputStream)
+            } ?: throw IOException("Diagnostic ZIP file is unavailable")
         }
         return file
     }

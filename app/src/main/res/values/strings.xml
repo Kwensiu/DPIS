@@ -78,7 +78,7 @@ Mini Programs are not supported yet.</string>
     <string name="mode_help_viewport_types_title">Interface adjustment modes</string>
     <string name="mode_help_font_features_title">Font features</string>
     <string name="help_tutorial_font_hooks_title">Custom font hooks</string>
-    <string name="help_tutorial_font_hooks_badge">10 routes</string>
+    <string name="help_tutorial_font_hooks_badge">%1$d routes</string>
     <string name="help_tutorial_font_hooks_summary">Select per-app font scale write points to handle framework-specific font lookup paths.</string>
     <string name="help_tutorial_font_hook_resources_title">Resources font</string>
     <string name="help_tutorial_font_hook_resources_desc">Rewrites the font scale baseline read from app Resources.</string>
@@ -117,6 +117,12 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_confirm_message">Save and restart %1$s.\nReturn to DPIS after reproducing the issue to get the diagnostic package.\nLogs do not collect personal privacy.</string>
     <string name="feedback_diagnostic_started">Diagnostic session started</string>
     <string name="feedback_diagnostic_auto_finished">Diagnostic ended automatically. Return to DPIS to get the report</string>
+    <string name="feedback_diagnostic_notification_channel">Diagnostic</string>
+    <string name="feedback_diagnostic_notification_collecting">DPIS diagnostic is collecting</string>
+    <string name="feedback_diagnostic_notification_collecting_body">Diagnostic recording is in progress</string>
+    <string name="feedback_diagnostic_notification_finished">Diagnostic ended</string>
+    <string name="feedback_diagnostic_notification_finished_body">Diagnostic ended. Tap to open DPIS and view the report</string>
+    <string name="feedback_diagnostic_notification_permission_denied">Notifications are disabled; DPIS cannot remind you when diagnostics finish</string>
     <string name="feedback_diagnostic_unavailable">Unable to start diagnostic session</string>
     <string name="feedback_diagnostic_root_required">Root access required</string>
     <string name="feedback_diagnostic_result_title">Diagnostic package ready: %1$s</string>
@@ -391,7 +397,7 @@ Mini Programs are not supported yet.</string>
     <string name="dialog_hook_chain_tab_font">Font</string>
     <string name="dialog_viewport_apply_strategy_title">Scaling method</string>
     <string name="dialog_viewport_apply_auto">Auto</string>
-    <string name="dialog_viewport_apply_auto_subtitle">Use system route when available</string>
+    <string name="dialog_viewport_apply_auto_subtitle">System route when available, otherwise compat</string>
     <string name="dialog_viewport_apply_system">System</string>
     <string name="dialog_viewport_apply_system_subtitle">Use system-server route only</string>
     <string name="dialog_viewport_apply_compat">Compat</string>
@@ -520,7 +526,7 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="app_filter_sort_installed">Installed</string>
     <string name="app_filter_reverse">Descending</string>
     <string name="app_filter_reset">Reset filters</string>
-    <string name="app_filter_title">List sorting</string>
+    <string name="app_filter_title">Filters</string>
     <string name="reset_filters_button">Reset filters</string>
     <string name="filter_show_system_apps">Show system apps</string>
     <string name="quick_template_targets_filter_category">App category</string>

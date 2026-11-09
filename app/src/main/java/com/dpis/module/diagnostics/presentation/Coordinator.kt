@@ -2,11 +2,13 @@ package com.dpis.module.diagnostics
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.dpis.module.appconfig.AppConfigInput
 import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.device.ForegroundAppReader
+import com.dpis.module.diagnostics.device.DiagnosticForegroundService
 import com.dpis.module.diagnostics.device.PerfettoTrace
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.diagnostics.device.TransportSelfTest
@@ -20,12 +22,21 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Coordinates one feedback diagnostic recording and its asynchronous packaging inputs. */
 class Coordinator private constructor(
     val host: Host,
     private val handler: Handler,
-    private val executor: ExecutorService,
+    private val probeExecutor: ExecutorService,
+    private val packagingExecutor: ExecutorService,
+    private val cleanupExecutor: ExecutorService,
+    private val finishScheduler: ScheduledExecutorService,
     private val summaryBuilder: SummaryBuilder,
     @Suppress("UNUSED_PARAMETER") marker: Unit
 ) {
@@ -33,6 +44,9 @@ class Coordinator private constructor(
         host,
         Handler(Looper.getMainLooper()),
         Executors.newSingleThreadExecutor(),
+        Executors.newSingleThreadExecutor(),
+        Executors.newSingleThreadExecutor(),
+        Executors.newSingleThreadScheduledExecutor(),
         SummaryBuilder(),
         Unit
     )
@@ -41,20 +55,44 @@ class Coordinator private constructor(
         host: Host,
         handler: Handler,
         executor: ExecutorService,
+        finishScheduler: ScheduledExecutorService,
         summaryBuilder: SummaryBuilder
-    ) : this(host, handler, executor, summaryBuilder, Unit)
+    ) : this(
+        host,
+        handler,
+        executor,
+        Executors.newSingleThreadExecutor(),
+        Executors.newSingleThreadExecutor(),
+        finishScheduler,
+        summaryBuilder,
+        Unit,
+    )
 
     interface Host {
+        data class HookPlanDiagnostics(
+            val viewportHandlingEnabled: Boolean,
+            val fontHandlingEnabled: Boolean,
+            val resourcesImplRouteEnabled: Boolean,
+            val resourcesReadRouteEnabled: Boolean,
+        )
+
         fun restartTargetAppForDiagnostic(packageName: String?): Boolean
         fun dpisPackageName(): String?
         fun rootAccess(): RootAccessProbe.Result
         fun systemHooksEnabled(): Boolean
+        fun probeHooksEnabled(): Boolean = false
+        fun notificationPermissionGranted(): Boolean = true
+        fun hookPlanDiagnostics(packageName: String?): HookPlanDiagnostics? = null
         fun currentTimeMillis(): Long
         fun onFeedbackDiagnosticStarted()
         fun onFeedbackDiagnosticUnavailable()
         fun onFeedbackDiagnosticRootRequired()
         fun onFeedbackDiagnosticFinished(result: Result?)
         fun onFeedbackDiagnosticAutoFinished() {}
+        fun showFeedbackDiagnosticAutoFinishedToastInBackground(): Throwable? = null
+        fun startFeedbackDiagnosticForegroundService(durationMs: Long): Throwable? = null
+        fun stopFeedbackDiagnosticForegroundService(): Throwable? = null
+        fun postFeedbackDiagnosticFinishedNotification(): Throwable? = null
         fun diagnosticCacheDirectory(): String? = null
     }
 
@@ -172,6 +210,11 @@ class Coordinator private constructor(
         perfettoNote: String?,
         perfettoTraceBytes: ByteArray?,
         @JvmField val perfettoTraceFilePath: String? = null,
+        @JvmField val requestedPerfettoDurationMs: Long = 0L,
+        @JvmField val traceDurationMs: Long = 0L,
+        @JvmField val probeHooksEnabled: Boolean = false,
+        @JvmField val notificationPermissionGranted: Boolean = true,
+        hookPlanDiagnostics: Host.HookPlanDiagnostics? = null,
     ) {
         @JvmField val rootAccess = rootAccess ?: RootAccessProbe.Result.unknown()
         @JvmField val summary = summary ?: ""
@@ -179,7 +222,11 @@ class Coordinator private constructor(
         @JvmField val performanceSnapshot = performanceSnapshot ?: PerformanceSnapshot.EMPTY
         @JvmField val perfettoSizeBytes = perfettoSizeBytes.coerceAtLeast(0L)
         @JvmField val perfettoNote = perfettoNote ?: ""
-        @JvmField val perfettoTraceBytes = perfettoTraceBytes?.clone() ?: ByteArray(0)
+        @JvmField val perfettoTraceBytes = perfettoTraceBytes ?: ByteArray(0)
+        @JvmField val viewportHandlingEnabled = hookPlanDiagnostics?.viewportHandlingEnabled ?: false
+        @JvmField val fontHandlingEnabled = hookPlanDiagnostics?.fontHandlingEnabled ?: false
+        @JvmField val resourcesImplRouteEnabled = hookPlanDiagnostics?.resourcesImplRouteEnabled ?: false
+        @JvmField val resourcesReadRouteEnabled = hookPlanDiagnostics?.resourcesReadRouteEnabled ?: false
 
         constructor(
             request: Request, startedAtMillis: Long, finishedAtMillis: Long, durationMs: Long,
@@ -220,16 +267,23 @@ class Coordinator private constructor(
     @Volatile private var running = false
     @Volatile private var runningRequest: Request? = null
     private var runningStartedAtMillis = 0L
-    private var runningTargetLaunchStarted = false
-    private var finishing = false
+    @Volatile private var runningTargetLaunchStarted = false
+    private val finishing = AtomicBoolean(false)
+    private var requestedPerfettoDurationMs = 0L
+    private var traceStartedElapsedMs = 0L
     private var lastObservedForegroundPackage: String? = null
+    private val foregroundCheckSeq = AtomicInteger(0)
     private val timelineLock = Any()
     private val runningTimelineEvents = ArrayList<String>()
     @Volatile private var runningPerfettoTrace: PerfettoTrace? = null
 
     private val activeHandler: Handler get() = handler
-    private val activeExecutor: ExecutorService get() = executor
+    private val activeFinishScheduler: ScheduledExecutorService get() = finishScheduler
     private val activeSummaryBuilder: SummaryBuilder get() = summaryBuilder
+    private var pendingFinish: ScheduledFuture<*>? = null
+    @Volatile private var packagingFuture: Future<*>? = null
+    @Volatile private var livenessPollerActive = false
+    private var livenessPollerFuture: Future<*>? = null
 
     fun start(request: Request?): Boolean {
         return start(request, PerfettoTrace.MAX_CAPTURE_DURATION_MS)
@@ -242,9 +296,10 @@ class Coordinator private constructor(
         if (running || request == null || !request.isValid()) return false
         running = true
         runningRequest = request
+        foregroundCheckSeq.set(0)
         synchronized(timelineLock) { runningTimelineEvents.clear() }
         recordTimelineEvent("session requested")
-        activeExecutor.execute {
+        probeExecutor.execute {
             val rootAccess = ensureRootAccess()
             if (rootAccess.status != RootAccessProbe.Status.AVAILABLE) {
                 activeHandler.post { failForMissingRoot(request) }
@@ -263,13 +318,32 @@ class Coordinator private constructor(
             } else {
                 val perfettoStart = PerfettoTrace.start(null, perfettoDurationMs)
                 runningPerfettoTrace = perfettoStart.trace
+                requestedPerfettoDurationMs = perfettoDurationMs
+                traceStartedElapsedMs = SystemClock.elapsedRealtime()
+                RuntimeHotPathEvents.armCounterWindow(perfettoDurationMs)
+                if (perfettoStart.available && perfettoStart.trace != null) {
+                    val serviceFailure = host.startFeedbackDiagnosticForegroundService(perfettoDurationMs)
+                    if (serviceFailure == null) {
+                        recordTimelineEvent("diagnostic foreground service start requested")
+                    } else {
+                        recordTimelineEvent("diagnostic foreground service start failed: ${serviceFailure.message ?: serviceFailure::class.java.simpleName}")
+                    }
+                }
                 if (!isActiveRequest(request)) {
+                    host.stopFeedbackDiagnosticForegroundService()
                     runningPerfettoTrace = null
                     perfettoStart.trace?.discard()
                     RuntimeTransport.cancel(null)
                     return@execute
                 }
                 recordTimelineEvent(if (perfettoStart.available) "perfetto trace prepared" else "perfetto unavailable: ${perfettoStart.note}")
+                if (!perfettoStart.available || perfettoStart.trace == null) {
+                    RuntimeTransport.cancel(null)
+                    clearRunningState()
+                    activeHandler.post { host.onFeedbackDiagnosticUnavailable() }
+                    return@execute
+                }
+                startPerfettoLivenessPoller(perfettoStart.trace)
             }
             val selfTest = TransportSelfTest.runUiTransportSelfTest(request.packageName, null)
             recordTimelineEvent(if (selfTest.uiWriteReadOk) "runtime transport self-test ok" else "runtime transport self-test failed: ${selfTest.message}")
@@ -283,26 +357,44 @@ class Coordinator private constructor(
 
     fun isRunning(): Boolean = running
 
+    /** Ends an automation capture through the normal packaging path. */
+    fun finishForAutomation(): Boolean {
+        if (!running || !runningTargetLaunchStarted || finishing.get()) return false
+        requestFinish("diagnostic timer elapsed")
+        return true
+    }
+
     fun cancel() {
+        cancelPendingFinish()
+        stopPerfettoLivenessPoller()
+        host.stopFeedbackDiagnosticForegroundService()
         RuntimeEvents.cancel()
         RuntimeTransport.cancel(null)
         val trace = runningPerfettoTrace
         runningPerfettoTrace = null
-        trace?.let { activeExecutor.execute(it::discard) }
+        if (packagingFuture != null) {
+            recordTimelineEvent("diagnostic phase: PACKAGING -> CANCELLED")
+        }
+        packagingFuture?.cancel(true)
+        packagingFuture = null
+        trace?.let { cleanupExecutor.execute(it::discard) }
         clearRunningState()
         activeHandler.removeCallbacksAndMessages(null)
     }
 
     fun shutdown() {
         cancel()
-        activeExecutor.shutdownNow()
+        activeFinishScheduler.shutdownNow()
+        probeExecutor.shutdownNow()
+        packagingExecutor.shutdownNow()
+        cleanupExecutor.shutdownNow()
     }
 
     fun onDpisResumed() {
         if (DiagnosticFinishPolicy.canFinishAfterDpisResume(
                 running,
                 runningTargetLaunchStarted,
-                finishing,
+                finishing.get(),
             )
         ) {
             requestFinish("foreground returned to DPIS")
@@ -310,24 +402,63 @@ class Coordinator private constructor(
     }
 
     fun scheduleFinishAfterDelay(delayMs: Long): Boolean {
-        if (!running || !runningTargetLaunchStarted || finishing || delayMs <= 0L) return false
-        activeHandler.postDelayed({
-            if (running && runningTargetLaunchStarted && !finishing) requestFinish("diagnostic timer elapsed")
-        }, delayMs)
+        if (!running || !runningTargetLaunchStarted || finishing.get() || delayMs <= 0L) return false
+        cancelPendingFinish()
+        val fallbackDelayMs = delayMs + PERFETTO_LIVENESS_FALLBACK_GRACE_MS
+        val remainingDelayMs = if (traceStartedElapsedMs > 0L) {
+            (traceStartedElapsedMs + fallbackDelayMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        } else {
+            fallbackDelayMs
+        }
+        pendingFinish = activeFinishScheduler.schedule(
+            { requestFinish("diagnostic timer elapsed") },
+            remainingDelayMs,
+            TimeUnit.MILLISECONDS,
+        )
         return true
     }
 
     private fun requestFinish(reason: String) {
-        if (!running || finishing) return
-        finishing = true
+        if (!running || !runningTargetLaunchStarted) return
+        if (!finishing.compareAndSet(false, true)) return
+        cancelPendingFinish()
+        stopPerfettoLivenessPoller()
         activeHandler.removeCallbacksAndMessages(null)
         recordTimelineEvent(reason)
-        if (reason == "diagnostic timer elapsed") host.onFeedbackDiagnosticAutoFinished()
-        activeExecutor.execute(::finishInBackground)
+        recordTimelineEvent("diagnostic phase: CAPTURING -> FINISHING (reason=$reason)")
+        if (reason != "foreground returned to DPIS") {
+            recordTimelineEvent("background toast attempted")
+            val toastFailure = try {
+                host.showFeedbackDiagnosticAutoFinishedToastInBackground()
+            } catch (throwable: Throwable) {
+                throwable
+            }
+            if (toastFailure == null) {
+                recordTimelineEvent("background toast completed")
+            } else {
+                recordTimelineEvent(
+                    "background toast failed: " +
+                        (toastFailure.message ?: toastFailure::class.java.simpleName),
+                )
+                activeHandler.post { host.onFeedbackDiagnosticAutoFinished() }
+            }
+            val notificationFailure = try {
+                host.postFeedbackDiagnosticFinishedNotification()
+            } catch (throwable: Throwable) {
+                throwable
+            }
+            if (notificationFailure == null) {
+                recordTimelineEvent("diagnostic finished notification posted")
+            } else {
+                recordTimelineEvent("diagnostic finished notification failed: ${notificationFailure.message ?: notificationFailure::class.java.simpleName}")
+            }
+        }
+        packagingFuture = packagingExecutor.submit(::finishInBackground)
     }
 
     private fun failForMissingRoot(request: Request) {
         if (!running || runningRequest !== request) return
+        host.stopFeedbackDiagnosticForegroundService()
         clearRunningState()
         host.onFeedbackDiagnosticRootRequired()
     }
@@ -335,17 +466,19 @@ class Coordinator private constructor(
     private fun startAfterRootLaunch(request: Request, launched: Boolean) {
         if (!running || runningRequest !== request) return
         if (!launched) {
+            host.stopFeedbackDiagnosticForegroundService()
             RuntimeEvents.cancel()
             RuntimeTransport.cancel(null)
             val trace = runningPerfettoTrace
             runningPerfettoTrace = null
-            trace?.let { activeExecutor.execute(it::discard) }
+            trace?.let { cleanupExecutor.execute(it::discard) }
             clearRunningState()
             host.onFeedbackDiagnosticUnavailable()
             return
         }
         runningStartedAtMillis = host.currentTimeMillis()
         RuntimeEvents.start(request.packageName, request)
+        recordTimelineEvent("diagnostic phase: PREPARING -> CAPTURING (package=${request.packageName})")
         recordTimelineEvent("session started")
         recordTimelineEvent("app config resolved")
         DpisLog.i("feedback diagnostic session started: package=${request.packageName}, versionName=${valueOrEmpty(request.versionName)}")
@@ -363,8 +496,14 @@ class Coordinator private constructor(
 
     private fun checkForegroundPackage() {
         if (!running) return
-        activeExecutor.execute {
+        probeExecutor.execute {
+            val sequence = foregroundCheckSeq.incrementAndGet()
+            val shouldRecord = sequence % FOREGROUND_CHECK_DIAGNOSTIC_EVERY == 1
+            if (shouldRecord) recordTimelineEvent("foreground check started #$sequence")
             val packageName = ForegroundAppReader.readForegroundPackage()
+            if (shouldRecord) {
+                recordTimelineEvent("foreground check completed #$sequence package=${valueOrEmpty(packageName)}")
+            }
             activeHandler.post { handleForegroundPackage(packageName) }
         }
     }
@@ -389,30 +528,92 @@ class Coordinator private constructor(
     }
 
     private fun finishInBackground() {
+        if (Thread.currentThread().isInterrupted) return
         val request = runningRequest ?: return
         val startedAt = runningStartedAtMillis
         val launched = runningTargetLaunchStarted
         recordTimelineEvent("session finished")
+        // Every step below can block on root shell work or byte copies, and the timeline is only
+        // flushed into the package at the end. Persist the boundaries so a packaging phase that
+        // outlives the caller stays localizable instead of leaving no trace at all.
+        DpisLog.i("feedback diagnostic finish started: package=${request.packageName}")
         val performanceSnapshot = RuntimeEvents.stopPerformanceSnapshot()
+        if (Thread.currentThread().isInterrupted) return
         val runtimeEvents = RuntimeEvents.stopSnapshot()
+        if (Thread.currentThread().isInterrupted) return
         val transportSnapshot = RuntimeTransport.stopSnapshot(null)
+        if (Thread.currentThread().isInterrupted) return
         val trace = runningPerfettoTrace
         runningPerfettoTrace = null
+        recordTimelineEvent("trace stop requested")
+        if (Thread.currentThread().isInterrupted) return
+        DpisLog.i("feedback diagnostic finish: stopping perfetto trace")
+        val traceStopStartedElapsedMs = SystemClock.elapsedRealtime()
         var perfettoStop = trace?.stop() ?: PerfettoTrace.StopResult.unavailable("Perfetto trace was not started")
+        if (Thread.currentThread().isInterrupted) return
+        val traceStopDurationMs = (SystemClock.elapsedRealtime() - traceStopStartedElapsedMs).coerceAtLeast(0L)
+        recordTimelineEvent("trace stop completed: ${traceStopDurationMs}ms")
+        DpisLog.i(
+            "feedback diagnostic finish: perfetto stop completed in ${traceStopDurationMs}ms " +
+                "(available=${perfettoStop.available}, sizeBytes=${perfettoStop.sizeBytes}, " +
+                "truncated=${perfettoStop.truncated})"
+        )
+        if (!perfettoStop.available) {
+            val stopState = if (trace == null || perfettoStop.note.contains("not started")) {
+                "already-stopped"
+            } else {
+                "unavailable"
+            }
+            recordTimelineEvent("trace stop $stopState: ${perfettoStop.note}")
+        }
+        val traceDurationMs = if (traceStartedElapsedMs > 0L) {
+            (SystemClock.elapsedRealtime() - traceStartedElapsedMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         if (trace != null && perfettoStop.available) {
+            if (Thread.currentThread().isInterrupted) return
             val destination = host.diagnosticCacheDirectory()?.let { directory ->
                 File(directory).apply { mkdirs() }
                     .resolve("dpis-perfetto-${startedAt}-${request.packageName.hashCode()}.pftrace")
             }
             perfettoStop = trace.consumeStoppedTrace(perfettoStop, destination)
+            if (Thread.currentThread().isInterrupted) return
+            DpisLog.i(
+                "feedback diagnostic finish: perfetto export done " +
+                    "(available=${perfettoStop.available}, sizeBytes=${perfettoStop.sizeBytes}, " +
+                    "path=${perfettoStop.traceFilePath ?: "none"})"
+            )
         }
         val timelineEvents = synchronized(timelineLock) { ArrayList(runningTimelineEvents) }
+        timelineEvents.addAll(DiagnosticForegroundService.drainLifecycleEvents())
         timelineEvents.addAll(runtimeEvents)
         timelineEvents.addAll(transportSnapshot.events)
+        val transportProbeEvents = transportSnapshot.events.count { it?.contains(" stage=probe ") == true }
+        timelineEvents.add(
+            "${formatTime(host.currentTimeMillis())} source=runtime-transport " +
+                    "category=diagnostic stage=snapshot " +
+                    "fileBytes=${transportSnapshot.fileBytes} " +
+                    "fileLines=${transportSnapshot.fileLines} " +
+                    "parsedEvents=${transportSnapshot.parsedEventCount} " +
+                    "probeEvents=$transportProbeEvents " +
+                    "exportLimitBytes=${transportSnapshot.exportLimitBytes} " +
+                    "exportTruncated=${transportSnapshot.exportTruncated} " +
+                    "enqueueCount=${transportSnapshot.writeStats.enqueueCount} " +
+                    "writeAttempt=${transportSnapshot.writeStats.writeAttempt} " +
+                    "writeSuccess=${transportSnapshot.writeStats.writeSuccess} " +
+                    "writeFailure=${transportSnapshot.writeStats.writeFailure} " +
+                    "lastWriteError=${valueOrEmpty(transportSnapshot.writeStats.lastWriteError)} " +
+                    "pending=${transportSnapshot.writeStats.pending} " +
+                    "dropped=${transportSnapshot.writeStats.dropped} " +
+                    "writerAlive=${transportSnapshot.writeStats.writerAlive}"
+        )
         if (!transportSnapshot.available || transportSnapshot.events.isEmpty()) {
             val note = transportSnapshot.note.takeIf { it.isNotBlank() } ?: "runtime transport empty"
             timelineEvents.add("${formatTime(host.currentTimeMillis())} source=runtime-transport stage=transport_note message=$note")
         }
+        // Service callbacks are asynchronous; collect a second batch so onDestroy is retained.
+        timelineEvents.addAll(DiagnosticForegroundService.drainLifecycleEvents())
         if (!perfettoStop.available) {
             timelineEvents.add("${formatTime(host.currentTimeMillis())} source=perfetto stage=stop_failed message=${valueOrEmpty(perfettoStop.note)}")
         }
@@ -421,27 +622,127 @@ class Coordinator private constructor(
         val durationMs = (finishedAt - startedAt).coerceAtLeast(0L)
         val rootAccess = host.rootAccess()
         val systemHooksEnabled = host.systemHooksEnabled()
+        val probeHooksEnabled = host.probeHooksEnabled()
+        val notificationPermissionGranted = host.notificationPermissionGranted()
+        val hookPlanDiagnostics = host.hookPlanDiagnostics(request.packageName)
         DpisLog.i("feedback diagnostic session finished: package=${request.packageName}, durationMs=$durationMs")
         val result = Result(
             request, startedAt, finishedAt, durationMs, launched, rootAccess, systemHooksEnabled,
             activeSummaryBuilder.build(summaryInput(request), startedAt, finishedAt, durationMs,
                 launched, rootAccess, systemHooksEnabled), timelineEvents, performanceSnapshot,
             perfettoStop.available, perfettoStop.sizeBytes, perfettoStop.truncated,
-            perfettoStop.note, perfettoStop.traceBytes, perfettoStop.traceFilePath
+            perfettoStop.note,
+            if (perfettoStop.traceFilePath != null) null else perfettoStop.traceBytes,
+            perfettoStop.traceFilePath,
+            requestedPerfettoDurationMs, traceDurationMs, probeHooksEnabled,
+            notificationPermissionGranted, hookPlanDiagnostics,
         )
         clearRunningState()
+        packagingFuture = null
+        result.timelineEvents.add(
+            "${formatTime(finishedAt)} diagnostic phase: FINISHING -> PACKAGING",
+        )
         activeHandler.post { host.onFeedbackDiagnosticFinished(result) }
     }
 
     private fun clearRunningState() {
+        stopPerfettoLivenessPoller()
         running = false
         runningRequest = null
         runningStartedAtMillis = 0L
         runningTargetLaunchStarted = false
-        finishing = false
+        finishing.set(false)
+        requestedPerfettoDurationMs = 0L
+        traceStartedElapsedMs = 0L
         lastObservedForegroundPackage = null
+        foregroundCheckSeq.set(0)
         synchronized(timelineLock) { runningTimelineEvents.clear() }
         runningPerfettoTrace = null
+        packagingFuture = null
+    }
+
+    private fun cancelPendingFinish() {
+        pendingFinish?.cancel(false)
+        pendingFinish = null
+    }
+
+    private fun startPerfettoLivenessPoller(trace: PerfettoTrace) {
+        if (livenessPollerActive) return
+        livenessPollerActive = true
+        recordTimelineEvent("perfetto liveness poller started")
+        livenessPollerFuture = probeExecutor.submit {
+            recordTimelineEvent("poller task entered")
+            var iterations = 0
+            var aliveCount = 0
+            var finishedCount = 0
+            var unknownCount = 0
+            var maxLivenessMs = 0L
+            var totalLivenessMs = 0L
+            var finishedAttempts = 0
+            var continuePolling = true
+            try {
+                while (continuePolling && running && runningPerfettoTrace === trace && !finishing.get()) {
+                    try {
+                        Thread.sleep(PERFETTO_LIVENESS_POLL_INTERVAL_MS)
+                    } catch (_: InterruptedException) {
+                        continuePolling = false
+                        continue
+                    }
+                    if (!running || runningPerfettoTrace !== trace || finishing.get()) break
+                    val probeStartedAt = SystemClock.elapsedRealtime()
+                    val liveness = trace.liveness()
+                    val livenessMs = SystemClock.elapsedRealtime() - probeStartedAt
+                    iterations++
+                    totalLivenessMs += livenessMs
+                    maxLivenessMs = maxOf(maxLivenessMs, livenessMs)
+                    when (liveness) {
+                        PerfettoTrace.Liveness.ALIVE -> {
+                            aliveCount++
+                            finishedAttempts = 0
+                        }
+                        PerfettoTrace.Liveness.UNKNOWN -> {
+                            unknownCount++
+                            finishedAttempts = 0
+                        }
+                        PerfettoTrace.Liveness.FINISHED -> {
+                            finishedCount++
+                            finishedAttempts++
+                            if (finishedAttempts >= PERFETTO_FINISHED_CONFIRMATION_COUNT) {
+                                recordTimelineEvent("perfetto exited detected (attempt=$finishedAttempts)")
+                                requestFinish("perfetto exited")
+                                continuePolling = false
+                            }
+                        }
+                    }
+                }
+            } finally {
+                val lastProbe = trace.lastProbe
+                recordTimelineEvent(
+                    "poller task exited: iterations=$iterations alive=$aliveCount " +
+                        "finished=$finishedCount unknown=$unknownCount " +
+                        "maxLivenessMs=$maxLivenessMs " +
+                        "avgLivenessMs=${if (iterations > 0) totalLivenessMs / iterations else 0} " +
+                        "lastProbe=${lastProbe?.state ?: "none"}/" +
+                        "code=${lastProbe?.shellExitCode ?: "none"}/" +
+                        "elapsedMs=${lastProbe?.elapsedMs ?: "none"}/" +
+                        "output=${lastProbe?.output ?: "none"}",
+                )
+                markPerfettoLivenessPollerStopped()
+            }
+        }
+    }
+
+    private fun stopPerfettoLivenessPoller() {
+        livenessPollerFuture?.cancel(true)
+        livenessPollerFuture = null
+        markPerfettoLivenessPollerStopped()
+    }
+
+    private fun markPerfettoLivenessPollerStopped() {
+        if (livenessPollerActive) {
+            livenessPollerActive = false
+            recordTimelineEvent("perfetto liveness poller stopped")
+        }
     }
 
     private fun isActiveRequest(request: Request): Boolean = running && runningRequest === request
@@ -455,6 +756,10 @@ class Coordinator private constructor(
 
     companion object {
         private const val FOREGROUND_CHECK_INTERVAL_MS = 1_000L
+        private const val FOREGROUND_CHECK_DIAGNOSTIC_EVERY = 10
+        private const val PERFETTO_LIVENESS_POLL_INTERVAL_MS = 500L
+        private const val PERFETTO_FINISHED_CONFIRMATION_COUNT = 2
+        private const val PERFETTO_LIVENESS_FALLBACK_GRACE_MS = 120_000L
 
         @JvmStatic
         private fun summaryInput(request: Request?): SummaryBuilder.Input? = request?.let {

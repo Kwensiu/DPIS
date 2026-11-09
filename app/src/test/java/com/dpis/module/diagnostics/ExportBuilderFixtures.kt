@@ -17,9 +17,11 @@ internal object ExportBuilderFixtures {
     fun builder(
         appLogs: List<DpisLogEntry?> = emptyList(),
         rawLog: String = "",
+        markerStream: String = "",
     ) = ExportBuilder(
         ExportBuilder.DpisLogReader { appLogs },
         ExportBuilder.RawLogReader { LogReadResult(0, "test-source", rawLog, "") },
+        ExportBuilder.MarkerStreamReader { markerStream },
     )
 
     fun appLog(message: String, timestampMillis: Long): DpisLogEntry = DpisLogEntry(

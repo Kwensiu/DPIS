@@ -1,3 +1,5 @@
+import java.time.Instant
+
 plugins {
     alias(libs.plugins.agp.app)
     alias(libs.plugins.kotlin.compose)
@@ -68,6 +70,39 @@ if ((versionNameOverride == null) != (versionCodeOverride == null)) {
 }
 private val resolvedVersionName = versionNameOverride ?: appVersionName
 private val resolvedVersionCode = versionCodeOverride ?: semVerToVersionCode(appVersionName)
+private val debugBuildNumberFile = rootProject.file("build/dpis-debug-build-number.txt")
+private val debugBuildNumber = if (gradle.startParameter.taskNames.any { it.contains("Debug") }) {
+    debugBuildNumberFile.parentFile.mkdirs()
+    val next = (debugBuildNumberFile.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() ?: 0) + 1
+    debugBuildNumberFile.writeText(next.toString())
+    next
+} else 0
+private fun gitValue(vararg args: String): String = try {
+    providers.exec {
+        commandLine("git", *args)
+    }.standardOutput.asText.get().trim().ifEmpty { "unknown" }
+} catch (_: Exception) { "unknown" }
+private val gitCommit = gitValue("rev-parse", "--short", "HEAD")
+private val gitDirty = gitValue("status", "--porcelain").isNotEmpty()
+private val buildVariant = "flavor-specific"
+private val buildTime = Instant.now().toString()
+private val debugVersionName = if (debugBuildNumber > 0) "$appVersionName-debug.r$debugBuildNumber" else resolvedVersionName
+private val DEBUG_VERSION_CODE_MAX = 2_100_000_000
+private val DEBUG_BUILD_NUMBER_MAX = 9_999
+private val debugVersionCode = if (debugBuildNumber > 0) {
+    require(debugBuildNumber <= DEBUG_BUILD_NUMBER_MAX) {
+        "Debug build number must stay in 1..$DEBUG_BUILD_NUMBER_MAX: $debugBuildNumber"
+    }
+    val encoded = resolvedVersionCode.toLong() * 10_000L + debugBuildNumber
+    require(encoded <= DEBUG_VERSION_CODE_MAX) {
+        "Debug versionCode $encoded exceeds Android limit $DEBUG_VERSION_CODE_MAX " +
+            "(base=$resolvedVersionCode, build=$debugBuildNumber)"
+    }
+    encoded.toInt()
+} else {
+    resolvedVersionCode
+}
+private val buildId = "$debugVersionName-$gitCommit"
 
 abstract class RenameReleaseApkTask : DefaultTask() {
     @get:Internal
@@ -100,6 +135,8 @@ abstract class RenameReleaseApkTask : DefaultTask() {
 }
 
 private fun semVerToVersionCode(version: String): Int {
+    // Release version codes use the semantic-version mapping; debug builds use
+    // the encoded release base plus build number defined above.
     val parts = version.split(".")
     require(parts.size == 3) {
         "Version must use semantic versioning (major.minor.patch): $version"
@@ -134,8 +171,14 @@ android {
         applicationId = "io.github.kwensiu.dpis"
         minSdk = 26
         targetSdk = 36
-        versionName = resolvedVersionName
-        versionCode = resolvedVersionCode
+        versionName = if (debugBuildNumber > 0) debugVersionName else resolvedVersionName
+        versionCode = if (debugBuildNumber > 0) debugVersionCode else resolvedVersionCode
+        buildConfigField("String", "DPIS_BUILD_ID", "\"$buildId\"")
+        buildConfigField("String", "DPIS_BUILD_TIME", "\"$buildTime\"")
+        buildConfigField("String", "DPIS_GIT_COMMIT", "\"$gitCommit\"")
+        buildConfigField("boolean", "DPIS_GIT_DIRTY", gitDirty.toString())
+        buildConfigField("int", "DPIS_BUILD_NUMBER", debugBuildNumber.toString())
+        buildConfigField("String", "DPIS_BUILD_VARIANT", "\"$buildVariant\"")
         testInstrumentationRunner = "com.dpis.module.DpisTestRunner"
         buildConfigField(
             "String",
@@ -161,10 +204,12 @@ android {
         create("modern") {
             dimension = "xposedApi"
             proguardFiles("proguard-rules-modern.pro")
+            buildConfigField("String", "DPIS_BUILD_VARIANT", "\"modern\"")
         }
         create("legacy") {
             dimension = "xposedApi"
             proguardFiles("proguard-rules-legacy.pro")
+            buildConfigField("String", "DPIS_BUILD_VARIANT", "\"legacy\"")
         }
     }
 

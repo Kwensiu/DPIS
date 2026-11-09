@@ -350,6 +350,15 @@ Diagnostic package file roles are distinct:
   `verbose_*.log`. It is for parser and hook-evidence cross-checking, not the
   primary user-facing summary.
 
+`diagnostic.txt` also carries an `[automation-workload]` section for every
+capture. It states `state=available` with the validated workload bounds, or
+`state=unavailable` with a reason token such as `no_marker_stream` or
+`outside_session`. A workload boundary counts only when it falls inside the
+exported capture, so a window left behind by another run is reported as
+unavailable instead of being attached to the wrong run. The separate
+`workload-window.txt` entry exists only for a validated window; its absence
+means "no workload recorded", never "unknown".
+
 High-frequency runtime events are not noise by default. For jank, crash, and
 hook-loop analysis, the complete runtime flow is evidence for what DPIS actually
 did. Add summary, density, and anomaly sections before the full flow; do not

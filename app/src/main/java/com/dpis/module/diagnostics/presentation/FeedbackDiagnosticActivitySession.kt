@@ -8,12 +8,17 @@ import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.Coordinator
+import com.dpis.module.diagnostics.DiagnosticPhase
 import com.dpis.module.diagnostics.ExportBuilder
 import com.dpis.module.diagnostics.FeedbackDiagnosticDuration
 import com.dpis.module.diagnostics.FeedbackDiagnosticPageRequest
 import com.dpis.module.diagnostics.PackageActions
 import com.dpis.module.diagnostics.Session
 import com.dpis.module.diagnostics.device.TargetAppLauncher
+import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.config.ModulePackagePlan
+import com.dpis.module.runtime.application.AppProcessHookInstaller
+import com.dpis.module.hooks.FontMode
 import java.util.concurrent.Executors
 
 /**
@@ -62,6 +67,7 @@ class FeedbackDiagnosticActivitySession(
     }
 
     fun showPreparation(item: AppListItem, draft: EditorDraft) {
+        activity.requestDiagnosticNotificationPermissionIfNeeded()
         pageRequest = FeedbackDiagnosticPageRequest(
             item,
             draft,
@@ -98,10 +104,18 @@ class FeedbackDiagnosticActivitySession(
         }
     }
 
+    fun onDpisForegroundResumed() {
+        if (session.isRunning()) {
+            session.onDpisResumed()
+        }
+    }
+
     fun retainedState() = State(
         session,
         pageRequest,
-        pageController.presentation()?.state,
+        pageController.presentation()?.state?.let { state ->
+            state.copy(phase = presentationPhase(session.phase()))
+        },
     )
 
     private fun requireHookConfigStore(): DpisConfigStore =
@@ -117,7 +131,20 @@ class FeedbackDiagnosticActivitySession(
     }
 
     private fun hasStateToClear(): Boolean =
-        session.isRunning() || session.hasPageState() || session.diagnosticPackage() != null
+        session.phase() != DiagnosticPhase.IDLE ||
+            session.diagnosticPackage() != null
+
+    private fun presentationPhase(phase: DiagnosticPhase): DiagnosticPhase =
+        when (phase) {
+            DiagnosticPhase.CAPTURING -> DiagnosticPhase.CAPTURING
+            DiagnosticPhase.FINISHING,
+            DiagnosticPhase.PACKAGING -> DiagnosticPhase.PACKAGING
+            DiagnosticPhase.READY -> DiagnosticPhase.READY
+            DiagnosticPhase.FAILED -> DiagnosticPhase.FAILED
+            DiagnosticPhase.IDLE,
+            DiagnosticPhase.PREPARING,
+            DiagnosticPhase.CANCELLED -> DiagnosticPhase.PREPARING
+        }
 
     private fun dismissPage() {
         pageController.clear()
@@ -138,7 +165,7 @@ class FeedbackDiagnosticActivitySession(
             activity.getString(
                 R.string.feedback_diagnostic_package_metadata,
                 FeedbackDiagnosticDuration.format(diagnosticPackage.result!!.durationMs),
-                Formatter.formatFileSize(activity, diagnosticPackage.zipBytes.size.toLong()),
+                Formatter.formatFileSize(activity, diagnosticPackage.zipSizeBytes),
             ),
             diagnosticPackage.entries.map { entry ->
                 FeedbackDiagnosticPreparationPresentation.OutputEntry(
@@ -170,6 +197,27 @@ class FeedbackDiagnosticActivitySession(
         override fun systemHooksEnabled(): Boolean =
             activity.startupSession.isSystemHookEnabledFromStore
 
+        override fun probeHooksEnabled(): Boolean =
+            HookRuntimePolicy.fromStore(activity.hookConfigStore).probeHooksEnabled
+
+        override fun notificationPermissionGranted(): Boolean =
+            activity.diagnosticNotificationPermissionGranted()
+
+        override fun hookPlanDiagnostics(packageName: String?): Coordinator.Host.HookPlanDiagnostics? {
+            val store = activity.hookConfigStore ?: return null
+            val plan = ModulePackagePlan.resolve(store, packageName)
+                .buildExecutionPlan(
+                    HookRuntimePolicy.fromStore(store),
+                    packageName?.let(AppProcessHookInstaller::resolveDebugFontOverrideForPackage),
+                )
+            return Coordinator.Host.HookPlanDiagnostics(
+                viewportHandlingEnabled = plan.viewportEnabled,
+                fontHandlingEnabled = plan.fontMode != FontMode.OFF,
+                resourcesImplRouteEnabled = plan.resourcesImplHookEnabled,
+                resourcesReadRouteEnabled = plan.resourcesReadHooksEnabled,
+            )
+        }
+
         override fun onRecordingStarted() {
             pageController.presentation()?.markRecording()
             activity.showToast(R.string.feedback_diagnostic_started)
@@ -197,6 +245,10 @@ class FeedbackDiagnosticActivitySession(
         override fun onPackagingFailed() {
             pageController.presentation()?.showPackagingFailed()
             activity.showToast(R.string.feedback_diagnostic_save_failed)
+        }
+
+        override fun onDiagnosticCancelled() {
+            pageController.presentation()?.resetForRestart()
         }
 
         override fun onAutoFinished() {

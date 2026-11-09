@@ -2,20 +2,27 @@ package com.dpis.module.diagnostics.device
 
 import com.dpis.module.root.RootAppProcessLauncher
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class RuntimeTransportTest {
     @Before
     fun setUp() {
         RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        RuntimeTransport.resetWriteStatsForTest()
     }
 
     @After
     fun tearDown() {
         RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        RuntimeTransport.resetWriteStatsForTest()
     }
 
     @Test
@@ -68,6 +75,10 @@ class RuntimeTransportTest {
         assertTrue(snapshot.events[0].orEmpty().contains("route=font"))
         assertTrue(snapshot.events[0].orEmpty().contains("routeName=textview_sp_rewrite"))
         assertTrue(snapshot.events[0].orEmpty().contains("stage=dpis_log"))
+        assertTrue(snapshot.fileBytes > 0L)
+        assertTrue(snapshot.fileLines >= 1L)
+        assertTrue(snapshot.parsedEventCount == 1)
+        assertFalse(snapshot.exportTruncated)
     }
 
     @Test
@@ -78,6 +89,159 @@ class RuntimeTransportTest {
         assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("source=local-session"))
     }
 
+    @Test
+    fun keepsConnectedSessionWhenDiscoverySourcesTemporarilyDisappear() {
+        val eventPath = Files.createTempFile("dpis-runtime-", ".jsonl")
+        try {
+            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
+
+            RuntimeTransport.record(
+                "runtime",
+                "probe",
+                "com.example.app",
+                "probe survived discovery gap",
+            )
+            RuntimeTransport.flushForTest()
+
+            val content = Files.readString(eventPath, StandardCharsets.UTF_8)
+            assertTrue(content.contains("probe survived discovery gap"))
+            val stats = RuntimeTransport.writeStats()
+            assertTrue(stats.enqueueCount > 0L)
+            assertTrue(stats.writeAttempt > 0L)
+            assertTrue(stats.writeSuccess > 0L)
+            assertEquals(0L, stats.writeFailure)
+        } finally {
+            Files.deleteIfExists(eventPath)
+        }
+    }
+
+    @Test
+    fun stopsWritingWhenConnectedEventFileIsDeleted() {
+        val eventPath = Files.createTempFile("dpis-runtime-", ".jsonl")
+        try {
+            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
+            Files.delete(eventPath)
+
+            RuntimeTransport.record(
+                "runtime",
+                "probe",
+                "com.example.app",
+                "must not recreate deleted event file",
+            )
+            RuntimeTransport.flushForTest()
+
+            assertFalse(Files.exists(eventPath))
+            assertFalse(RuntimeTransport.isCaptureActive)
+        } finally {
+            Files.deleteIfExists(eventPath)
+        }
+    }
+
+    @Test
+    fun dropsRecordWhenEventPathIsNotWritable() {
+        // A directory is a deterministic non-file path on every test host.
+        // Discovery must reject it before enqueueing, so the writer cannot
+        // recreate or mutate an invalid transport destination.
+        val eventPath = Files.createTempDirectory("dpis-runtime-failure-")
+        try {
+            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
+            RuntimeTransport.record(
+                "runtime",
+                "probe",
+                "com.example.app",
+                "write must be observable",
+            )
+            RuntimeTransport.flushForTest()
+
+            val stats = RuntimeTransport.writeStats()
+            assertEquals(0L, stats.enqueueCount)
+            assertEquals(0L, stats.writeAttempt)
+            assertEquals(0L, stats.writeFailure)
+            assertEquals(0L, stats.writeSuccess)
+        } finally {
+            Files.deleteIfExists(eventPath)
+        }
+    }
+
+    @Test
+    fun sessionSwitchWritesOnlyToTheCurrentEventFile() {
+        val firstPath = Files.createTempFile("dpis-runtime-first-", ".jsonl")
+        val secondPath = Files.createTempFile("dpis-runtime-second-", ".jsonl")
+        try {
+            RuntimeTransport.installRemoteSessionForTest(firstPath.toString())
+            RuntimeTransport.record(
+                "runtime",
+                "probe",
+                "com.example.app",
+                "first session",
+            )
+
+            RuntimeTransport.installRemoteSessionForTest(secondPath.toString())
+            RuntimeTransport.record(
+                "runtime",
+                "probe",
+                "com.example.app",
+                "second session",
+            )
+            RuntimeTransport.flushForTest()
+
+            val firstContent = Files.readString(firstPath, StandardCharsets.UTF_8)
+            val secondContent = Files.readString(secondPath, StandardCharsets.UTF_8)
+            assertTrue(firstContent.contains("first session"))
+            assertFalse(firstContent.contains("second session"))
+            assertTrue(secondContent.contains("second session"))
+            assertFalse(secondContent.contains("first session"))
+        } finally {
+            Files.deleteIfExists(firstPath)
+            Files.deleteIfExists(secondPath)
+        }
+    }
+
+    @Test
+    fun stopSnapshotCloseGatePreventsConcurrentRecordFromRecreatingFile() {
+        val eventPath = Files.createTempFile("dpis-runtime-close-", ".jsonl")
+        val cleanupEntered = CountDownLatch(1)
+        val allowCleanup = CountDownLatch(1)
+        try {
+            RuntimeTransport.installLocalSessionForTest(eventPath.toString())
+            val snapshotThread = Thread {
+                RuntimeTransport.stopSnapshot { command ->
+                    if (command.contains("; rm -f")) {
+                        cleanupEntered.countDown()
+                        allowCleanup.await(2L, TimeUnit.SECONDS)
+                        Files.deleteIfExists(eventPath)
+                    }
+                    RootAppProcessLauncher.ShellResult(
+                        0,
+                        if (command.startsWith("wc -c")) {
+                            "0 ${eventPath}\n0 ${eventPath}\n"
+                        } else {
+                            ""
+                        },
+                    )
+                }
+            }
+            snapshotThread.start()
+
+            assertTrue(cleanupEntered.await(2L, TimeUnit.SECONDS))
+            RuntimeTransport.record(
+                "runtime",
+                "probe",
+                "com.example.app",
+                "must not recreate after close",
+            )
+            RuntimeTransport.flushForTest()
+            allowCleanup.countDown()
+            snapshotThread.join(2_000L)
+
+            assertFalse(snapshotThread.isAlive)
+            assertFalse(Files.exists(eventPath))
+        } finally {
+            allowCleanup.countDown()
+            Files.deleteIfExists(eventPath)
+        }
+    }
+
     private class FakeShell(private val readOutput: String) {
         val commands = ArrayList<String>()
 
@@ -85,6 +249,8 @@ class RuntimeTransportTest {
             commands += command
             return if (command.startsWith("cat ")) {
                 RootAppProcessLauncher.ShellResult(0, readOutput)
+            } else if (command.startsWith("wc -c ")) {
+                RootAppProcessLauncher.ShellResult(0, "${readOutput.toByteArray().size} /data/local/tmp/event\n1 /data/local/tmp/event\n")
             } else {
                 RootAppProcessLauncher.ShellResult(0, "")
             }

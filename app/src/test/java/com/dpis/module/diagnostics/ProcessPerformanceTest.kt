@@ -1,5 +1,6 @@
 package com.dpis.module.diagnostics
 
+import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,5 +67,106 @@ class ProcessPerformanceTest {
         assertEquals(5L, route.maxUs)
         assertEquals(2L, route.pathCounts["fast_path_reused_metrics"])
         assertEquals(3L, route.pathCounts["slow_path_resolve"])
+    }
+
+    @Test
+    fun routeOutcomeCountsCloseWithoutDoubleCountingFastEvidence() {
+        val performance = ProcessPerformance()
+
+        performance.recordBodySample(
+            "resources_read_display_metrics_override",
+            1_000L,
+            1,
+            "fast_path_reused_metrics",
+        )
+        performance.recordBodySample(
+            "resources_read_display_metrics_override",
+            1_000L,
+            1,
+            "slow_path_resolve/first_scope",
+        )
+        performance.call("resources_read_display_metrics_override")
+        performance.skipped(
+            "resources_read_display_metrics_override",
+            "system_server_owns_relative_viewport",
+        )
+
+        val route = performance.snapshot()["resources_read_display_metrics_override"]!!
+        val fast = route.pathCounts["fast_path_reused_metrics"] ?: 0L
+        val slow = route.pathCounts.filterKeys { it.startsWith("slow_path_resolve/") }.values.sum()
+        assertEquals(route.calls, fast + slow + route.skipped)
+    }
+
+    @Test
+    fun slowPathReasonCategoriesCloseOverTheSlowPathBaseline() {
+        ResourcesMetricsReadReuse.clearForTest()
+        val performance = ProcessPerformance()
+        val firstScope = Any()
+        val configScope = Any()
+        ResourcesMetricsReadReuse.remember(
+            configScope,
+            480,
+            3.0f.toBits(),
+            3.0f.toBits(),
+            1080,
+            2208,
+            1_000L,
+            configurationWidthDp = 432,
+            configurationHeightDp = 883,
+            configurationSmallestWidthDp = 432,
+        )
+        val configDecision = ResourcesMetricsReadReuse.displayMetricsDecision(
+            configScope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 1_001L,
+            configurationWidthDp = 518,
+        )
+        val generationScope = Any()
+        ResourcesMetricsReadReuse.remember(generationScope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 1_000L)
+        ResourcesMetricsReadReuse.bump()
+        val ttlScope = Any()
+        val generationDecision = ResourcesMetricsReadReuse.displayMetricsDecision(
+            generationScope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 1_001L,
+        )
+        ResourcesMetricsReadReuse.remember(ttlScope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 2_000L)
+        val sourceScope = Any()
+        val ttlDecision = ResourcesMetricsReadReuse.displayMetricsDecision(
+            ttlScope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208,
+            2_000L + ResourcesMetricsReadReuse.REUSE_TTL_NANOS,
+        )
+        ResourcesMetricsReadReuse.remember(sourceScope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 3_000L)
+        val sourceDecision = ResourcesMetricsReadReuse.displayMetricsDecision(
+            sourceScope, 320, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 3_001L,
+        )
+        val decisions = listOf(
+            ResourcesMetricsReadReuse.displayMetricsDecision(
+                firstScope, 480, 3.0f.toBits(), 3.0f.toBits(), 1080, 2208, 1_000L,
+            ),
+            configDecision,
+            generationDecision,
+            ttlDecision,
+            sourceDecision,
+        )
+
+        decisions.forEach { decision ->
+            performance.recordBodySample(
+                "resources_read_display_metrics_override",
+                1_000L,
+                1,
+                ResourcesMetricsReadReuse.slowPathLabel(decision),
+            )
+        }
+
+        val route = performance.snapshot()["resources_read_display_metrics_override"]!!
+        val slowPathCount = route.pathCounts
+            .filterKeys { it.startsWith("slow_path_resolve/") }
+            .values
+            .sum()
+
+        assertEquals(route.calls, slowPathCount)
+        assertEquals(1L, route.pathCounts["slow_path_resolve/first_scope"])
+        assertEquals(1L, route.pathCounts["slow_path_resolve/generation_changed"])
+        assertEquals(1L, route.pathCounts["slow_path_resolve/config_changed"])
+        assertEquals(1L, route.pathCounts["slow_path_resolve/ttl_expired"])
+        assertEquals(1L, route.pathCounts["slow_path_resolve/source_changed"])
+        ResourcesMetricsReadReuse.clearForTest()
     }
 }

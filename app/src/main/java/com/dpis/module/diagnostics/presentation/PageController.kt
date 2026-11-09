@@ -2,6 +2,7 @@ package com.dpis.module.diagnostics.presentation
 
 import android.content.Context
 import com.dpis.module.R
+import com.dpis.module.diagnostics.DiagnosticPhase
 import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.diagnostics.ExportBuilder
@@ -99,7 +100,7 @@ class PageController(
             0,
             context.getString(R.string.feedback_diagnostic_lsposed_checking_message),
             RootAccessProbe.cachedResult().status == RootAccessProbe.Status.AVAILABLE,
-            FeedbackDiagnosticPreparationPresentation.Phase.PREPARING,
+            DiagnosticPhase.PREPARING,
             "",
             "",
             "",

@@ -51,3 +51,11 @@ docs/private/
 # local reference repos/files
 refs/
 .run/
+
+# User wiki sources and its build caches (not published from this branch yet)
+/site/
+/.agents/skills/dpis-user-wiki/
+
+# Site tooling caches that resolve against the repository root
+/.astro/
+/node_modules/

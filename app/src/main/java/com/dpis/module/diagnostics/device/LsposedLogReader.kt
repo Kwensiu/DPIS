@@ -37,7 +37,7 @@ object LsposedLogReader {
         val moduleFile = runSu(
             SOURCE_MODULE_FILE,
             ("files=0; valid=0; read_error=0; "
-                    + "for file in /data/adb/lspd/log/modules_*.log; do "
+                    + "for file in ${'$'}(ls -1t /data/adb/lspd/log/modules_*.log 2>/dev/null | head -1); do "
                     + "if [ -e \"\$file\" ]; then files=1; "
                     + "if [ ! -r \"\$file\" ]; then read_error=1; else "
                     + "grep -a -E -h "
@@ -51,7 +51,7 @@ object LsposedLogReader {
         val verboseFile = runSu(
             SOURCE_VERBOSE_FILE,
             ("files=0; valid=0; read_error=0; "
-                    + "for file in /data/adb/lspd/log/verbose_*.log; do "
+                    + "for file in ${'$'}(ls -1t /data/adb/lspd/log/verbose_*.log 2>/dev/null | head -1); do "
                     + "if [ -e \"\$file\" ]; then files=1; "
                     + "if [ ! -r \"\$file\" ]; then read_error=1; else "
                     + "grep -a -E -h "

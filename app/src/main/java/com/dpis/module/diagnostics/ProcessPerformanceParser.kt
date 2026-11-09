@@ -10,14 +10,27 @@ internal object ProcessPerformanceParser {
         }
         val summaries = LinkedHashMap<String, ProcessSummary>()
         for (event in events) {
-            if (!event.contains("category=performance") || !event.contains("stage=aggregate")) {
+            val structured = structuredFields(event)
+            val isAggregate = if (structured != null) {
+                structured.category == "performance" && structured.stage == "aggregate"
+            } else {
+                event.contains("category=performance") && event.contains("stage=aggregate")
+            }
+            if (!isAggregate) {
                 continue
             }
-            val message = field(event, "message=")
-            val process = field(message, "process=")
-            val pid = field(message, "pid=")
+            val message = structured?.message ?: field(event, "message=")
+            val process = valueOrDefault(
+                field(message, "process="),
+                structured?.process ?: "unknown",
+            )
+            val pid = valueOrDefault(field(message, "pid="), structured?.pid ?: "unknown")
             val summary = summaries.getOrPut("$process|$pid") {
                 ProcessSummary(process, pid)
+            }
+            val counters = field(message, "counters=")
+            if (counters.isNotBlank()) {
+                parseCounts(counters, summary.counters)
             }
             for (routePart in message.split(";route=")) {
                 if (routePart.startsWith("process=") || routePart.isBlank()) {
@@ -29,6 +42,28 @@ internal object ProcessPerformanceParser {
         }
         return summaries.values.sortedBy { it.process }
     }
+
+    private fun structuredFields(event: String): StructuredFields? {
+        val columns = event.split('\t')
+        if (columns.size < 9 || columns[2] != "performance" || columns[5] != "aggregate") {
+            return null
+        }
+        return StructuredFields(
+            category = columns[2],
+            stage = columns[5],
+            process = columns[6],
+            pid = field(columns[8], "pid="),
+            message = columns[8],
+        )
+    }
+
+    private class StructuredFields(
+        val category: String,
+        val stage: String,
+        val process: String,
+        val pid: String,
+        val message: String,
+    )
 
     @JvmStatic
     fun parseMutationAppliedFallback(events: List<String>?): List<ProcessSummary> {
@@ -169,6 +204,9 @@ internal object ProcessPerformanceParser {
     ) {
         @JvmField
         val routes: MutableMap<String, RouteSummary> = LinkedHashMap()
+
+        @JvmField
+        val counters: MutableMap<String, Long> = LinkedHashMap()
     }
 
     class RouteSummary(

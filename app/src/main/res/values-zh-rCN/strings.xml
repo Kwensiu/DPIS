@@ -76,7 +76,7 @@
     <string name="mode_help_viewport_types_title">界面调整模式</string>
     <string name="mode_help_font_features_title">字体相关功能</string>
     <string name="help_tutorial_font_hooks_title">自定义字体 Hook</string>
-    <string name="help_tutorial_font_hooks_badge">8 条路线</string>
+    <string name="help_tutorial_font_hooks_badge">%1$d 条路线</string>
     <string name="help_tutorial_font_hooks_summary">按应用选择字体缩放写入点，用于绕开不同 UI 框架的字体读取差异</string>
     <string name="help_tutorial_font_hook_resources_title">Resources 字体</string>
     <string name="help_tutorial_font_hook_resources_desc">改写应用从 Resources 读取到的字体缩放基准</string>
@@ -109,6 +109,12 @@
     <string name="feedback_diagnostic_confirm_message">将保存并重启 %1$s\n请在复现问题后返回 DPIS 获取诊断包\n日志不会收集个人隐私</string>
     <string name="feedback_diagnostic_started">诊断采集已开始</string>
     <string name="feedback_diagnostic_auto_finished">诊断已自动结束，请返回 DPIS 获取报告</string>
+    <string name="feedback_diagnostic_notification_channel">诊断</string>
+    <string name="feedback_diagnostic_notification_collecting">DPIS 正在采集诊断数据</string>
+    <string name="feedback_diagnostic_notification_collecting_body">诊断记录进行中</string>
+    <string name="feedback_diagnostic_notification_finished">诊断已结束</string>
+    <string name="feedback_diagnostic_notification_finished_body">诊断已结束，点击返回 DPIS 查看报告</string>
+    <string name="feedback_diagnostic_notification_permission_denied">通知已关闭，DPIS 无法在诊断结束时提醒你</string>
     <string name="feedback_diagnostic_unavailable">无法启动诊断采集</string>
     <string name="feedback_diagnostic_root_required">需要 root 权限</string>
     <string name="feedback_diagnostic_result_title">%1$s 的诊断包已生成</string>
@@ -183,7 +189,7 @@
     <string name="tools_log_title">查看日志</string>
     <string name="tools_log_subtitle">浏览与 DPIS 相关的日志</string>
     <string name="diagnostic_log_required_title">开启日志输出</string>
-    <string name="diagnostic_log_required_message">日志页和诊断需要开启日志输出。现在开启吗？</string>
+    <string name="diagnostic_log_required_message">日志页和诊断需要开启诊断日志。现在开启吗？</string>
     <string name="diagnostic_log_enable_action">开启日志</string>
     <string name="log_page_title">日志</string>
     <string name="log_action_refresh">刷新日志</string>
@@ -377,7 +383,7 @@
     <string name="dialog_hook_chain_tab_font">字体</string>
     <string name="dialog_viewport_apply_strategy_title">界面缩放策略</string>
     <string name="dialog_viewport_apply_auto">自动</string>
-    <string name="dialog_viewport_apply_auto_subtitle">系统路线可用时使用</string>
+    <string name="dialog_viewport_apply_auto_subtitle">系统路线可用时使用，否则回退到兼容</string>
     <string name="dialog_viewport_apply_system">系统</string>
     <string name="dialog_viewport_apply_system_subtitle">仅使用系统层路线</string>
     <string name="dialog_viewport_apply_compat">兼容</string>
@@ -485,7 +491,7 @@
     <string name="dialog_cancel_button">关闭</string>
     <string name="dialog_close_button">关闭</string>
     <string name="filter_sheet_title">列表筛选</string>
-    <string name="app_filter_type">应用类型</string><string name="app_filter_all">全部</string><string name="app_filter_system">系统</string><string name="app_filter_user">用户</string><string name="app_filter_configuration">配置状态</string><string name="app_filter_scoped">已注入</string><string name="app_filter_viewport">界面缩放</string><string name="app_filter_font">字体</string><string name="app_filter_sort">排序方式</string><string name="app_filter_sort_name">名称</string><string name="app_filter_sort_updated">更新时间</string><string name="app_filter_sort_installed">安装时间</string><string name="app_filter_reverse">倒序</string><string name="app_filter_reset">重置筛选</string><string name="app_filter_title">列表排序</string>
+    <string name="app_filter_type">应用类型</string><string name="app_filter_all">全部</string><string name="app_filter_system">系统</string><string name="app_filter_user">用户</string><string name="app_filter_configuration">配置状态</string><string name="app_filter_scoped">已注入</string><string name="app_filter_viewport">界面缩放</string><string name="app_filter_font">字体</string><string name="app_filter_sort">排序方式</string><string name="app_filter_sort_name">名称</string><string name="app_filter_sort_updated">更新时间</string><string name="app_filter_sort_installed">安装时间</string><string name="app_filter_reverse">倒序</string><string name="app_filter_reset">重置筛选</string><string name="app_filter_title">筛选</string>
     <string name="filter_show_system_apps">显示系统应用</string>
     <string name="quick_template_targets_filter_category">应用分类</string>
     <string name="quick_template_targets_filter_type">应用类型</string>
@@ -574,8 +580,8 @@
     <string name="system_mode_requires_system_scope_hint">系统层 Hook 未开启，系统模式将不生效</string>
     <string name="system_safe_mode_label">安全模式</string>
     <string name="system_safe_mode_hint">限制高风险路径防止卡顿</string>
-    <string name="global_log_enabled_label">日志输出</string>
-    <string name="global_log_enabled_hint">关闭后停止输出日志</string>
+    <string name="global_log_enabled_label">诊断日志</string>
+    <string name="global_log_enabled_hint">关闭后不再写入诊断日志</string>
     <string name="settings_home_activation_detection_label">启用状态检测</string>
     <string name="settings_home_activation_detection_hint">仅在首页卡片误报时关闭</string>
     <string name="font_debug_overlay_label">调试悬浮窗</string>
