@@ -4,6 +4,7 @@ import android.os.Process
 import android.os.Trace
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -66,10 +67,18 @@ object DensityWriteTrace {
 
     private fun shouldEmit(writer: String): Boolean {
         val captureActive = RuntimeTransport.isCaptureActive
+        val newCapture = captureSession.update(captureActive)
+        if (!captureActive) {
+            return false
+        }
+        if (newCapture) {
+            counters.clear()
+            gateReports.clear()
+        }
         val mainThread = isProcessMainThread()
-        // Counted unconditionally so the stride measures calls, not accepted calls.
+        // Counted only during a capture so the stride and gate budget describe this session.
         val call = counters.computeIfAbsent(writer) { AtomicLong() }.incrementAndGet()
-        val sampled = captureActive && mainThread && call % SAMPLE_STRIDE == 0L
+        val sampled = mainThread && call % SAMPLE_STRIDE == 0L
         reportGate(writer, captureActive, mainThread, sampled)
         return sampled
     }
@@ -115,6 +124,9 @@ object DensityWriteTrace {
         -1
     }
 
+    /** Tracks the active edge so counters and gate reports reset for every capture session. */
+    private val captureSession = DensityTraceSession()
+
     /** One counter per writer so a chatty route cannot starve a quiet one. */
     private val counters = ConcurrentHashMap<String, AtomicLong>()
 
@@ -122,6 +134,7 @@ object DensityWriteTrace {
     private val gateReports = ConcurrentHashMap<String, AtomicInteger>()
 
     internal fun resetForTest() {
+        captureSession.reset()
         counters.clear()
         gateReports.clear()
     }
@@ -133,4 +146,22 @@ object DensityWriteTrace {
     private const val SAMPLE_STRIDE = 16L
 
     private const val GATE_REPORT_LIMIT = 4
+}
+
+/** Tracks capture-session edges without making diagnostic counters part of route policy. */
+internal class DensityTraceSession {
+    private val active = AtomicBoolean()
+
+    /** Returns true only for the first observed call of each active capture session. */
+    fun update(captureActive: Boolean): Boolean {
+        if (!captureActive) {
+            active.set(false)
+            return false
+        }
+        return active.compareAndSet(false, true)
+    }
+
+    fun reset() {
+        active.set(false)
+    }
 }

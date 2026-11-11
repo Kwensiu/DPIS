@@ -613,6 +613,11 @@ object ResourcesImplOverrideEngine {
             if (usesWindowLikeBorrow
                 && stableResult != null && stableResult.densityDpi > 0 && metrics != null
             ) {
+                DensityWriteTrace.instant(
+                    "resources_impl_window_borrow",
+                    stableResult.densityDpi,
+                    "from=${metrics.densityDpi}",
+                )
                 metrics.densityDpi = stableResult.densityDpi
                 metrics.density = DensityOverride.densityFromDpi(stableResult.densityDpi)
                 metrics.scaledDensity = DensityOverride.scaledDensityFrom(
@@ -646,8 +651,18 @@ object ResourcesImplOverrideEngine {
                 return
             }
             if (result.densityDpi <= 0 && stableResult != null && stableResult.densityDpi > 0 && config.densityDpi != stableResult.densityDpi) {
+                DensityWriteTrace.instant(
+                    "resources_impl_stable_config",
+                    stableResult.densityDpi,
+                    "from=${config.densityDpi}",
+                )
                 config.densityDpi = stableResult.densityDpi
                 if (metrics != null) {
+                    DensityWriteTrace.instant(
+                        "resources_impl_stable_metrics",
+                        stableResult.densityDpi,
+                        "from=${metrics.densityDpi}",
+                    )
                     metrics.densityDpi = stableResult.densityDpi
                     metrics.density = DensityOverride.densityFromDpi(stableResult.densityDpi)
                     metrics.scaledDensity = DensityOverride.scaledDensityFrom(

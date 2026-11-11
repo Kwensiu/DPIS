@@ -2,6 +2,7 @@ package com.dpis.module.diagnostics
 
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -35,6 +36,16 @@ class DensityWriteTraceTest {
     fun endWithoutBeginDoesNotThrow() {
         // A caller that pairs unconditionally must not be able to crash the route.
         DensityWriteTrace.end()
+    }
+
+    @Test
+    fun startsANewSessionAfterCaptureEnds() {
+        val session = DensityTraceSession()
+
+        assertTrue(session.update(true))
+        assertFalse(session.update(true))
+        assertFalse(session.update(false))
+        assertTrue(session.update(true))
     }
 
     /**

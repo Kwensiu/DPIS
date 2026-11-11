@@ -3,6 +3,7 @@ package com.dpis.module.runtime.resources
 
 import android.content.res.Configuration
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
@@ -290,6 +291,11 @@ internal object ResourcesConfigurationRead {
             if (result.densityDpi <= 0 && stableResult != null && stableResult.densityDpi > 0 &&
                 config.densityDpi != stableResult.densityDpi
             ) {
+                DensityWriteTrace.instant(
+                    "resources_configuration_stable_config",
+                    stableResult.densityDpi,
+                    "from=${config.densityDpi}",
+                )
                 config.densityDpi = stableResult.densityDpi
                 val detail = ("source=" + sourceTag
                         + ", widthDp=" + config.screenWidthDp

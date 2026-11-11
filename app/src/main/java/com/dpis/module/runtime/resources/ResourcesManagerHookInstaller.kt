@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
@@ -739,6 +740,11 @@ object ResourcesManagerHookInstaller {
                 )
             var stableTargetApplied = false
             if (result.densityDpi <= 0 && stableResult != null && stableResult.densityDpi > 0 && config.densityDpi != stableResult.densityDpi) {
+                DensityWriteTrace.instant(
+                    "resources_manager_stable_config",
+                    stableResult.densityDpi,
+                    "from=${config.densityDpi}",
+                )
                 config.densityDpi = stableResult.densityDpi
                 stableTargetApplied = true
                 val message = ("DPIS_VIEWPORT " + sourceTag
