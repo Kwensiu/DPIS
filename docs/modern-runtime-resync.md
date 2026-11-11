@@ -1,5 +1,89 @@
 # App-process density projection baseline
 
+## 2026-11-11 Reuse the resolved Resources viewport route
+
+ResourcesMetricsRead already obtains the process viewport snapshot before checking a system-server relative-result marker. Marker-probe eligibility now comes from that same immutable route decision; only callbacks before snapshot publication resolve the route from the backing store. This removes a repeated store/mode lookup on established Resources reads while preserving SYSTEM and unresolved SYSTEM marker fallback and keeping COMPAT out of system-marker ownership.
+
+The marker still has to match target DPI and physical pixel dimensions before metrics are left untouched. ResourcesReadMetricsReuseTest continues to cover a system-owned window result winning over stale cached projection and an inset window rejecting display-scoped marker pixels. ProcessRuntimeSnapshotTest pins the SYSTEM/COMPAT/unresolved route eligibility matrix. This narrows one hot-path decision; it does not change viewport scaling semantics or establish a QQ performance improvement. Device A/B remains required.
+
+## 2026-11-10 Generated launch lifecycle state machine
+
+ViewportLifecycleStateMachineTest now drives 48 deterministic seeds with 36
+interleaved events per seed. Events switch Android user, relative target,
+orientation, and repeat the launch resolution/write sequence against the shared
+system-server resolver. The test keeps one runtime Configuration per user and
+orientation, so a target change is evaluated from an already scaled result
+rather than from a fresh physical baseline. A failure reports the seed and the
+full event trace for replay.
+
+The first generated run exposed a real marker-reuse boundary: integer result dp
+and density values can reconstruct callback pixels more than two pixels away
+from the exact physical dimensions, especially at larger scales. The launch
+marker guard now derives a bounded tolerance from the stored result dimensions
+and density instead of rejecting these valid results. The guard remains a
+consistency check; it does not accept an arbitrary stale marker. This JVM test
+covers resolver convergence and does not replace device evidence for actual
+hook callback loops.
+
+ViewportWorkloadInvariantTest adds the observable workload contracts: 100
+replays of one stable target produce one effective Configuration write, a
+write aligns all four viewport fields, fontScale is untouched, and a marker
+for a different target fingerprint is rejected even when its result dimensions
+are identical. These assertions cover effective work, not hidden computation or
+system-property read counts.
+
+ViewportRectangleModeTest covers the route ownership matrix without device state:
+SYSTEM and AUTO select the system-server viewport route, while COMPAT and OFF
+stay out of it. A smaller actual rectangle is window-local and must not replace
+launch configuration fields; an unknown or invalid rectangle cannot claim
+DISPLAY ownership. A fullscreen return is modeled by removing actualWindowBounds
+while retaining the physical display pixels, after which the display-owned
+result converges across repeated launches. This is the JVM model of rectangle
+ownership; it does not prove framework callback frequency or platform bounds
+quality on a real device.
+
+CrossFeatureRouteMatrixTest covers the independent feature matrix. Viewport
+SYSTEM/AUTO and font SYSTEM_EMULATION are system_server-owned fields; viewport
+COMPAT and font FIELD_REWRITE remain app-process-owned. The matrix includes
+viewport-only, font-only, both system-owned, both compat-owned, and mixed
+system/compat cases. Selecting a system config because one field is system-owned
+must not promote the other field: each field is checked against its own route
+owner.
+
+CrossFeatureLifecycleStateMachineTest escalates this from a static matrix to
+64 deterministic seeds with 72 interleaved events each. Every sequence visits
+all 12 viewport/font mode combinations while independently changing target
+scale, font percent, Android user, orientation, window evidence, and the
+system_server entry (launch-activity-item versus config-dispatch). Each event
+resolves and applies twice. The assertions require viewport changes only from
+a system-owned viewport, fontScale changes only for a system-owned font on
+launch, config-dispatch to remain font-stable, and the second apply to report no
+new effective write. Failures retain the complete event trace.
+
+CrossFeatureOperationModelTest adds operation-level differential coverage. It
+can change the active configuration without dispatching it, switch user and
+orientation, clear runtime markers, replay a historical configuration snapshot,
+or re-enter the same callback. For every callback it compares the callable
+runtime result with an independent field-ownership model, then invokes the
+same callback again and requires zero additional effective work. This catches
+ordering bugs that a fixed input matrix cannot expose, while keeping the seed
+and operation trace reproducible.
+
+## 2026-11-10 Density write trace session boundaries
+
+`DensityWriteTrace` now resets its per-writer sampling and gate-report budgets on
+an inactive-to-active capture transition. Calls outside a capture do not consume
+the budget, so the first four gate records describe the current capture rather
+than process startup.
+
+The trace also covers the app-process metrics writers that were previously
+invisible: the SYSTEM window-metrics projection, the ordinary app-process
+metrics projection, and the `ResourcesImpl`/`ResourcesConfiguration`/
+`ResourcesManager` stable-target configuration and metrics paths. The trace
+remains observation-only; no viewport ownership decision or density write order
+changes. This improves attribution evidence but does not by itself claim to
+resolve QQ jank or the anomalous density ladder.
+
 ## 2026-11-09 Ownerless font observation is not scheduled
 
 `FontScaleOverride.resolveForResources()` still resolves the configured font result for
@@ -86,7 +170,7 @@ trusted display target matched first, so the projection came from max bounds
 height of the display is projected from its own pixels, so `Configuration` and
 `DisplayMetrics` describe the same rectangle. `ResourcesImplRouteScenarioTest`
 pins both directions: an inset callback and a full-display callback each keep
-one rectangle within the 2px marker tolerance.
+one rectangle within the marker's integer-rounding tolerance.
 
 An inset callback also refuses to publish a display baseline and does not
 publish a shared result, so it cannot poison `VirtualDisplayState` for later
@@ -438,6 +522,14 @@ rows. The projection early-return path did not remember the returned metrics,
 so subsequent reads repeatedly re-entered the route. The fix now remembers the
 projected Configuration and DisplayMetrics for the same Resources scope. The
 optimized APK is installed; a post-fix channel-page trace is still pending.
+
+## 2026-11-11 App-process relative projection uses a stable source baseline
+
+Status: Modern JVM behavior tests pass; device A/B remains pending.
+
+`AppProcessDensityProjection` records the source and result for Configuration and DisplayMetrics projections. When the same projected result is read again, the route returns without scaling it a second time. A changed Configuration geometry that still carries the prior projected density is converted back to the recorded source-density basis before calculating the new window result. DisplayMetrics uses the recorded source density with current physical pixel dimensions, so a changed pixel rectangle is recalculated while repeated reads remain at the same target density.
+
+System-owned metrics that match the published relative result continue to stop at the existing ownership check. The source records survive in-process hot reload because framework objects may still contain the old projection; a process restart naturally establishes a fresh baseline. This prevents the observed app-process `404 -> 340 -> 286` ladder for repeated inputs, but does not prove a QQ performance improvement or replace system-server source/marker validation.
 
 ## 2026-10-29 Font decision snapshot for Resources reads
 
@@ -3032,3 +3124,13 @@ This gives the earlier options a concrete target. The fix is not "add a guard in
 `AppProcessDensityProjection`" alone; the font path must stop reading its target
 density from a config that the viewport path may already have rewritten, and the
 reuse cache must stop treating "matches the current metrics" as "correct".
+
+## 2026-11-10 Environment write surface matrix
+
+`EnvironmentWriteSurfaceMatrixTest` exercises system-server effects beyond the top-level `Configuration`. It checks frame ownership for relayout and display-policy entries, DisplayInfo dimensions and density for display-content configuration, and propagation into direct and merged nested Configuration objects during config dispatch. Repeated calls must converge without another effective write. Android JVM tests initialize `Rect` fields explicitly because the platform stub does not implement its multi-argument constructor.
+
+App-process projection boundaries are covered separately by `AppProcessDensityProjectionTest`: relative and absolute targets, physical-pixel preservation, system-marker non-reprojection, explicit font multiplier composition, invalid metrics, and the currently observed repeated-relative-configuration ladder. The surface matrix does not imply real framework reflection compatibility; its fake containers validate DPIS field selection and mutation semantics only. Cross-process system-property behavior, concurrent callbacks, and OEM callback ordering remain device-only evidence.
+
+The launch-route oracle is now independently pinned by `ViewportResolverNumericOracleTest`. With a 400x880 dp source at 420 dpi and a 1050x2310 px physical rectangle, 30%, 150%, and 300% targets must resolve to 120x264@1400 dpi, 600x1320@280 dpi, and 1200x2640@140 dpi respectively, while preserving physical pixels. Absolute 600 dp has the same expected result as 150%. Invalid scales, non-positive source geometry/density, and stale incoming dp fields are exercised separately. A 1200 dpi source whose pixel-derived dp rectangle remains plausible is still accepted, matching the transient policy's requirement for corroborating geometry rather than a density-only cutoff. Ten repeated launch resolutions must retain the 150% oracle and cause no effective writes after the initial mutation.
+
+Marker-dependent lifecycle, workload, and generated operation tests preflight JVM marker publish/read with an explicit user. This proves only the in-process test harness, not cross-process SystemProperties. The operation model can replay a failing seed and greedily remove events while the failure persists; failure output includes the minimized sequence. A 200x400 window against a 1050x2310 display is checked against the generic geometry rule. The Android JVM Configuration stub cannot provide hidden windowConfiguration evidence, so the resolver remains UNKNOWN; a local launch result is allowed, but no display baseline marker may be published. `LaunchViewportMarkerToleranceTest` exercises the marker through publish and launch resolution: at 600x1320 dp and 280 dpi, reconstructed physical-pixel deltas of 4 px in width and 6 px in height are accepted, while N+1 forces recomputation. It also pins a real quantized result: 658x1448 dp at 262 dpi reconstructs to 1077x2371 px, 3/5 px from the original 1080x2376 px rectangle; this must reuse the marker rather than compound scaling. These cases protect the integer-rounding allowance without bypassing target, user, or configuration-signature checks. Real platform reflection, OEM detection, ResourcesImpl/ResourcesManager mutation, cross-process properties, and callback timing remain device-only evidence.
