@@ -27,7 +27,10 @@ data class ViewportRouteDecision(
     val targetSpec: ViewportTargetSpec,
     val owner: RuntimeOwner,
     val fallbackAllowed: Boolean,
-)
+) {
+    val mayProbeSystemServerOwnership: Boolean
+        get() = mode == ViewportApplyMode.SYSTEM && targetSpec.isRelativeScale
+}
 
 data class FontRouteDecision(
     val mode: String,

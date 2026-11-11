@@ -109,6 +109,42 @@ class ProcessRuntimeSnapshotTest {
     }
 
     @Test
+    fun markerProbeEligibilityFollowsThePublishedViewportMode() {
+        val target = ViewportTargetSpec.relativeScale(119000)
+        val systemRoute = ProcessRuntimeSnapshotRegistry.installLegacy(
+            "com.example.system-route", target, ViewportApplyMode.SYSTEM, null,
+            FontApplyMode.OFF, true, true,
+        )!!.viewport
+        val compatRoute = ProcessRuntimeSnapshotRegistry.installLegacy(
+            "com.example.compat-route", target, ViewportApplyMode.COMPAT, null,
+            FontApplyMode.OFF, true, true,
+        )!!.viewport
+        val unresolvedPlan = HookExecutionPlanner.buildPlan(
+            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            "com.example.unresolved-route",
+            true,
+            ViewportApplyMode.SYSTEM,
+            false,
+            FontApplyMode.OFF,
+            false,
+            false,
+            HookDomainOverride.automatic(),
+            com.dpis.module.runtime.font.DebugFontOverride.none(),
+        )
+        val unresolvedSystemRoute = ProcessRuntimeSnapshotRegistry.install(
+            "com.example.unresolved-route",
+            target,
+            null,
+            unresolvedPlan,
+            systemViewportOwned = false,
+        )!!.viewport
+
+        assertTrue(systemRoute.mayProbeSystemServerOwnership)
+        assertFalse(compatRoute.mayProbeSystemServerOwnership)
+        assertTrue(unresolvedSystemRoute.mayProbeSystemServerOwnership)
+    }
+
+    @Test
     fun unresolvedViewportAllowsConfigurationFallbackButDoesNotOwnViewport() {
         val plan = HookExecutionPlanner.buildPlan(
             HookRuntimePolicy.fromEffectiveSystemHookState(null, true),

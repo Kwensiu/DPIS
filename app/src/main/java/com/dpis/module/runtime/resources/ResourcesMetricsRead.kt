@@ -146,12 +146,14 @@ internal object ResourcesMetricsRead {
             )
             return
         }
-        if (viewportHandlingEnabled &&
-            AppProcessDensityProjection.shouldProbeSystemServerOwnership(
+        val mayProbeSystemServerOwnership = runtimeViewport?.mayProbeSystemServerOwnership
+            ?: AppProcessDensityProjection.shouldProbeSystemServerOwnership(
                 store,
                 packageName,
                 policy,
-            ) &&
+            )
+        if (viewportHandlingEnabled &&
+            mayProbeSystemServerOwnership &&
             RelativeViewportOwnership.metricsCarryRelativeResult(
                 ownershipContext,
                 metrics.densityDpi,
