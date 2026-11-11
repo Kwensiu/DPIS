@@ -11,7 +11,8 @@ import kotlin.math.roundToInt
 
 /** App-process DPI projection shared by compat and system fallback paths. */
 object AppProcessDensityProjection {
-    private val lastMetricsTargetByPackage = ConcurrentHashMap<String, Int>()
+    private val configurationProjectionByPackage = ConcurrentHashMap<String, ConfigurationProjection>()
+    private val metricsProjectionByPackage = ConcurrentHashMap<String, MetricsProjection>()
 
     @JvmStatic
     fun applyConfiguration(
@@ -23,22 +24,32 @@ object AppProcessDensityProjection {
         if (config == null || packageName.isNullOrBlank() || store == null) return false
         val route = routeSnapshot(store, packageName, policy)
         if (!shouldApplyConfiguration(store, packageName, policy, config, route)) return false
+        val previous = configurationProjectionByPackage[packageName]
+        val previousProjection = previous?.takeIf { config.densityDpi == it.output.densityDpi }
+        val alreadyProjected = previousProjection?.matchesOutput(config) == true
+        val source = previousProjection?.let { projection ->
+            if (alreadyProjected) projection.source else ConfigurationSource.fromProjected(config, projection)
+        } ?: ConfigurationSource.from(config)
         val targetDensityDpi = targetDensityDpi(
             route.targetSpec,
-            config.densityDpi,
-            config.smallestScreenWidthDp,
+            source.densityDpi,
+            source.smallestWidthDp,
         ) ?: return false
-        if (config.densityDpi == targetDensityDpi) {
+        val target = source.project(targetDensityDpi)
+        if (previous?.let { alreadyProjected && it.targetSpec == route.targetSpec && it.output == target } == true) {
             return true
         }
-        if (config.densityDpi > 0 && config.densityDpi != targetDensityDpi) {
-            val scale = config.densityDpi.toFloat() / targetDensityDpi
-            config.screenWidthDp = scaleDp(config.screenWidthDp, scale)
-            config.screenHeightDp = scaleDp(config.screenHeightDp, scale)
-            config.smallestScreenWidthDp = scaleDp(config.smallestScreenWidthDp, scale)
-        }
-        DensityWriteTrace.instant("config_projection", targetDensityDpi, "from=${config.densityDpi}")
-        config.densityDpi = targetDensityDpi
+        DensityWriteTrace.instant(
+            "config_projection",
+            targetDensityDpi,
+            "from=${source.densityDpi},alreadyProjected=$alreadyProjected",
+        )
+        target.applyTo(config)
+        configurationProjectionByPackage[packageName] = ConfigurationProjection(
+            route.targetSpec,
+            source,
+            target,
+        )
         return true
     }
 
@@ -68,6 +79,11 @@ object AppProcessDensityProjection {
                 } else {
                     1f
                 }
+                DensityWriteTrace.instant(
+                    "app_process_system_metrics",
+                    systemServerTargetDensityDpi,
+                    "from=${metrics.densityDpi}",
+                )
                 metrics.densityDpi = systemServerTargetDensityDpi
                 metrics.density = systemServerTargetDensityDpi /
                     DisplayMetrics.DENSITY_DEFAULT.toFloat()
@@ -76,31 +92,58 @@ object AppProcessDensityProjection {
             }
         }
         if (!shouldApplyMetrics(store, packageName, metrics, route, policy)) return false
-        val sourceDensityDpi = metrics.densityDpi
-        val sourceSmallestWidthDp = sourceSmallestWidthDp(metrics) ?: return false
-        val cacheKey = packageName + ":" + route.targetSpec
-        val targetDensityDpi = lastMetricsTargetByPackage[cacheKey]
-            ?: targetDensityDpi(
-                route.targetSpec,
-                sourceDensityDpi,
-                sourceSmallestWidthDp,
-            ) ?: return false
-        if (metrics.densityDpi == targetDensityDpi) {
-            val resolvedFontScale = fontScale?.takeIf { it > 0f }
-            if (resolvedFontScale != null && metrics.density > 0f) {
-                metrics.scaledDensity = metrics.density * resolvedFontScale
-            }
-            return true
+        val previous = metricsProjectionByPackage[packageName]
+        val sourceDensityDpi = if (previous != null && metrics.densityDpi == previous.outputDensityDpi) {
+            previous.sourceDensityDpi
+        } else {
+            metrics.densityDpi
         }
+        val sourceSmallestWidthDp = if (previous != null && metrics.densityDpi == previous.outputDensityDpi) {
+            sourceSmallestWidthDp(
+                metrics.widthPixels,
+                metrics.heightPixels,
+                sourceDensityDpi,
+            )
+        } else {
+            sourceSmallestWidthDp(metrics)
+        } ?: return false
+        val targetDensityDpi = targetDensityDpi(
+            route.targetSpec,
+            sourceDensityDpi,
+            sourceSmallestWidthDp,
+        ) ?: return false
+        val alreadyProjected = previous != null &&
+            metrics.densityDpi == previous.outputDensityDpi &&
+            metrics.widthPixels == previous.widthPixels &&
+            metrics.heightPixels == previous.heightPixels
         val resolvedFontScale = fontScale?.takeIf { it > 0f } ?: if (metrics.density > 0f) {
             metrics.scaledDensity / metrics.density
         } else {
             1f
         }
+        if (previous?.let {
+                alreadyProjected && it.targetSpec == route.targetSpec &&
+                    targetDensityDpi == it.outputDensityDpi
+            } == true
+        ) {
+            metrics.scaledDensity = metrics.density * resolvedFontScale
+            return true
+        }
+        DensityWriteTrace.instant(
+            "app_process_metrics",
+            targetDensityDpi,
+            "from=${sourceDensityDpi},alreadyProjected=$alreadyProjected",
+        )
         metrics.densityDpi = targetDensityDpi
         metrics.density = targetDensityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
         metrics.scaledDensity = metrics.density * resolvedFontScale
-        lastMetricsTargetByPackage[cacheKey] = targetDensityDpi
+        metricsProjectionByPackage[packageName] = MetricsProjection(
+            route.targetSpec,
+            sourceDensityDpi,
+            metrics.widthPixels,
+            metrics.heightPixels,
+            targetDensityDpi,
+        )
         return true
     }
 
@@ -195,28 +238,102 @@ object AppProcessDensityProjection {
 
     @JvmStatic
     fun resetForHotReload() {
-        lastMetricsTargetByPackage.clear()
+        // Keep projection baselines while Android reuses already projected framework objects.
     }
 
     @JvmStatic
     fun resetForTest() {
-        lastMetricsTargetByPackage.clear()
+        configurationProjectionByPackage.clear()
+        metricsProjectionByPackage.clear()
     }
+
+    private data class ConfigurationSource(
+        val widthDp: Int,
+        val heightDp: Int,
+        val smallestWidthDp: Int,
+        val densityDpi: Int,
+    ) {
+        fun project(targetDensityDpi: Int): ConfigurationResult {
+            val scale = densityDpi.toFloat() / targetDensityDpi
+            return ConfigurationResult(
+                scaleDp(widthDp, scale),
+                scaleDp(heightDp, scale),
+                scaleDp(smallestWidthDp, scale),
+                targetDensityDpi,
+            )
+        }
+
+        companion object {
+            fun from(config: Configuration) = ConfigurationSource(
+                config.screenWidthDp,
+                config.screenHeightDp,
+                config.smallestScreenWidthDp,
+                config.densityDpi,
+            )
+
+            fun fromProjected(
+                config: Configuration,
+                previous: ConfigurationProjection,
+            ): ConfigurationSource {
+                val scale = previous.output.densityDpi.toFloat() / previous.source.densityDpi
+                return ConfigurationSource(
+                    scaleDp(config.screenWidthDp, scale),
+                    scaleDp(config.screenHeightDp, scale),
+                    scaleDp(config.smallestScreenWidthDp, scale),
+                    previous.source.densityDpi,
+                )
+            }
+        }
+    }
+
+    private data class ConfigurationResult(
+        val widthDp: Int,
+        val heightDp: Int,
+        val smallestWidthDp: Int,
+        val densityDpi: Int,
+    ) {
+        fun applyTo(config: Configuration) {
+            config.screenWidthDp = widthDp
+            config.screenHeightDp = heightDp
+            config.smallestScreenWidthDp = smallestWidthDp
+            config.densityDpi = densityDpi
+        }
+    }
+
+    private data class ConfigurationProjection(
+        val targetSpec: ViewportTargetSpec,
+        val source: ConfigurationSource,
+        val output: ConfigurationResult,
+    ) {
+        fun matchesOutput(config: Configuration): Boolean =
+            config.screenWidthDp == output.widthDp &&
+                config.screenHeightDp == output.heightDp &&
+                config.smallestScreenWidthDp == output.smallestWidthDp &&
+                config.densityDpi == output.densityDpi
+    }
+
+    private data class MetricsProjection(
+        val targetSpec: ViewportTargetSpec,
+        val sourceDensityDpi: Int,
+        val widthPixels: Int,
+        val heightPixels: Int,
+        val outputDensityDpi: Int,
+    )
 
     private data class RouteSnapshot(
         val targetSpec: ViewportTargetSpec,
         val mode: String,
     )
 
-    private fun sourceSmallestWidthDp(metrics: DisplayMetrics): Int? {
-        if (metrics.densityDpi <= 0 || metrics.widthPixels <= 0 || metrics.heightPixels <= 0) {
-            return null
-        }
-        val density = metrics.density.takeIf { it > 0f }
-            ?: metrics.densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
+    private fun sourceSmallestWidthDp(metrics: DisplayMetrics): Int? =
+        sourceSmallestWidthDp(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
+
+    private fun sourceSmallestWidthDp(widthPixels: Int, heightPixels: Int, densityDpi: Int): Int? {
+        if (densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0) return null
+        val density = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
         return minOf(
-            (metrics.widthPixels / density).roundToInt(),
-            (metrics.heightPixels / density).roundToInt(),
+            (widthPixels / density).roundToInt(),
+            (heightPixels / density).roundToInt(),
         ).takeIf { it > 0 }
     }
 

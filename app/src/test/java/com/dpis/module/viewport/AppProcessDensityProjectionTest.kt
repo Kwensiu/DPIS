@@ -284,22 +284,46 @@ class AppProcessDensityProjectionTest {
         assertEquals(2.8125f, metrics.scaledDensity, 0.001f)
     }
 
+    @Test
+    fun compatViewportDensityAndResolvedFontScaleComposeInDisplayMetrics() {
+        val packageName = "com.example.cross.feature.compat"
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+            fontScale = 1.0f
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+
+        assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
+        assertTrue(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.5f))
+
+        assertEquals(461, config.smallestScreenWidthDp)
+        assertEquals(375, config.densityDpi)
+        assertEquals(1.0f, config.fontScale, 0.001f)
+        assertEquals(375, metrics.densityDpi)
+        assertEquals(2.34375f, metrics.density, 0.001f)
+        assertEquals(3.515625f, metrics.scaledDensity, 0.001f)
+    }
+
     /**
-     * Pins the defect behind the QQ 2026-11-09 ladder capture.
-     *
-     * `applyConfiguration` derives its target from the configuration it is handed, so feeding its
-     * own output back in divides the density by the scale again instead of converging. A capture
-     * showed the resulting ladder (404, 340, 286, 240, 202, 170, ...) as real `config.densityDpi`
-     * values. The physical pixel width stays constant on every rung, which is why the
-     * `ResourcesImplOverrideEngine` rectangle invariant cannot reject them.
-     *
-     * This test documents current behaviour, not desired behaviour. When the projection gains a
-     * fixed point, the second and later assertions here must change to expect 404 throughout.
+     * Feeding a previous projection back as the next source caused the observed QQ density ladder.
      */
     @Test
-    fun reapplyRelativeScaleDividesDensityAgainInsteadOfConverging() {
+    fun reapplyingRelativeScaleToItsOwnConfigurationOutputIsIdempotent() {
         val packageName = "com.example.reapply"
         val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
 
         val config = Configuration().apply {
@@ -309,18 +333,104 @@ class AppProcessDensityProjectionTest {
             densityDpi = 480
         }
 
-        val widths = mutableListOf<Int>()
-        val densities = mutableListOf<Int>()
         repeat(3) {
             assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
-            widths += config.smallestScreenWidthDp
-            densities += config.densityDpi
-            // Every rung describes the same physical rectangle, up to integer rounding.
-            val widthPx = config.smallestScreenWidthDp * config.densityDpi / 160
-            assertTrue("widthPx was $widthPx, expected 1080 +- 2", kotlin.math.abs(widthPx - 1080) <= 2)
+            assertEquals(428, config.smallestScreenWidthDp)
+            assertEquals(404, config.densityDpi)
         }
 
-        assertEquals(listOf(428, 509, 605), widths)
-        assertEquals(listOf(404, 340, 286), densities)
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
+        assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
+        assertEquals(432, config.smallestScreenWidthDp)
+        assertEquals(400, config.densityDpi)
+    }
+
+    @Test
+    fun newConfigurationBaselineIsProjectedWithoutReusingOldDpValues() {
+        val packageName = "com.example.new-baseline"
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
+
+        val first = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+        val resized = Configuration().apply {
+            screenWidthDp = 320
+            screenHeightDp = 704
+            smallestScreenWidthDp = 320
+            densityDpi = 480
+        }
+
+        assertTrue(AppProcessDensityProjection.applyConfiguration(first, packageName, store))
+        assertTrue(AppProcessDensityProjection.applyConfiguration(resized, packageName, store))
+
+        assertEquals(428, first.smallestScreenWidthDp)
+        assertEquals(404, first.densityDpi)
+        assertEquals(381, resized.smallestScreenWidthDp)
+        assertEquals(403, resized.densityDpi)
+    }
+
+    @Test
+    fun projectedConfigurationWithNewWindowGeometryKeepsOriginalDensityBaseline() {
+        val packageName = "com.example.projected-window"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
+        }
+        val initial = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+        val resizedAtProjectedDensity = Configuration().apply {
+            screenWidthDp = 380
+            screenHeightDp = 837
+            smallestScreenWidthDp = 380
+            densityDpi = 404
+        }
+
+        assertTrue(AppProcessDensityProjection.applyConfiguration(initial, packageName, store))
+        assertTrue(AppProcessDensityProjection.applyConfiguration(resizedAtProjectedDensity, packageName, store))
+
+        assertEquals(428, initial.smallestScreenWidthDp)
+        assertEquals(404, initial.densityDpi)
+        assertEquals(381, resizedAtProjectedDensity.smallestScreenWidthDp)
+        assertEquals(403, resizedAtProjectedDensity.densityDpi)
+    }
+
+    @Test
+    fun relativeMetricsReuseSourceBaselineAndRecomputeForNewPixelGeometry() {
+        val packageName = "com.example.metrics-baseline"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+
+        repeat(3) {
+            assertTrue(AppProcessDensityProjection.applyMetrics(metrics, packageName, store))
+            assertEquals(404, metrics.densityDpi)
+        }
+
+        val resizedMetrics = DisplayMetrics().apply {
+            widthPixels = 960
+            heightPixels = 2376
+            densityDpi = 404
+            density = 404 / 160f
+            scaledDensity = density
+        }
+        assertTrue(AppProcessDensityProjection.applyMetrics(resizedMetrics, packageName, store))
+        assertEquals(403, resizedMetrics.densityDpi)
     }
 }
