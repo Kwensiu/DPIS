@@ -151,7 +151,7 @@ object EnvironmentWrite {
         if (targetWidthPx <= 0 || targetHeightPx <= 0) {
             return false
         }
-        if (frame.width() == targetWidthPx && frame.height() == targetHeightPx) {
+        if (frame.right - frame.left == targetWidthPx && frame.bottom - frame.top == targetHeightPx) {
             return false
         }
         WindowFrameOverride.apply(frame, targetWidthPx, targetHeightPx)

@@ -152,9 +152,20 @@ object LaunchActivityItemViewport {
         }
         val expectedWidth = (record.resultWidthDp * record.resultDensityDpi / 160f).roundToInt()
         val expectedHeight = (record.resultHeightDp * record.resultDensityDpi / 160f).roundToInt()
-        return kotlin.math.abs(expectedWidth - widthPx) <= 2 &&
-            kotlin.math.abs(expectedHeight - heightPx) <= 2
+        val widthTolerance = pixelRoundingTolerance(record.resultWidthDp, record.resultDensityDpi)
+        val heightTolerance = pixelRoundingTolerance(record.resultHeightDp, record.resultDensityDpi)
+        return kotlin.math.abs(expectedWidth - widthPx) <= widthTolerance &&
+            kotlin.math.abs(expectedHeight - heightPx) <= heightTolerance
     }
+
+    /**
+     * The marker stores integer dp and density values, while the source display
+     * pixels are exact. Their reverse conversion can therefore accumulate the
+     * two half-unit rounding errors. Keep a small floor for normal density
+     * rounding, then scale the bound with the stored result dimensions.
+     */
+    private fun pixelRoundingTolerance(resultDp: Int, resultDensityDpi: Int): Int =
+        maxOf(2, (resultDp + resultDensityDpi + 319) / 320 + 1)
 
     private fun currentUserId(): Int = try {
         PackageUidResolver.userIdFromUid(Process.myUid()) ?: 0
