@@ -1,5 +1,6 @@
 include(":app")
 include(":baselineprofile")
+include(":runtime-probe")
 
 pluginManagement {
     repositories {
