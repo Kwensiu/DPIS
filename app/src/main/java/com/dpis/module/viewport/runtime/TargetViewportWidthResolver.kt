@@ -46,7 +46,9 @@ object TargetViewportWidthResolver {
         val origin = source?.origin ?: "null-source"
         // Origin is part of the key because resources_read cannot publish a
         // fresh baseline while resources_impl can, even with identical metrics.
-        val currentGeneration = VirtualDisplayState.generation()
+        val routeGeneration = com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+            .forPackage(packageName)?.generation ?: 0L
+        val stateGeneration = VirtualDisplayState.generation()
         val cached = resolveCacheEntry
         if (cached != null &&
             cached.packageName == packageName &&
@@ -56,7 +58,8 @@ object TargetViewportWidthResolver {
             cached.densityDpi == density &&
             cached.scope == scope &&
             cached.origin == origin &&
-            cached.generation == currentGeneration &&
+            cached.routeGeneration == routeGeneration &&
+            cached.stateGeneration == stateGeneration &&
             System.nanoTime() - cached.createdAtNanos < RESOLVE_CACHE_TTL_NS
         ) return cached.resolution
         val resolved = resolveUncached(store, packageName, source)
@@ -69,7 +72,8 @@ object TargetViewportWidthResolver {
             scope,
             origin,
             resolved,
-            currentGeneration,
+            routeGeneration,
+            stateGeneration,
             System.nanoTime()
         )
         return resolved
@@ -137,7 +141,9 @@ object TargetViewportWidthResolver {
                 )
             }
         }
-        var record = VirtualDisplayState.findForSource(packageName, targetSpec, source)
+        val routeGeneration = com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+            .forPackage(packageName)?.generation ?: 0L
+        var record = VirtualDisplayState.findForSource(packageName, targetSpec, source, routeGeneration)
         if (record != null &&
             (systemMarkerAllowed ||
                 record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER)
@@ -162,7 +168,8 @@ object TargetViewportWidthResolver {
         record = VirtualDisplayState.findBySignature(
             packageName,
             targetSpec,
-            VirtualDisplayState.signatureForSmallestWidth(source.smallestWidthDp)
+            VirtualDisplayState.signatureForSmallestWidth(source.smallestWidthDp),
+            routeGeneration,
         )
         if (record != null &&
             (systemMarkerAllowed ||
@@ -221,6 +228,7 @@ object TargetViewportWidthResolver {
                 packageName,
                 targetSpec,
                 includeSystemServer = systemMarkerAllowed,
+                routeGeneration = routeGeneration,
             ) ?: imported
         if (targetSpec.isRelativeScale()) {
             val baseline = relativeScaleBaselines[relativeScaleKey(packageName, targetSpec)]
@@ -462,7 +470,8 @@ object TargetViewportWidthResolver {
         val scope: String,
         val origin: String,
         val resolution: ViewportTargetResolution,
-        val generation: Long,
+        val routeGeneration: Long,
+        val stateGeneration: Long,
         val createdAtNanos: Long
     )
 }

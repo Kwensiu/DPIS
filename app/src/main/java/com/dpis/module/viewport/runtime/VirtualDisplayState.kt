@@ -79,6 +79,7 @@ object VirtualDisplayState {
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
         signature: String?,
+        routeGeneration: Long = 0L,
     ): ViewportRuntimeRecord? {
         if (targetSpec == null || signature == null) {
             return null
@@ -89,7 +90,8 @@ object VirtualDisplayState {
             } else {
                 null
             }
-            return exact ?: records[recordKey("*", targetSpec.fingerprint(), signature)]
+            return (exact ?: records[recordKey("*", targetSpec.fingerprint(), signature)])
+                ?.takeIf { it.routeGeneration == routeGeneration }
         }
     }
 
@@ -117,6 +119,7 @@ object VirtualDisplayState {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun publish(
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
@@ -124,6 +127,7 @@ object VirtualDisplayState {
         viewportResult: ViewportOverride.Result?,
         virtualDisplayResult: VirtualDisplayOverride.Result?,
         provenance: String?,
+        routeGeneration: Long = 0L,
     ): ViewportRuntimeRecord? {
         if (packageName.isNullOrBlank() ||
             targetSpec == null ||
@@ -152,6 +156,7 @@ object VirtualDisplayState {
             provenance,
             RuntimeClock.elapsedRealtimeMillis(),
             source.scope,
+            routeGeneration,
         )
         if (virtualDisplayResult != null) {
             replaceCurrent(virtualDisplayResult, provenance)
@@ -243,11 +248,12 @@ object VirtualDisplayState {
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
         source: ViewportSourceSnapshot?,
+        routeGeneration: Long = 0L,
     ): ViewportRuntimeRecord? {
         if (source == null) {
             return null
         }
-        return findBySignature(packageName, targetSpec, source.sourceSignature())
+        return findBySignature(packageName, targetSpec, source.sourceSignature(), routeGeneration)
     }
 
     @JvmStatic
@@ -255,6 +261,7 @@ object VirtualDisplayState {
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
         includeSystemServer: Boolean = true,
+        routeGeneration: Long = 0L,
     ): ViewportRuntimeRecord? {
         if (packageName == null || targetSpec == null) {
             return null
@@ -263,6 +270,7 @@ object VirtualDisplayState {
             return records.values.firstOrNull { record ->
                 record.matchesPackageAndTarget(packageName, targetSpec) &&
                     record.displayScoped() &&
+                    record.routeGeneration == routeGeneration &&
                     (includeSystemServer ||
                         record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER)
             }

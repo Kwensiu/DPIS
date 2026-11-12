@@ -121,6 +121,25 @@ class VirtualDisplayStateTest {
         assertEquals(null, VirtualDisplayState.getForPackage("package.missing"))
     }
 
+    @Test
+    fun recordsRequireMatchingRouteGeneration() {
+        val target = ViewportTargetSpec.relativeScale(120000)
+        val source = ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376)
+        VirtualDisplayState.publish(
+            "package.generation", target, source,
+            ViewportOverride.Result(360, 792, 360, 480), null,
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS, 11L,
+        )
+
+        assertTrue(
+            VirtualDisplayState.findForSource("package.generation", target, source, 11L) != null,
+        )
+        assertEquals(
+            null,
+            VirtualDisplayState.findForSource("package.generation", target, source, 12L),
+        )
+    }
+
     private fun reusesMetrics(scope: Any, nowNanos: Long): Boolean =
         ResourcesMetricsReadReuse.matchesDisplayMetrics(
             scope,

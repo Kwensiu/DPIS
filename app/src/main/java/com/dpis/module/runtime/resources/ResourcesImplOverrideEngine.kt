@@ -619,7 +619,8 @@ object ResourcesImplOverrideEngine {
                     source,
                     result,
                     publishableSharedResult,
-                    ViewportRuntimeRecord.PROVENANCE_APP_PROCESS
+                    ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+                    runtimeViewport?.let { com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation } ?: 0L,
                 )
             }
         }

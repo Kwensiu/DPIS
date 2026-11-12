@@ -96,6 +96,7 @@ object AppProcessViewportStateSeeder {
             viewportResult,
             virtualDisplay,
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            generation,
         )
         DpisLog.i(
             "DPIS_VIEWPORT app-process state seeded: package=$packageName, targetSpec=$targetSpec" +

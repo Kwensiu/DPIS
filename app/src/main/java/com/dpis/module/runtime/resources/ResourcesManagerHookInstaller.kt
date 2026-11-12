@@ -732,7 +732,8 @@ object ResourcesManagerHookInstaller {
                     source,
                     result,
                     sharedResult,
-                    ViewportRuntimeRecord.PROVENANCE_APP_PROCESS
+                    ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+                    com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
                 )
             }
         }

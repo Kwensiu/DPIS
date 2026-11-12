@@ -10,6 +10,7 @@ import com.dpis.module.viewport.ViewportOverride;
 import com.dpis.module.viewport.ViewportSourceSnapshot;
 import com.dpis.module.viewport.ViewportTargetResolution;
 import com.dpis.module.viewport.ViewportTargetSpec;
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -24,6 +25,7 @@ public class ViewportTargetResolverTest {
     public void tearDown() {
         TargetViewportWidthResolver.resetResolveCacheForTest();
         VirtualDisplayState.set(null);
+        ProcessRuntimeSnapshotRegistry.clearForTest();
     }
 
     @Test
