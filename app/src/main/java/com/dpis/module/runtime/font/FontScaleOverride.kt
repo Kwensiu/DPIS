@@ -68,7 +68,9 @@ object FontScaleOverride {
         // The owner-aware scheduler can only retain state for a concrete Resources owner.
         // ResourcesImpl/ResourcesManager callers use the overload without an owner; keep their
         // font result unchanged but avoid a guaranteed invalid_resourceScope observation.
-        if (resourceScope != null) {
+        // Additionally, skip scheduler observe when targetFactor is zero (font=off) to avoid
+        // 70k+ invalid_targetFactor observations per session.
+        if (resourceScope != null && targetFactor > 0f) {
             val observeStartedAt = if (captureActive) System.nanoTime() else 0L
             ResourcesFontScheduler.observeResourcesFontScale(
                 resourceScope,

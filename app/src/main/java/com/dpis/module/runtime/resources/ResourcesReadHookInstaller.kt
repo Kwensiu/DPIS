@@ -14,6 +14,7 @@ import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.hookapi.ModernApiCapabilities
 import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
@@ -22,9 +23,12 @@ import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.ResourcesConfigurationReadReuse
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.window.WindowBoundsState
+import com.dpis.module.viewport.window.WindowScopeKind
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.HookBuilder
 import io.github.libxposed.api.XposedInterface.Hooker
@@ -162,6 +166,9 @@ object ResourcesReadHookInstaller {
                 resolvedPolicy.configurationFontOverrideEnabled
             metricsTargetFontOverrideEnabled =
                 resolvedPolicy.metricsTargetFontOverrideEnabled
+            val frozenRoute = AppProcessDensityProjection.freezeRoute(
+                store, packageName, runtimePolicy,
+            )
             val bootClassLoader = ClassLoader.getSystemClassLoader()
             val resourcesClass =
                 Class.forName("android.content.res.Resources", false, bootClassLoader)
@@ -188,77 +195,46 @@ object ResourcesReadHookInstaller {
                         return@Hooker result
                     }
                     val thisObject = chain.thisObject
-                    if (viewportReadHandlingEnabled &&
-                        !configurationFontOverrideEnabled &&
-                        ResourcesConfigurationReadReuse.matches(
-                            thisObject,
-                            packageName,
-                            result,
-                            result.fontScale,
-                            true,
-                            false,
-                            runtimePolicy,
-                        )
-                    ) {
-                        return@Hooker result
+                    val resolvedScope = when (ViewportConfigurationScope.resolveKind(result)) {
+                        WindowScopeKind.DISPLAY -> ViewportSourceSnapshot.SCOPE_DISPLAY
+                        WindowScopeKind.WINDOW -> ViewportSourceSnapshot.SCOPE_WINDOW
+                        WindowScopeKind.UNKNOWN -> ViewportSourceSnapshot.SCOPE_UNKNOWN
                     }
                     if (viewportReadHandlingEnabled &&
-                        !configurationFontOverrideEnabled &&
-                        AppProcessDensityProjection.shouldProbeSystemServerOwnership(
-                            store,
-                            packageName,
-                            runtimePolicy,
-                        ) &&
-                        RelativeViewportOwnership.shouldDefer(
-                            store,
-                            packageName,
-                            runtimePolicy,
-                            result,
-                        )
+                        resolvedScope == ViewportSourceSnapshot.SCOPE_UNKNOWN
                     ) {
-                        ResourcesConfigurationReadReuse.remember(
-                            thisObject,
-                            packageName,
-                            result,
-                            result.fontScale,
-                            true,
-                            false,
-                            runtimePolicy,
-                        )
                         recordConfigurationSkip(
                             packageName,
-                            "system_server_owns_relative_viewport",
-                            "source=ResourcesRead(getConfiguration), reason=system_server_owns_relative_viewport",
+                            "unknown_configuration_scope",
+                            "source=ResourcesRead(getConfiguration), reason=unknown_configuration_scope",
                         )
                         return@Hooker result
                     }
+                    if (!viewportReadHandlingEnabled && !configurationFontOverrideEnabled) {
+                        return@Hooker result
+                    }
                     if (viewportReadHandlingEnabled &&
+                        frozenRoute?.let {
+                            it.owner == RuntimeOwner.APP_PROCESS && it.mode == ViewportApplyMode.COMPAT
+                        } == true &&
+                        resolvedScope != ViewportSourceSnapshot.SCOPE_UNKNOWN &&
+                        packageName != null &&
                         AppProcessDensityProjection.applyConfiguration(
                             result,
                             packageName,
                             store,
                             runtimePolicy,
+                            resolvedScope,
+                            thisObject,
+                            frozenRoute,
                         )
                     ) {
                         if (configurationFontOverrideEnabled) {
-                            val effectivePackageName = packageName ?: return@Hooker result
                             val fontScale = FontScaleOverride.resolveForResources(
-                                thisObject,
-                                store,
-                                effectivePackageName,
-                                result.fontScale,
+                                thisObject, store, packageName, result.fontScale,
                             )
                             FontScaleOverride.applyToConfiguration(result, fontScale)
                         }
-                        ResourcesConfigurationReadReuse.remember(
-                            thisObject,
-                            packageName,
-                            result,
-                            result.fontScale,
-                            viewportReadHandlingEnabled,
-                            configurationFontOverrideEnabled,
-                            runtimePolicy,
-                        )
                         return@Hooker result
                     }
                     applyConfigurationOverride(
@@ -266,9 +242,9 @@ object ResourcesReadHookInstaller {
                         result, packageName, store,
                         "ResourcesRead(getConfiguration)",
                         null,
-                        viewportReadHandlingEnabled,
+                        false,
                         configurationFontOverrideEnabled,
-                        runtimePolicy
+                        runtimePolicy,
                     )
                     result
                 })
@@ -300,61 +276,26 @@ object ResourcesReadHookInstaller {
                     if (!viewportReadHandlingEnabled && !metricsTargetFontOverrideEnabled) {
                         return@Hooker result
                     }
+                    val resolvedScope = when (ViewportConfigurationScope.resolveKind(thisObject.configuration)) {
+                        WindowScopeKind.DISPLAY -> ViewportSourceSnapshot.SCOPE_DISPLAY
+                        WindowScopeKind.WINDOW -> ViewportSourceSnapshot.SCOPE_WINDOW
+                        WindowScopeKind.UNKNOWN -> ViewportSourceSnapshot.SCOPE_UNKNOWN
+                    }
                     if (viewportReadHandlingEnabled &&
-                        AppProcessDensityProjection.shouldProbeSystemServerOwnership(
-                            store,
-                            packageName,
-                            runtimePolicy,
-                        ) &&
-                        RelativeViewportOwnership.metricsCarryRelativeResult(
-                            store,
-                            packageName,
-                            result.densityDpi,
-                            result.widthPixels,
-                            result.heightPixels,
-                            runtimePolicy,
-                        )
+                        !ResourcesMetricsReadReuse.isValidViewportSource(result)
                     ) {
                         recordMetricsSkip(
                             packageName,
-                            "system_server_owns_relative_viewport",
-                            "source=ResourcesRead(getDisplayMetrics), reason=system_server_owns_relative_viewport",
+                            "invalid_metrics_geometry",
+                            "source=ResourcesRead(getDisplayMetrics), reason=invalid_metrics_geometry",
                         )
                         return@Hooker result
                     }
-                    if (viewportReadHandlingEnabled &&
-                        ResourcesMetricsReadReuse.matchesDisplayMetrics(
-                            thisObject,
-                            result.densityDpi,
-                            result.density.toBits(),
-                            result.scaledDensity.toBits(),
-                            result.widthPixels,
-                            result.heightPixels,
-                            System.nanoTime(),
-                        )
-                    ) {
-                        return@Hooker result
-                    }
-                    // Ownership must be resolved before cache reuse. A raw
-                    // system_server result is intentionally not an app-process
-                    // projection; reusing it here can preserve a stale density
-                    // (for example 650dpi) after a window/fullscreen change.
-                    if (viewportReadHandlingEnabled &&
-                        ResourcesMetricsReadReuse.applyCachedSource(
-                            thisObject,
-                            result.densityDpi,
-                            result.density.toBits(),
-                            result.scaledDensity.toBits(),
-                            result.widthPixels,
-                            result.heightPixels,
-                            result,
-                            System.nanoTime(),
-                        )
-                    ) {
+                    if (viewportReadHandlingEnabled && resolvedScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) {
                         recordMetricsSkip(
                             packageName,
-                            "reused_stable_metrics",
-                            "source=ResourcesRead(getDisplayMetrics), reason=reused_stable_metrics",
+                            "unknown_metrics_scope",
+                            "source=ResourcesRead(getDisplayMetrics), reason=unknown_metrics_scope",
                         )
                         return@Hooker result
                     }
@@ -408,6 +349,9 @@ object ResourcesReadHookInstaller {
                     val sourceWidthPixels = result.widthPixels
                     val sourceHeightPixels = result.heightPixels
                     if (viewportReadHandlingEnabled &&
+                        frozenRoute?.let {
+                            it.owner == RuntimeOwner.APP_PROCESS && it.mode == ViewportApplyMode.COMPAT
+                        } == true &&
                         packageName != null &&
                         AppProcessDensityProjection.applyMetrics(
                             result,
@@ -424,6 +368,9 @@ object ResourcesReadHookInstaller {
                                 null
                             },
                             runtimePolicy,
+                            resolvedScope,
+                            thisObject,
+                            frozenRoute,
                         )
                     ) {
                         ResourcesMetricsReadReuse.remember(
@@ -439,78 +386,24 @@ object ResourcesReadHookInstaller {
                             sourceScaledDensityBits = sourceScaledDensityBits,
                             sourceWidthPx = sourceWidthPixels,
                             sourceHeightPx = sourceHeightPixels,
+                            viewportScope = resolvedScope,
                         )
                         return@Hooker result
                     }
                     INTERNAL_UPDATE.set(true)
-                    val perfettoSection = beginPerfettoRouteSection()
-                    val captureActive = RuntimeTransport.isCaptureActive
-                    val startedAt = if (captureActive) System.nanoTime() else 0L
-                    var reusedStableRead = false
-                    var slowPathReason: String? = null
                     try {
-                        val cacheDecision = ResourcesMetricsReadReuse.displayMetricsDecision(
-                            thisObject,
-                            result.densityDpi,
-                            result.density.toBits(),
-                            result.scaledDensity.toBits(),
-                            result.widthPixels,
-                            result.heightPixels,
-                            System.nanoTime(),
-                        )
-                        if (cacheDecision.hit) {
-                            reusedStableRead = true
-                            return@Hooker result
-                        }
-                        slowPathReason = ResourcesMetricsReadReuse.slowPathLabel(cacheDecision)
-                        cacheDecision.missDetail?.let { detail ->
-                            RuntimeHotPathEvents.countRoute(
-                                "resources_read_display_metrics_override",
-                                "slow_path_detail/$detail",
-                            )
-                        }
-                        val config = thisObject.configuration
                         applyMetricsOverride(
                             thisObject,
                             result,
-                            config,
+                            thisObject.configuration,
                             packageName,
                             store,
-                            viewportReadHandlingEnabled,
+                            false,
                             metricsTargetFontOverrideEnabled,
                             runtimePolicy,
                         )
                     } finally {
-                        if (perfettoSection) {
-                            Trace.endSection()
-                        }
                         INTERNAL_UPDATE.set(false)
-                        val durationNs = if (captureActive) System.nanoTime() - startedAt else 0L
-                        if (captureActive) {
-                            val path = if (reusedStableRead) {
-                                "fast_path_reused_metrics"
-                            } else {
-                                slowPathReason ?: "slow_path_resolve"
-                            }
-                            RuntimeHotPathEvents.recordBodySample(
-                                packageName,
-                                "resources_read_display_metrics_override",
-                                durationNs,
-                                path,
-                            )
-                            if (reusedStableRead) {
-                                recordReusedDisplayMetricsSkip(packageName)
-                            } else {
-                                RuntimeHotPathEvents.countRoute(
-                                    "resources_read_display_metrics_override",
-                                    "slow_path_resolve",
-                                )
-                            }
-                            recordDiagnosticCorrelation(
-                                packageName,
-                                if (reusedStableRead) "fast_path_reused_metrics" else "slow_path_resolve",
-                            )
-                        }
                     }
                     result
                 })
@@ -833,6 +726,12 @@ object ResourcesReadHookInstaller {
     }
 
     internal fun recordMetricsSkip(packageName: String?, reason: String?, detail: String?) {
+        if (reason == "invalid_metrics_geometry") {
+            RuntimeHotPathEvents.countRoute(
+                "resources_read_display_metrics_override",
+                "invalid_metrics_geometry",
+            )
+        }
         val sample =
             HOTPATH_SAMPLER.sample("skip|metrics|" + packageName + "|" + reason, detail)
         if (sample.emit) {

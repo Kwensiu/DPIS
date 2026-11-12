@@ -9,7 +9,11 @@ internal object ProcessPerformanceParser {
             return emptyList()
         }
         val summaries = LinkedHashMap<String, ProcessSummary>()
-        for (event in events) {
+        val orderedEvents = ArrayList<String?>(events.size)
+        orderedEvents.addAll(events)
+        LsposedTimelineParser.sortTimelineEvents(orderedEvents)
+        for (nullableEvent in orderedEvents) {
+            val event = nullableEvent ?: continue
             val structured = structuredFields(event)
             val isAggregate = if (structured != null) {
                 structured.category == "performance" && structured.stage == "aggregate"
@@ -40,7 +44,9 @@ internal object ProcessPerformanceParser {
                 summary.routes[route.route] = route
             }
         }
-        return summaries.values.sortedBy { it.process }
+        return summaries.values.sortedWith(
+            compareBy<ProcessSummary> { it.process }.thenBy { it.pid },
+        )
     }
 
     private fun structuredFields(event: String): StructuredFields? {

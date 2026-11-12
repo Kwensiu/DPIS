@@ -115,6 +115,7 @@ object AppProcessHookInstaller {
                 packagePlan.targetViewportSpec,
                 packagePlan.targetViewportMode,
                 policy == null || policy.systemServerHooksEnabled,
+                runtimeSnapshot?.generation ?: 0L,
             )
         }
         WebApkRuntimeOwnerBridge.installLifecycleHooks(xposed, packageName, apiCapabilities)

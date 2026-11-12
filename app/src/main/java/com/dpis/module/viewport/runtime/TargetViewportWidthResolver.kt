@@ -247,7 +247,18 @@ object TargetViewportWidthResolver {
         // A resources_read callback may consume a display record, but it must
         // never invent a new relative baseline without a display-scoped source.
         if (targetSpec.isRelativeScale() && source.appProcessConsumerScoped() && compatAllowed) {
-            if (!source.canPublishFreshRelativeBaseline()) return ViewportTargetResolution.none("relative-scale-no-display-baseline")
+            val baseline = relativeScaleBaselines[relativeScaleKey(packageName, targetSpec)]
+            if (baseline != null && baseline.matchesTarget(source)) return ViewportTargetResolution.resolved(
+                targetSpec, baseline.targetSmallestWidthDp, source, "already-applied-relative-scale",
+            )
+            if (!source.canPublishFreshRelativeBaseline()) {
+                if ((source.origin != ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL &&
+                        source.origin != ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER) ||
+                    baseline != null
+                ) {
+                    return ViewportTargetResolution.none("relative-scale-no-display-baseline")
+                }
+            }
             val effective = scaledTarget(source, targetSpec)
             rememberRelativeScaleBaseline(packageName, targetSpec, source, effective)
             return ViewportTargetResolution.resolved(

@@ -8,6 +8,7 @@ import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
@@ -32,11 +33,13 @@ import org.junit.Test
 class ResourcesReadRelativeScaleTest {
     @Before
     fun setUp() {
+        ProcessRuntimeSnapshotRegistry.clearForTest()
         ResourcesReadHookInstaller.resetHotPathSamplerForTest()
     }
 
     @After
     fun tearDown() {
+        ProcessRuntimeSnapshotRegistry.clearForTest()
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
         ResourcesReadHookInstaller.resetHotPathSamplerForTest()
@@ -115,10 +118,13 @@ class ResourcesReadRelativeScaleTest {
         config.smallestScreenWidthDp = 400
         config.fontScale = 1.0f
         val targetSpec = ViewportTargetSpec.relativeScale(90000)
-        val source = ViewportSourceSnapshot.fromConfiguration(
-            ViewportSourceSnapshot.ORIGIN_SYSTEM_CONFIGURATION,
-            config,
-            null,
+        val source = ViewportSourceSnapshot.systemDisplayInfo(
+            config.screenWidthDp,
+            config.screenHeightDp,
+            config.smallestScreenWidthDp,
+            config.densityDpi,
+            1080,
+            2160,
         )
         VirtualDisplayState.publish(
             PACKAGE_NAME,
@@ -196,10 +202,13 @@ class ResourcesReadRelativeScaleTest {
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
-            ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                displaySource,
-                null,
+            ViewportSourceSnapshot.systemDisplayInfo(
+                displaySource.screenWidthDp,
+                displaySource.screenHeightDp,
+                displaySource.smallestScreenWidthDp,
+                displaySource.densityDpi,
+                1080,
+                2376,
             ),
             ViewportOverride.Result(540, 1188, 540, 320),
             null,
@@ -243,10 +252,13 @@ class ResourcesReadRelativeScaleTest {
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
-            ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                displaySource,
-                null,
+            ViewportSourceSnapshot.systemDisplayInfo(
+                displaySource.screenWidthDp,
+                displaySource.screenHeightDp,
+                displaySource.smallestScreenWidthDp,
+                displaySource.densityDpi,
+                1080,
+                2376,
             ),
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
@@ -292,10 +304,13 @@ class ResourcesReadRelativeScaleTest {
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
-            ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                displaySource,
-                null,
+            ViewportSourceSnapshot.systemDisplayInfo(
+                displaySource.screenWidthDp,
+                displaySource.screenHeightDp,
+                displaySource.smallestScreenWidthDp,
+                displaySource.densityDpi,
+                1080,
+                2376,
             ),
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
@@ -417,10 +432,13 @@ class ResourcesReadRelativeScaleTest {
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
-            ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                displaySource,
-                null,
+            ViewportSourceSnapshot.systemDisplayInfo(
+                displaySource.screenWidthDp,
+                displaySource.screenHeightDp,
+                displaySource.smallestScreenWidthDp,
+                displaySource.densityDpi,
+                1080,
+                2376,
             ),
             ViewportOverride.Result(540, 1188, 540, 320),
             null,
@@ -519,10 +537,13 @@ class ResourcesReadRelativeScaleTest {
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
-            ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                displaySource,
-                null,
+            ViewportSourceSnapshot.systemDisplayInfo(
+                displaySource.screenWidthDp,
+                displaySource.screenHeightDp,
+                displaySource.smallestScreenWidthDp,
+                displaySource.densityDpi,
+                1080,
+                2376,
             ),
             ViewportOverride.Result(540, 1188, 540, 320),
             null,

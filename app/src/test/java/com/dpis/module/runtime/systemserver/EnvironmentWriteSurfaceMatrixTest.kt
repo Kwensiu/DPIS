@@ -118,6 +118,34 @@ class EnvironmentWriteSurfaceMatrixTest {
         )
     }
 
+    /** Unknown lifecycle entries do not mutate viewport configuration or display surfaces. */
+    @Test
+    fun unknownEntryFailsClosedForViewportMutation() {
+        val environment = environment()
+        val config = systemViewportConfig()
+        val configuration = configuration()
+        val displayInfo = FakeDisplayInfo(640, 1200, 320)
+        val frame = Rect().apply { right = 640; bottom = 1200 }
+
+        assertFalse(
+            EnvironmentWrite.apply(
+                "activity-start",
+                configuration,
+                frame,
+                displayInfo,
+                environment,
+                config,
+                0,
+            ),
+        )
+        assertEquals(360, configuration.smallestScreenWidthDp)
+        assertEquals(480, configuration.densityDpi)
+        assertEquals(640, displayInfo.logicalWidth)
+        assertEquals(1200, displayInfo.logicalHeight)
+        assertEquals(640, frame.right - frame.left)
+        assertEquals(1200, frame.bottom - frame.top)
+    }
+
     /** Config dispatch replaces every direct and merged Configuration field exposed by the target container. */
     @Test
     fun configDispatchPropagatesViewportToNestedConfigurationFields() {

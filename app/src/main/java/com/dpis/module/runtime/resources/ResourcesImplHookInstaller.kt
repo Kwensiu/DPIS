@@ -65,7 +65,7 @@ object ResourcesImplHookInstaller {
                     recordConfigurationReplay(packageName, config)
                     recordReplayMetricsProbe(packageName, config, metrics, chain.thisObject)
                     ResourcesMetricsReadReuse.invalidateConfigurationReads()
-                    applyDensityOverride(
+                    ResourcesImplOverrideEngine.applyProduction(
                         packageName,
                         config,
                         metrics,

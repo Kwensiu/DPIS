@@ -134,6 +134,17 @@ class WindowScopeResolverTest {
     }
 
     @Test
+    fun sourceSnapshotPreservesUnknownScopeInsteadOfAssumingDisplay() {
+        val snapshot = ViewportSourceSnapshot.fromConfiguration(
+            "test",
+            android.content.res.Configuration(),
+            null,
+        )
+
+        assertEquals(ViewportSourceSnapshot.SCOPE_UNKNOWN, snapshot?.scope)
+    }
+
+    @Test
     fun missingConfigurationAndTaskRemainUnknown() {
         val decision = WindowScopeResolver.resolve(null)
 

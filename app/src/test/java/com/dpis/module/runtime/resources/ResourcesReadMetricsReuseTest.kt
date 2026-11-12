@@ -211,6 +211,83 @@ class ResourcesReadMetricsReuseTest {
     }
 
     @Test
+    fun invalidViewportMetricsPassThroughWithoutProjection() {
+        val packageName = "com.example.invalid-metrics"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.absoluteDp(400))
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 0
+            heightPixels = 2398
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+        }
+        val config = Configuration().apply {
+            screenWidthDp = 400
+            screenHeightDp = 880
+            smallestScreenWidthDp = 400
+            densityDpi = 436
+        }
+
+        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+            Any(),
+            metrics,
+            config,
+            packageName,
+            false,
+            store,
+        )
+
+        assertEquals(436, metrics.densityDpi)
+        assertEquals(0, metrics.widthPixels)
+        assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
+    }
+
+    @Test
+    fun invalidViewportMetricsDoNotReplaceAValidCachedSource() {
+        val scope = Any()
+        val valid = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2398
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+        }
+        ResourcesMetricsReadReuse.remember(
+            scope,
+            valid.densityDpi,
+            valid.density.toBits(),
+            valid.scaledDensity.toBits(),
+            valid.widthPixels,
+            valid.heightPixels,
+            1L,
+        )
+        val invalid = DisplayMetrics().apply {
+            widthPixels = 0
+            heightPixels = 2398
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+        }
+
+        assertFalse(
+            ResourcesMetricsReadReuse.applyCachedSource(
+                scope,
+                invalid.densityDpi,
+                invalid.density.toBits(),
+                invalid.scaledDensity.toBits(),
+                invalid.widthPixels,
+                invalid.heightPixels,
+                invalid,
+                2L,
+            ),
+        )
+        assertEquals(0, invalid.widthPixels)
+    }
+
+    @Test
     fun repeatedStableMetricsReadReusesTheResolvedRead() {
         RuntimeEvents.start(PACKAGE_NAME, request())
         val resources = Any()

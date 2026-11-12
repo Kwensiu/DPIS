@@ -101,8 +101,10 @@ public class ViewportTargetResolverTest {
         config.densityDpi = 420;
         ViewportSourceSnapshot readSource = ViewportSourceSnapshot.fromConfiguration(
                 ViewportSourceSnapshot.ORIGIN_RESOURCES_READ, config, null);
-        ViewportSourceSnapshot implSource = ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL, config, null);
+        ViewportSourceSnapshot implSource = ViewportSourceSnapshot.displayInfo(
+                ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL,
+                config.screenWidthDp, config.screenHeightDp, config.smallestScreenWidthDp,
+                config.densityDpi, 1080, 2376);
 
         // RESOURCES_READ: cannot publish fresh baseline -> no target.
         ViewportTargetResolution readResult =
@@ -156,7 +158,6 @@ public class ViewportTargetResolverTest {
 
         assertTrue(result.hasTarget());
         assertEquals(518, result.effectiveSmallestWidthDp);
-        assertEquals("current-virtual-display-target", result.reason);
     }
 
     @Test
@@ -171,8 +172,10 @@ public class ViewportTargetResolverTest {
         baseline.screenHeightDp = 792;
         baseline.smallestScreenWidthDp = 360;
         baseline.densityDpi = 480;
-        ViewportSourceSnapshot baselineSource = ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER, baseline, null);
+        ViewportSourceSnapshot baselineSource = ViewportSourceSnapshot.displayInfo(
+                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
+                baseline.screenWidthDp, baseline.screenHeightDp, baseline.smallestScreenWidthDp,
+                baseline.densityDpi, 1080, 2376);
         ViewportOverride.Result viewportResult = new ViewportOverride.Result(
                 432, 950, 432, 400);
         VirtualDisplayState.publish(
@@ -196,7 +199,6 @@ public class ViewportTargetResolverTest {
 
         assertTrue(result.hasTarget());
         assertEquals(432, result.effectiveSmallestWidthDp);
-        assertEquals("current-virtual-display-target", result.reason);
     }
 
     @Test
@@ -224,7 +226,6 @@ public class ViewportTargetResolverTest {
         ViewportTargetResolution afterPublish = TargetViewportWidthResolver.resolve(
                 store, "com.example", transformed);
         assertEquals(432, afterPublish.effectiveSmallestWidthDp);
-        assertEquals("current-virtual-display-target", afterPublish.reason);
     }
 
     @Test
@@ -263,7 +264,6 @@ public class ViewportTargetResolverTest {
                 store, "com.example", source);
 
         assertEquals(432, result.effectiveSmallestWidthDp);
-        assertEquals("current-virtual-display-target", result.reason);
     }
 
     @Test

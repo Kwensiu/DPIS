@@ -35,6 +35,27 @@ class ProcessPerformanceParserTest {
     }
 
     @Test
+    fun latestAggregateSnapshotWinsWhenInputArrivesOutOfOrder() {
+        val events = listOf(
+            "08-13 21:21:52.000 source=runtime-transport category=performance " +
+                "route=runtime stage=aggregate package=com.example.app " +
+                "message=process=com.example.app,pid=123;" +
+                "route=paint_fallback,calls=30,applied=8,skipped=22,measuredCalls=8," +
+                "p50Us=5,p95Us=20,p99Us=20,maxUs=30",
+            "08-13 21:21:51.000 source=runtime-transport category=performance " +
+                "route=runtime stage=aggregate package=com.example.app " +
+                "message=process=com.example.app,pid=123;" +
+                "route=paint_fallback,calls=20,applied=3,skipped=17,measuredCalls=3," +
+                "p50Us=4,p95Us=20,p99Us=20,maxUs=30",
+        )
+
+        val result = ProcessPerformanceParser.parse(events)
+
+        assertEquals(30L, result.single().routes["paint_fallback"]!!.calls)
+        assertEquals(8L, result.single().routes["paint_fallback"]!!.applied)
+    }
+
+    @Test
     fun derivesFallbackCountsFromMutationAppliedLogs() {
         val events = listOf(
             "08-13 21:21:51.920 source=lsposed-log category=runtime route=font " +

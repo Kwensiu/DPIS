@@ -286,7 +286,7 @@ internal object ResourcesConfigurationRead {
         ) {
             val stableResult =
                 VirtualDisplayState.getStableTargetResult(
-                    originalSmallestWidthDp, targetViewportWidth,
+                    packageName, originalSmallestWidthDp, targetViewportWidth,
                 )
             if (result.densityDpi <= 0 && stableResult != null && stableResult.densityDpi > 0 &&
                 config.densityDpi != stableResult.densityDpi

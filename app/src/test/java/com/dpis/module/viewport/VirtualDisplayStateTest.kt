@@ -98,6 +98,29 @@ class VirtualDisplayStateTest {
         assertFalse(reusesMetrics(scope, 1_500L))
     }
 
+    @Test
+    fun packageAwareDisplayReadsDoNotCrossContaminatePackages() {
+        val target = ViewportTargetSpec.relativeScale(120000)
+        val source = ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376)
+        val resultA = VirtualDisplayOverride.Result(360, 792, 360, 480, 1080, 2376)
+        val resultB = VirtualDisplayOverride.Result(540, 1104, 540, 320, 1080, 2376)
+
+        VirtualDisplayState.publish(
+            "package.a", target, source,
+            ViewportOverride.Result(360, 792, 360, 480), resultA,
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+        )
+        VirtualDisplayState.publish(
+            "package.b", target, source,
+            ViewportOverride.Result(540, 1104, 540, 320), resultB,
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+        )
+
+        assertEquals(resultA, VirtualDisplayState.getForPackage("package.a"))
+        assertEquals(resultB, VirtualDisplayState.getForPackage("package.b"))
+        assertEquals(null, VirtualDisplayState.getForPackage("package.missing"))
+    }
+
     private fun reusesMetrics(scope: Any, nowNanos: Long): Boolean =
         ResourcesMetricsReadReuse.matchesDisplayMetrics(
             scope,

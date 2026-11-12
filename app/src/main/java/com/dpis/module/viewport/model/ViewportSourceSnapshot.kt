@@ -2,6 +2,7 @@ package com.dpis.module.viewport
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import com.dpis.module.viewport.window.WindowScopeKind
 
 class ViewportSourceSnapshot private constructor(
     @JvmField val widthDp: Int,
@@ -40,14 +41,19 @@ class ViewportSourceSnapshot private constructor(
                 config.densityDpi,
                 widthPx,
                 heightPx,
-                if (ViewportConfigurationScope.isWindowScoped(config)) SCOPE_WINDOW else SCOPE_DISPLAY,
+                when (ViewportConfigurationScope.resolveKind(config)) {
+                    WindowScopeKind.DISPLAY -> SCOPE_DISPLAY
+                    WindowScopeKind.WINDOW -> SCOPE_WINDOW
+                    WindowScopeKind.UNKNOWN -> SCOPE_UNKNOWN
+                },
                 widthPx > 0 && heightPx > 0,
                 origin ?: SCOPE_UNKNOWN,
             )
         }
 
         @JvmStatic
-        fun systemDisplayInfo(
+        fun displayInfo(
+            origin: String?,
             widthDp: Int,
             heightDp: Int,
             smallestWidthDp: Int,
@@ -63,7 +69,20 @@ class ViewportSourceSnapshot private constructor(
             heightPx,
             SCOPE_DISPLAY,
             widthPx > 0 && heightPx > 0,
-            ORIGIN_SYSTEM_DISPLAY_INFO,
+            origin ?: ORIGIN_SYSTEM_DISPLAY_INFO,
+        )
+
+        @JvmStatic
+        fun systemDisplayInfo(
+            widthDp: Int,
+            heightDp: Int,
+            smallestWidthDp: Int,
+            densityDpi: Int,
+            widthPx: Int,
+            heightPx: Int,
+        ): ViewportSourceSnapshot = displayInfo(
+            ORIGIN_SYSTEM_DISPLAY_INFO, widthDp, heightDp, smallestWidthDp,
+            densityDpi, widthPx, heightPx,
         )
     }
 
@@ -76,7 +95,9 @@ class ViewportSourceSnapshot private constructor(
     fun windowScoped(): Boolean = SCOPE_WINDOW == scope
 
     fun appProcessConsumerScoped(): Boolean =
-        ORIGIN_RESOURCES_IMPL == origin || ORIGIN_RESOURCES_READ == origin
+        ORIGIN_RESOURCES_IMPL == origin ||
+            ORIGIN_RESOURCES_MANAGER == origin ||
+            ORIGIN_RESOURCES_READ == origin
 
     fun canPublishFreshRelativeBaseline(): Boolean =
         validForTargetResolution() && displayScoped() && ORIGIN_RESOURCES_READ != origin

@@ -17,8 +17,10 @@ import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.TargetViewportWidthResolver
+import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportConfigurationScope.isWindowScoped
 import com.dpis.module.viewport.ViewportModePolicy
@@ -549,6 +551,23 @@ object ResourcesManagerHookInstaller {
         if (!viewportHandlingEnabled) {
             return
         }
+        val targetSpec = store?.getTargetViewportSpec(packageName)
+        val effectiveViewportMode = EffectiveModeResolver.resolveViewportMode(
+            store?.getTargetViewportApplyMode(packageName),
+            store?.isSystemServerHooksEnabled() == true,
+        )
+        if (runtimeViewport == null && effectiveViewportMode == ViewportApplyMode.SYSTEM &&
+            targetSpec?.isEnabled == true &&
+            !ViewportRuntimeMarkerBridge.read(
+                packageName, targetSpec.fingerprint(), RuntimeClock.crossProcessMarkerMillis(),
+            ).hit
+        ) {
+            recordViewportSkip(
+                packageName, "resources_manager_config_override",
+                "system_route_not_frozen", "source=$sourceTag, reason=system_route_not_frozen",
+            )
+            return
+        }
         if (systemServerOwnsThisConfiguration) {
             recordViewportSkip(
                 packageName,
@@ -699,7 +718,7 @@ object ResourcesManagerHookInstaller {
             0,
             result.smallestWidthDp
         )
-        if (!windowScoped && resolution.spec.isEnabled && source != null) {
+        if (!windowScoped && resolution.spec.isEnabled && source != null && source.displayScoped()) {
             var canPublishRecord = true
             if (sharedResult != null) {
                 canPublishRecord = VirtualDisplayState.setUnlessDerivedFromTargetConfig(
@@ -719,7 +738,7 @@ object ResourcesManagerHookInstaller {
         }
         val needsViewportUpdate =
             result.widthDp != originalWidthDp || result.heightDp != originalHeightDp || result.smallestWidthDp != originalSmallestWidthDp || (result.densityDpi > 0 && result.densityDpi != originalDensityDpi)
-        if (needsViewportUpdate) {
+        if (needsViewportUpdate && source != null && source.displayScoped()) {
             ViewportRuntimeMarkerBridge.publishRelativeResultIfChanged(
                 packageName, resolution, source, result, windowScoped
             )
@@ -736,7 +755,7 @@ object ResourcesManagerHookInstaller {
         ) {
             val stableResult =
                 VirtualDisplayState.getStableTargetResult(
-                    originalSmallestWidthDp, targetViewportWidth
+                    packageName, originalSmallestWidthDp, targetViewportWidth
                 )
             var stableTargetApplied = false
             if (result.densityDpi <= 0 && stableResult != null && stableResult.densityDpi > 0 && config.densityDpi != stableResult.densityDpi) {
@@ -817,7 +836,7 @@ object ResourcesManagerHookInstaller {
         store: DpisConfigStore?,
         packageName: String?,
     ): ViewportOverride.Result? {
-        val current = VirtualDisplayState.get()
+        val current = VirtualDisplayState.getForPackage(packageName)
         if (current != null && current.widthDp > 0 && current.densityDpi > 0) {
             return ViewportOverride.Result(
                 current.widthDp,

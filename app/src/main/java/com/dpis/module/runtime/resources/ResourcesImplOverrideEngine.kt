@@ -19,6 +19,7 @@ import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.TargetViewportWidthResolver
+import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportDebugReporter
 import com.dpis.module.viewport.ViewportModePolicy
@@ -69,6 +70,22 @@ object ResourcesImplOverrideEngine {
             null,
             viewportHandlingEnabled,
             resourceScope,
+            legacyHelperFallback = true,
+        )
+    }
+
+    fun applyProduction(
+        packageName: String?,
+        config: Configuration?,
+        metrics: DisplayMetrics?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy? = null,
+        viewportHandlingEnabled: Boolean = true,
+        resourceScope: Any? = null,
+    ) {
+        applyDensityOverride(
+            packageName, config, metrics, store, policy, null,
+            viewportHandlingEnabled, resourceScope, legacyHelperFallback = false,
         )
     }
 
@@ -89,6 +106,7 @@ object ResourcesImplOverrideEngine {
             windowScoped,
             viewportHandlingEnabled,
             null,
+            legacyHelperFallback = true,
         )
     }
 
@@ -101,6 +119,7 @@ object ResourcesImplOverrideEngine {
         windowScopedOverride: Boolean?,
         viewportHandlingEnabled: Boolean,
         resourceScope: Any?,
+        legacyHelperFallback: Boolean,
     ) {
         var packageName = packageName
         var store = store
@@ -131,11 +150,17 @@ object ResourcesImplOverrideEngine {
         val fontScaleApplied = FontScaleOverride.applyToConfiguration(config, fontScale)
         val owner = runtimeViewport?.owner ?: RuntimeOwner.UNRESOLVED
         val runtimeOwnsViewport = owner == RuntimeOwner.SYSTEM_SERVER
-        val shouldDefer = RelativeViewportOwnership.shouldDefer(
-            store, packageName, policy, config,
-        )
+        val shouldDefer = if (
+            runtimeViewport?.owner == RuntimeOwner.APP_PROCESS &&
+            runtimeViewport.mode == ViewportApplyMode.COMPAT
+        ) {
+            // The process snapshot is the frozen owner for compat callbacks. Do not
+            // re-read mutable store/marker state and accidentally hand ownership away.
+            false
+        } else {
+            RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+        }
         val systemServerOwnsThisConfiguration = runtimeOwnsViewport && shouldDefer
-        val dynamicSystemOwnershipCheck = owner != RuntimeOwner.APP_PROCESS
         if (viewportDisabled || systemServerOwnsThisConfiguration) {
             RuntimeHotPathEvents.countRoute("viewport.gate", "early_return")
             // A disabled viewport route takes precedence when both conditions are true.
@@ -156,34 +181,6 @@ object ResourcesImplOverrideEngine {
                 )
             }
             applyScaledDensityIfChanged(metrics, config)
-            return
-        }
-        if (dynamicSystemOwnershipCheck && shouldDefer) {
-            RuntimeHotPathEvents.countRoute("viewport.gate", "defer_path")
-            RuntimeHotPathEvents.countRoute(
-                "viewport.gate",
-                "defer_path_owner_system_server",
-            )
-            ResourcesReadHookInstaller.retainPublishedDisplay(
-                store,
-                packageName,
-                config,
-                "resources_impl_override",
-                "ResourcesImpl",
-                "metrics",
-            )
-            val sample = HOTPATH_SAMPLER.sample(
-                "skip|" + packageName + "|resources_impl_override|system_server_owns_relative_viewport",
-                "source=ResourcesImpl, reason=system_server_owns_relative_viewport",
-            )
-            if (sample.emit) {
-                RuntimeHotPathEvents.skipped(
-                    packageName,
-                    "viewport",
-                    "resources_impl_override",
-                    sample.detail,
-                )
-            }
             return
         }
         RuntimeHotPathEvents.countRoute("viewport.gate", "passed_gate")
@@ -213,10 +210,34 @@ object ResourcesImplOverrideEngine {
         )
         val resolution =
             TargetViewportWidthResolver.resolve(store, packageName, source)
+        val systemDisplayRecord = if (owner == RuntimeOwner.SYSTEM_SERVER) {
+            resolution.record?.takeIf {
+                it.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
+                    it.displayScoped()
+            } ?: VirtualDisplayState.findDisplayRecordForTarget(
+                packageName, store?.getTargetViewportSpec(packageName), includeSystemServer = true,
+            )
+        } else {
+            null
+        }
+        val consumingSystemRecord = systemDisplayRecord != null
+        val localCompatTargetWidth = if (legacyHelperFallback && runtimeViewport == null &&
+            ViewportModePolicy.resolve(store, packageName) == ViewportApplyMode.COMPAT &&
+            source?.validForTargetResolution() == true
+        ) {
+            val spec = store?.getTargetViewportSpec(packageName)
+            if (spec?.isRelativeScale == true) {
+                (source!!.smallestWidthDp * spec.scaleMilliPercent() / 100000f).roundToInt()
+            } else {
+                spec?.absoluteWidthDp()
+            }
+        } else {
+            null
+        }
         val targetViewportWidth = if (resolution.hasTarget())
             resolution.effectiveSmallestWidthDp
         else
-            null
+            localCompatTargetWidth ?: systemDisplayRecord?.effectiveSmallestWidthDp
         if (targetViewportWidth != null && resolution.spec.isEnabled) {
             ViewportRuntimeMarkerProbe.observeAppProcessProbe(
                 packageName, resolution.spec, "ResourcesImpl"
@@ -273,6 +294,7 @@ object ResourcesImplOverrideEngine {
         }
         val stableTarget =
             ViewportResolvedTarget.virtualDisplayResult(resolution, targetViewportWidth)
+                ?: if (!windowScoped) systemDisplayRecord?.virtualDisplayResult else null
         val stableTargetForResult =
             if (stableTarget != null && targetViewportWidth != null && stableTarget.smallestWidthDp == targetViewportWidth && originalDensityDpi != stableTarget.densityDpi)
                 stableTarget
@@ -297,6 +319,7 @@ object ResourcesImplOverrideEngine {
             if (stableTargetForResult != null) stableTargetForResult else pixelDerivedTarget
         val resolvedRecordResult =
             ViewportResolvedTarget.viewportResult(resolution, windowScoped, config)
+                ?: if (!windowScoped) systemDisplayRecord?.viewportResult else null
         val windowLikeBorrowResult = resolveWindowLikeBorrowResult(
             config,
             resolution,
@@ -527,7 +550,7 @@ object ResourcesImplOverrideEngine {
             result.widthDp != originalWidthDp || result.heightDp != originalHeightDp ||
                     result.smallestWidthDp != originalSmallestWidthDp ||
                     (result.densityDpi > 0 && result.densityDpi != originalDensityDpi)
-        if (needsViewportUpdate && !windowScoped) {
+        if (needsViewportUpdate && !windowScoped && !consumingSystemRecord) {
             // Keep the first display-scoped relative result available across
             // hook/classloader boundaries so a later callback cannot compound it.
             ViewportRuntimeMarkerBridge.publishRelativeResultIfChanged(
@@ -543,6 +566,7 @@ object ResourcesImplOverrideEngine {
                     windowScoped,
                 ) && !usesAppProcessWindowMetrics
                 ) || (runtimeOwnsViewport && windowScoped && !systemServerOwnsThisConfiguration)
+                || consumingSystemRecord
         if (systemMarkerSelection) {
             val markerPixels = resolution.record?.virtualDisplayResult
             emitGateMarker(
@@ -575,7 +599,7 @@ object ResourcesImplOverrideEngine {
                 packageName,
                 resolution,
                 needsViewportUpdate
-            ) && !observedInsetContent
+            ) && !observedInsetContent && !consumingSystemRecord
         if (canPublishFromResourcesImpl && publishableSharedResult != null) {
             val canPublishState = VirtualDisplayState.setUnlessDerivedFromTargetConfig(
                 publishableSharedResult, originalSmallestWidthDp, targetViewportWidth
@@ -608,7 +632,7 @@ object ResourcesImplOverrideEngine {
         if (!needsViewportUpdate) {
             val stableResult =
                 VirtualDisplayState.getStableTargetResult(
-                    originalSmallestWidthDp, targetViewportWidth
+                    packageName, originalSmallestWidthDp, targetViewportWidth
                 )
             if (usesWindowLikeBorrow
                 && stableResult != null && stableResult.densityDpi > 0 && metrics != null
@@ -993,6 +1017,12 @@ object ResourcesImplOverrideEngine {
             }
         }
         val display = VirtualDisplayState.get()
+        if (display != null &&
+            abs(metrics.widthPixels - display.widthPx) <= 2 &&
+            abs(metrics.heightPixels - display.heightPx) <= 2
+        ) {
+            return false
+        }
         if (display != null &&
             abs(metrics.widthPixels - display.widthPx) <= 2 &&
             metrics.heightPixels < display.heightPx

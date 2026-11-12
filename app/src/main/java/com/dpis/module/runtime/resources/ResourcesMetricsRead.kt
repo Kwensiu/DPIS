@@ -9,7 +9,6 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.AppProcessDensityProjection
@@ -228,12 +227,17 @@ internal object ResourcesMetricsRead {
         val targetFontFactor = FontScaleOverride.targetFactorForResources(store, packageName)
         val display = VirtualDisplayState.get()
         val observedFontScale = if (config.fontScale > 0f) config.fontScale else 1.0f
-        ResourcesFontScheduler.observeResourcesFontScale(
-            resourceScope,
-            packageName,
-            observedFontScale,
-            targetFontFactor
-        )
+        // Skip font scheduler observe when targetFactor is zero (font=off).
+        // This was already fixed in FontScaleOverride.resolveForResources, but keep
+        // the direct observe path consistent.
+        if (targetFontFactor > 0f) {
+            ResourcesFontScheduler.observeResourcesFontScale(
+                resourceScope,
+                packageName,
+                observedFontScale,
+                targetFontFactor
+            )
+        }
         val fontScale = resolveMetricsFontScale(
             resourceScope,
             packageName,
@@ -242,10 +246,11 @@ internal object ResourcesMetricsRead {
             metricsTargetFontOverrideEnabled
         )
         var targetScaledDensity = DensityOverride.scaledDensityFrom(targetDensityDpi, fontScale)
+
         var metricsChanged =
-            originalDensityDpi != targetDensityDpi || abs(originalDensity - targetDensity) > FontScaleOverride.EPSILON || abs(
-                originalScaledDensity - targetScaledDensity
-            ) > FontScaleOverride.EPSILON
+            originalDensityDpi != targetDensityDpi ||
+                abs(originalDensity - targetDensity) > FontScaleOverride.EPSILON ||
+                abs(originalScaledDensity - targetScaledDensity) > FontScaleOverride.EPSILON
         if (metricsChanged) {
             DensityWriteTrace.instant(
                 "metrics_read_viewport",
@@ -309,10 +314,10 @@ internal object ResourcesMetricsRead {
                     (applied != null && applied.densityDpi > 0)
         targetDensity = DensityOverride.densityFromDpi(targetDensityDpi)
         targetScaledDensity = DensityOverride.scaledDensityFrom(targetDensityDpi, fontScale)
-        metricsChanged = metricsChanged
-                || originalDensityDpi != targetDensityDpi || abs(originalDensity - targetDensity) > FontScaleOverride.EPSILON || abs(
-            originalScaledDensity - targetScaledDensity
-        ) > FontScaleOverride.EPSILON
+        metricsChanged = metricsChanged ||
+                originalDensityDpi != targetDensityDpi ||
+                abs(originalDensity - targetDensity) > FontScaleOverride.EPSILON ||
+                abs(originalScaledDensity - targetScaledDensity) > FontScaleOverride.EPSILON
         if (metricsChanged) {
             DensityWriteTrace.instant(
                 "metrics_read_window",
@@ -414,6 +419,17 @@ internal object ResourcesMetricsRead {
         val originalWidthPixels = metrics.widthPixels
         val originalHeightPixels = metrics.heightPixels
         val targetFontFactor = FontScaleOverride.targetFactorForResources(store, packageName ?: "")
+        // When font is off (targetFactor=0), skip font-only metrics entirely.
+        // This function should not be called when font is disabled, but add an explicit
+        // gate to prevent unnecessary font.metrics.write events (QQ diagnostic 20261113).
+        if (targetFontFactor <= 0f) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "font_off",
+                "source=ResourcesRead(getDisplayMetrics), reason=font_off",
+            )
+            return
+        }
         val expectedFontScale = if (metricsTargetFontOverrideEnabled && targetFontFactor > 0f) {
             targetFontFactor
         } else {
@@ -441,7 +457,9 @@ internal object ResourcesMetricsRead {
             )
             return
         }
-        if (!metricsTargetFontOverrideEnabled) {
+        // Skip font scheduler observe when targetFactor is zero (already checked above, but
+        // keep the observe path consistent with the main apply path).
+        if (!metricsTargetFontOverrideEnabled && targetFontFactor > 0f) {
             ResourcesFontScheduler.observeResourcesFontScale(
                 resourceScope,
                 packageName,

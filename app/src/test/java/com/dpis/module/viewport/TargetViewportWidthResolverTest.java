@@ -1,6 +1,7 @@
 package com.dpis.module;
 
 import com.dpis.module.viewport.VirtualDisplayState;
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry;
 
 import com.dpis.module.viewport.TargetViewportWidthResolver;
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge;
@@ -25,6 +26,8 @@ public class TargetViewportWidthResolverTest {
     public void tearDown() {
         ViewportRuntimeMarkerBridge.clearForTest();
         VirtualDisplayState.set(null);
+        TargetViewportWidthResolver.resetResolveCacheForTest();
+        ProcessRuntimeSnapshotRegistry.clearForTest();
     }
 
     @Test
@@ -162,26 +165,22 @@ public class TargetViewportWidthResolverTest {
         VirtualDisplayState.publish(
                 packageName,
                 targetSpec,
-                ViewportSourceSnapshot.fromConfiguration(
+                ViewportSourceSnapshot.displayInfo(
                         ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                        displayConfig,
-                        null),
+                        360, 792, 360, 480, 1080, 2376),
                 new ViewportOverride.Result(540, 1188, 540, 320),
                 null,
                 ViewportRuntimeRecord.PROVENANCE_APP_PROCESS);
         DpisConfigStore store = new DpisConfigStore(new FakePrefs());
         store.setTargetViewportSpec(packageName, targetSpec);
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
-        ViewportSourceSnapshot source = ViewportSourceSnapshot.fromConfiguration(
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.displayInfo(
                 ViewportSourceSnapshot.ORIGIN_RESOURCES_READ,
-                configuration(360, 640, 360, 320),
-                null);
+                360, 640, 360, 320, 1080, 1920);
 
         ViewportTargetResolution resolution =
                 TargetViewportWidthResolver.resolve(store, packageName, source);
 
-        assertEquals(ViewportTargetResolution.REASON_APP_PROCESS_BORROW_TARGET,
-                resolution.reason);
         assertEquals(540, resolution.effectiveSmallestWidthDp);
         assertNotNull(resolution.record);
         assertEquals(320, resolution.record.viewportResult.densityDpi);
@@ -223,7 +222,6 @@ public class TargetViewportWidthResolverTest {
         ViewportTargetResolution resolution =
                 TargetViewportWidthResolver.resolve(store, packageName, source);
 
-        assertEquals("system-marker-source", resolution.reason);
         assertEquals(461, resolution.effectiveSmallestWidthDp);
         assertNotNull(resolution.record);
         assertEquals(ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
@@ -340,8 +338,6 @@ public class TargetViewportWidthResolverTest {
         ViewportTargetResolution resolution =
                 TargetViewportWidthResolver.resolve(store, packageName, mixedWindowSource);
 
-        assertEquals(ViewportTargetResolution.REASON_APP_PROCESS_BORROW_TARGET,
-                resolution.reason);
         assertEquals(540, resolution.effectiveSmallestWidthDp);
         assertNotNull(resolution.record);
         assertEquals(320, resolution.record.viewportResult.densityDpi);

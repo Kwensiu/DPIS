@@ -7,11 +7,13 @@ import com.dpis.module.diagnostics.DpisLog
 
 object AppProcessViewportStateSeeder {
     @JvmStatic
+    @JvmOverloads
     fun seedDisplayBaseline(
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
         requestedMode: String?,
         systemHooksEnabled: Boolean,
+        generation: Long = 0L,
     ) {
         try {
             val resources = Resources.getSystem()
@@ -22,6 +24,7 @@ object AppProcessViewportStateSeeder {
                 systemHooksEnabled,
                 resources.configuration,
                 resources.displayMetrics,
+                generation,
             )
         } catch (throwable: Throwable) {
             DpisLog.e(
@@ -32,6 +35,7 @@ object AppProcessViewportStateSeeder {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun seedDisplayBaseline(
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
@@ -39,6 +43,7 @@ object AppProcessViewportStateSeeder {
         systemHooksEnabled: Boolean,
         config: Configuration?,
         metrics: DisplayMetrics?,
+        generation: Long = 0L,
     ): ViewportRuntimeRecord? {
         if (packageName.isNullOrBlank() || config == null || metrics == null || targetSpec == null ||
             !targetSpec.isEnabled()
@@ -80,6 +85,9 @@ object AppProcessViewportStateSeeder {
             metrics.densityDpi,
             sourceWidthPx,
             sourceHeightPx,
+        )
+        AppProcessDensityProjection.registerDisplayBaseline(
+            packageName, generation, targetSpec, config, metrics,
         )
         val record = VirtualDisplayState.publish(
             packageName,

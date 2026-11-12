@@ -5,7 +5,11 @@ import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.HookDomainOverride
+import com.dpis.module.hooks.HookExecutionPlanner
+import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.runtime.font.DebugFontOverride
 import com.dpis.module.runtime.probe.RuntimeClock
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,7 +29,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun processSnapshotKeepsViewportRouteStableAfterStoreChanges() {
         val packageName = "com.example.snapshot"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(80000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
         ProcessRuntimeSnapshotRegistry.installLegacy(
@@ -53,9 +59,88 @@ class AppProcessDensityProjectionTest {
     }
 
     @Test
+    fun frozenCompatRouteKeepsOwnerAndTargetAfterStoreChanges() {
+        val packageName = "com.example.frozen-route"
+        val initialTarget = ViewportTargetSpec.relativeScale(80000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setTargetViewportSpec(packageName, initialTarget)
+        }
+        val route = requireNotNull(AppProcessDensityProjection.freezeRoute(store, packageName))
+
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.off())
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+
+        assertTrue(
+            AppProcessDensityProjection.applyConfiguration(
+                config, packageName, store, scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                scopeIdentity = Any(), frozenRoute = route,
+            ),
+        )
+        assertEquals(288, config.smallestScreenWidthDp)
+        assertEquals(600, config.densityDpi)
+    }
+
+    @Test
+    fun confirmedSystemOwnerFailsClosedWhenSystemResultIsMissing() {
+        val packageName = "com.example.system.missing"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        val target = ViewportTargetSpec.relativeScale(80000)
+        store.setTargetViewportSpec(packageName, target)
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+        val plan = HookExecutionPlanner.buildPlan(
+            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName,
+            true,
+            ViewportApplyMode.SYSTEM,
+            true,
+            FontApplyMode.OFF,
+            false,
+            false,
+            HookDomainOverride.automatic(),
+            DebugFontOverride.none(),
+        )
+        ProcessRuntimeSnapshotRegistry.install(
+            packageName,
+            target,
+            null,
+            plan,
+            systemViewportOwned = true,
+        )
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+
+        assertFalse(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
+        assertFalse(AppProcessDensityProjection.applyMetrics(metrics, packageName, store))
+        assertEquals(360, config.smallestScreenWidthDp)
+        assertEquals(480, metrics.densityDpi)
+    }
+
+    @Test
     fun systemServerResultIsNotProjectedAgainWhenMarkerMatches() {
         val packageName = "com.example.system"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         val target = ViewportTargetSpec.relativeScale(80000)
         store.setTargetViewportSpec(packageName, target)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
@@ -95,9 +180,11 @@ class AppProcessDensityProjectionTest {
     }
 
     @Test
-    fun systemOwnedWindowMetricsNormalizeDensityWithoutChangingWindowPixels() {
+    fun systemOwnedWindowMetricsAreNotRewrittenByAppProcess() {
         val packageName = "com.example.system.window"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         val target = ViewportTargetSpec.relativeScale(80000)
         store.setTargetViewportSpec(packageName, target)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
@@ -128,10 +215,10 @@ class AppProcessDensityProjectionTest {
             scaledDensity = 3.6375f
         }
 
-        assertTrue(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.1f))
-        assertEquals(600, metrics.densityDpi)
-        assertEquals(3.75f, metrics.density, 0.001f)
-        assertEquals(4.125f, metrics.scaledDensity, 0.001f)
+        assertFalse(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.1f))
+        assertEquals(582, metrics.densityDpi)
+        assertEquals(3.6375f, metrics.density, 0.001f)
+        assertEquals(3.6375f, metrics.scaledDensity, 0.001f)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2208, metrics.heightPixels)
     }
@@ -139,7 +226,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun disabledViewportDoesNotModifyConfiguration() {
         val packageName = "com.example.off"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.off())
         val config = Configuration().apply {
             screenWidthDp = 360
@@ -156,7 +245,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun invalidMetricsAreRejectedWithoutMutation() {
         val packageName = "com.example.invalid"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
         val metrics = DisplayMetrics().apply {
             widthPixels = 0
@@ -171,9 +262,59 @@ class AppProcessDensityProjectionTest {
     }
 
     @Test
+    fun invalidMetricsDoNotPoisonTheNextValidBaseline() {
+        val packageName = "com.example.invalid.recovery"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
+        }
+        val firstValid = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+        assertTrue(AppProcessDensityProjection.applyMetrics(firstValid, packageName, store))
+        assertEquals(375, firstValid.densityDpi)
+
+        val invalidNan = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = Float.NaN
+            scaledDensity = 3f
+        }
+        assertFalse(AppProcessDensityProjection.applyMetrics(invalidNan, packageName, store))
+        assertEquals(480, invalidNan.densityDpi)
+
+        val invalidZero = DisplayMetrics().apply {
+            widthPixels = 0
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+        assertFalse(AppProcessDensityProjection.applyMetrics(invalidZero, packageName, store))
+
+        val originalSource = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+        assertTrue(AppProcessDensityProjection.applyMetrics(originalSource, packageName, store))
+        assertEquals(375, originalSource.densityDpi)
+        assertEquals(2.34375f, originalSource.density, 0.001f)
+    }
+
+    @Test
     fun explicitFontScaleWinsOverIncomingMetricsRatio() {
         val packageName = "com.example.font"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
         val metrics = DisplayMetrics().apply {
             widthPixels = 1080
@@ -190,7 +331,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun projectionUpdatesFontScaledDensityWhenViewportDensityAlreadyMatches() {
         val packageName = "com.example.font.same-density"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.absoluteDp(360))
         val metrics = DisplayMetrics().apply {
             widthPixels = 1080
@@ -216,7 +359,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun projectionIsIdempotentWhenTheSameMetricsObjectIsReadAgain() {
         val packageName = "com.example.target"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
         val metrics = DisplayMetrics().apply {
             widthPixels = 1080
@@ -236,7 +381,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun projectsAbsoluteWidthUsingTheSameDensityBoundary() {
         val packageName = "com.example.target"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.absoluteDp(540))
         val metrics = DisplayMetrics().apply {
             widthPixels = 1080
@@ -255,7 +402,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun projectsRelativeScaleWithoutChangingPhysicalPixels() {
         val packageName = "com.example.target"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
 
         val config = Configuration().apply {
@@ -287,7 +436,9 @@ class AppProcessDensityProjectionTest {
     @Test
     fun compatViewportDensityAndResolvedFontScaleComposeInDisplayMetrics() {
         val packageName = "com.example.cross.feature.compat"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
         val config = Configuration().apply {
@@ -320,9 +471,11 @@ class AppProcessDensityProjectionTest {
      * Feeding a previous projection back as the next source caused the observed QQ density ladder.
      */
     @Test
-    fun reapplyingRelativeScaleToItsOwnConfigurationOutputIsIdempotent() {
+    fun changingStoreTargetDoesNotSwitchFrozenFallbackRoute() {
         val packageName = "com.example.reapply"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
 
@@ -341,14 +494,16 @@ class AppProcessDensityProjectionTest {
 
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
         assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
-        assertEquals(432, config.smallestScreenWidthDp)
-        assertEquals(400, config.densityDpi)
+        assertEquals(428, config.smallestScreenWidthDp)
+        assertEquals(404, config.densityDpi)
     }
 
     @Test
     fun newConfigurationBaselineIsProjectedWithoutReusingOldDpValues() {
         val packageName = "com.example.new-baseline"
-        val store = DpisConfigStore(FakePrefs())
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
 
@@ -375,7 +530,7 @@ class AppProcessDensityProjectionTest {
     }
 
     @Test
-    fun projectedConfigurationWithNewWindowGeometryKeepsOriginalDensityBaseline() {
+    fun projectedConfigurationWithNewWindowGeometryIsRejectedAsUnknownSource() {
         val packageName = "com.example.projected-window"
         val store = DpisConfigStore(FakePrefs()).also {
             it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
@@ -395,16 +550,16 @@ class AppProcessDensityProjectionTest {
         }
 
         assertTrue(AppProcessDensityProjection.applyConfiguration(initial, packageName, store))
-        assertTrue(AppProcessDensityProjection.applyConfiguration(resizedAtProjectedDensity, packageName, store))
+        assertFalse(AppProcessDensityProjection.applyConfiguration(resizedAtProjectedDensity, packageName, store))
 
         assertEquals(428, initial.smallestScreenWidthDp)
         assertEquals(404, initial.densityDpi)
-        assertEquals(381, resizedAtProjectedDensity.smallestScreenWidthDp)
-        assertEquals(403, resizedAtProjectedDensity.densityDpi)
+        assertEquals(380, resizedAtProjectedDensity.smallestScreenWidthDp)
+        assertEquals(404, resizedAtProjectedDensity.densityDpi)
     }
 
     @Test
-    fun relativeMetricsReuseSourceBaselineAndRecomputeForNewPixelGeometry() {
+    fun projectedMetricsWithNewPixelGeometryAreRejectedAsUnknownSource() {
         val packageName = "com.example.metrics-baseline"
         val store = DpisConfigStore(FakePrefs()).also {
             it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
@@ -430,7 +585,7 @@ class AppProcessDensityProjectionTest {
             density = 404 / 160f
             scaledDensity = density
         }
-        assertTrue(AppProcessDensityProjection.applyMetrics(resizedMetrics, packageName, store))
-        assertEquals(403, resizedMetrics.densityDpi)
+        assertFalse(AppProcessDensityProjection.applyMetrics(resizedMetrics, packageName, store))
+        assertEquals(404, resizedMetrics.densityDpi)
     }
 }

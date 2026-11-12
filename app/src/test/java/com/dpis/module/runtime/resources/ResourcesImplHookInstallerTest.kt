@@ -9,6 +9,7 @@ import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverride
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverrideForTest
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.shouldPublishResourcesImplResultForTest
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
@@ -46,6 +47,7 @@ class ResourcesImplHookInstallerTest {
         VirtualDisplayState.set(null)
         ViewportRuntimeMarkerBridge.clearForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     @Test

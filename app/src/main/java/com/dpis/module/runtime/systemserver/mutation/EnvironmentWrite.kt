@@ -6,12 +6,15 @@ import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.runtime.font.HyperOsFlutterFontBridge
 import com.dpis.module.runtime.systemserver.HookInstaller
 import com.dpis.module.runtime.systemserver.MutationPolicy
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.systemserver.hook.EntryRoute
 import com.dpis.module.runtime.systemserver.reflection.Reflection
 import com.dpis.module.runtime.systemserver.selection.ConfigSelection
 import com.dpis.module.runtime.window.WindowFrameOverride
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.diagnostics.ViewportAuditObservation
+import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
 
 /**
  * Writes a resolved viewport, and launch-only font scale, onto system_server
@@ -43,18 +46,50 @@ object EnvironmentWrite {
         userId: Int,
     ): Boolean {
         var changed = false
+        var viewportChanged = false
         // Field baseline is owned by MutationPolicy.shouldApplyMutationField.
         // VIEWPORT uses a marker-gated baseline model and can be applied
         // across multiple lifecycle entries; FONT_SCALE is launch-only here
         // because changing Configuration.fontScale during later config dispatch
         // can produce CONFIG_FONT_SCALE relaunches.
+        val auditScope = when {
+            EntryRoute.isDisplayContentConfig(entryName) ||
+                EntryRoute.isConfigDispatch(entryName) ||
+                EntryRoute.isLaunchActivityItem(entryName) -> ViewportRuntimeAudit.SCOPE_DISPLAY
+            EntryRoute.isRelayoutDispatch(entryName) ||
+                EntryRoute.isDisplayPolicyLayout(entryName) -> ViewportRuntimeAudit.SCOPE_WINDOW
+            else -> ViewportRuntimeAudit.SCOPE_UNKNOWN
+        }
         val applyViewport = environment != null &&
-                MutationPolicy.shouldApplyMutationField(
-                    entryName, MutationField.VIEWPORT,
-                ) &&
-                ConfigSelection.hasSystemServerViewportOverride(config)
-        if (configuration != null && applyViewport) {
-            changed = changed or applyConfiguration(configuration, environment)
+            auditScope != ViewportRuntimeAudit.SCOPE_UNKNOWN &&
+            MutationPolicy.shouldApplyMutationField(
+                entryName, MutationField.VIEWPORT,
+            ) &&
+            ConfigSelection.hasSystemServerViewportOverride(config)
+        val applyDisplayViewport = applyViewport &&
+            auditScope == ViewportRuntimeAudit.SCOPE_DISPLAY
+        val auditSourceSignature = configuration?.let {
+            ViewportRuntimeAudit.signature(
+                it.screenWidthDp,
+                it.screenHeightDp,
+                it.smallestScreenWidthDp,
+                it.densityDpi,
+                auditScope,
+            )
+        } ?: environment?.let {
+            ViewportRuntimeAudit.signature(
+                it.widthDp,
+                it.heightDp,
+                it.smallestWidthDp,
+                it.densityDpi,
+                auditScope,
+            )
+        }
+        val effectStart = if (applyViewport) ViewportRuntimeAudit.startTiming() else null
+        if (configuration != null && applyDisplayViewport) {
+            val configurationChanged = applyConfiguration(configuration, environment)
+            viewportChanged = viewportChanged or configurationChanged
+            changed = changed or configurationChanged
         }
         if (configuration != null &&
             MutationPolicy.shouldApplyMutationField(
@@ -68,10 +103,53 @@ object EnvironmentWrite {
             changed = changed or fontChanged
         }
         if (applyViewport && shouldApplyFrame(entryName) && frame != null) {
-            changed = changed or applyFrame(frame, environment.widthPx, environment.heightPx)
+            val frameChanged = applyFrame(frame, environment.widthPx, environment.heightPx)
+            viewportChanged = viewportChanged or frameChanged
+            changed = changed or frameChanged
         }
-        if (applyViewport && shouldApplyDisplayInfo(entryName) && displayInfo != null) {
-            changed = changed or applyDisplayInfo(displayInfo, environment)
+        if (applyDisplayViewport && shouldApplyDisplayInfo(entryName) && displayInfo != null) {
+            val displayInfoChanged = applyDisplayInfo(displayInfo, environment)
+            viewportChanged = viewportChanged or displayInfoChanged
+            changed = changed or displayInfoChanged
+        }
+        val effectTiming = ViewportRuntimeAudit.finishTiming(effectStart)
+        if (applyViewport && auditSourceSignature != null) {
+            val actualSignature = configuration?.let {
+                ViewportRuntimeAudit.signature(
+                    it.screenWidthDp,
+                    it.screenHeightDp,
+                    it.smallestScreenWidthDp,
+                    it.densityDpi,
+                    auditScope,
+                )
+            } ?: ViewportRuntimeAudit.signature(
+                environment.widthDp,
+                environment.heightDp,
+                environment.smallestWidthDp,
+                environment.densityDpi,
+                auditScope,
+            )
+            ViewportRuntimeAudit.observeIfActive {
+                ViewportAuditObservation(
+                    packageName = config?.packageName.orEmpty(),
+                    generation = 0L,
+                    owner = RuntimeOwner.SYSTEM_SERVER,
+                    actor = RuntimeOwner.SYSTEM_SERVER,
+                    scope = auditScope,
+                    sourceSignature = auditSourceSignature,
+                    inputSignature = auditSourceSignature,
+                    expectedSignature = ViewportRuntimeAudit.signature(
+                        environment.widthDp,
+                        environment.heightDp,
+                        environment.smallestWidthDp,
+                        environment.densityDpi,
+                        auditScope,
+                    ),
+                    actualSignature = actualSignature,
+                    writes = viewportChanged,
+                     timing = effectTiming,
+                )
+            }
         }
         return changed
     }
@@ -115,7 +193,7 @@ object EnvironmentWrite {
                 environment.heightDp,
                 environment.smallestWidthDp,
                 environment.densityDpi,
-            ),
+            )
         )
         return true
     }

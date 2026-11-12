@@ -106,7 +106,11 @@ object ProcessRuntimeSnapshotRegistry {
         val snapshot = ProcessRuntimeSnapshot(
             packageName = packageName,
             generation = nextGeneration.incrementAndGet(),
-            viewport = viewportDecision(viewportMode, targetSpec, false),
+            viewport = viewportDecision(
+                viewportMode,
+                targetSpec,
+                viewportMode == ViewportApplyMode.SYSTEM,
+            ),
             font = fontDecision(
                 fontMode,
                 targetFontPercent,

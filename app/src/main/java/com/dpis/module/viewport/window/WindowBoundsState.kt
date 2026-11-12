@@ -85,7 +85,7 @@ object WindowBoundsState {
         if (hadActiveWindow) {
             return false
         }
-        return originExceedsStoredDisplay(bounds)
+        return originExceedsStoredDisplay(packageName, bounds)
     }
 
     @JvmStatic
@@ -104,7 +104,7 @@ object WindowBoundsState {
         metricsSource: Any?,
     ) {
         if (packageName.isNullOrBlank() || right <= left || bottom <= top) return
-        val display = VirtualDisplayState.get()
+        val display = VirtualDisplayState.getForPackage(packageName)
         val bounds = PhysicalBounds(right - left, bottom - top)
         val state = states.getOrPut(packageName) { PackageState() }
         val displayBounds = display?.let { PhysicalBounds(it.widthPx, it.heightPx) }
@@ -184,7 +184,7 @@ object WindowBoundsState {
         // configuration belongs to a window rather than a new display.
         val state = states[packageName] ?: return false
         val window = state.activeWindow ?: return false
-        val display = state.displayBaseline ?: VirtualDisplayState.get()?.let {
+        val display = state.displayBaseline ?: VirtualDisplayState.getForPackage(packageName)?.let {
             PhysicalBounds(it.widthPx, it.heightPx)
         } ?: return true
         if (display.width <= 0 || display.height <= 0) return true
@@ -229,7 +229,7 @@ object WindowBoundsState {
         if (state?.fullscreenStreak ?: 0 > 0 && state?.activeWindow != null) {
             return false
         }
-        val display = state?.displayBaseline ?: VirtualDisplayState.get()?.let {
+        val display = state?.displayBaseline ?: VirtualDisplayState.getForPackage(packageName)?.let {
             PhysicalBounds(it.widthPx, it.heightPx)
         } ?: return false
         val width = round(config.screenWidthDp * (config.densityDpi / 160f)).toInt()
@@ -320,11 +320,11 @@ object WindowBoundsState {
         resetForHotReload()
     }
 
-    private fun originExceedsStoredDisplay(bounds: Rect): Boolean {
+    private fun originExceedsStoredDisplay(packageName: String?, bounds: Rect): Boolean {
         if (bounds.left != 0 || bounds.top != 0) {
             return false
         }
-        val display = VirtualDisplayState.get() ?: return false
+        val display = VirtualDisplayState.getForPackage(packageName) ?: return false
         val width = bounds.right - bounds.left
         val height = bounds.bottom - bounds.top
         if (display.widthPx <= 0 || display.heightPx <= 0 || width <= 0 || height <= 0) {
@@ -338,7 +338,7 @@ object WindowBoundsState {
         if (width <= 0 || height <= 0) return false
         val baseline = synchronized(this) { states[packageName]?.displayBaseline }
         if (baseline != null && matchesDisplay(width, height, baseline)) return true
-        return matchesDisplayPixels(width, height)
+        return matchesDisplayPixelsForPackage(packageName, width, height)
     }
 
     /**
@@ -357,6 +357,12 @@ object WindowBoundsState {
         return !matchesDisplayPixels(packageName, width, height)
     }
 
+    private fun matchesDisplayPixelsForPackage(packageName: String?, width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0) return false
+        val display = displayPixels(packageName) ?: return false
+        return matchesDisplay(width, height, display)
+    }
+
     /** True when these pixels are the stored display, within one pixel. */
     @JvmStatic
     fun matchesDisplayPixels(width: Int, height: Int): Boolean {
@@ -365,8 +371,12 @@ object WindowBoundsState {
         return matchesDisplay(width, height, display)
     }
 
-    private fun displayPixels(): PhysicalBounds? {
-        val display = VirtualDisplayState.get() ?: return null
+    private fun displayPixels(packageName: String? = null): PhysicalBounds? {
+        val display = if (packageName.isNullOrBlank()) {
+            VirtualDisplayState.get()
+        } else {
+            VirtualDisplayState.getForPackage(packageName)
+        } ?: return null
         if (display.widthPx <= 0 || display.heightPx <= 0) return null
         return PhysicalBounds(display.widthPx, display.heightPx)
     }

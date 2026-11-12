@@ -1,7 +1,9 @@
 package com.dpis.module.viewport
 
 import android.content.res.Resources
+import android.util.DisplayMetrics
 import com.dpis.module.diagnostics.DensityWriteTrace
+import com.dpis.module.viewport.ViewportSourceSnapshot
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
@@ -10,6 +12,33 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Reuses a resolved display-metrics read while the resource configuration is unchanged. */
 object ResourcesMetricsReadReuse {
     const val REUSE_TTL_NANOS: Long = 1_000_000_000L
+
+    internal fun isValidViewportSource(metrics: DisplayMetrics): Boolean =
+        isValidViewportSource(
+            metrics.densityDpi,
+            metrics.density.toBits(),
+            metrics.scaledDensity.toBits(),
+            metrics.widthPixels,
+            metrics.heightPixels,
+        )
+
+    internal fun isValidViewportSource(
+        densityDpi: Int,
+        densityBits: Int,
+        scaledDensityBits: Int,
+        widthPx: Int,
+        heightPx: Int,
+    ): Boolean {
+        val density = Float.fromBits(densityBits)
+        val scaledDensity = Float.fromBits(scaledDensityBits)
+        return widthPx > 0 &&
+            heightPx > 0 &&
+            densityDpi > 0 &&
+            density.isFinite() &&
+            density > 0f &&
+            scaledDensity.isFinite() &&
+            scaledDensity > 0f
+    }
 
     internal enum class CacheMissReason {
         FIRST_SCOPE,
@@ -38,7 +67,7 @@ object ResourcesMetricsReadReuse {
             CacheMissReason.GENERATION_CHANGED -> "generation_changed"
             CacheMissReason.CONFIG_CHANGED -> "config_changed"
             CacheMissReason.TTL_EXPIRED -> "ttl_expired"
-            CacheMissReason.OTHER -> if (decision.missDetail == "source_changed") {
+            CacheMissReason.OTHER -> if (decision.missDetail?.startsWith("source_") == true) {
                 "source_changed"
             } else {
                 "other"
@@ -62,6 +91,7 @@ object ResourcesMetricsReadReuse {
         configurationWidthDp: Int = 0,
         configurationHeightDp: Int = 0,
         configurationSmallestWidthDp: Int = 0,
+        viewportScope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ): Boolean {
         return displayMetricsDecision(
             scope,
@@ -74,6 +104,7 @@ object ResourcesMetricsReadReuse {
             configurationWidthDp,
             configurationHeightDp,
             configurationSmallestWidthDp,
+            viewportScope,
         ).hit
     }
 
@@ -89,7 +120,11 @@ object ResourcesMetricsReadReuse {
         configurationWidthDp: Int = 0,
         configurationHeightDp: Int = 0,
         configurationSmallestWidthDp: Int = 0,
+        viewportScope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ): DisplayMetricsDecision {
+        if (viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) {
+            return DisplayMetricsDecision(false, missReason = CacheMissReason.OTHER, missDetail = "unknown_scope")
+        }
         val signature = configurationSignature(scope)
         val effectiveWidthDp = if (configurationWidthDp != 0) configurationWidthDp else signature.first
         val effectiveHeightDp = if (configurationHeightDp != 0) configurationHeightDp else signature.second
@@ -100,6 +135,7 @@ object ResourcesMetricsReadReuse {
         }
         val localEntry = lastEntry.get()
         if (localEntry != null && localEntry.scope.get() === scope &&
+            localEntry.viewportScope == viewportScope &&
             matchesEntry(
                 localEntry,
                 densityDpi,
@@ -126,6 +162,7 @@ object ResourcesMetricsReadReuse {
         val missReason = when {
             scope == null -> CacheMissReason.OTHER
             entry == null -> CacheMissReason.FIRST_SCOPE
+            entry.viewportScope != viewportScope -> CacheMissReason.CONFIG_CHANGED
             nowNanos - entry.rememberedAtNanos >= REUSE_TTL_NANOS -> CacheMissReason.TTL_EXPIRED
             entry.generation != generation.get() -> CacheMissReason.GENERATION_CHANGED
             !matchesConfiguration(
@@ -170,7 +207,16 @@ object ResourcesMetricsReadReuse {
                 hit = false,
                 missReason = missReason,
                 missDetail = if (missReason == CacheMissReason.OTHER) {
-                    "source_changed"
+                    entry?.let { cached ->
+                        sourceMissDetail(
+                            cached,
+                            densityDpi,
+                            densityBits,
+                            scaledDensityBits,
+                            widthPx,
+                            heightPx,
+                        )
+                    } ?: "source_changed"
                 } else {
                     null
                 },
@@ -197,8 +243,20 @@ object ResourcesMetricsReadReuse {
         heightPx: Int,
         metrics: android.util.DisplayMetrics,
         nowNanos: Long,
+        viewportScope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ): Boolean {
-        val entry = freshEntry(scope, nowNanos) ?: return false
+        if (viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) return false
+        if (!isValidViewportSource(
+                densityDpi,
+                densityBits,
+                scaledDensityBits,
+                widthPx,
+                heightPx,
+            )
+        ) {
+            return false
+        }
+        val entry = freshEntry(scope, nowNanos)?.takeIf { it.viewportScope == viewportScope } ?: return false
         val signature = configurationSignature(scope)
         if (!matchesConfiguration(entry, signature.first, signature.second, signature.third) ||
             !matchesSource(entry, densityDpi, densityBits, scaledDensityBits, widthPx, heightPx)
@@ -229,8 +287,15 @@ object ResourcesMetricsReadReuse {
         sourceScaledDensityBits: Int? = null,
         sourceWidthPx: Int? = null,
         sourceHeightPx: Int? = null,
+        allowSourceDrift: Boolean = false,
+        viewportScope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ): Boolean {
-        val entry = freshEntry(scope, nowNanos) ?: return false
+        if (viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) return false
+        val entry = freshEntry(
+            scope,
+            nowNanos,
+            ignoreTtl = false,
+        )?.takeIf { it.viewportScope == viewportScope } ?: return false
         if (!matchesConfiguration(
                 entry,
                 configurationWidthDp,
@@ -280,8 +345,9 @@ object ResourcesMetricsReadReuse {
         sourceScaledDensityBits: Int = scaledDensityBits,
         sourceWidthPx: Int = widthPx,
         sourceHeightPx: Int = heightPx,
+        viewportScope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ) {
-        if (scope == null) return
+        if (scope == null || viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) return
         val signature = configurationSignature(scope)
         val entry = Entry(
             scope = WeakReference(scope),
@@ -304,6 +370,7 @@ object ResourcesMetricsReadReuse {
             },
             rememberedAtNanos = nowNanos,
             generation = generation.get(),
+            viewportScope = viewportScope,
         )
         entries[scope] = entry
         lastEntry.set(entry)
@@ -338,21 +405,25 @@ object ResourcesMetricsReadReuse {
         )
     }
 
-    private fun freshEntry(scope: Any?, nowNanos: Long): Entry? {
+    private fun freshEntry(
+        scope: Any?,
+        nowNanos: Long,
+        ignoreTtl: Boolean = false,
+    ): Entry? {
         if (scope == null) return null
         val entry = entries[scope] ?: return null
-        if (!isFresh(entry, nowNanos)) {
-            val expired = nowNanos - entry.rememberedAtNanos >= REUSE_TTL_NANOS
-            val generationMismatch = entry.generation != generation.get()
-            if (expired) {
-                com.dpis.module.diagnostics.RuntimeHotPathEvents.countRoute(
-                    "viewport.metrics.cache",
-                    "apply_cache_ttl_expired",
-                )
-            } else if (generationMismatch) {
+        val expired = nowNanos - entry.rememberedAtNanos >= REUSE_TTL_NANOS
+        val generationMismatch = entry.generation != generation.get()
+        if (generationMismatch || (expired && !ignoreTtl)) {
+            if (generationMismatch) {
                 com.dpis.module.diagnostics.RuntimeHotPathEvents.countRoute(
                     "viewport.metrics.cache",
                     "apply_cache_generation_mismatch",
+                )
+            } else if (expired) {
+                com.dpis.module.diagnostics.RuntimeHotPathEvents.countRoute(
+                    "viewport.metrics.cache",
+                    "apply_cache_ttl_expired",
                 )
             }
             return null
@@ -360,6 +431,23 @@ object ResourcesMetricsReadReuse {
         return entry
     }
 
+
+    private fun sourceMissDetail(
+        entry: Entry,
+        densityDpi: Int,
+        densityBits: Int,
+        scaledDensityBits: Int,
+        widthPx: Int,
+        heightPx: Int,
+    ): String = when {
+        entry.sourceWidthPx != widthPx || entry.sourceHeightPx != heightPx ->
+            "source_geometry_changed"
+        entry.sourceDensityDpi != densityDpi || entry.sourceDensityBits != densityBits ->
+            "source_density_changed"
+        entry.sourceScaledDensityBits != scaledDensityBits ->
+            "source_scaled_density_changed"
+        else -> "source_changed"
+    }
 
     private fun matchesSource(
         entry: Entry,
@@ -425,5 +513,6 @@ object ResourcesMetricsReadReuse {
         val configurationSmallestWidthDp: Int,
         val rememberedAtNanos: Long,
         val generation: Int,
+        val viewportScope: String,
     )
 }

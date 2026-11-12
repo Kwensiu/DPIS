@@ -5,6 +5,8 @@ import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -28,6 +30,7 @@ class ResourcesImplRouteScenarioTest {
         VirtualDisplayState.set(null)
         ViewportRuntimeMarkerBridge.clearForTest()
         WindowBoundsState.clearForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     @After
@@ -35,6 +38,7 @@ class ResourcesImplRouteScenarioTest {
         VirtualDisplayState.set(null)
         ViewportRuntimeMarkerBridge.clearForTest()
         WindowBoundsState.clearForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     @Test
@@ -58,6 +62,32 @@ class ResourcesImplRouteScenarioTest {
         assertEquals(580, metrics.densityDpi)
         assertEquals(2208, metrics.heightPixels)
         assertEquals(1.1f, config.fontScale, 0.0001f)
+    }
+
+    @Test
+    fun frozenCompatOwnerSurvivesStoreModeChanges() {
+        val target = ViewportTargetSpec.relativeScale(80000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName, target, ViewportApplyMode.COMPAT, null, FontApplyMode.OFF, true, true,
+        )
+
+        val firstConfig = configuration(360, 792, 360, 480, 1.0f)
+        val firstMetrics = metrics(1080, 2376, 480, 1.0f)
+        ResourcesImplHookInstaller.applyDensityOverride(packageName, firstConfig, firstMetrics, store)
+        assertEquals(288, firstConfig.smallestScreenWidthDp)
+        assertEquals(600, firstConfig.densityDpi)
+
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+        val secondConfig = configuration(360, 792, 360, 480, 1.0f)
+        val secondMetrics = metrics(1080, 2376, 480, 1.0f)
+        ResourcesImplHookInstaller.applyDensityOverride(packageName, secondConfig, secondMetrics, store)
+        assertEquals(288, secondConfig.smallestScreenWidthDp)
+        assertEquals(600, secondConfig.densityDpi)
+        assertEquals(600, secondMetrics.densityDpi)
     }
 
     @Test
@@ -130,7 +160,15 @@ class ResourcesImplRouteScenarioTest {
             it.setTargetFontScalePercent(packageName, 110)
             it.setTargetFontApplyMode(packageName, FontApplyMode.SYSTEM_EMULATION)
         }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName, target, ViewportApplyMode.SYSTEM, 110, FontApplyMode.SYSTEM_EMULATION, true, true,
+        )
+        assertEquals(
+            RuntimeOwner.SYSTEM_SERVER,
+            ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport?.owner,
+        )
         publishSystemResult(packageName, target)
+        assertEquals(288, VirtualDisplayState.getForPackage(packageName)?.smallestWidthDp)
         WindowBoundsState.record(packageName, 0, 0, 1080, 2376)
         WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
 

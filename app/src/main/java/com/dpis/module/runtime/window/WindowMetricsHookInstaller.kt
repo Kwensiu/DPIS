@@ -96,7 +96,7 @@ object WindowMetricsHookInstaller {
                     )
                     return@Hooker result
                 }
-                val override = VirtualDisplayState.get()
+                val override = VirtualDisplayState.getForPackage(packageName)
                 if (override == null) {
                     recordSkipAtMostEvery(
                         packageName,

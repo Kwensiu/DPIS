@@ -271,6 +271,24 @@ object VirtualDisplayState {
 
     @JvmStatic
     fun getStableTargetResult(
+        packageName: String?,
+        sourceSmallestWidthDp: Int,
+        targetWidthDp: Int?,
+    ): VirtualDisplayOverride.Result? {
+        if (packageName.isNullOrBlank() || targetWidthDp == null || targetWidthDp <= 0 ||
+            sourceSmallestWidthDp != targetWidthDp
+        ) return null
+        synchronized(records) {
+            return records.values.lastOrNull { record ->
+                record.packageName == packageName &&
+                    record.displayScoped() &&
+                    record.effectiveSmallestWidthDp == targetWidthDp
+            }?.virtualDisplayResult
+        }
+    }
+
+    @JvmStatic
+    fun getStableTargetResult(
         sourceSmallestWidthDp: Int,
         targetWidthDp: Int?,
     ): VirtualDisplayOverride.Result? {
@@ -304,6 +322,17 @@ object VirtualDisplayState {
 
     @JvmStatic
     fun get(): VirtualDisplayOverride.Result? = current
+
+    /** Returns only a display-scoped result owned by the requested package. */
+    @JvmStatic
+    fun getForPackage(packageName: String?): VirtualDisplayOverride.Result? {
+        if (packageName.isNullOrBlank()) return null
+        synchronized(records) {
+            return records.values.lastOrNull { record ->
+                record.packageName == packageName && record.displayScoped()
+            }?.virtualDisplayResult
+        }
+    }
     @JvmStatic
     fun currentIsSystemServerOwned(): Boolean =
         currentProvenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER

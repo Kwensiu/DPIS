@@ -1,14 +1,24 @@
 package com.dpis.module.diagnostics
 
 import com.dpis.module.BuildConfig
+import com.dpis.module.diagnostics.LsposedTimelineParser.sortTimelineEvents
 import com.dpis.module.appconfig.AppConfigInput
 import com.dpis.module.diagnostics.device.TransportSelfTest
 import com.dpis.module.diagnostics.ProcessPerformanceParser.ProcessSummary
 import com.dpis.module.root.RootAccessProbe
+import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportTargetSpec
 import java.util.LinkedHashMap
 
 internal object DiagnosticReportText {
+    private val VIEWPORT_AUDIT_VIOLATIONS = setOf(
+        "COMPOUNDED_PROJECTION",
+        "MISSING_PROJECTION",
+        "OWNER_CONFLICT",
+        "SCOPE_MISMATCH",
+        "SHADOW_MISMATCH",
+    )
+
     fun build(result: Coordinator.Result?, runtimeEvents: List<String>?): String {
         if (result?.request == null) {
             return ""
@@ -72,6 +82,9 @@ internal object DiagnosticReportText {
             .append(request.previewFromGlobalPrefill)
             .append('\n')
         builder.append("viewport: ").append(formatViewport(request)).append('\n')
+        builder.append("viewportEffectiveMode: ")
+            .append(EffectiveModeResolver.resolveViewportMode(request.viewportApplyMode, result.systemHooksEnabled))
+            .append('\n')
         builder.append("font: ").append(formatFont(request)).append('\n')
         builder.append("viewportHandlingEnabled: ")
             .append(result.viewportHandlingEnabled)
@@ -269,6 +282,16 @@ internal object DiagnosticReportText {
             }
             wroteLine = true
         }
+        if (stats.viewportAuditCountersByProcess.isNotEmpty()) {
+            builder.append("viewportAuditCounters: ")
+                .append(joinViewportAuditCounters(stats.viewportAuditCountersByProcess))
+                .append('\n')
+            val violations = viewportAuditViolations(stats.viewportAuditCountersByProcess)
+            builder.append("viewportAuditViolations: ")
+                .append(if (violations.isEmpty()) "none" else joinViewportAuditCounters(violations))
+                .append('\n')
+            wroteLine = true
+        }
         if (!wroteLine) {
             builder.append("none observed\n")
         }
@@ -461,6 +484,26 @@ internal object DiagnosticReportText {
         builder.append("note: ").append(note).append("\n\n")
     }
 
+    private fun joinViewportAuditCounters(
+        countersByProcess: Map<String, Map<String, Long>>,
+    ): String {
+        return countersByProcess.entries
+            .sortedBy { it.key }
+            .joinToString("; ") { (process, counters) ->
+                process + "{" + joinCounts(counters.toSortedMap()) + "}"
+            }
+    }
+
+    private fun viewportAuditViolations(
+        countersByProcess: Map<String, Map<String, Long>>,
+    ): Map<String, Map<String, Long>> {
+        return countersByProcess.mapValues { (_, counters) ->
+            counters.filter { (kind, count) ->
+                kind in VIEWPORT_AUDIT_VIOLATIONS && count > 0L
+            }
+        }.filterValues { it.isNotEmpty() }
+    }
+
     private fun joinCounts(counts: Map<String, Long>): String {
         val entries = ArrayList(counts.entries)
         entries.sortWith(
@@ -550,6 +593,7 @@ internal object DiagnosticReportText {
         val peakSecondCount: Int,
         val maxDurationMs: Long,
         val maxDurationEvent: String,
+        val viewportAuditCountersByProcess: Map<String, Map<String, Long>>,
     ) {
         fun sortedSecondBuckets(): List<Map.Entry<String, Int>> {
             val ordered = ArrayList(secondBuckets.entries)
@@ -575,7 +619,11 @@ internal object DiagnosticReportText {
                 var peakSecondCount = 0
                 var maxDurationMs = -1L
                 var maxDurationEvent = ""
-                for (event in events.orEmpty()) {
+                val orderedEvents = ArrayList<String?>(events.orEmpty())
+                sortTimelineEvents(orderedEvents)
+                val viewportAuditCountersByProcess = LinkedHashMap<String, MutableMap<String, Long>>()
+                for (nullableEvent in orderedEvents) {
+                    val event = nullableEvent ?: continue
                     val prefix = timePrefix(event)
                     if (firstEventTime.isEmpty() && prefix.isNotEmpty()) {
                         firstEventTime = prefix
@@ -620,6 +668,7 @@ internal object DiagnosticReportText {
                             sampleAnomalies.add(event)
                         }
                     }
+                    collectViewportAuditCounters(event, viewportAuditCountersByProcess)
                     val durationMs = extractDurationMs(event)
                     if (durationMs > maxDurationMs) {
                         maxDurationMs = durationMs
@@ -627,7 +676,7 @@ internal object DiagnosticReportText {
                     }
                 }
                 return RuntimeStats(
-                    events?.size ?: 0,
+                    orderedEvents.size,
                     runtimeEventCount,
                     firstEventTime,
                     lastEventTime,
@@ -642,7 +691,66 @@ internal object DiagnosticReportText {
                     peakSecondCount,
                     maxDurationMs,
                     maxDurationEvent,
+                    viewportAuditCountersByProcess,
                 )
+            }
+
+            private fun collectViewportAuditCounters(
+                event: String?,
+                countersByProcess: MutableMap<String, MutableMap<String, Long>>,
+            ) {
+                if (fieldValue(event, "category") != "performance" ||
+                    fieldValue(event, "stage") != "aggregate"
+                ) {
+                    return
+                }
+                val message = messageValue(event)
+                val counterText = delimitedField(message, "counters")
+                if (counterText.isBlank()) {
+                    return
+                }
+                val process = delimitedField(message, "process").ifBlank { "unknown" }
+                val pid = delimitedField(message, "pid").ifBlank { "unknown" }
+                val processKey = process + "|pid=" + pid
+                val counters = countersByProcess.getOrPut(processKey) { LinkedHashMap() }
+                for (entry in counterText.split('|')) {
+                    val separator = entry.lastIndexOf(':')
+                    if (separator <= 0) {
+                        continue
+                    }
+                    val key = entry.substring(0, separator)
+                    if (!key.startsWith("viewport_audit/")) {
+                        continue
+                    }
+                    val count = entry.substring(separator + 1).toLongOrNull() ?: continue
+                    counters[key.removePrefix("viewport_audit/")] = count
+                }
+            }
+
+            private fun messageValue(event: String?): String {
+                if (event.isNullOrBlank()) {
+                    return ""
+                }
+                val marker = "message="
+                val start = event.indexOf(marker)
+                return if (start >= 0) event.substring(start + marker.length).trim() else ""
+            }
+
+            private fun delimitedField(value: String, key: String): String {
+                val marker = "$key="
+                val start = value.indexOf(marker)
+                if (start < 0) {
+                    return ""
+                }
+                val valueStart = start + marker.length
+                var end = value.length
+                for (delimiter in charArrayOf(',', ';', ' ')) {
+                    val candidate = value.indexOf(delimiter, valueStart)
+                    if (candidate >= 0) {
+                        end = minOf(end, candidate)
+                    }
+                }
+                return value.substring(valueStart, end).trim()
             }
 
             private fun increment(counts: MutableMap<String, Int>, key: String?): Int {

@@ -7,6 +7,7 @@ import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.systemserver.diagnostics.HookLog
 import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.PerAppDisplayOverrideCalculator
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -14,6 +15,8 @@ import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.window.WindowScopeKind
 import com.dpis.module.viewport.window.WindowScopeResolver
+import com.dpis.module.viewport.diagnostics.ViewportAuditObservation
+import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -315,6 +318,25 @@ object RelativeViewport {
             null,
             actualWindowBounds,
         )
+        val scope = if (windowScoped && !displaySizedWindow) {
+            ViewportSourceSnapshot.SCOPE_WINDOW
+        } else {
+            ViewportSourceSnapshot.SCOPE_DISPLAY
+        }
+        val sourceSignature = ViewportRuntimeMarkerBridge.configurationSignature(
+            source.screenWidthDp,
+            source.screenHeightDp,
+            source.smallestScreenWidthDp,
+            source.densityDpi,
+            scope,
+        )
+        val targetSignature = ViewportRuntimeMarkerBridge.configurationSignature(
+            environment.widthDp,
+            environment.heightDp,
+            environment.smallestWidthDp,
+            environment.densityDpi,
+            scope,
+        )
         if (config.targetViewportSpec.isRelativeScale() && windowScoped && !displaySizedWindow) {
             // A window result is local to this launch. The shared marker is the
             // display baseline consumed by later ActivityRecord restarts.
@@ -324,15 +346,27 @@ object RelativeViewport {
                 RuntimeClock.crossProcessMarkerMillis(),
                 userId ?: currentUserId(),
             )
-            return marker.hit &&
-                    marker.record?.scope == ViewportSourceSnapshot.SCOPE_DISPLAY
+            val reused = marker.hit &&
+                marker.record?.scope == ViewportSourceSnapshot.SCOPE_DISPLAY
+            ViewportRuntimeAudit.observeIfActive {
+                ViewportAuditObservation(
+                    packageName = packageName.orEmpty(),
+                    generation = 0L,
+                    owner = RuntimeOwner.SYSTEM_SERVER,
+                    actor = RuntimeOwner.SYSTEM_SERVER,
+                    scope = scope,
+                    sourceSignature = sourceSignature,
+                    inputSignature = sourceSignature,
+                    expectedSignature = targetSignature,
+                    actualSignature = targetSignature,
+                    writes = false,
+                    publishesDisplayBaseline = false,
+                )
+            }
+            return reused
         }
-        val scope = if (windowScoped && !displaySizedWindow) {
-            ViewportSourceSnapshot.SCOPE_WINDOW
-        } else {
-            ViewportSourceSnapshot.SCOPE_DISPLAY
-        }
-        return ViewportRuntimeMarkerBridge.publishSystemServerRecord(
+        val effectStart = ViewportRuntimeAudit.startTiming()
+        val published = ViewportRuntimeMarkerBridge.publishSystemServerRecord(
             packageName,
             config.targetViewportSpec,
             ConfigurationMarker(source),
@@ -341,6 +375,24 @@ object RelativeViewport {
             RuntimeClock.crossProcessMarkerMillis(),
             userId ?: currentUserId(),
         )
+        val effectTiming = ViewportRuntimeAudit.finishTiming(effectStart)
+        ViewportRuntimeAudit.observeIfActive {
+            ViewportAuditObservation(
+                packageName = packageName.orEmpty(),
+                generation = 0L,
+                owner = RuntimeOwner.SYSTEM_SERVER,
+                actor = RuntimeOwner.SYSTEM_SERVER,
+                scope = scope,
+                sourceSignature = sourceSignature,
+                inputSignature = sourceSignature,
+                expectedSignature = targetSignature,
+                actualSignature = targetSignature,
+                writes = published,
+                 timing = effectTiming,
+                publishesDisplayBaseline = scope == ViewportSourceSnapshot.SCOPE_DISPLAY,
+            )
+        }
+        return published
     }
 
     private fun currentUserId(): Int = try {
