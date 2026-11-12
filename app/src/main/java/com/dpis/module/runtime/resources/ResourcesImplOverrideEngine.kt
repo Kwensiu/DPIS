@@ -401,6 +401,14 @@ object ResourcesImplOverrideEngine {
                 )
             }
         }
+        if (selection.source == ResourcesImplResultSelector.Source.CONFLICT) {
+            RuntimeHotPathEvents.countRouteOnce(
+                "viewport_audit",
+                "RESOURCES_IMPL_RESULT_CONFLICT",
+                packageName,
+                "package=$packageName, path=ResourcesImpl",
+            )
+        }
         // Final rectangle invariant: a display/published result may only be
         // applied when its physical pixels describe this callback's metrics.
         // Upstream marker/window evidence can be incomplete during QQ startup;

@@ -9,6 +9,7 @@ object ResourcesImplResultSelector {
         PUBLISHED_RECORD,
         INSET_CONTENT,
         TRUSTED_DISPLAY,
+        CONFLICT,
         DERIVED,
     }
 
@@ -18,11 +19,8 @@ object ResourcesImplResultSelector {
     )
 
     /**
-     * [insetContent] outranks both [publishedRecord] and [trustedDisplay]: a
-     * callback that carries the content height of the display must be projected
-     * from those pixels. A record or display result derived from max bounds
-     * describes a taller rectangle than the caller's DisplayMetrics, which would
-     * leave the Configuration and the metrics on two different rectangles.
+     * All non-null candidates must agree on the projected result. Source
+     * precedence is used only to choose a canonical source when results match.
      */
     fun select(
         windowLikeBorrow: ViewportOverride.Result?,
@@ -31,13 +29,26 @@ object ResourcesImplResultSelector {
         trustedDisplay: ViewportOverride.Result?,
         insetContent: ViewportOverride.Result? = null,
         deriveFallback: () -> ViewportOverride.Result?,
-    ): Selection = when {
-        windowLikeBorrow != null -> Selection(windowLikeBorrow, Source.WINDOW_LIKE_BORROW)
-        appProcessWindowMetrics != null ->
-            Selection(appProcessWindowMetrics, Source.APP_PROCESS_WINDOW_METRICS)
-        insetContent != null -> Selection(insetContent, Source.INSET_CONTENT)
-        publishedRecord != null -> Selection(publishedRecord, Source.PUBLISHED_RECORD)
-        trustedDisplay != null -> Selection(trustedDisplay, Source.TRUSTED_DISPLAY)
-        else -> Selection(deriveFallback(), Source.DERIVED)
+    ): Selection {
+        val candidates = listOfNotNull(
+            windowLikeBorrow?.let { Source.WINDOW_LIKE_BORROW to it },
+            appProcessWindowMetrics?.let { Source.APP_PROCESS_WINDOW_METRICS to it },
+            insetContent?.let { Source.INSET_CONTENT to it },
+            publishedRecord?.let { Source.PUBLISHED_RECORD to it },
+            trustedDisplay?.let { Source.TRUSTED_DISPLAY to it },
+        )
+        if (candidates.isEmpty()) return Selection(deriveFallback(), Source.DERIVED)
+        val canonicalResult = candidates.first().second
+        if (candidates.any { !sameResult(it.second, canonicalResult) }) {
+            return Selection(null, Source.CONFLICT)
+        }
+        val canonical = candidates.first { sameResult(it.second, canonicalResult) }
+        return Selection(canonical.second, canonical.first)
     }
+
+    private fun sameResult(left: ViewportOverride.Result, right: ViewportOverride.Result): Boolean =
+        left.widthDp == right.widthDp &&
+            left.heightDp == right.heightDp &&
+            left.smallestWidthDp == right.smallestWidthDp &&
+            left.densityDpi == right.densityDpi
 }
