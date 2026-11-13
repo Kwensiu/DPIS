@@ -45,6 +45,7 @@ object DisplayHookInstaller {
 
     private val perfettoRouteSamples = AtomicInteger()
     private const val PERFETTO_ROUTE_SAMPLE_STRIDE = 512
+    private const val PERFETTO_ROUTE_WARMUP_SAMPLES = 8
 
     @Volatile
     private var targetPackageName: String? = null
@@ -349,7 +350,9 @@ object DisplayHookInstaller {
             return false
         }
         val sample = perfettoRouteSamples.incrementAndGet()
-        if (sample % PERFETTO_ROUTE_SAMPLE_STRIDE != 0) {
+        if (sample > PERFETTO_ROUTE_WARMUP_SAMPLES &&
+            sample % PERFETTO_ROUTE_SAMPLE_STRIDE != 0
+        ) {
             return false
         }
         Trace.beginSection("DPIS.DisplayMetrics.slow")
