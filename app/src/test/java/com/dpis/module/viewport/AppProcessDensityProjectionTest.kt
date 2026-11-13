@@ -379,6 +379,40 @@ class AppProcessDensityProjectionTest {
     }
 
     @Test
+    fun distinctScopeIdentitiesDoNotShareProjectedOutput() {
+        val packageName = "com.example.scope.identity"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(128000))
+        }
+        val firstScope = Any()
+        val secondScope = Any()
+        val first = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+        val second = DisplayMetrics().apply {
+            widthPixels = 1440
+            heightPixels = 2560
+            densityDpi = 560
+            density = 3.5f
+            scaledDensity = 3.5f
+        }
+
+        assertTrue(AppProcessDensityProjection.applyMetrics(
+            first, packageName, store, scopeIdentity = firstScope,
+        ))
+        assertTrue(AppProcessDensityProjection.applyMetrics(
+            second, packageName, store, scopeIdentity = secondScope,
+        ))
+        assertEquals(375, first.densityDpi)
+        assertEquals(438, second.densityDpi)
+    }
+
+    @Test
     fun projectsAbsoluteWidthUsingTheSameDensityBoundary() {
         val packageName = "com.example.target"
         val store = DpisConfigStore(FakePrefs()).also {
