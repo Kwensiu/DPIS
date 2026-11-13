@@ -3,11 +3,13 @@ package com.dpis.module.viewport
 import android.content.res.Configuration
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +32,43 @@ class RelativeViewportOwnershipTest {
         store.setSystemServerHooksEnabled(true)
 
         assertFalse(RelativeViewportOwnership.shouldDefer(store, "com.example.target"))
+    }
+
+    @Test
+    fun frozenCompatRouteDoesNotConsumeSystemMarkerAfterStoreChanges() {
+        val packageName = "com.example.target.frozen-compat"
+        val target = ViewportTargetSpec.relativeScale(120000)
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportSpec(packageName, target)
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        store.setSystemServerHooksEnabled(true)
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            target,
+            ViewportApplyMode.COMPAT,
+            null,
+            null,
+            true,
+            true,
+        )
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                target,
+                432,
+                ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+                ViewportOverride.Result(432, 950, 432, 400),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+
+        val context = RelativeViewportOwnership.resolveContext(store, packageName)
+
+        assertFalse(context.systemServerOwned)
+        assertNull(context.record)
     }
 
     @Test
@@ -418,6 +457,7 @@ class RelativeViewportOwnershipTest {
         VirtualDisplayState.set(null)
         WindowBoundsState.clearForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     private fun publishSystemServerResult(packageName: String) {

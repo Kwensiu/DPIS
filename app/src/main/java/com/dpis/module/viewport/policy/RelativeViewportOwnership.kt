@@ -3,6 +3,8 @@ package com.dpis.module.viewport
 import android.content.res.Configuration
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.webapk.WebApkCarrierResolver
 import com.dpis.module.viewport.window.WindowBoundsState
@@ -424,13 +426,24 @@ object RelativeViewportOwnership {
         policy: HookRuntimePolicy? = null,
     ): ViewportRuntimeMarkerBridge.MarkerRecord? {
         if (store == null || packageName.isNullOrEmpty()) return null
-        val spec = store.getTargetViewportSpec(packageName)
-        if (!spec.isRelativeScale() ||
-            EffectiveModeResolver.resolveViewportMode(
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(packageName)
+        val spec: ViewportTargetSpec
+        val mode: String
+        if (snapshot != null) {
+            val viewport = snapshot.viewport
+            if (viewport.owner != RuntimeOwner.SYSTEM_SERVER &&
+                viewport.owner != RuntimeOwner.UNRESOLVED
+            ) return null
+            spec = viewport.targetSpec
+            mode = viewport.mode
+        } else {
+            spec = store.getTargetViewportSpec(packageName)
+            mode = EffectiveModeResolver.resolveViewportMode(
                 store.getTargetViewportApplyMode(packageName),
                 policy?.systemServerHooksEnabled ?: store.isSystemServerHooksEnabled(),
-            ) != ViewportApplyMode.SYSTEM
-        ) return null
+            )
+        }
+        if (!spec.isRelativeScale() || mode != ViewportApplyMode.SYSTEM) return null
         val marker = ViewportRuntimeMarkerBridge.read(
             packageName,
             spec.fingerprint(),
