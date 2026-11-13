@@ -812,7 +812,7 @@ object ResourcesReadHookInstaller {
      * the metrics decision.
      */
     private fun beginPerfettoRouteSection(): Boolean {
-        if (!RuntimeTransport.isCaptureActive) {
+        if (!RuntimeTransport.isCaptureAdvertised()) {
             return false
         }
         if (Process.myTid() != Process.myPid()) {

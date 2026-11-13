@@ -2,11 +2,14 @@ package com.dpis.module.runtime.display
 
 
 import android.graphics.Point
+import android.os.Process
+import android.os.Trace
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
@@ -32,6 +35,7 @@ import io.github.libxposed.api.XposedInterface.HookBuilder
 import io.github.libxposed.api.XposedInterface.Hooker
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.Volatile
 import kotlin.math.max
 import kotlin.math.min
@@ -39,6 +43,9 @@ import kotlin.math.min
 object DisplayHookInstaller {
     @Volatile
     private var installedPid = -1
+
+    private val perfettoRouteSamples = AtomicInteger()
+    private const val PERFETTO_ROUTE_SAMPLE_STRIDE = 512
 
     @Volatile
     private var targetPackageName: String? = null
@@ -204,6 +211,8 @@ object DisplayHookInstaller {
         if (metrics == null) {
             return
         }
+        val perfettoSection = beginPerfettoRouteSection()
+        try {
         val routeName = "display_metrics_override"
         val currentPackageName = resolveCurrentPackageName()
         recordViewportProbeAtMostEvery(
@@ -329,6 +338,23 @@ object DisplayHookInstaller {
                         + metrics.scaledDensity)
             )
         }
+        } finally {
+            if (perfettoSection) {
+                Trace.endSection()
+            }
+        }
+    }
+
+    private fun beginPerfettoRouteSection(): Boolean {
+        if (!RuntimeTransport.isCaptureAdvertised() || Process.myTid() != Process.myPid()) {
+            return false
+        }
+        val sample = perfettoRouteSamples.incrementAndGet()
+        if (sample % PERFETTO_ROUTE_SAMPLE_STRIDE != 0) {
+            return false
+        }
+        Trace.beginSection("DPIS.DisplayMetrics.slow")
+        return true
     }
 
     @JvmStatic
