@@ -110,10 +110,17 @@ object HookExecutionPlanner {
         val resourcesWrite = !debug.flutterSettingsOnly && emulationEnabled
         val resourcesImpl =
             resourcesWrite || domainPlan.hasResourcesFont()
+        // System-owned viewport results arrive through system_server/ResourcesImpl;
+        // installing a viewport-only ResourcesRead hook causes duplicate app-process
+        // work. Compat remains app-process-owned and keeps the read route enabled.
+        val resourcesReadViewport =
+            !debug.flutterSettingsOnly &&
+                viewportEnabledBase &&
+                resolvedViewportMode == ViewportApplyMode.COMPAT
         val resourcesRead =
-            !debug.flutterSettingsOnly && (viewportEnabledBase || resourcesImpl)
+            resourcesReadViewport || (!debug.flutterSettingsOnly && resourcesImpl)
         val readPolicy = ResourcesReadHookPolicy(
-            !debug.flutterSettingsOnly && viewportEnabledBase,
+            resourcesReadViewport,
             !debug.flutterSettingsOnly && fieldRewriteEnabled && domainPlan.hasResourcesFont(),
             // The font-metrics route is independent of the viewport route: a
             // font-only process still needs scaledDensity. Viewport work inside

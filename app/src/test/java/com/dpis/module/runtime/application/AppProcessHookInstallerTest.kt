@@ -107,7 +107,9 @@ class AppProcessHookInstallerTest {
         )
 
         assertTrue(plan.viewportEnabled)
-        assertTrue(plan.resourcesHooksEnabled)
+        assertFalse(plan.resourcesHooksEnabled)
+        assertFalse(plan.resourcesReadHooksEnabled)
+        assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
         assertTrue(
             AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
                 plan

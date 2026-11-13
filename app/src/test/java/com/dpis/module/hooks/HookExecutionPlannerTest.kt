@@ -93,7 +93,8 @@ class HookExecutionPlannerTest {
             build(false, true, false, viewportEnabled = true, viewportMode = ViewportApplyMode.AUTO)
         assertEquals(ViewportApplyMode.SYSTEM, plan.resolvedViewportMode)
         assertTrue(plan.viewportEnabled)
-        assertTrue(plan.resourcesHooksEnabled)
+        assertFalse(plan.resourcesHooksEnabled)
+        assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
     }
 
     @Test
@@ -108,6 +109,7 @@ class HookExecutionPlannerTest {
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
+        assertTrue(plan.resourcesReadPolicy.viewportHandlingEnabled)
     }
 
     @Test
