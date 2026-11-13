@@ -7,6 +7,7 @@ import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.runtime.systemserver.mutation.EnvironmentWrite
 import com.dpis.module.viewport.PerAppDisplayEnvironment
+import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
@@ -152,7 +153,7 @@ class EnvironmentWriteSurfaceMatrixTest {
         val environment = environment()
         val target = FakeConfigurationContainer()
 
-        assertTrue(EnvironmentWrite.applyConfigDispatch("config-dispatch", target, environment))
+        assertTrue(EnvironmentWrite.applyConfigDispatch("config-dispatch", target, environment, ViewportRuntimeAudit.SCOPE_DISPLAY))
         assertConfiguration(environment, target.mFullConfiguration)
         assertConfiguration(environment, target.mResolvedOverrideConfiguration)
         assertConfiguration(environment, target.mMergedOverrideConfiguration)
@@ -164,6 +165,38 @@ class EnvironmentWriteSurfaceMatrixTest {
 
         assertFalse(EnvironmentWrite.applyConfigDispatch("config-dispatch", target, environment))
         assertFalse(EnvironmentWrite.applyConfigDispatch("activity-start", target, environment))
+    }
+
+    @Test
+    fun windowScopeConfigDispatchFailsClosedWithoutNestedMutation() {
+        val environment = environment()
+        val target = FakeConfigurationContainer()
+        val before = target.mFullConfiguration.screenWidthDp
+        val beforeConfiguration = target.mConfiguration.screenWidthDp
+
+        assertFalse(
+            EnvironmentWrite.applyConfigDispatch(
+                "config-dispatch", target, environment, ViewportRuntimeAudit.SCOPE_WINDOW,
+            ),
+        )
+        assertEquals(before, target.mFullConfiguration.screenWidthDp)
+        assertEquals(beforeConfiguration, target.mConfiguration.screenWidthDp)
+    }
+
+    @Test
+    fun unknownScopeConfigDispatchFailsClosedWithoutNestedMutation() {
+        val environment = environment()
+        val target = FakeConfigurationContainer()
+        val beforeWidth = target.mFullConfiguration.screenWidthDp
+        val beforeDensity = target.mergedConfiguration.mMergedConfig.densityDpi
+
+        assertFalse(
+            EnvironmentWrite.applyConfigDispatch(
+                "config-dispatch", target, environment, ViewportRuntimeAudit.SCOPE_UNKNOWN,
+            ),
+        )
+        assertEquals(beforeWidth, target.mFullConfiguration.screenWidthDp)
+        assertEquals(beforeDensity, target.mergedConfiguration.mMergedConfig.densityDpi)
     }
 
     private fun systemViewportConfig(): PerAppDisplayConfig = PerAppDisplayConfig(

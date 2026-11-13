@@ -25,6 +25,7 @@ import com.dpis.module.runtime.systemserver.viewport.RelativeViewport
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.PerAppDisplayOverrideCalculator
 import com.dpis.module.viewport.ViewportRuntimeMarkerProbe
+import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
 import io.github.libxposed.api.XposedInterface
 
 /**
@@ -211,6 +212,7 @@ object HookCallback {
                     entryName,
                     contextObject,
                     applyEnvironment,
+                    ViewportRuntimeAudit.SCOPE_DISPLAY,
                 )
                 if (changed) {
                     logViewportMarkerProbe(entryName, packageName, before, applyEnvironment, config)
@@ -227,6 +229,7 @@ object HookCallback {
                     entryName,
                     contextObject,
                     effectiveEnvironment,
+                    ViewportRuntimeAudit.SCOPE_DISPLAY,
                 )
             }
             if (loggingEnabled) {

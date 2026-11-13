@@ -159,8 +159,11 @@ object EnvironmentWrite {
         entryName: String?,
         target: Any?,
         environment: PerAppDisplayEnvironment?,
+        targetScope: String = ViewportRuntimeAudit.SCOPE_UNKNOWN,
     ): Boolean {
-        if (!EntryRoute.isConfigDispatch(entryName) || target == null || environment == null) {
+        if (!EntryRoute.isConfigDispatch(entryName) || target == null || environment == null ||
+            targetScope != ViewportRuntimeAudit.SCOPE_DISPLAY
+        ) {
             return false
         }
         var changed = false
