@@ -2,7 +2,6 @@ package com.dpis.module.runtime.display
 
 
 import android.graphics.Point
-import android.os.Process
 import android.os.Trace
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
@@ -346,7 +345,7 @@ object DisplayHookInstaller {
     }
 
     private fun beginPerfettoRouteSection(): Boolean {
-        if (!RuntimeTransport.isCaptureAdvertised() || Process.myTid() != Process.myPid()) {
+        if (!RuntimeTransport.isCaptureAdvertised()) {
             return false
         }
         val sample = perfettoRouteSamples.incrementAndGet()
