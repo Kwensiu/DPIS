@@ -1,6 +1,9 @@
 package com.dpis.module.viewport
 
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
+import com.dpis.module.hooks.ViewportRouteDecision
 import com.dpis.module.runtime.probe.RuntimeClock
 import java.util.concurrent.ConcurrentHashMap
 
@@ -62,7 +65,9 @@ object TargetViewportWidthResolver {
             cached.stateGeneration == stateGeneration &&
             System.nanoTime() - cached.createdAtNanos < RESOLVE_CACHE_TTL_NS
         ) return cached.resolution
-        val resolved = resolveUncached(store, packageName, source)
+        val snapshot = ProcessRuntimeSnapshotRegistry
+            .forPackage(packageName)?.viewport
+        val resolved = resolveUncached(store, packageName, source, snapshot)
         resolveCacheEntry = ResolveCacheEntry(
             packageName,
             width,
@@ -82,17 +87,19 @@ object TargetViewportWidthResolver {
     private fun resolveUncached(
         store: DpisConfigStore,
         packageName: String,
-        source: ViewportSourceSnapshot?
+        source: ViewportSourceSnapshot?,
+        frozenRoute: ViewportRouteDecision? = null,
     ): ViewportTargetResolution {
-        val runtimeSpec = ViewportPropertyBridge.readTargetSpec(packageName)
-        val targetSpec =
+        val targetSpec = frozenRoute?.targetSpec ?: run {
+            val runtimeSpec = ViewportPropertyBridge.readTargetSpec(packageName)
             if (runtimeSpec.isEnabled()) runtimeSpec else store.getTargetViewportSpec(packageName)
+        }
         if (!targetSpec.isEnabled()) return ViewportTargetResolution.none("target-off")
-        val requestedMode = store.getTargetViewportApplyMode(packageName)
+        val requestedMode = frozenRoute?.mode ?: store.getTargetViewportApplyMode(packageName)
         val normalizedRequestedMode = ViewportApplyMode.normalize(requestedMode)
-        val mode = EffectiveModeResolver.resolveViewportMode(
+        val mode = frozenRoute?.mode ?: EffectiveModeResolver.resolveViewportMode(
             requestedMode,
-            store.isSystemServerHooksEnabled()
+            store.isSystemServerHooksEnabled(),
         )
         if (ViewportApplyMode.OFF == mode) return ViewportTargetResolution.none("mode-off")
         val compatMode = ViewportApplyMode.COMPAT == mode
@@ -222,7 +229,11 @@ object TargetViewportWidthResolver {
                 return ViewportTargetResolution.fromRecord(imported, "stale-system-marker")
             }
         }
-        val compatAllowed = canDeriveCompatTarget(normalizedRequestedMode, mode, targetSpec, marker)
+        val compatAllowed = if (frozenRoute?.owner == RuntimeOwner.SYSTEM_SERVER) {
+            false
+        } else {
+            canDeriveCompatTarget(normalizedRequestedMode, mode, targetSpec, marker)
+        }
         var displayRecord =
             VirtualDisplayState.findDisplayRecordForTarget(
                 packageName,

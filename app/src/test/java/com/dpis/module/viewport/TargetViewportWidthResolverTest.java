@@ -229,6 +229,33 @@ public class TargetViewportWidthResolverTest {
     }
 
     @Test
+    public void frozenSystemRouteDoesNotFallBackWhenMarkerIsMissing() {
+        String packageName = "com.example.viewport.frozen-system";
+        ViewportTargetSpec frozenTarget = ViewportTargetSpec.absoluteDp(500);
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+                packageName,
+                frozenTarget,
+                ViewportApplyMode.SYSTEM,
+                null,
+                null,
+                true,
+                true);
+
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.absoluteDp(600));
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("system-route-no-compat-fallback", resolution.reason);
+        assertEquals(0, resolution.effectiveSmallestWidthDp);
+        assertNull(resolution.record);
+    }
+
+    @Test
     public void compatModeIgnoresPreviousSystemServerMarker() {
         String packageName = "com.example.viewport.compat-marker";
         ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
