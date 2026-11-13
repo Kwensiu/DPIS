@@ -707,17 +707,24 @@ object ResourcesReadHookInstaller {
         metricsTargetFontOverrideEnabled: Boolean = false,
         policy: HookRuntimePolicy? = null,
     ) {
-        ResourcesMetricsRead.apply(
-            resourceScope,
-            metrics,
-            config,
-            packageName,
-            windowScoped,
-            store,
-            viewportHandlingEnabled,
-            metricsTargetFontOverrideEnabled,
-            policy,
-        )
+        val perfettoSection = beginPerfettoRouteSection()
+        try {
+            ResourcesMetricsRead.apply(
+                resourceScope,
+                metrics,
+                config,
+                packageName,
+                windowScoped,
+                store,
+                viewportHandlingEnabled,
+                metricsTargetFontOverrideEnabled,
+                policy,
+            )
+        } finally {
+            if (perfettoSection) {
+                Trace.endSection()
+            }
+        }
     }
 
     private fun isWindowScoped(packageName: String?, config: Configuration?): Boolean {
