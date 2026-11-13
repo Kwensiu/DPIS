@@ -11,6 +11,7 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
+import com.dpis.module.hooks.ViewportRouteDecision
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.hookapi.ModernApiCapabilities
 import com.dpis.module.runtime.probe.DebugPackageOverride
@@ -551,8 +552,8 @@ object ResourcesManagerHookInstaller {
         if (!viewportHandlingEnabled) {
             return
         }
-        val targetSpec = store?.getTargetViewportSpec(packageName)
-        val effectiveViewportMode = EffectiveModeResolver.resolveViewportMode(
+        val targetSpec = runtimeViewport?.targetSpec ?: store?.getTargetViewportSpec(packageName)
+        val effectiveViewportMode = runtimeViewport?.mode ?: EffectiveModeResolver.resolveViewportMode(
             store?.getTargetViewportApplyMode(packageName),
             store?.isSystemServerHooksEnabled() == true,
         )
@@ -604,7 +605,7 @@ object ResourcesManagerHookInstaller {
         val originalSmallestWidthDp = config.smallestScreenWidthDp
         val originalDensityDpi = config.densityDpi
         if (originalWidthDp <= 0 && originalHeightDp <= 0 && originalDensityDpi <= 0) {
-            val seeded = publishedActivityViewport(store, packageName)
+            val seeded = publishedActivityViewport(store, packageName, runtimeViewport)
             if (seeded != null && sourceTag.contains("createResourcesForActivity")) {
                 val seededResult = seeded
                 ViewportOverride.apply(config, seededResult)
@@ -836,7 +837,11 @@ object ResourcesManagerHookInstaller {
     private fun publishedActivityViewport(
         store: DpisConfigStore?,
         packageName: String?,
+        runtimeViewport: ViewportRouteDecision? = null,
     ): ViewportOverride.Result? {
+        if (runtimeViewport?.owner == RuntimeOwner.APP_PROCESS &&
+            runtimeViewport.mode == ViewportApplyMode.COMPAT
+        ) return null
         val current = VirtualDisplayState.getForPackage(packageName)
         if (current != null && current.widthDp > 0 && current.densityDpi > 0) {
             return ViewportOverride.Result(
@@ -847,7 +852,7 @@ object ResourcesManagerHookInstaller {
             )
         }
         if (packageName.isNullOrBlank()) return null
-        val spec = store?.getTargetViewportSpec(packageName)?.takeIf { it.isEnabled }
+        val spec = (runtimeViewport?.targetSpec ?: store?.getTargetViewportSpec(packageName))?.takeIf { it.isEnabled }
             ?: return null
         val marker = ViewportRuntimeMarkerBridge.read(
             packageName,

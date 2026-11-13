@@ -3,6 +3,7 @@ package com.dpis.module.runtime.resources
 import android.content.res.Configuration
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
@@ -103,6 +104,89 @@ class ResourcesManagerRelativeOwnershipTest {
         assertEquals(950, config.screenHeightDp)
         assertEquals(432, config.smallestScreenWidthDp)
         assertEquals(400, config.densityDpi)
+    }
+
+    @Test
+    fun frozenCompatRouteUsesSnapshotTargetAfterStoreTargetChanges() {
+        val packageName = "com.example.target.frozen-target"
+        val frozenTarget = ViewportTargetSpec.relativeScale(120000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, frozenTarget)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setSystemServerHooksEnabled(true)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            frozenTarget,
+            ViewportApplyMode.COMPAT,
+            null,
+            null,
+            true,
+            true,
+        )
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(150000))
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+            fontScale = 1.0f
+        }
+
+        ResourcesManagerHookInstaller.applyResourceOverrides(
+            config,
+            store,
+            packageName,
+            "ResourcesManager",
+        )
+
+        assertEquals(432, config.screenWidthDp)
+        assertEquals(432, config.smallestScreenWidthDp)
+    }
+
+    @Test
+    fun frozenCompatActivitySeedIgnoresPublishedSystemMarkerAfterStoreChanges() {
+        val packageName = "com.example.target.frozen-activity"
+        val frozenTarget = ViewportTargetSpec.relativeScale(120000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, frozenTarget)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setSystemServerHooksEnabled(true)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            frozenTarget,
+            ViewportApplyMode.COMPAT,
+            null,
+            null,
+            true,
+            true,
+        )
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                frozenTarget,
+                432,
+                ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+                ViewportOverride.Result(432, 950, 432, 400),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+        val activity = Configuration()
+
+        ResourcesManagerHookInstaller.applyResourceOverrides(
+            activity,
+            store,
+            packageName,
+            "ResourcesManagerCreate(createResourcesForActivity)",
+        )
+
+        assertEquals(0, activity.screenWidthDp)
+        assertEquals(0, activity.screenHeightDp)
+        assertEquals(0, activity.densityDpi)
     }
 
     @Test

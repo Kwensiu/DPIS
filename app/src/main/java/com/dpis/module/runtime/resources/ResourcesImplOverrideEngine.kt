@@ -215,17 +215,20 @@ object ResourcesImplOverrideEngine {
                 it.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
                     it.displayScoped()
             } ?: VirtualDisplayState.findDisplayRecordForTarget(
-                packageName, store?.getTargetViewportSpec(packageName), includeSystemServer = true,
+                packageName, runtimeViewport?.targetSpec ?: store?.getTargetViewportSpec(packageName), includeSystemServer = true,
             )
         } else {
             null
         }
         val consumingSystemRecord = systemDisplayRecord != null
-        val localCompatTargetWidth = if (legacyHelperFallback && runtimeViewport == null &&
-            ViewportModePolicy.resolve(store, packageName) == ViewportApplyMode.COMPAT &&
+        val frozenOrResolvedCompatRoute = runtimeViewport?.let {
+            it.owner == RuntimeOwner.APP_PROCESS && it.mode == ViewportApplyMode.COMPAT
+        } ?: (ViewportModePolicy.resolve(store, packageName) == ViewportApplyMode.COMPAT)
+        val localCompatTargetWidth = if (legacyHelperFallback &&
+            frozenOrResolvedCompatRoute &&
             source?.validForTargetResolution() == true
         ) {
-            val spec = store?.getTargetViewportSpec(packageName)
+            val spec = runtimeViewport?.targetSpec ?: store?.getTargetViewportSpec(packageName)
             if (spec?.isRelativeScale == true) {
                 (source!!.smallestWidthDp * spec.scaleMilliPercent() / 100000f).roundToInt()
             } else {

@@ -133,7 +133,9 @@ object RelativeViewportOwnership {
         if (VirtualDisplayState.get() != null) return changed
 
         val display = publishedDisplay(record) ?: return changed
-        val spec = resolvedStore.getTargetViewportSpec(resolvedPackageName)
+        val spec = ProcessRuntimeSnapshotRegistry.forPackage(resolvedPackageName)
+            ?.viewport?.targetSpec
+            ?: resolvedStore.getTargetViewportSpec(resolvedPackageName)
         val source = ViewportSourceSnapshot.systemDisplayInfo(
             record.resultWidthDp,
             record.resultHeightDp,
@@ -276,6 +278,18 @@ object RelativeViewportOwnership {
         systemServerHooksEnabled: Boolean,
     ): Boolean {
         if (store == null || packageName.isNullOrEmpty()) return false
+        ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.let { snapshot ->
+            val viewport = snapshot.viewport
+            if (viewport.owner != RuntimeOwner.SYSTEM_SERVER &&
+                viewport.owner != RuntimeOwner.UNRESOLVED
+            ) return false
+            if (!viewport.targetSpec.isRelativeScale ||
+                !systemServerHooksEnabled ||
+                WebApkCarrierResolver.isWebApkOwnerPackage(packageName)
+            ) return false
+            return relativeResult(store, packageName)?.provenance ==
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER
+        }
         if (!store.getTargetViewportSpec(packageName).isRelativeScale ||
             !systemServerHooksEnabled ||
             WebApkCarrierResolver.isWebApkOwnerPackage(packageName)
