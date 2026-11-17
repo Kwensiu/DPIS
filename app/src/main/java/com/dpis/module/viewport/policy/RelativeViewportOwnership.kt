@@ -1,6 +1,7 @@
 package com.dpis.module.viewport
 
 import android.content.res.Configuration
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
@@ -27,8 +28,25 @@ object RelativeViewportOwnership {
         policy: HookRuntimePolicy? = null,
     ): OwnershipContext = OwnershipContext(relativeResult(store, packageName, policy))
 
+    /**
+     * Same question as [configurationAlreadyCarriesTarget], answered from a context the
+     * caller already resolved.
+     *
+     * WHAT IT IS FOR. A caller that has already read the ownership context should not
+     * resolve it again per callback; this overload lets it ask the comparison directly.
+     *
+     * WHY THE EXTRA GUARD EXISTS. A window-scoped configuration whose dimensions differ
+     * from the recorded window is mid-resize, and its values describe the window rather
+     * than the published display result. Treating it as "already carries the target"
+     * would keep the stale window values and skip the derive step that should follow
+     * the resize.
+     *
+     * WHEN TO OVERTURN. Together with the other overload, once one projection at
+     * resource creation covers every callback and no mid-episode configuration can
+     * still show the target.
+     */
     @JvmStatic
-    fun shouldDefer(
+    fun configurationAlreadyCarriesTarget(
         context: OwnershipContext,
         packageName: String?,
         config: Configuration?,
@@ -72,41 +90,83 @@ object RelativeViewportOwnership {
             !matchesPublishedResultDimensions(record, config)
     }
 
+    /** Convenience overload; see [systemServerRouteEnabled]. */
     @JvmStatic
-    fun shouldDefer(store: DpisConfigStore?, packageName: String?): Boolean =
-        shouldDefer(store, packageName, store?.isSystemServerHooksEnabled() == true)
+    fun systemServerRouteEnabled(store: DpisConfigStore?, packageName: String?): Boolean =
+        systemServerRouteEnabled(store, packageName, store?.isSystemServerHooksEnabled() == true)
 
+    /** Convenience overload; see [systemServerRouteEnabled]. */
     @JvmStatic
-    fun shouldDefer(
+    fun systemServerRouteEnabled(
         store: DpisConfigStore?,
         packageName: String?,
         policy: HookRuntimePolicy?,
-    ): Boolean = shouldDefer(
+    ): Boolean = systemServerRouteEnabled(
         store,
         packageName,
         policy?.systemServerHooksEnabled ?: (store?.isSystemServerHooksEnabled() == true),
     )
 
     /**
-     * system_server owns a configuration only after that object already shows
-     * the published width and height. The same physical pixels fit both the
-     * source width and the scaled width, so pixel equality cannot decide.
-     * A configuration still at the source width is scaled here. A smaller
-     * window is also scaled here, because system_server copies the full
-     * display result onto it.
+     * Whether this configuration already shows the resolved target dimensions.
+     *
+     * WHAT IT IS FOR. The caller uses the answer to choose between deriving a target
+     * and only topping up the metrics. A configuration that already carries the
+     * target dp values does not need another derivation: re-deriving would recompute
+     * the same numbers from the same baseline and could overwrite a value a later
+     * callback depends on. The measured effect on 2026-11-18 was 356 callbacks taking
+     * the top-up path instead of the derive path in one QQ capture.
+     *
+     * WHY IT IS A PREDICATE AND NOT "WHO OWNS THIS". It used to be read as "another
+     * writer already did this, so stand down". That framing died when the projection
+     * moved to the resource-creation path: a configuration carrying the target is now
+     * the expected state, produced by this process, not evidence of a foreign writer.
+     * The predicate still earns its cost because the top-up path is cheaper and
+     * steadier than re-deriving, not because it protects an owner.
+     *
+     * WHY PIXELS CANNOT DECIDE. The same physical rectangle fits both the source
+     * width and the scaled width, so a pixel comparison cannot tell a projected
+     * configuration from an unprojected one. Only the dp values and the recorded
+     * result identify it.
+     *
+     * WHEN TO OVERTURN THIS. Delete the top-up path when a single projection at
+     * resource creation is proven sufficient for every callback, which would make a
+     * mid-episode configuration that carries the target impossible to observe. That
+     * would show up as this predicate never firing while the layout still matches the
+     * target across resize, split-screen and drag-resize on device. Until then the two
+     * paths have to stay distinct.
      */
     @JvmStatic
-    fun shouldDefer(
+    fun configurationAlreadyCarriesTarget(
         store: DpisConfigStore?,
         packageName: String?,
         policy: HookRuntimePolicy?,
         config: Configuration?,
     ): Boolean {
-        if (!shouldDefer(store, packageName, policy)) return false
+        if (!systemServerRouteEnabled(store, packageName, policy)) return false
         if (belongsToActiveWindow(packageName, config)) return false
         if (displayResultWasCopiedOntoAnotherWindow(store, packageName, config)) return false
-        if (configurationCarriesPublishedResultDimensions(store, packageName, config)) return true
-        return alreadyCarriesRelativeResult(store, packageName, config)
+        /**
+         * Records which branch made this callback stand down.
+         *
+         * The whole predicate asks "does this configuration already carry somebody
+         * else's result", which was the right question while the app process was
+         * correcting an input it did not own. The projection now arrives when the
+         * resources are created, so a configuration that carries the target is the
+         * expected state rather than evidence of another writer. Measuring which branch
+         * fires, and how often, decides whether the predicate still earns its cost.
+         */
+        val deferredBy = when {
+            configurationCarriesPublishedResultDimensions(store, packageName, config) ->
+                "published_dimensions"
+            alreadyCarriesRelativeResult(store, packageName, config) -> "carries_relative_result"
+            else -> null
+        }
+        if (deferredBy != null) {
+            RuntimeHotPathEvents.countRoute("viewport.defer", deferredBy)
+            return true
+        }
+        return false
     }
 
     /**
@@ -271,8 +331,22 @@ object RelativeViewportOwnership {
     private fun pixelsMatchPublishedResult(expected: Int, actual: Int): Boolean =
         expected > 0 && actual > 0 && kotlin.math.abs(expected - actual) <= 2
 
+    /**
+     * Whether the system-server route is the owner for this package right now.
+     *
+     * WHAT IT IS FOR. Every predicate in this file starts here: if the system route is
+     * not the owner, there is no published result to compare a configuration against,
+     * and the callers must derive their own target.
+     *
+     * WHY IT IS SEPARATE FROM THE COMPARISON. Ownership changes once per process
+     * generation; whether a particular configuration already shows the result changes
+     * per callback. Keeping them apart is what lets the second question stay cheap.
+     *
+     * WHEN TO OVERTURN. When ownership stops varying per package and generation, this
+     * lookup collapses into the caller's own state and the function disappears.
+     */
     @JvmStatic
-    fun shouldDefer(
+    fun systemServerRouteEnabled(
         store: DpisConfigStore?,
         packageName: String?,
         systemServerHooksEnabled: Boolean,

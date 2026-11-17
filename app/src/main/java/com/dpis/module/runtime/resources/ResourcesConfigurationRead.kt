@@ -71,7 +71,7 @@ internal object ResourcesConfigurationRead {
         }
         val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
         val systemServerOwnsThisConfiguration = runtimeViewport?.owner == RuntimeOwner.SYSTEM_SERVER &&
-                RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+                RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         val configurationOverrideEnabled = ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
             packageName,
             ViewportModePolicy.shouldApplyConfigurationOverride(
@@ -103,7 +103,7 @@ internal object ResourcesConfigurationRead {
                 packageName,
                 policy,
             )
-            && RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+            && RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         ) {
             ResourcesReadHookInstaller.retainPublishedDisplay(
                 store,

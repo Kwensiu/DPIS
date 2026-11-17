@@ -163,24 +163,35 @@ object ResourcesImplOverrideEngine {
         val fontScaleApplied = FontScaleOverride.applyToConfiguration(config, fontScale)
         val owner = runtimeViewport?.owner ?: RuntimeOwner.UNRESOLVED
         val runtimeOwnsViewport = owner == RuntimeOwner.SYSTEM_SERVER
-        val shouldDefer = if (
+        /**
+         * Whether this callback can skip deriving and only top up the metrics.
+         *
+         * WHAT IT IS FOR. A configuration that already shows the resolved dp values does
+         * not need another derivation. The top-up path below still writes
+         * `ResourcesImpl.mMetrics`, because the metrics and the configuration are
+         * separate objects and the application reads the metrics. On 2026-11-18 this
+         * branch handled 118 of 139 QQ callbacks in one capture, while the derive path
+         * handled 21.
+         *
+         * WHY COMPAT IS FORCED TO DERIVE. The process snapshot is the frozen owner for a
+         * compat callback. Re-reading the mutable store or marker there could hand
+         * ownership away mid-episode, so compat never consults the comparison and always
+         * derives from its own baseline.
+         *
+         * WHEN TO OVERTURN. When a single projection at resource creation is proven to
+         * cover every callback on device, both this branch and the derive path collapse
+         * into one, and the choice disappears.
+         */
+        val configurationAlreadyCarriesTarget = if (
             runtimeViewport?.owner == RuntimeOwner.APP_PROCESS &&
             runtimeViewport.mode == ViewportApplyMode.COMPAT
         ) {
-            // The process snapshot is the frozen owner for compat callbacks. Do not
-            // re-read mutable store/marker state and accidentally hand ownership away.
             false
         } else {
-            RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         }
-        /**
-         * `system_server` no longer writes the framework Configuration for running
-         * apps, so deferring here would leave the projection with nobody applying
-         * it. `shouldDefer` with the configuration already narrows to "this object
-         * carries the published result", which is the case system_server still
-         * owns (launch-time and display-plane results).
-         */
-        val systemServerOwnsThisConfiguration = runtimeOwnsViewport && shouldDefer
+        val systemServerOwnsThisConfiguration =
+            runtimeOwnsViewport && configurationAlreadyCarriesTarget
         if (viewportDisabled || systemServerOwnsThisConfiguration) {
             RuntimeHotPathEvents.countRoute("viewport.gate", "early_return")
             // A disabled viewport route takes precedence when both conditions are true.

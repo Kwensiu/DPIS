@@ -21,7 +21,7 @@ class RelativeViewportOwnershipTest {
         store.setTargetViewportApplyMode("com.example.target", ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(true)
 
-        assertFalse(RelativeViewportOwnership.shouldDefer(store, "com.example.target"))
+        assertFalse(RelativeViewportOwnership.systemServerRouteEnabled(store, "com.example.target"))
     }
 
     @Test
@@ -31,7 +31,7 @@ class RelativeViewportOwnershipTest {
         store.setTargetViewportApplyMode("com.example.target", ViewportApplyMode.COMPAT)
         store.setSystemServerHooksEnabled(true)
 
-        assertFalse(RelativeViewportOwnership.shouldDefer(store, "com.example.target"))
+        assertFalse(RelativeViewportOwnership.systemServerRouteEnabled(store, "com.example.target"))
     }
 
     @Test
@@ -78,7 +78,7 @@ class RelativeViewportOwnershipTest {
         store.setTargetViewportApplyMode("com.example.target", ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(false)
 
-        assertFalse(RelativeViewportOwnership.shouldDefer(store, "com.example.target"))
+        assertFalse(RelativeViewportOwnership.systemServerRouteEnabled(store, "com.example.target"))
     }
 
     @Test
@@ -91,7 +91,7 @@ class RelativeViewportOwnershipTest {
         WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
 
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -99,7 +99,7 @@ class RelativeViewportOwnershipTest {
             ),
         )
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -115,7 +115,7 @@ class RelativeViewportOwnershipTest {
         val target = ViewportTargetSpec.relativeScale(120000)
 
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -137,7 +137,7 @@ class RelativeViewportOwnershipTest {
         )
 
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -145,7 +145,7 @@ class RelativeViewportOwnershipTest {
             ),
         )
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -173,7 +173,7 @@ class RelativeViewportOwnershipTest {
         )
 
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -181,7 +181,7 @@ class RelativeViewportOwnershipTest {
             ),
         )
         assertTrue(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -204,7 +204,7 @@ class RelativeViewportOwnershipTest {
             ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
         )
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -220,7 +220,7 @@ class RelativeViewportOwnershipTest {
         publishSystemServerResult(packageName)
 
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -244,7 +244,7 @@ class RelativeViewportOwnershipTest {
         assertEquals(1080, VirtualDisplayState.get()!!.widthPx)
         assertEquals(2376, VirtualDisplayState.get()!!.heightPx)
         assertTrue(
-            RelativeViewportOwnership.shouldDefer(store, packageName, null, config),
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, null, config),
         )
     }
 
@@ -267,7 +267,7 @@ class RelativeViewportOwnershipTest {
         publishSystemServerResult(packageName)
 
         assertTrue(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -300,7 +300,7 @@ class RelativeViewportOwnershipTest {
         WindowBoundsState.record(packageName, 0, 0, 1080, 2208)
 
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,
@@ -443,7 +443,7 @@ class RelativeViewportOwnershipTest {
         WindowBoundsState.record(packageName, 759, 144, 1839, 2064)
 
         assertFalse(
-            RelativeViewportOwnership.shouldDefer(
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                 store,
                 packageName,
                 null,

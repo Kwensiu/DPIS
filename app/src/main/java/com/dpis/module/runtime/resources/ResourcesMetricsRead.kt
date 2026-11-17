@@ -283,7 +283,7 @@ internal object ResourcesMetricsRead {
         val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
         if (viewportHandlingEnabled &&
             laneDecision.allowsDisplayResult &&
-            RelativeViewportOwnership.shouldDefer(ownershipContext, packageName, config)
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(ownershipContext, packageName, config)
         ) {
             ResourcesReadHookInstaller.recordMetricsSkip(
                 packageName,

@@ -615,7 +615,7 @@ object ResourcesManagerHookInstaller {
         val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
         val runtimeOwnsViewport = runtimeViewport?.owner == RuntimeOwner.SYSTEM_SERVER
         val systemServerOwnsThisConfiguration = runtimeOwnsViewport &&
-                RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+                RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         val runtimeAppOwnsViewport = runtimeViewport?.owner == RuntimeOwner.APP_PROCESS
         if (!viewportHandlingEnabled) {
             return
@@ -650,7 +650,7 @@ object ResourcesManagerHookInstaller {
             return
         }
         if (!runtimeAppOwnsViewport &&
-            RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         ) {
             ResourcesReadHookInstaller.retainPublishedDisplay(
                 store,

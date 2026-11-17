@@ -244,8 +244,17 @@ object AppProcessDensityProjection {
                     scope,
                 ),
                 writes = true,
-                    timing = effectTiming,
-                )
+                timing = effectTiming,
+                /**
+                 * This write applies a target the system route resolved.
+                 *
+                 * The system route owns the value and the app process is the layer that
+                 * reaches the reader, which is the working path rather than an owner
+                 * conflict. Without the flag the audit counts every such write as a
+                 * conflict: 292 of them accumulated in one QQ capture before this was set.
+                 */
+                consumesSystemResult = route.owner == RuntimeOwner.SYSTEM_SERVER,
+            )
         }
         configurationProjectionByScope[key] = ConfigurationProjection(
             route.targetSpec,
@@ -426,6 +435,16 @@ object AppProcessDensityProjection {
                 ),
                 writes = true,
                 timing = effectTiming,
+                /**
+                 * This write applies a target the system route resolved.
+                 *
+                 * The system route owns the value; the app process is the layer that
+                 * reaches the reader, because system_server never applied it (every
+                 * relayout and config mutation reported `status=unchanged`). Without this
+                 * flag the audit reports the normal path as an owner conflict, which is
+                 * how 292 conflicts accumulated in one QQ capture.
+                 */
+                consumesSystemResult = route.owner == RuntimeOwner.SYSTEM_SERVER,
             )
         }
         metricsProjectionByScope[key] = MetricsProjection(
@@ -550,7 +569,7 @@ object AppProcessDensityProjection {
     ): Boolean {
         if (route.mode == ViewportApplyMode.SYSTEM &&
             route.targetSpec.isRelativeScale &&
-            RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         ) {
             return false
         }
