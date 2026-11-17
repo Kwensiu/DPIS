@@ -532,33 +532,36 @@ Three independent app-process code paths can write a viewport projection. They a
 installed and gated separately, so a change that opens one does not open the others.
 
 ```text
-1. Configuration writer
-   RuntimeResourcesImplOverrideEngine.applyDensityOverride
+1. Configuration and stored-metrics writer
+   ResourcesImplOverrideEngine.applyDensityOverride
      entry   ResourcesImpl.updateConfiguration callback
      writes  Configuration.screenWidthDp / screenHeightDp / smallestScreenWidthDp
-             / densityDpi, and the same DisplayMetrics object
-     gate    HookExecutionPlanner: resourcesImpl = viewportEnabledBase
-             scope   resolved per callback from ViewportConfigurationScope
-                     plus WindowBoundsState.hasActiveWindow / matchesWindowConfiguration
+             / densityDpi
+             and, through ResourcesImplStoredMetrics, ResourcesImpl.mMetrics
+     gate    HookExecutionPlanner: resourcesImpl = resourcesWrite
+     scope   resolved per callback from ViewportConfigurationScope
+             plus WindowBoundsState.hasActiveWindow / matchesWindowConfiguration
      note    primary projection layer for every viewport mode
+     note    the DisplayMetrics argument is a scratch object; mMetrics is what
+             Resources.getDisplayMetrics() returns
 
-2. Metrics reader
+2. Resource-manager writer
+   ResourcesManagerHookInstaller
+     entry   ResourcesManager creation callbacks, plus ActivityThread seeding
+     writes  Configuration, then mMetrics on the created Resources
+     gate    HookExecutionPlanner: resourcesWrite = emulationEnabled || viewportEnabledBase
+     note    this is what keeps one process from holding two densities
+
+3. Metrics reader
    ResourcesMetricsRead.apply
      entry   Resources.getDisplayMetrics callback
      writes  DisplayMetrics.densityDpi / density / scaledDensity / widthPixels
              / heightPixels
-     gate    HookExecutionPlanner: resourcesReadViewport
-             = viewportEnabledBase AND
-               (resolvedViewportMode == COMPAT OR !resourcesImplCarriesViewport)
-             meaning the read route is OFF for the system mode
-     early   applyFontOnly returns when targetFontFactor <= 0, recorded as
-     return  reason=font_off (added 2026-11-13 for the QQ jank capture)
-
-3. Resource-manager writer
-   ResourcesManagerHookInstaller
-     entry   ResourcesManager / ActivityThread resource seeding
-     writes  Configuration + DisplayMetrics at measure/seed time
-     gate    owned by the same execution plan as entry 1
+     gate    HookExecutionPlanner: resourcesRead = any of the three
+             ResourcesReadHookPolicy gates
+             meaning the hook is not installed at all when none can pass
+     note    carries the viewport only for compat; system reaches the application
+             through entries 1 and 2
 ```
 
 #### Entry points are not interchangeable
@@ -640,39 +643,45 @@ method whose return type is `Resources`, and `findConfigurationArgIndex` recogni
 device are `createResources`, `createResourcesImpl`, `createResourcesForActivity`,
 `createResourcesForActivityLocked`, `createBaseTokenResources`, and `getResources`.
 
-#### Why the read route is closed for the system mode
+#### The read route carries viewport only for compat
 
-Closing it was a jank mitigation, not an ownership statement. The comment in
-`HookExecutionPlanner` records the measurement: resolving ownership, marker and
-lane work on every `getDisplayMetrics` call was the cost the QQ capture showed.
-`compat` keeps the route because its projection is defined as an app-process
-read-time rewrite.
+`system` reaches the application through the resource-creation path, so the read
+hook has nothing to resolve there. `compat` keeps it because its projection is
+defined as an app-process read-time rewrite.
 
-The consequence is that `Configuration` is projected while
-`Resources.getDisplayMetrics()` stays at the physical density. Application
-layout reads the metrics, so the projection reaches the configuration and not
-the layout. Reopening the route restores the metrics projection and restores the
-per-read resolution cost; both were measured on device
-(2026-11-17, `com.dpis.runtimeprobe`).
+The route used to be installed whenever the `ResourcesImpl` route was enabled,
+which charged every process for a hook whose gates were already decided when the
+plan was built. A process with all three read gates off installed the hook and
+then returned at the first check on every `getDisplayMetrics` and
+`getConfiguration` call. QQ is that process, and it calls `getDisplayMetrics`
+from inside its asynchronous inflater.
 
-#### The system owner does not write
+`resourcesRead` now follows the three gates in `ResourcesReadHookPolicy`
+rather than the neighbouring route.
 
-`ViewportProjectionDecision` closes `SYSTEM_SERVER + SCOPE_DISPLAY` and
-`AppProcessDensityProjection.applyMetrics` declines every `SYSTEM` write with
-`system_owner_no_app_write`. On device, system_server never wrote at all: every
-`relayout-dispatch` and `config-dispatch` mutation reported `status=unchanged`
-(2026-11-15 and 2026-11-16 captures). The two guards therefore do not protect a
-single writer, they remove the only one.
+Measured on 2026-11-18 with QQ (r1109): the
+`resources_read_display_metrics_override` route no longer appears in the capture
+at all, the projection is applied 130 times through `ResourcesImpl.mMetrics`,
+and `Configuration.densityDpi` holds the target across 440 lifecycle snapshots
+(260 full screen, 171 resized, 100 small window) with no `checkChangeOfSysDensity`
+and no self-kill.
 
-Removing those guards was tried on 2026-11-17. The route fired
-(`system_owner_app_process_applies=4`,
-`system_display_applied_by_app_process=1`) but `getDisplayMetrics` still
-returned through `font_off`, because `AppProcessDensityProjection.applyMetrics`
-declines internally further down, and the QQ jank returned. Reverted.
+#### The system owner applies its own projection
 
-Open direction: keep the read route closed for the per-callback resolution cost,
-and have it consume the already-resolved result instead of re-resolving. That is
-an O(1) cache lookup in `ResourcesMetricsRead`, not a reopened resolver.
+`ViewportProjectionDecision` used to close `SYSTEM_SERVER + SCOPE_DISPLAY` and
+`AppProcessDensityProjection.applyMetrics` declined every `SYSTEM` write with
+`system_owner_no_app_write`, on the theory that system_server is the single
+writer. On device system_server never wrote: every `relayout-dispatch` and
+`config-dispatch` mutation reported `status=unchanged` (2026-11-15 and
+2026-11-16 captures). The guards did not protect a single writer, they removed
+the only one, which is why the `Configuration` was projected while
+`Resources.getDisplayMetrics()` stayed at the physical density.
+
+Both declines are gone. The owner field still records which layer produced the
+target; it no longer decides whether the value may be applied. What made the
+difference was not lifting the guard on its own — that was tried on 2026-11-17
+and the density still did not reach a reader — but writing to
+`ResourcesImpl.mMetrics`, which is the object the application actually reads.
 
 ### Full Tree
 
@@ -978,8 +987,9 @@ changing Modern behavior?
 | Register the source baseline at hook install time | Reads `Resources.getSystem().configuration` before it is initialised (width 0, density 640) and is silently dropped |
 | Reuse a per-identity `WindowMetrics` rectangle as the display baseline | `1081x2379` vs `1080x2376`: the dp round trip adds three pixels, so an exact comparison never matches |
 | Treat a `windowScoped` callback as a display mismatch and veto the write | `compat` legitimately keeps display pixels; two contract tests failed |
-| Open the read route for the system mode and let the app process apply the marker | Route fires but `getDisplayMetrics` still exits through `font_off`; QQ jank returned |
-| Remove the `system_owner_no_app_write` guard | Same as above: another decline exists deeper in `applyMetrics` |
+| Open the read route for the system mode and let the app process apply the marker | Route fires but `getDisplayMetrics` still exits through `font_off`; QQ jank returned. Superseded: the marker is applied through `ResourcesImpl.mMetrics` instead, and the route stays closed |
+| Remove the `system_owner_no_app_write` guard | On its own this is not enough: another decline sits deeper in `applyMetrics` and the value still reaches no reader. It only worked once the write targeted `ResourcesImpl.mMetrics` |
+| Write the projection into the `DisplayMetrics` that `updateConfiguration` receives | That argument is a scratch instance; three consecutive calls arrive with three identities while `mMetrics` stays constant, so the write reaches no reader |
 
 ### Drag-resize limitation
 
