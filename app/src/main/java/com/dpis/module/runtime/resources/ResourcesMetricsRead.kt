@@ -77,6 +77,41 @@ internal object ResourcesMetricsRead {
         metricsTargetFontOverrideEnabled: Boolean = false,
         policy: HookRuntimePolicy? = null,
     ) {
+        /**
+         * Fast path: this generation already settled on a projection.
+         *
+         * Everything below this block (owner resolution, lifecycle evidence, transient
+         * classification, baseline registration, generation lookup) is charged to every
+         * `getDisplayMetrics` call once the hook is installed. That fixed cost is why
+         * `b05d2af8` removed the read hook for the system mode instead of narrowing its
+         * work. Checking the settled slot first keeps the installed hook close to a single
+         * hash lookup on the paths that matter, so the projection can reach the layout
+         * without paying the resolver on every read.
+         */
+        val fastPath = if (metrics == null) {
+            null
+        } else {
+            AppProcessDensityProjection.settledTargetFor(
+                packageName,
+                ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+            )
+        }
+        if (fastPath != null && metrics != null) {
+            val fastDensity = DensityOverride.densityFromDpi(fastPath.densityDpi)
+            val fastScaled = DensityOverride.scaledDensityFrom(
+                fastPath.densityDpi,
+                if (config != null && config.fontScale > 0f) config.fontScale else 1f,
+            )
+            if (metrics.densityDpi != fastPath.densityDpi || metrics.density != fastDensity ||
+                metrics.scaledDensity != fastScaled
+            ) {
+                metrics.densityDpi = fastPath.densityDpi
+                metrics.density = fastDensity
+                metrics.scaledDensity = fastScaled
+                DensityOverride.alignProcessBitmapDensity(fastPath.densityDpi)
+            }
+            return
+        }
         var packageName = packageName
         var store = store
         packageName = WebApkRuntimeOwnerBridge.resolveEffectivePackage(store, packageName)
@@ -103,7 +138,119 @@ internal object ResourcesMetricsRead {
             )
             return
         }
+        /**
+         * Register the source baseline from the first usable callback.
+         *
+         * The hook installer runs before the process configuration exists, so reading
+         * `Resources.getSystem()` there yields an empty configuration (width 0, density
+         * 640) and the baseline is silently discarded. This callback is the first place
+         * that carries a real configuration and metrics, which is what the baseline
+         * needs to describe the untouched source.
+         */
+        registerBaselineIfAbsent(packageName, store, policy, config, metrics)
+        /**
+         * Apply the projection this generation already settled on.
+         *
+         * `ResourcesImpl` resolves the target once per generation from the system marker.
+         * This callback runs dozens of times per session, so it reads that settled value
+         * instead of repeating ownership, marker and lane resolution: the repetition is
+         * what the 2026-11-13 jank capture measured. When nothing is settled the metrics
+         * are left untouched; guessing here would reintroduce the cross-write.
+         */
+        val settledGeneration = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        val settled = AppProcessDensityProjection.settledTargetFor(packageName, settledGeneration)
+        if (settled != null) {
+            val settledDensity = DensityOverride.densityFromDpi(settled.densityDpi)
+            val settledScaled = DensityOverride.scaledDensityFrom(
+                settled.densityDpi,
+                if (config.fontScale > 0f) config.fontScale else 1f,
+            )
+            val changed = metrics.densityDpi != settled.densityDpi ||
+                metrics.density != settledDensity ||
+                metrics.scaledDensity != settledScaled
+            if (changed) {
+                DensityWriteTrace.instant(
+                    "metrics_read_settled",
+                    settled.densityDpi,
+                    "from=" + metrics.densityDpi,
+                )
+                metrics.densityDpi = settled.densityDpi
+                metrics.density = settledDensity
+                metrics.scaledDensity = settledScaled
+            }
+            // The settled rectangle owns the pixel extents as well: a projection that
+            // changed the density without stating the pixels leaves the caller with a
+            // density that describes a different rectangle than its metrics.
+            (VirtualDisplayState.getForPackage(packageName) ?: VirtualDisplayState.get())
+                ?.let { settledPixels ->
+                if (settledPixels.widthPx > 0 && settledPixels.heightPx > 0) {
+                    metrics.widthPixels = settledPixels.widthPx
+                    metrics.heightPixels = settledPixels.heightPx
+                }
+            }
+            DensityOverride.alignProcessBitmapDensity(settled.densityDpi)
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "settled_generation_target",
+                "source=ResourcesRead(getDisplayMetrics), reason=settled_generation_target" +
+                    ", density=" + settled.densityDpi +
+                    ", changed=" + changed,
+            )
+            return
+        }
+        /**
+         * Nothing was settled for this generation, so this callback has no projection to
+         * apply.
+         *
+         * Continuing would run ownership, marker and lane resolution on every
+         * `getDisplayMetrics` call: QQ reads it 24 times in one session while its
+         * `Configuration` scope resolves to `unknown` and every `ResourcesImpl` projection
+         * is declined, so no value is ever settled for it. That resolution is the cost the
+         * 2026-11-13 jank capture measured. The metrics are left untouched; a projection
+         * that never settled must not be guessed here.
+         */
+        /**
+         * Nothing was settled for this generation, so this callback has no viewport
+         * projection to apply.
+         *
+         * Only the viewport half is skipped. Ownership, marker and lane resolution would
+         * otherwise run on every `getDisplayMetrics` call: QQ reads it 24 times in one
+         * session while its `Configuration` scope resolves to `unknown` and all 47 of its
+         * `ResourcesImpl` projections are declined, so no value is ever settled for it.
+         * That repetition is the cost the 2026-11-13 jank capture measured.
+         *
+         * Font projection stays reachable: a disabled viewport route must not disable the
+         * font metrics path.
+         */
+        if (viewportHandlingEnabled) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "no_settled_target",
+                "source=ResourcesRead(getDisplayMetrics), reason=no_settled_target" +
+                    ", generation=" + settledGeneration,
+            )
+            // The font projection keeps its own full path; only the viewport resolver is
+            // skipped, because this generation settled on nothing to project.
+            applyFontOnly(
+                resourceScope,
+                metrics,
+                config,
+                packageName,
+                store,
+                metricsTargetFontOverrideEnabled,
+            )
+            return
+        }
         if (!viewportHandlingEnabled) {
+            /**
+             * Only a route without viewport work enters the font-only projection.
+             *
+             * This used to be the only gate, so a system-mode viewport route (whose read
+             * side was disabled to avoid repeated ownership resolution) fell into
+             * `applyFontOnly`, which returns immediately when the font target factor is
+             * zero. That left `getDisplayMetrics` unscaled in the system mode: the
+             * configuration was projected but the layout never saw it.
+             */
             applyFontOnly(
                 resourceScope,
                 metrics,
@@ -189,7 +336,33 @@ internal object ResourcesMetricsRead {
             )
             return
         }
-        var targetDensityDpi = if (config.densityDpi > 0) config.densityDpi else metrics.densityDpi
+        /**
+         * Derive from the immutable baseline, not from an already-projected value.
+         *
+         * `config.densityDpi` can already hold a projected density. Using it as the
+         * source applies the scale a second time: QQ's 480 base became 432, then a
+         * second pass turned 432 into 486, and `GlobalDisplayMetricsManager.checkDensity`
+         * saw two different densities and killed the process.
+         */
+        val baselineDensityDpi = AppProcessDensityProjection.sourceDensityDpiFor(packageName)
+        /**
+         * A configuration that already carries the projected density must be reused
+         * as-is.
+         *
+         * The projection scales dp and density together, so a configuration whose
+         * density differs from the recorded baseline is already a result. Reading its
+         * dp values again as a source and scaling once more is what turned QQ's 432
+         * into 486 on the next callback. When the configuration still shows the
+         * baseline density it is untouched and may be projected normally.
+         */
+        val configurationAlreadyProjected =
+            baselineDensityDpi != null && config.densityDpi > 0 &&
+                config.densityDpi != baselineDensityDpi
+        var targetDensityDpi = if (config.densityDpi > 0) {
+            config.densityDpi
+        } else {
+            metrics.densityDpi
+        }
         var densitySource = if (config.densityDpi > 0) "configuration" else "metrics"
         if (targetDensityDpi <= 0) {
             ResourcesReadHookInstaller.recordMetricsSkip(
@@ -221,6 +394,21 @@ internal object ResourcesMetricsRead {
                 metrics
             )
         ) {
+            return
+        }
+        /**
+         * The configuration already carries a projected density, so this callback has
+         * nothing left to project. Writing again would either repeat the same scale on
+         * an already-scaled value or, when the pixel check above did not match, apply a
+         * second scale that the app never published.
+         */
+        if (configurationAlreadyProjected && metrics.densityDpi == config.densityDpi) {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "already_projected_configuration",
+                "source=ResourcesRead(getDisplayMetrics), reason=already_projected_configuration",
+            )
+            rememberResolvedMetrics(resourceScope, metrics)
             return
         }
         var targetDensity = DensityOverride.densityFromDpi(targetDensityDpi)
@@ -426,7 +614,9 @@ internal object ResourcesMetricsRead {
             ResourcesReadHookInstaller.recordMetricsSkip(
                 packageName,
                 "font_off",
-                "source=ResourcesRead(getDisplayMetrics), reason=font_off",
+                "source=ResourcesRead(getDisplayMetrics), reason=font_off" +
+                    ", caller=" + Throwable().stackTrace
+                        .drop(1).take(4).joinToString("<-") { it.methodName + "@" + it.className.substringAfterLast('.') },
             )
             return
         }
@@ -597,6 +787,33 @@ internal object ResourcesMetricsRead {
                 detail
             )
         }
+    }
+
+    /**
+     * Records the untouched source once, from a callback that has real values.
+     *
+     * Skips when a baseline already exists for this package so a later, already
+     * projected configuration cannot overwrite the original source.
+     */
+    private fun registerBaselineIfAbsent(
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+        config: Configuration,
+        metrics: DisplayMetrics,
+    ) {
+        if (packageName.isNullOrBlank() || store == null) return
+        if (AppProcessDensityProjection.sourceDensityDpiFor(packageName) != null) return
+        val targetSpec = store.getTargetViewportSpec(packageName)
+        if (!targetSpec.isEnabled) return
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        AppProcessDensityProjection.registerDisplayBaseline(
+            packageName,
+            generation,
+            targetSpec,
+            config,
+            metrics,
+        )
     }
 
     private fun reuseResolvedMetrics(

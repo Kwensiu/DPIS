@@ -6,11 +6,14 @@ import com.dpis.module.config.PackageIdentity
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.config.PerAppDisplayConfigSource
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.runtime.systemserver.HookDiagnostics
 import com.dpis.module.runtime.systemserver.MutationPolicy
 import com.dpis.module.runtime.systemserver.diagnostics.HookLog
 import com.dpis.module.runtime.systemserver.diagnostics.HookLogGate
 import com.dpis.module.runtime.systemserver.diagnostics.MutationDiagnosticPolicy
+import com.dpis.module.runtime.systemserver.diagnostics.RelayoutMutationEvidencePolicy
 import com.dpis.module.runtime.systemserver.mutation.DisplayManagerInfo
 import com.dpis.module.runtime.systemserver.mutation.EnvironmentWrite
 import com.dpis.module.runtime.systemserver.mutation.MutationField
@@ -54,18 +57,60 @@ object HookCallback {
             val args = chain.args
             val loggingEnabled = DpisLog.isLoggingEnabled()
             val hooksEnabled = source.isSystemServerHooksEnabled()
+            val entrySnapshot = if (RuntimeTransport.isCaptureAdvertised()) {
+                capture(thisObject, args)
+            } else {
+                null
+            }
+            recordCallbackEvidence(
+                entryName,
+                "callback_entered",
+                null,
+                null,
+                entrySnapshot,
+                "hooksEnabled=$hooksEnabled",
+            )
             if (loggingEnabled) {
                 HookLog.logCallbackEntry(entryName, loggingEnabled, hooksEnabled)
             }
             if (!hooksEnabled) {
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_skipped",
+                    null,
+                    null,
+                    entrySnapshot,
+                    "reason=hooks_disabled",
+                )
                 return chain.proceed()
             }
             if (EntryRoute.isDisplayManagerInfo(entryName)) {
+                val displayManagerEntrySnapshot = if (RuntimeTransport.isCaptureAdvertised()) {
+                    capture(thisObject, args)
+                } else {
+                    null
+                }
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_entered",
+                    null,
+                    null,
+                    displayManagerEntrySnapshot,
+                    "branch=display_manager",
+                )
                 if (loggingEnabled) {
                     HookLog.logDisplayManagerBranch(entryName)
                 }
                 val displayManagerResult = chain.proceed()
                 DisplayManagerInfo.apply(source, entryName, displayManagerResult)
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_returned",
+                    null,
+                    null,
+                    capture(thisObject, listOf(displayManagerResult)),
+                    "branch=display_manager",
+                )
                 return displayManagerResult
             }
 
@@ -82,6 +127,14 @@ object HookCallback {
                 currentConfiguredPackages,
             )
             if (!shouldInspectHotEntry) {
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_skipped",
+                    PackageNames.find(contextObject, contextArgs.orEmpty()),
+                    null,
+                    entrySnapshot,
+                    "reason=hot_entry_filter",
+                )
                 if (loggingEnabled) {
                     HookLog.logCallbackStage(
                         entryName,
@@ -152,6 +205,14 @@ object HookCallback {
             )
             val packageName = resolvedPackage.packageName
             if (packageName == null) {
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_skipped",
+                    null,
+                    null,
+                    entrySnapshot,
+                    "reason=package_unresolved",
+                )
                 if (loggingEnabled) {
                     HookLog.logPackageResolveMiss(entryName, contextObject, contextArgs)
                 }
@@ -159,6 +220,14 @@ object HookCallback {
             }
             val config = resolvedPackage.config
             if (config == null) {
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_skipped",
+                    packageName,
+                    resolvedUserId,
+                    entrySnapshot,
+                    "reason=config_unresolved",
+                )
                 if (loggingEnabled) {
                     HookLog.logConfigMiss(
                         entryName,
@@ -169,7 +238,17 @@ object HookCallback {
                 }
                 return chain.proceed()
             }
-            val targetUserId = resolvedUserId ?: return chain.proceed()
+            val targetUserId = resolvedUserId ?: run {
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_skipped",
+                    packageName,
+                    null,
+                    entrySnapshot,
+                    "reason=user_unresolved",
+                )
+                return chain.proceed()
+            }
             if (loggingEnabled && resolvedPackage.fallbackFromPackage != null) {
                 HookLog.logConfigFallback(
                     entryName,
@@ -181,6 +260,14 @@ object HookCallback {
             if (EntryRoute.isRelayoutDispatch(entryName) &&
                 !RelayoutWindow.canApply(entryName, contextObject, packageName)
             ) {
+                recordCallbackEvidence(
+                    entryName,
+                    "callback_skipped",
+                    packageName,
+                    targetUserId,
+                    entrySnapshot,
+                    "reason=non_app_window",
+                )
                 if (loggingEnabled) {
                     HookLog.logRelayoutMutationSkip(entryName, packageName, contextObject)
                 }
@@ -199,6 +286,14 @@ object HookCallback {
                     targetUserId,
                     before.actualWindowBounds,
                 )
+                recordCallbackEvidence(
+                    entryName,
+                    "mutation_attempt",
+                    packageName,
+                    targetUserId,
+                    before,
+                    "phase=pre, policy=${mutationPolicySummary(entryName, config, applyEnvironment)}",
+                )
                 var changed = EnvironmentWrite.apply(
                     entryName,
                     before.configuration,
@@ -208,11 +303,13 @@ object HookCallback {
                     config,
                     targetUserId,
                 )
-                changed = changed or EnvironmentWrite.applyConfigDispatch(
+                recordCallbackEvidence(
                     entryName,
-                    contextObject,
-                    applyEnvironment,
-                    ViewportRuntimeAudit.SCOPE_DISPLAY,
+                    "mutation_result",
+                    packageName,
+                    targetUserId,
+                    capture(contextObject, contextArgs),
+                    "phase=pre, changed=$changed, policy=${mutationPolicySummary(entryName, config, applyEnvironment)}",
                 )
                 if (changed) {
                     logViewportMarkerProbe(entryName, packageName, before, applyEnvironment, config)
@@ -224,14 +321,6 @@ object HookCallback {
             val after = capture(contextObject, contextArgs)
             val environment = resolveTarget(packageName, before, after, config, targetUserId)
             val effectiveEnvironment = afterEnvironment(preEnvironment, environment)
-            if (EntryRoute.isConfigDispatch(entryName)) {
-                EnvironmentWrite.applyConfigDispatch(
-                    entryName,
-                    contextObject,
-                    effectiveEnvironment,
-                    ViewportRuntimeAudit.SCOPE_DISPLAY,
-                )
-            }
             if (loggingEnabled) {
                 HookLog.logTargetComputation(
                     entryName,
@@ -290,6 +379,14 @@ object HookCallback {
                     }
                 }.joinToString("|")
                 val mutationAllowed = viewportAllowed || fontAllowed
+                recordCallbackEvidence(
+                    entryName,
+                    "mutation_attempt",
+                    packageName,
+                    targetUserId,
+                    after,
+                    "phase=post, policy=${mutationPolicySummary(entryName, config, applyEnvironment)}",
+                )
                 val mutationApplied = EnvironmentWrite.apply(
                     entryName,
                     after.configuration,
@@ -298,6 +395,14 @@ object HookCallback {
                     applyEnvironment,
                     config,
                     targetUserId,
+                )
+                recordCallbackEvidence(
+                    entryName,
+                    "mutation_result",
+                    packageName,
+                    targetUserId,
+                    capture(contextObject, contextArgs),
+                    "phase=post, changed=$mutationApplied, policy=${mutationPolicySummary(entryName, config, applyEnvironment)}",
                 )
                 val hasMutationTarget = applyEnvironment != null ||
                         ConfigSelection.hasSystemServerFontOverride(config)
@@ -310,7 +415,7 @@ object HookCallback {
                     HookLog.logMutationOutcome(
                         entryName,
                         packageName,
-                        resolvedUserId ?: -1,
+                        targetUserId,
                         status,
                         attemptedFields,
                         beforeApplySummary,
@@ -370,6 +475,76 @@ object HookCallback {
         }
         return self
     }
+
+    private fun recordCallbackEvidence(
+        entryName: String?,
+        stage: String,
+        packageName: String?,
+        userId: Int?,
+        captured: Captured?,
+        detail: String,
+    ) {
+        val captureAdvertised = RuntimeTransport.isCaptureAdvertised()
+        val emit = RelayoutMutationEvidencePolicy.shouldEmit(
+            captureAdvertised,
+            entryName,
+            stage,
+        )
+        if (!emit) {
+            return
+        }
+        RuntimeHotPathEvents.event(
+            packageName,
+            "system_server",
+            "system_server_callback",
+            stage,
+            "entry=${entryName ?: "unknown"}, userId=${userId ?: "unknown"}, " +
+                    "objects=${capturedSummary(captured)}, $detail",
+            "system_server",
+        )
+        HookLog.logRuntimeEvidence(
+            entryName,
+            stage,
+            packageName,
+            userId,
+            "objects=${capturedSummary(captured)}, $detail",
+            RelayoutMutationEvidencePolicy.requiresMarkerIndependentEmission(captureAdvertised),
+        )
+    }
+
+    private fun mutationPolicySummary(
+        entryName: String?,
+        config: PerAppDisplayConfig?,
+        environment: PerAppDisplayEnvironment?,
+    ): String {
+        val viewportConfigured = ConfigSelection.hasSystemServerViewportOverride(config)
+        val viewportPolicy = MutationPolicy.shouldApplyMutationField(
+            entryName,
+            MutationField.VIEWPORT,
+        )
+        val fontConfigured = ConfigSelection.hasSystemServerFontOverride(config)
+        val fontPolicy = MutationPolicy.shouldApplyMutationField(
+            entryName,
+            MutationField.FONT_SCALE,
+        )
+        return "environment=${HookLog.describeEnvironment(environment)}, " +
+                "viewportConfigured=$viewportConfigured, viewportPolicy=$viewportPolicy, " +
+                "viewportAllowed=${environment != null && viewportConfigured && viewportPolicy}, " +
+                "fontConfigured=$fontConfigured, fontPolicy=$fontPolicy, " +
+                "fontAllowed=${fontConfigured && fontPolicy}"
+    }
+
+    private fun capturedSummary(captured: Captured?): String {
+        if (captured == null) return "unknown"
+        return "configuration=${identity(captured.configuration)}," +
+                "frame=${identity(captured.frame)}," +
+                "displayInfo=${identity(captured.displayInfo)}," +
+                "windowBounds=${identity(captured.actualWindowBounds)}," +
+                "state=${HookDiagnostics.describeState(captured.configuration, captured.frame)}"
+    }
+
+    private fun identity(value: Any?): String =
+        value?.let { "0x${System.identityHashCode(it).toString(16)}" } ?: "unknown"
 
     private fun contextArgs(contextObject: Any?, self: Any?, args: List<*>?): List<*>? {
         if (contextObject == null || contextObject === self) {

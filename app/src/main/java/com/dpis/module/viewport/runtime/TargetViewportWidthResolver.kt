@@ -111,10 +111,21 @@ object TargetViewportWidthResolver {
                 "absolute-dp"
             ) else ViewportTargetResolution.none("invalid-source")
         }
-        // Resources.getSystem() can observe the display after the system route
-        // has published it. In that case the published display is authoritative.
+        /**
+         * Resources.getSystem() can observe the display after the system route has
+         * published it, and then the published display is authoritative.
+         *
+         * The dp equality check alone is not enough evidence. A window that has
+         * already been projected to the target carries exactly the display's dp
+         * values, so it looks identical to a display read while its pixels prove it
+         * is a shorter window. Accepting it here returns a display target for a
+         * window and lets the projection recompute a wrong height from those
+         * window pixels, so the pixels have to agree as well.
+         */
         if (targetSpec.isRelativeScale() &&
-            source.displayScoped() && matchesCurrentVirtualDisplay(source, mode)
+            source.displayScoped() &&
+            sourceCoversVirtualDisplayPixels(source) &&
+            matchesCurrentVirtualDisplay(source, mode)
         ) {
             return ViewportTargetResolution.resolved(
                 targetSpec,
@@ -363,6 +374,25 @@ object TargetViewportWidthResolver {
                     source.heightDp == it.heightDp &&
                     source.smallestWidthDp == it.smallestWidthDp
         } ?: false
+
+    /**
+     * A display read must cover the published display rectangle in pixels.
+     *
+     * `VirtualDisplayState` publishes the display result including its pixel size.
+     * A window read that carries the same dp values but fewer pixels is a window,
+     * not the display, and must not take the display-target shortcut.
+     */
+    @JvmStatic
+    private fun sourceCoversVirtualDisplayPixels(source: ViewportSourceSnapshot): Boolean {
+        val virtual = VirtualDisplayState.get() ?: return true
+        if (virtual.widthPx <= 0 || virtual.heightPx <= 0) return true
+        // Unknown source pixels are not contradicting evidence; only a source that
+        // reports a different rectangle can prove this is not a display read.
+        if (source.widthPx <= 0 || source.heightPx <= 0) return true
+        val tolerance = 2
+        return kotlin.math.abs(source.widthPx - virtual.widthPx) <= tolerance &&
+            kotlin.math.abs(source.heightPx - virtual.heightPx) <= tolerance
+    }
 
     private fun matchesCurrentVirtualDisplay(
         source: ViewportSourceSnapshot,

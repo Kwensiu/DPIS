@@ -268,6 +268,30 @@ public class ViewportTargetResolverTest {
         assertEquals(432, result.effectiveSmallestWidthDp);
     }
 
+    /**
+     * A window that already carries the display's dp values but a smaller pixel
+     * rectangle is a window, not a display read. Taking the display shortcut for it
+     * made the projection recompute a height from those window pixels.
+     */
+    @Test
+    public void windowPixelsSmallerThanVirtualDisplayDoNotTakeDisplayShortcut() {
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(120000);
+        store.setTargetViewportSpec("com.example", targetSpec);
+        store.setTargetViewportApplyMode("com.example", ViewportApplyMode.SYSTEM);
+        store.setSystemServerHooksEnabled(true);
+        VirtualDisplayState.set(new VirtualDisplayOverride.Result(
+                432, 942, 432, 404, 1081, 2379));
+
+        // Same dp/density as the published display, but the content area is 171px shorter.
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
+                432, 942, 432, 404, 1080, 2208);
+        ViewportTargetResolution result = TargetViewportWidthResolver.resolve(
+                store, "com.example", source);
+
+        assertFalse("current-virtual-display-target".equals(result.reason));
+    }
+
     @Test
     public void explicitSystemDoesNotDeriveCompatTargetWithoutSystemRecord() {
         DpisConfigStore store = new DpisConfigStore(new FakePrefs());

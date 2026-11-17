@@ -166,6 +166,25 @@ class ViewportRuntimeAuditTest {
         assertEquals(ViewportAuditKind.SCOPE_MISMATCH, result.kind)
     }
 
+    // Diagnostic state is isolated by entry and object identity so two system callbacks cannot
+    // make unrelated targets look like one repeated projection.
+    @Test
+    fun auditKeyIncludesEntryPlaneAndScopeIdentity() {
+        val base = observation(
+            entryName = "config-dispatch",
+            plane = ViewportRuntimeAudit.PLANE_SYSTEM_SERVER,
+            scopeIdentity = "configuration=0x1",
+        )
+
+        val differentEntry = base.copy(entryName = "relayout")
+        val differentObject = base.copy(scopeIdentity = "configuration=0x2")
+
+        assertEquals("com.example.audit|1|APP_PROCESS|APP_PROCESS|DISPLAY|system_server|config-dispatch|configuration=0x1", base.key())
+        assertEquals(1L, ViewportAuditTracker().observe(base).decisionCount)
+        assertEquals(1L, ViewportAuditTracker().observe(differentEntry).decisionCount)
+        assertEquals(1L, ViewportAuditTracker().observe(differentObject).decisionCount)
+    }
+
     private fun observation(
         owner: RuntimeOwner = RuntimeOwner.APP_PROCESS,
         actor: RuntimeOwner = RuntimeOwner.APP_PROCESS,
@@ -176,6 +195,9 @@ class ViewportRuntimeAuditTest {
         writes: Boolean = false,
         publishesDisplayBaseline: Boolean = false,
         consumesSystemResult: Boolean = false,
+        entryName: String? = null,
+        plane: String = ViewportRuntimeAudit.PLANE_UNKNOWN,
+        scopeIdentity: String = "unknown",
     ) = ViewportAuditObservation(
         packageName = "com.example.audit",
         generation = 1L,
@@ -189,5 +211,8 @@ class ViewportRuntimeAuditTest {
         writes = writes,
         publishesDisplayBaseline = publishesDisplayBaseline,
         consumesSystemResult = consumesSystemResult,
+        entryName = entryName,
+        plane = plane,
+        scopeIdentity = scopeIdentity,
     )
 }

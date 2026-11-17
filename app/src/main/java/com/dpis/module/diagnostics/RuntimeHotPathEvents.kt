@@ -169,7 +169,22 @@ object RuntimeHotPathEvents {
         recordPerformanceIfDue(packageName)
     }
 
-    /** Records a diagnostic-only branch counter without entering the aggregate lock. */
+    /**
+     * Counts one branch without building a label on the hot path.
+     *
+     * Callers on the Resources and Display callbacks run thousands of times per session.
+     * Concatenating a label before the capture check would charge every call for a string
+     * that only a capture reads, which is the allocation pressure that showed up as
+     * sustained GC on device.
+     */
+    @JvmStatic
+    fun countBranch(route: String?, success: Boolean, labelWhenTrue: String, labelWhenFalse: String) {
+        if (!RuntimeTransport.isCaptureActive || !counterWindowOpen()) {
+            return
+        }
+        countRoute(route, if (success) labelWhenTrue else labelWhenFalse)
+    }
+
     @JvmStatic
     fun countRoute(route: String?, path: String?) {
         if (!RuntimeTransport.isCaptureActive || !counterWindowOpen()) {
@@ -237,8 +252,18 @@ object RuntimeHotPathEvents {
         routeName: String?,
         stage: String?,
         detail: String?,
+    ) = event(packageName, categoryRoute, routeName, stage, detail, "app-process")
+
+    @JvmStatic
+    fun event(
+        packageName: String?,
+        categoryRoute: String?,
+        routeName: String?,
+        stage: String?,
+        detail: String?,
+        plane: String?,
     ) {
-        record(packageName, categoryRoute, routeName, stage, detail)
+        record(packageName, categoryRoute, routeName, stage, detail, plane)
     }
 
     @JvmStatic
@@ -314,8 +339,9 @@ object RuntimeHotPathEvents {
         routeName: String?,
         stage: String?,
         detail: String?,
+        plane: String? = "app-process",
     ) {
-        val message = "hot path route=$routeName, $detail"
+        val message = "hot path route=$routeName, plane=${valueOrDefault(plane, "app-process")}, $detail"
         RuntimeEvents.recordStructured(
             packageName,
             valueOrDefault(categoryRoute, ROUTE_FONT),
@@ -337,6 +363,7 @@ object RuntimeHotPathEvents {
             routeName,
             packageName,
             detail,
+            plane,
         )
     }
 

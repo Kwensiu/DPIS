@@ -16,11 +16,13 @@ import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
 import com.dpis.module.runtime.webapk.WebApkCarrierResolver
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
+import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
 import com.dpis.module.viewport.ViewportDebugReporter
 import com.dpis.module.viewport.ViewportModePolicy
 import com.dpis.module.viewport.ViewportOverride
@@ -34,6 +36,7 @@ import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayPlan
 import com.dpis.module.viewport.VirtualDisplayState
 import com.dpis.module.viewport.policy.ConfigurationTransientPolicy
+import android.graphics.Rect
 import com.dpis.module.viewport.window.WindowBoundsState
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -52,6 +55,10 @@ object ResourcesImplOverrideEngine {
         )
     }
 
+    /**
+     * Legacy call shape: `compat` resolves its own target width from the source
+     * minimum width. The installed modern hook uses [applyProduction] instead.
+     */
     fun apply(
         packageName: String?,
         config: Configuration?,
@@ -70,10 +77,16 @@ object ResourcesImplOverrideEngine {
             null,
             viewportHandlingEnabled,
             resourceScope,
-            legacyHelperFallback = true,
+            deriveCompatTargetLocally = true,
         )
     }
 
+    /**
+     * The installed `ResourcesImpl.updateConfiguration` hook. This is the only
+     * production entry: the hook calls it directly with `chain.thisObject` as
+     * [resourceScope], and it takes the target from the resolved record instead of
+     * re-deriving a compatible width.
+     */
     fun applyProduction(
         packageName: String?,
         config: Configuration?,
@@ -85,7 +98,7 @@ object ResourcesImplOverrideEngine {
     ) {
         applyDensityOverride(
             packageName, config, metrics, store, policy, null,
-            viewportHandlingEnabled, resourceScope, legacyHelperFallback = false,
+            viewportHandlingEnabled, resourceScope, deriveCompatTargetLocally = false,
         )
     }
 
@@ -106,7 +119,7 @@ object ResourcesImplOverrideEngine {
             windowScoped,
             viewportHandlingEnabled,
             null,
-            legacyHelperFallback = true,
+            deriveCompatTargetLocally = true,
         )
     }
 
@@ -119,7 +132,7 @@ object ResourcesImplOverrideEngine {
         windowScopedOverride: Boolean?,
         viewportHandlingEnabled: Boolean,
         resourceScope: Any?,
-        legacyHelperFallback: Boolean,
+        deriveCompatTargetLocally: Boolean,
     ) {
         var packageName = packageName
         var store = store
@@ -160,6 +173,13 @@ object ResourcesImplOverrideEngine {
         } else {
             RelativeViewportOwnership.shouldDefer(store, packageName, policy, config)
         }
+        /**
+         * `system_server` no longer writes the framework Configuration for running
+         * apps, so deferring here would leave the projection with nobody applying
+         * it. `shouldDefer` with the configuration already narrows to "this object
+         * carries the published result", which is the case system_server still
+         * owns (launch-time and display-plane results).
+         */
         val systemServerOwnsThisConfiguration = runtimeOwnsViewport && shouldDefer
         if (viewportDisabled || systemServerOwnsThisConfiguration) {
             RuntimeHotPathEvents.countRoute("viewport.gate", "early_return")
@@ -180,6 +200,31 @@ object ResourcesImplOverrideEngine {
                     "early_return_owner_unknown",
                 )
             }
+            /**
+             * The configuration already carries the published result, so this callback
+             * does not re-project it. The stored metrics still have to agree with the
+             * configuration: `updateConfiguration` receives a scratch `DisplayMetrics`, so
+             * reaching only that argument leaves `Resources.getDisplayMetrics()` reporting
+             * the physical density while the configuration reports the projection.
+             *
+             * On device this branch handled 65 of 68 QQ calls: the configuration read
+             * `404` on 66 of them and the density never reached a reader.
+             */
+            val deferredDensityDpi = if (config.densityDpi > 0) {
+                config.densityDpi
+            } else {
+                metrics?.densityDpi ?: 0
+            }
+            RuntimeHotPathEvents.countBranch(
+                "viewport.stored_metrics",
+                ResourcesImplStoredMetrics.apply(
+                    resourceScope,
+                    deferredDensityDpi,
+                    config.fontScale,
+                ),
+                "applied=true_path=deferred",
+                "applied=false_path=deferred",
+            )
             applyScaledDensityIfChanged(metrics, config)
             return
         }
@@ -205,8 +250,18 @@ object ResourcesImplOverrideEngine {
         val originalDensityDpi = config.densityDpi
         val originalWidthPixels = metrics?.widthPixels ?: -1
         val originalHeightPixels = metrics?.heightPixels ?: -1
+        /**
+         * Classify the source with the window bounds the process already recorded.
+         *
+         * `windowScoped` below is derived from this very configuration, so it
+         * cannot be used here without circularity. `currentWindowBounds` is
+         * recorded from real window callbacks, which is exactly the second
+         * evidence source the scope resolver expects.
+         */
+        val recordedWindowBounds = WindowBoundsState.currentWindowBounds(packageName)
         val source = ViewportSourceSnapshot.fromConfiguration(
-            ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL, config, metrics
+            ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL, config, metrics,
+            recordedWindowBounds?.let { Rect(0, 0, it.width, it.height) },
         )
         val resolution =
             TargetViewportWidthResolver.resolve(store, packageName, source)
@@ -224,7 +279,7 @@ object ResourcesImplOverrideEngine {
         val frozenOrResolvedCompatRoute = runtimeViewport?.let {
             it.owner == RuntimeOwner.APP_PROCESS && it.mode == ViewportApplyMode.COMPAT
         } ?: (ViewportModePolicy.resolve(store, packageName) == ViewportApplyMode.COMPAT)
-        val localCompatTargetWidth = if (legacyHelperFallback &&
+        val localCompatTargetWidth = if (deriveCompatTargetLocally &&
             frozenOrResolvedCompatRoute &&
             source?.validForTargetResolution() == true
         ) {
@@ -270,6 +325,17 @@ object ResourcesImplOverrideEngine {
         if (!windowScoped && differsFromPublishedDisplay(packageName, config, resolution, metrics)) {
             windowScoped = true
         }
+        /**
+         * Observation only. The scope is expected to be resolved once per process
+         * generation; a change here means a callback re-derived it from the object it is
+         * about to write, and consecutive display/window projections then overwrite each
+         * other. Nothing downstream reads this call.
+         */
+        ViewportRuntimeAudit.observeScope(
+            packageName,
+            ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+            if (windowScoped) ViewportRuntimeAudit.SCOPE_WINDOW else ViewportRuntimeAudit.SCOPE_DISPLAY,
+        )
         val sourceWidthPx = if (metrics != null) metrics.widthPixels else 0
         val sourceHeightPx = if (metrics != null) metrics.heightPixels else 0
         val displayBaseline = VirtualDisplayState.get()
@@ -445,18 +511,58 @@ object ResourcesImplOverrideEngine {
                     abs(resultPixels(it).second - originalHeightPixels) <= 2
             } == true
         }
-        val gateDecision = if (systemMarkerSelection) {
-            if (originalDisplayGateMatches) "ALLOW" else "REJECT"
-        } else if (!displayLikeSelection || originalDisplayGateMatches) {
-            "ALLOW"
-        } else {
-            "REJECT"
-        }
         val preservesWindowOrInsetProjection =
             selection.source == ResourcesImplResultSelector.Source.INSET_CONTENT ||
                 selection.source == ResourcesImplResultSelector.Source.APP_PROCESS_WINDOW_METRICS ||
                 selection.source == ResourcesImplResultSelector.Source.WINDOW_LIKE_BORROW ||
                 (selection.source == ResourcesImplResultSelector.Source.DERIVED && windowScoped)
+        /**
+         * A window that keeps its own projection is not a display mismatch.
+         *
+         * The pixel gate exists so a display-sized result is never written into a
+         * shorter rectangle. A window result is derived from that same rectangle, so
+         * its pixels never match the display and the gate must not reject it. The
+         * rejection below already excludes these sources; the decision has to agree
+         * with it, otherwise a REJECT would block writes the code still intends.
+         */
+        val gateDecision = when {
+            preservesWindowOrInsetProjection -> "ALLOW"
+            systemMarkerSelection -> if (originalDisplayGateMatches) "ALLOW" else "REJECT"
+            else -> if (!displayLikeSelection || originalDisplayGateMatches) "ALLOW" else "REJECT"
+        }
+        /**
+         * Only the display-into-window case is a real veto.
+         *
+         * The gate rejects when a display-shaped result does not match this
+         * callback's pixels. That is wrong for compat, which is defined as an
+         * app-process rewrite of the callback's own configuration and legitimately
+         * keeps display pixels while writing dp values. The dangerous case is
+         * narrower: a result whose pixel rectangle is the published display being
+         * written into a shorter window, which is what made QQ read a density it
+         * never published.
+         */
+        val writesDisplayRectangleIntoShorterWindow =
+            selection.result != null &&
+                displayLikeSelection &&
+                !preservesWindowOrInsetProjection &&
+                hasTrustedInputPixels &&
+                !originalDisplayGateMatches &&
+                originalHeightPixels < (resolution.record?.virtualDisplayResult?.heightPx ?: 0)
+        /**
+         * An active window owns the projection until it ends.
+         *
+         * Two identities are projected in the same process: one carries the display
+         * rectangle and one carries the window rectangle. Each callback derived its own
+         * scope, so the display projection ran last and left the configuration on the
+         * fullscreen height while the window was still active. The application then laid
+         * out at the display height inside a shorter window, which is the "text got
+         * bigger, less content" symptom.
+         */
+        val windowOwnsProjection = WindowBoundsState.hasActiveWindow(packageName) &&
+            !windowScoped &&
+            !ownPixelsMatchDisplay
+        val gateAllowsWrite = (gateDecision == "ALLOW" || !writesDisplayRectangleIntoShorterWindow) &&
+            !windowOwnsProjection
         if (selection.result != null && !originalDisplayGateMatches &&
             (!systemMarkerSelection || !preservesWindowOrInsetProjection)
         ) {
@@ -568,7 +674,7 @@ object ResourcesImplOverrideEngine {
                 packageName, resolution, source, result, windowScoped
             )
         }
-        val applyToConfiguration = (
+        val wouldApplyToConfiguration = (
                 ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
                     packageName,
                     ViewportModePolicy.shouldApplyConfigurationOverride(
@@ -578,6 +684,17 @@ object ResourcesImplOverrideEngine {
                 ) && !usesAppProcessWindowMetrics
                 ) || (runtimeOwnsViewport && windowScoped && !systemServerOwnsThisConfiguration)
                 || consumingSystemRecord
+        /**
+         * A rejected gate must block the write, not merely report itself.
+         *
+         * `gateDecision` used to appear only in the diagnostic line, so a REJECT
+         * still reached `ViewportOverride.apply`. The log then claimed
+         * `enteredViewportApply=false` while the configuration was rewritten seven
+         * times in one second. Those writes flipped the density that QQ validates in
+         * `GlobalDisplayMetricsManager.checkChangeOfSysDensity`, and QQ killed its own
+         * process in response.
+         */
+        val applyToConfiguration = wouldApplyToConfiguration && gateAllowsWrite
         if (systemMarkerSelection) {
             val markerPixels = resolution.record?.virtualDisplayResult
             emitGateMarker(
@@ -586,7 +703,7 @@ object ResourcesImplOverrideEngine {
                 "buildId=${BuildConfig.DPIS_BUILD_ID},rawPx=" +
                     "${markerPixels?.widthPx ?: -1}x${markerPixels?.heightPx ?: -1}," +
                     "curPx=${originalWidthPixels}x${originalHeightPixels},tolerance=2," +
-                    "decision=$gateDecision,enteredApply=${gateDecision == "ALLOW" && applyToConfiguration}",
+                    "decision=$gateDecision,enteredApply=$applyToConfiguration",
             )
         }
         val sharedResult =
@@ -671,6 +788,17 @@ object ResourcesImplOverrideEngine {
                         + ", inputMetricsHeightPx=" + originalHeightPixels
                         + ", metricsWidthPx=" + metrics.widthPixels
                         + ", metricsHeightPx=" + metrics.heightPixels)
+                stableResult?.let {
+                    RuntimeHotPathEvents.countBranch(
+                        "viewport.stored_metrics",
+                        ResourcesImplStoredMetrics.apply(
+                            resourceScope, it.densityDpi, config.fontScale,
+                            widthPx = it.widthPx, heightPx = it.heightPx,
+                        ),
+                        "applied=true_path=windowBorrow",
+                        "applied=false_path=windowBorrow",
+                    )
+                }
                 if (logIfChanged(packageName + ":window-like-borrow") {
                         "DPIS_VIEWPORT ResourcesImpl window-like borrow: widthDp=${config.screenWidthDp}, " +
                             "heightDp=${config.screenHeightDp}, smallestWidthDp=${config.smallestScreenWidthDp}, " +
@@ -718,6 +846,17 @@ object ResourcesImplOverrideEngine {
                         + ", inputMetricsHeightPx=" + originalHeightPixels
                         + ", metricsWidthPx=" + (if (metrics != null) metrics.widthPixels else -1)
                         + ", metricsHeightPx=" + (if (metrics != null) metrics.heightPixels else -1))
+                stableResult?.let {
+                    RuntimeHotPathEvents.countBranch(
+                        "viewport.stored_metrics",
+                        ResourcesImplStoredMetrics.apply(
+                            resourceScope, it.densityDpi, config.fontScale,
+                            widthPx = it.widthPx, heightPx = it.heightPx,
+                        ),
+                        "applied=true_path=stableTarget",
+                        "applied=false_path=stableTarget",
+                    )
+                }
                 if (logIfChanged(packageName + ":stable-target") {
                         "DPIS_VIEWPORT ResourcesImpl stable target: widthDp=${config.screenWidthDp}, " +
                             "heightDp=${config.screenHeightDp}, smallestWidthDp=${config.smallestScreenWidthDp}, " +
@@ -738,6 +877,11 @@ object ResourcesImplOverrideEngine {
             applyScaledDensityIfChanged(metrics, config)
             return
         }
+        AppProcessDensityProjection.recordSettledTarget(
+            packageName,
+            ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+            result,
+        )
         if (applyToConfiguration) {
             ViewportOverride.apply(config, result)
         }
@@ -745,11 +889,36 @@ object ResourcesImplOverrideEngine {
         val targetScaledDensity = DensityOverride.scaledDensityFrom(
             result.densityDpi, config.fontScale
         )
+        /**
+         * Write the projection into the metrics the application reads.
+         *
+         * The [metrics] argument of `updateConfiguration` is a scratch instance: three
+         * consecutive calls arrive with three different identities while
+         * `ResourcesImpl.mMetrics` stays the same object, so a write to [metrics] reaches no
+         * reader. The stored field is the one `Resources.getDisplayMetrics()` returns.
+         */
+        val storedMetricsWidthPx = publishableSharedResult?.widthPx
+            ?: physicalWindowBounds?.takeIf { windowScoped && !ownPixelsMatchDisplay }?.width
+        val storedMetricsHeightPx = publishableSharedResult?.heightPx
+            ?: physicalWindowBounds?.takeIf { windowScoped && !ownPixelsMatchDisplay }?.height
+        val storedMetricsApplied = ResourcesImplStoredMetrics.apply(
+            resourceScope,
+            result.densityDpi,
+            config.fontScale,
+            widthPx = storedMetricsWidthPx,
+            heightPx = storedMetricsHeightPx,
+        )
+        RuntimeHotPathEvents.countBranch(
+            "viewport.stored_metrics",
+            storedMetricsApplied,
+            "applied=true_path=main",
+            "applied=false_path=main",
+        )
         if (metrics != null) {
             DensityWriteTrace.instant(
                 "resources_impl",
                 result.densityDpi,
-                "from=${originalDensityDpi}",
+                "from=${originalDensityDpi}, storedApplied=$storedMetricsApplied",
             )
             metrics.densityDpi = result.densityDpi
             metrics.density = targetDensity
@@ -791,7 +960,7 @@ object ResourcesImplOverrideEngine {
                 + ", resolutionReason=" + (resolution.reason ?: "unknown")
                 + ", selectionSource=" + selection.source.name
                 + ", gateDecision=" + gateDecision
-                + ", enteredViewportApply=" + (gateDecision == "ALLOW" && applyToConfiguration)
+                + ", enteredViewportApply=" + applyToConfiguration
                 + ", fontScale=" + fontScale.original + "->" + config.fontScale
                 + ", metricsDensityDpi=" + (if (metrics != null) metrics.densityDpi else -1)
                 + ", inputMetricsWidthPx=" + originalWidthPixels

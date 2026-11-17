@@ -123,6 +123,78 @@ class WindowBoundsStateTest {
         )
     }
 
+    /**
+     * A one-pixel rounding difference must not turn the content area into a window.
+     *
+     * The published display can be 1081x2379 while the real surface is 1080x2376,
+     * because the dp round trip adds up to three pixels. The content area under the
+     * system bars (1080x2208) keeps about 93% of the display height, so it is the same
+     * rectangle at another measurement plane. Comparing the width exactly let that
+     * rectangle be stored as an active window, which then made every fullscreen
+     * callback window-scoped.
+     */
+    /**
+     * A real fullscreen frame must end the window episode even when the published
+     * display rectangle is a few pixels wider.
+     *
+     * The display baseline is reconstructed from dp (`1081x2379`) while the real
+     * surface is `1080x2376`. Requiring exact equality left the active window in place
+     * for the whole process lifetime, so every later fullscreen callback still took
+     * the window branch and the projection never returned to the display result.
+     */
+    @Test
+    fun fullscreenFrameEndsTheWindowEpisodeOnARoundedDisplay() {
+        publishDisplay(VirtualDisplayOverride.Result(428, 942, 428, 404, 1081, 2379))
+        WindowBoundsState.record("package", 0, 0, 1080, 1920)
+        assertTrue(WindowBoundsState.hasActiveWindow("package"))
+
+        WindowBoundsState.record("package", 0, 0, 1080, 2376)
+        WindowBoundsState.record("package", 0, 0, 1080, 2376)
+
+        assertFalse(
+            "two fullscreen frames must end the window episode",
+            WindowBoundsState.hasActiveWindow("package"),
+        )
+    }
+
+    /**
+     * A pending fullscreen confirmation must not erase window evidence.
+     *
+     * `state?.fullscreenStreak ?: 0 > 0 && ...` parses as
+     * `state?.fullscreenStreak ?: (0 > 0 && ...)` because `?: ` binds looser than
+     * `>`. Whenever the streak is non-null the expression evaluates to that integer, so
+     * the guard returns early for any nonzero streak and the window evidence is ignored.
+     */
+    @Test
+    fun pendingFullscreenConfirmationDoesNotHideAnActiveWindow() {
+        publishDisplay(VirtualDisplayOverride.Result(428, 942, 428, 404, 1081, 2379))
+        WindowBoundsState.record("package", 0, 0, 1080, 1920)
+        // One fullscreen observation starts the confirmation streak but keeps the
+        // window evidence until the second one arrives.
+        WindowBoundsState.record("package", 0, 0, 1080, 2376)
+        assertTrue(
+            "the window episode is still active after one fullscreen frame",
+            WindowBoundsState.hasActiveWindow("package"),
+        )
+
+        assertTrue(
+            "a recorded window plus a pending streak must still be window-scoped",
+            WindowBoundsState.isWindowScopedForConfiguration(
+                "package",
+                configuration(widthDp = 360, heightDp = 640, densityDpi = 480),
+            ),
+        )
+    }
+
+    @Test
+    fun contentAreaOfARoundedDisplayIsNotStoredAsAWindow() {
+        publishDisplay(VirtualDisplayOverride.Result(428, 942, 428, 404, 1081, 2379))
+
+        WindowBoundsState.record("package", 0, 0, 1080, 2208)
+
+        assertFalse(WindowBoundsState.hasActiveWindow("package"))
+    }
+
     @Test
     fun smallerShareConfigurationWithoutWindowMetricsRemainsWindowScoped() {
         publishSystemServerDisplay()

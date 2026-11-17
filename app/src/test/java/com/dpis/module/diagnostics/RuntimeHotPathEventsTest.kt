@@ -103,6 +103,24 @@ class RuntimeHotPathEventsTest {
     }
 
     @Test
+    fun preservesSystemServerPlaneForCallbackEvidence() {
+        RuntimeEvents.start("com.example.app", request())
+
+        RuntimeHotPathEvents.event(
+            "com.example.app",
+            "system_server",
+            "system_server_callback",
+            "mutation_attempt",
+            "entry=config-dispatch, objects=configuration=0x1",
+            "system_server",
+        )
+        RuntimeBridgeEvents.flushForTest()
+
+        val events = RuntimeEvents.snapshotForTest()
+        assertTrue(events.any { event -> event.contains("plane=system_server") })
+    }
+
+    @Test
     fun aggregatesHotPathCountsAndLatencyPercentiles() {
         RuntimeEvents.start("com.example.app", request())
 
@@ -244,7 +262,10 @@ class RuntimeHotPathEventsTest {
         assertTrue(
             bridgeLines.any { line ->
                 line.contains("DPIS DPIS_DIAG_HOTPATH") &&
-                        line.contains("routeName=paint_fallback")
+                        line.contains("routeName=paint_fallback") &&
+                        line.contains("sessionId=") &&
+                        line.contains("correlationId=") &&
+                        line.contains("plane=app-process")
             },
         )
         assertTrue(
@@ -257,6 +278,8 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun retainsAppliedDisplayMetricsUntilBridgeCanDeliver() {
+        RuntimeBridgeEvents.setBridgeSink(null)
+        RuntimeTransport.cancel { ShellResult(0, "") }
         RuntimeHotPathEvents.applied(
             "app.getmoshi.android",
             "viewport",

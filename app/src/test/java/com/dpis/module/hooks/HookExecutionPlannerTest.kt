@@ -87,13 +87,25 @@ class HookExecutionPlannerTest {
         assertTrue(plan.resourcesHooksEnabled)
     }
 
+    /**
+     * `system` keeps the system_server owner, but the projection is delivered by
+     * ResourcesImpl. That route owns the resolved configuration object and caches
+     * per Resources identity; the read route resolved ownership and lane on every
+     * `getDisplayMetrics` call, which showed up as scroll and click jank.
+     * Writing the framework Configuration from `config-dispatch` is also barred:
+     * it flips CONFIG_DENSITY_CHANGED and forces an Activity recreation.
+     */
     @Test
-    fun viewportAutoUsesSystemFirstRouteWithAppProcessFallbackHooksWhenAvailable() {
+    fun viewportAutoUsesSystemFirstRouteWithResourcesImplProjection() {
         val plan =
             build(false, true, false, viewportEnabled = true, viewportMode = ViewportApplyMode.AUTO)
         assertEquals(ViewportApplyMode.SYSTEM, plan.resolvedViewportMode)
         assertTrue(plan.viewportEnabled)
-        assertFalse(plan.resourcesHooksEnabled)
+        assertTrue(plan.resourcesImplHookEnabled)
+        assertTrue(plan.resourcesHooksEnabled)
+        // ResourcesImpl owns the system projection. The read route stays closed there
+        // because DPIS work on getDisplayMetrics is called from QQ's async inflater and
+        // pushed its inflate passes onto the main thread.
         assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
     }
 

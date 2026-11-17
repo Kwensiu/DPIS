@@ -10,6 +10,8 @@ import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
 import com.dpis.module.viewport.ViewportConsistencyDiagnostics
+import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.policy.ViewportProjectionDecision
 import com.dpis.module.viewport.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import io.github.libxposed.api.XposedInterface
@@ -81,12 +83,26 @@ object WindowMetricsHookInstaller {
                 )
                 val runtimeOwner = ProcessRuntimeSnapshotRegistry.forPackage(packageName)
                     ?.viewport?.owner
-                if (runtimeOwner != null && runtimeOwner != RuntimeOwner.APP_PROCESS) {
-                    recordSkipAtMostEvery(
-                        packageName,
-                        "source=WindowMetrics.getBounds, reason=runtime_owner_$runtimeOwner",
-                    )
-                    return@Hooker result
+                if (runtimeOwner != null) {
+                    val scope = if (WindowBoundsState.matchesWindowMetrics(
+                            packageName,
+                            result.width(),
+                            result.height(),
+                        )
+                    ) {
+                        ViewportSourceSnapshot.SCOPE_WINDOW
+                    } else {
+                        ViewportSourceSnapshot.SCOPE_DISPLAY
+                    }
+                    val decision = ViewportProjectionDecision.resolve(runtimeOwner, scope)
+                    if (!decision.allowsDisplayWindowMetricsOverride) {
+                        recordSkipAtMostEvery(
+                            packageName,
+                            "source=WindowMetrics.getBounds, reason=projection_decision_${decision.reason}, " +
+                                "owner=$runtimeOwner, scope=$scope",
+                        )
+                        return@Hooker result
+                    }
                 }
                 if (!WindowFrameOverride.isEnabled()) {
                     recordSkipAtMostEvery(
@@ -111,10 +127,17 @@ object WindowMetricsHookInstaller {
                     result.left + override.widthPx,
                     result.top + override.heightPx,
                 )
-                val detail =
+                val sample = HOTPATH_SAMPLER.sample(
+                    RuntimeHotPathEvidenceSampler.Key(
+                        "applied",
+                        packageName ?: "",
+                        "${result.width()}x${result.height()}" +
+                            "->${newRect.width()}x${newRect.height()}",
+                    ),
+                ) {
                     "source=WindowMetrics.getBounds, bounds=${result.width()}x${result.height()}" +
-                            "->${newRect.width()}x${newRect.height()}"
-                val sample = HOTPATH_SAMPLER.sample("applied|$packageName|$detail", detail)
+                        "->${newRect.width()}x${newRect.height()}"
+                }
                 if (sample.emit) {
                     val sampledDetail = sample.detail
                     DpisLog.i(
@@ -141,7 +164,9 @@ object WindowMetricsHookInstaller {
     }
 
     private fun recordProbeAtMostEvery(packageName: String?, detail: String) {
-        val sample = HOTPATH_SAMPLER.sample("probe|" + packageName + "|" + detail, detail)
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("probe", packageName ?: "", detail),
+        ) { detail }
         if (sample.emit) {
             val sampledDetail = sample.detail
             DpisLog.i(
@@ -158,7 +183,9 @@ object WindowMetricsHookInstaller {
     }
 
     private fun recordSkipAtMostEvery(packageName: String?, detail: String) {
-        val sample = HOTPATH_SAMPLER.sample("skip|" + packageName + "|" + detail, detail)
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("skip", packageName ?: "", detail),
+        ) { detail }
         if (sample.emit) {
             val sampledDetail = sample.detail
             DpisLog.i(

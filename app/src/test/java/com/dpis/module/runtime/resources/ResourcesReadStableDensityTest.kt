@@ -10,6 +10,9 @@ import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.putCompatViewport
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
@@ -42,6 +45,7 @@ class ResourcesReadStableDensityTest {
         WindowBoundsState.clearForTest()
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
+        AppProcessDensityProjection.resetForTest()
     }
 
     @Test
@@ -85,6 +89,11 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 2376
 
+        AppProcessDensityProjection.recordSettledTarget(
+            PACKAGE_NAME,
+            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportOverride.Result(320, 704, 320, 540),
+        )
         ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
 
         assertEquals(540, metrics.densityDpi)
@@ -107,6 +116,11 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
 
+        AppProcessDensityProjection.recordSettledTarget(
+            PACKAGE_NAME,
+            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportOverride.Result(320, 704, 320, 540),
+        )
         ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
 
         val events = RuntimeEvents.stopSnapshot()
@@ -116,7 +130,7 @@ class ResourcesReadStableDensityTest {
                 event.contains("route=viewport") &&
                         event.contains("stage=skipped") &&
                         event.contains("resources_read_display_metrics_override") &&
-                        event.contains("stable_metrics")
+                        event.contains("settled_generation_target")
             },
         )
     }
@@ -165,6 +179,11 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
 
+        AppProcessDensityProjection.recordSettledTarget(
+            PACKAGE_NAME,
+            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportOverride.Result(800, 1636, 800, 216),
+        )
         ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
 
         assertEquals(216, metrics.densityDpi)
@@ -196,6 +215,11 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 0
         metrics.heightPixels = 0
 
+        AppProcessDensityProjection.recordSettledTarget(
+            PACKAGE_NAME,
+            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportOverride.Result(500, 1022, 500, 346),
+        )
         ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
 
         assertEquals(346, metrics.densityDpi)

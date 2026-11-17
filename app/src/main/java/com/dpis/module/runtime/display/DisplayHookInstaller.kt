@@ -25,6 +25,7 @@ import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportPropertyBridge
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
+import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayState
@@ -141,7 +142,19 @@ object DisplayHookInstaller {
             .intercept(Hooker { chain: XposedInterface.Chain? ->
                 val result = chain!!.proceed()
                 val metrics = chain.getArg(0) as DisplayMetrics?
-                if (!applyAppProcessDensityProjection(metrics)) {
+                val projectionApplied = applyAppProcessDensityProjection(metrics)
+                /**
+                 * The projection runs first; the legacy route fills in whatever it did
+                 * not settle.
+                 *
+                 * `AppProcessDensityProjection` now applies for every owner, so a declined
+                 * result means this process has no settled target rather than "another
+                 * writer owns it". Leaving the legacy route reachable in that case keeps
+                 * `Display.getMetrics` consistent with `Resources.getDisplayMetrics`
+                 * instead of returning the physical density to one caller and the
+                 * projection to another.
+                 */
+                if (!projectionApplied) {
                     applyDisplayMetrics(metrics, methodName)
                 }
                 result
@@ -721,8 +734,9 @@ object DisplayHookInstaller {
     }
 
     private fun recordViewportProbeAtMostEvery(routeName: String?, detail: String?) {
-        val sample =
-            HOTPATH_SAMPLER.sample("probe:" + routeName + "|" + detail, detail)
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("probe", routeName ?: "", detail ?: ""),
+        ) { detail ?: "" }
         if (sample.emit) {
             val sampledDetail = sample.detail
             DpisLog.i(
@@ -740,8 +754,9 @@ object DisplayHookInstaller {
     }
 
     private fun recordViewportSkipAtMostEvery(routeName: String?, detail: String?) {
-        val sample =
-            HOTPATH_SAMPLER.sample("skip:" + routeName + "|" + detail, detail)
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("skip", routeName ?: "", detail ?: ""),
+        ) { detail ?: "" }
         if (sample.emit) {
             val sampledDetail = sample.detail
             DpisLog.i(

@@ -3,6 +3,7 @@ package com.dpis.module.runtime.application
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.hookdomain.FontHookArbitration
 import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookExecutionPlan
@@ -118,6 +119,9 @@ object AppProcessHookInstaller {
                 runtimeSnapshot?.generation ?: 0L,
             )
         }
+        // A system-owned route publishes no app-process record here. Its source
+        // baseline is registered from the first usable resources callback instead,
+        // because the process configuration does not exist yet at install time.
         WebApkRuntimeOwnerBridge.installLifecycleHooks(xposed, packageName, apiCapabilities)
         installFromPlan(
             xposed,

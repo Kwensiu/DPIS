@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import com.dpis.module.BuildConfig
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.runtime.probe.RuntimeClock
 import java.util.concurrent.ConcurrentHashMap
 
@@ -61,9 +62,10 @@ object ViewportRuntimeMarkerProbe {
         ) ?: return
         val encoded = ViewportRuntimeMarkerBridge.encode(record)
         val published = ViewportRuntimeMarkerBridge.isCurrentMarker(packageName, record)
+        val publishResult = if (published) "visible" else "not_visible"
         logAtMostEvery(
             "system|$packageName|$entryName|$published",
-            "DPIS_VIEWPORT_MARKER system publish: entry=$entryName, package=$packageName, published=$published, length=${encoded.length}, targetFp=${record.targetFingerprint}, sourceSig=${record.sourceSignature}, resultSig=${record.resultSignature}, effectiveSwDp=${record.effectiveSmallestWidthDp}, property=${
+            "DPIS_VIEWPORT_MARKER system publish: sessionId=${RuntimeTransport.activeCorrelationId()}, correlationId=${RuntimeTransport.activeCorrelationId()}, plane=system-server, entry=${entryName?.ifBlank { "unknown" } ?: "unknown"}, package=$packageName, publishAttempted=false, publishResult=$publishResult, publishReason=probe_only, published=$published, length=${encoded.length}, targetFp=${record.targetFingerprint}, sourceSig=${record.sourceSignature}, resultSig=${record.resultSignature}, effectiveSwDp=${record.effectiveSmallestWidthDp}, property=${
                 ViewportRuntimeMarkerBridge.propertyNameForPackage(packageName)
             }"
         )
@@ -100,8 +102,10 @@ object ViewportRuntimeMarkerProbe {
         )
         val record = marker.record
         val matches = record != null && currentSignature == record.resultSignature
-        val detail = "source=$sourceTag, stage=configuration_consumption" +
+        val detail = "sessionId=${RuntimeTransport.activeCorrelationId()}, correlationId=${RuntimeTransport.activeCorrelationId()}, plane=app-process, entry=${sourceTag.orEmpty().ifBlank { "configuration-consumption" }}, source=$sourceTag, stage=configuration_consumption" +
                 ", marker=${if (marker.hit) "hit" else "miss"}" +
+                ", consumeResult=${if (marker.hit) "hit" else "miss"}" +
+                ", consumeReason=${marker.reason}" +
                 ", markerAgeMs=${marker.ageMillis}" +
                 ", markerElapsedMs=${record?.elapsedRealtimeMillis ?: -1}" +
                 ", markerProvenance=${record?.provenance ?: "none"}" +
@@ -147,7 +151,7 @@ object ViewportRuntimeMarkerProbe {
         if (result.hit) {
             val record = result.record ?: return
             val detail =
-                "source=$sourceTag, result=hit, ageMs=${result.ageMillis}, targetFp=${record.targetFingerprint}, sourceSig=${record.sourceSignature}, resultSig=${record.resultSignature}, effectiveSwDp=${record.effectiveSmallestWidthDp}, provenance=${record.provenance}"
+                "sessionId=${RuntimeTransport.activeCorrelationId()}, correlationId=${RuntimeTransport.activeCorrelationId()}, plane=app-process, entry=${sourceTag.orEmpty().ifBlank { "marker-observe" }}, source=$sourceTag, result=hit, consumeResult=hit, consumeReason=${result.reason}, ageMs=${result.ageMillis}, targetFp=${record.targetFingerprint}, sourceSig=${record.sourceSignature}, resultSig=${record.resultSignature}, effectiveSwDp=${record.effectiveSmallestWidthDp}, provenance=${record.provenance}"
             if (logAtMostEvery(
                     "app-hit|$packageName|$sourceTag|${record.targetFingerprint}|${record.resultSignature}",
                     "DPIS_VIEWPORT_MARKER app observe: $detail"
@@ -160,7 +164,7 @@ object ViewportRuntimeMarkerProbe {
             )
         } else {
             val detail =
-                "source=$sourceTag, result=miss, reason=${result.reason}, expectedTargetFp=$expected, property=${
+                "sessionId=${RuntimeTransport.activeCorrelationId()}, correlationId=${RuntimeTransport.activeCorrelationId()}, plane=app-process, entry=${sourceTag.orEmpty().ifBlank { "marker-observe" }}, source=$sourceTag, result=miss, consumeResult=miss, consumeReason=${result.reason}, reason=${result.reason}, expectedTargetFp=$expected, property=${
                     ViewportRuntimeMarkerBridge.propertyNameForPackage(packageName)
                 }"
             if (logAtMostEvery(

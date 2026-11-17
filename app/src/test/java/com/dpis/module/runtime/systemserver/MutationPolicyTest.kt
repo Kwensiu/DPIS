@@ -29,10 +29,14 @@ import org.junit.Test
 class MutationPolicyTest {
     @Test
     fun mutationPhasesAndFieldsFollowEntryPolicy() {
-        assertTrue(MutationPolicy.shouldApplyPreProceedMutations("config-dispatch"))
+        // config-dispatch writes after proceed(): the Configuration object it
+        // mutates is the same instance the framework compares for change
+        // detection, so a pre-proceed write makes every dispatch look changed
+        // and re-triggers the starting window on each warm start.
+        assertFalse(MutationPolicy.shouldApplyPreProceedMutations("config-dispatch"))
+        assertTrue(MutationPolicy.shouldApplyPostProceedMutations("config-dispatch"))
         assertTrue(MutationPolicy.shouldApplyPreProceedMutations("activity-start"))
         assertFalse(MutationPolicy.shouldApplyPreProceedMutations("display-policy-layout"))
-        assertFalse(MutationPolicy.shouldApplyPostProceedMutations("config-dispatch"))
         assertTrue(MutationPolicy.shouldApplyPostProceedMutations("activity-start"))
         assertTrue(MutationPolicy.shouldApplyPostProceedMutations("display-content-config"))
         val viewportEntries = listOf(

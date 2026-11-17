@@ -107,15 +107,45 @@ object HookExecutionPlanner {
             hookDomainSource, automaticDomainPlan?.reason ?: "none",
         )
         val fontDomainPlan = domainPlan.toFontDomainPlan()
-        val resourcesWrite = !debug.flutterSettingsOnly && emulationEnabled
-        val resourcesImpl =
-            resourcesWrite || domainPlan.hasResourcesFont()
-        // System-owned viewport results arrive through system_server/ResourcesImpl;
-        // installing a viewport-only ResourcesRead hook causes duplicate app-process
-        // work. Compat remains app-process-owned and keeps the read route enabled.
+        /**
+         * Whether the resource-write hooks install.
+         *
+         * This used to require the font emulation mode, which coupled an independent
+         * capability to a font decision: with the font route off, `ResourcesManager` never
+         * installed, so every `Resources` it created kept the unprojected density while the
+         * instances reached through `ResourcesImpl.updateConfiguration` carried the target.
+         * QQ then read two different `Configuration.densityDpi` values for the same process
+         * and killed itself in `GlobalDisplayMetricsManager.checkChangeOfSysDensity`.
+         *
+         * The viewport route needs the same hook for its own reason, so the flag now
+         * answers "does any projection need to write resources", not "is font emulating".
+         */
+        val resourcesWrite =
+            !debug.flutterSettingsOnly && (emulationEnabled || viewportEnabledBase)
+        /**
+         * The primary projection layer.
+         *
+         * `ResourcesImpl` owns the resolved configuration object and resolves once per
+         * resource identity, so it is where a projection belongs in every mode. It also
+         * re-seeds the `Resources` that `ResourcesManager` creates, which is what keeps one
+         * process from holding two different densities.
+         */
+        val resourcesImpl = resourcesWrite || domainPlan.hasResourcesFont()
+        /**
+         * The read route carries viewport only for the compat mode.
+         *
+         * `ResourcesImpl` resolves and caches the projection per Resources identity, so it
+         * is the primary layer for the system mode. Installing the read route there puts
+         * DPIS code on `Resources.getDisplayMetrics()`, which QQ calls from inside its
+         * asynchronous inflater: on device that pushed 147 of its 192 inflate passes back
+         * onto the main thread (208 of 208 stayed asynchronous with DPIS off) and made one
+         * `TextView` construction cost 7.9 ms instead of 1.4 ms.
+         *
+         * `compat` keeps the route because its projection is defined as an app-process
+         * read-time rewrite.
+         */
         val resourcesReadViewport =
-            !debug.flutterSettingsOnly &&
-                viewportEnabledBase &&
+            !debug.flutterSettingsOnly && viewportEnabledBase &&
                 resolvedViewportMode == ViewportApplyMode.COMPAT
         val resourcesRead =
             resourcesReadViewport || (!debug.flutterSettingsOnly && resourcesImpl)

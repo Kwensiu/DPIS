@@ -1,6 +1,7 @@
 package com.dpis.module.viewport
 
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.util.DisplayMetrics
 import com.dpis.module.viewport.window.WindowScopeKind
 
@@ -25,15 +26,34 @@ class ViewportSourceSnapshot private constructor(
         const val ORIGIN_SYSTEM_DISPLAY_INFO = "system_display_info"
         const val ORIGIN_SYSTEM_CONFIGURATION = "system_configuration"
 
+        /** Java-facing entry point: no window bounds, so scope comes from dp alone. */
         @JvmStatic
         fun fromConfiguration(
             origin: String?,
             config: Configuration?,
-            metrics: DisplayMetrics?
+            metrics: DisplayMetrics?,
+        ): ViewportSourceSnapshot? = fromConfiguration(origin, config, metrics, null)
+
+        @JvmStatic
+        fun fromConfiguration(
+            origin: String?,
+            config: Configuration?,
+            metrics: DisplayMetrics?,
+            actualWindowBounds: Rect?,
         ): ViewportSourceSnapshot? {
             if (config == null) return null
             val widthPx = metrics?.widthPixels ?: 0
             val heightPx = metrics?.heightPixels ?: 0
+            /**
+             * The bounds decide the scope whenever they are available.
+             *
+             * Without them this resolver only sees the configuration's dp values,
+             * so an already-projected window (428x942@404) looks exactly like a
+             * display and is classified as SCOPE_DISPLAY. The write side classifies
+             * the same object as SCOPE_WINDOW because it does pass bounds. That
+             * disagreement let a window read resolve as a display target and
+             * recompute its height from callback pixels.
+             */
             return ViewportSourceSnapshot(
                 config.screenWidthDp,
                 config.screenHeightDp,
@@ -41,7 +61,7 @@ class ViewportSourceSnapshot private constructor(
                 config.densityDpi,
                 widthPx,
                 heightPx,
-                when (ViewportConfigurationScope.resolveKind(config)) {
+                when (ViewportConfigurationScope.resolveKind(config, null, actualWindowBounds)) {
                     WindowScopeKind.DISPLAY -> SCOPE_DISPLAY
                     WindowScopeKind.WINDOW -> SCOPE_WINDOW
                     WindowScopeKind.UNKNOWN -> SCOPE_UNKNOWN

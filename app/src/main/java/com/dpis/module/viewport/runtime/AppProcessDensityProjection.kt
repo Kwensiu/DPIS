@@ -11,6 +11,7 @@ import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.viewport.diagnostics.ViewportAuditObservation
 import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
 import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.policy.ViewportProjectionDecision
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
@@ -24,6 +25,47 @@ object AppProcessDensityProjection {
         val mode: String,
         val targetSpec: ViewportTargetSpec,
     )
+
+    /**
+     * The projection this process generation settled on, keyed by package and
+     * generation.
+     *
+     * `ResourcesImpl` resolves it from the marker and applies it to the
+     * `Configuration`. `Resources.getDisplayMetrics()` runs 40+ times per session and
+     * reads the same process, so it must be able to obtain the settled value without
+     * repeating ownership, marker and lane resolution on every read: that repetition is
+     * the cost the 2026-11-13 jank capture measured.
+     *
+     * The key deliberately excludes the scope. On device one generation settles on one
+     * target even though four `ResourcesImpl` identities project it
+     * (`viewport.target/gen1_win_428x760_dpi404 = 1` on 2026-11-17).
+     */
+    private val settledTargetByGeneration = ConcurrentHashMap<String, ViewportOverride.Result>()
+
+    /** Records the projection this generation settled on. */
+    @JvmStatic
+    fun recordSettledTarget(
+        packageName: String?,
+        generation: Long,
+        result: ViewportOverride.Result?,
+    ) {
+        if (packageName.isNullOrBlank() || result == null) return
+        if (result.widthDp <= 0 || result.heightDp <= 0 || result.densityDpi <= 0) return
+        settledTargetByGeneration[packageName + "|" + generation] = result
+    }
+
+    /**
+     * The settled projection for this generation, or null when nothing was recorded.
+     *
+     * A null result means "no projection was settled", not "the projection is the
+     * identity": the caller must leave the metrics untouched rather than substitute a
+     * value of its own.
+     */
+    @JvmStatic
+    fun settledTargetFor(packageName: String?, generation: Long): ViewportOverride.Result? {
+        if (packageName.isNullOrBlank()) return null
+        return settledTargetByGeneration[packageName + "|" + generation]
+    }
 
     private val configurationProjectionByScope = ConcurrentHashMap<ProjectionKey, ConfigurationProjection>()
     private val metricsProjectionByScope = ConcurrentHashMap<ProjectionKey, MetricsProjection>()
@@ -52,6 +94,24 @@ object AppProcessDensityProjection {
             )
         }
     }
+    /**
+     * The immutable source density recorded for this process generation.
+     *
+     * Callers that project a metrics object must derive from this value rather than
+     * from whatever the current configuration already carries: a configuration that
+     * has been projected once holds a derived density, and deriving again from it
+     * applies the scale twice.
+     */
+    @JvmStatic
+    fun sourceDensityDpiFor(
+        packageName: String?,
+        scope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
+    ): Int? {
+        if (packageName.isNullOrBlank()) return null
+        val baseline = metricsBaselineByScope[BaselineKey(packageName, scope)] ?: return null
+        return baseline.sourceDensityDpi.takeIf { it > 0 }
+    }
+
     private val fallbackRoutesByPackage = ConcurrentHashMap<String, RouteSnapshot>()
 
     @JvmStatic
@@ -70,15 +130,13 @@ object AppProcessDensityProjection {
             return false
         }
         val route = frozenRoute?.toSnapshot() ?: routeSnapshot(store, packageName, policy)
-        if (route.mode == ViewportApplyMode.SYSTEM) {
-            recordProjectionInvariant(packageName, route, scope, "system_owner_no_app_write")
+        val decision = ViewportProjectionDecision.resolve(route.owner, scope)
+        if (!decision.allowsAppProcessResourceProjection) {
+            recordProjectionInvariant(packageName, route, scope, decision.reason)
             return false
         }
         if (frozenRoute != null) {
-            if (frozenRoute.packageName != packageName ||
-                frozenRoute.owner != RuntimeOwner.APP_PROCESS ||
-                frozenRoute.mode != ViewportApplyMode.COMPAT
-            ) return false
+            if (frozenRoute.packageName != packageName) return false
         } else if (!shouldApplyConfiguration(store, packageName, policy, config, route)) {
             return false
         }
@@ -216,17 +274,25 @@ object AppProcessDensityProjection {
             return false
         }
         val route = frozenRoute?.toSnapshot() ?: routeSnapshot(store, packageName, policy)
+        /**
+         * The system route is applied inside the app process.
+         *
+         * This used to decline every write on the theory that system_server owns the
+         * display projection and the app process must not rewrite the same
+         * `DisplayMetrics`. On device system_server never wrote it, and the app process
+         * did not either, so the projection reached the `Configuration` and never the
+         * density. The decline removed the only writer instead of protecting one.
+         *
+         * The metrics instance this projection receives is a scratch object anyway; the
+         * value reaches readers through `ResourcesImpl.mMetrics` (see
+         * `ResourcesImplStoredMetrics`). The owner field still records which layer produced
+         * the target, it no longer decides whether the value may be applied.
+         */
         if (route.mode == ViewportApplyMode.SYSTEM) {
-            // A system route has exactly one writer. The app process never consumes
-            // a system-server target and rewrites the same DisplayMetrics object.
-            recordProjectionInvariant(packageName, route, scope, "system_owner_no_app_write")
-            return false
+            recordProjectionInvariant(packageName, route, scope, "system_owner_app_process_applies")
         }
         if (frozenRoute != null) {
-            if (frozenRoute.packageName != packageName ||
-                frozenRoute.owner != RuntimeOwner.APP_PROCESS ||
-                frozenRoute.mode != ViewportApplyMode.COMPAT
-            ) return false
+            if (frozenRoute.packageName != packageName) return false
         } else if (!shouldApplyMetrics(store, packageName, metrics, route, policy)) {
             return false
         }
@@ -586,6 +652,7 @@ object AppProcessDensityProjection {
         configurationBaselineByScope.clear()
         metricsBaselineByScope.clear()
         fallbackRoutesByPackage.clear()
+        settledTargetByGeneration.clear()
         ViewportRuntimeAudit.resetForHotReload()
     }
 
@@ -596,6 +663,7 @@ object AppProcessDensityProjection {
         configurationBaselineByScope.clear()
         metricsBaselineByScope.clear()
         fallbackRoutesByPackage.clear()
+        settledTargetByGeneration.clear()
         ViewportRuntimeAudit.resetForTest()
     }
 

@@ -36,12 +36,29 @@ object EntryRoute {
     fun isDisplayContentConfig(entryName: String?): Boolean =
         entryName == ENTRY_DISPLAY_CONTENT_CONFIG
 
+    /**
+     * Entries whose viewport write must happen before the framework runs.
+     *
+     * `config-dispatch` is deliberately NOT here. Its Configuration object is the
+     * same instance the framework compares against the ActivityRecord's recorded
+     * configuration; writing before `proceed()` makes every dispatch look like a
+     * real configuration change, which re-triggers the starting window on each
+     * warm start. The write still happens, just after the framework has finished
+     * its own change detection.
+     */
     @JvmStatic
-    fun isPreProceedMutationEntry(entryName: String?): Boolean =
-        isConfigDispatch(entryName) || isActivityStart(entryName)
+    fun isPreProceedMutationEntry(entryName: String?): Boolean = isActivityStart(entryName)
 
+    /**
+     * Every mutating entry may also write after `proceed()`.
+     *
+     * `activity-start` keeps its pre-proceed write (the launch configuration must
+     * already carry the target) and additionally re-applies afterwards.
+     * `config-dispatch` only writes here, so the framework's own change detection
+     * sees the untouched configuration.
+     */
     @JvmStatic
-    fun isPostProceedMutationEntry(entryName: String?): Boolean = !isConfigDispatch(entryName)
+    fun isPostProceedMutationEntry(entryName: String?): Boolean = true
 
     @JvmStatic
     fun isLaunchOnlyMutationEntry(entryName: String?): Boolean = isLaunchActivityItem(entryName)

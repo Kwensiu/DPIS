@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Process
 import com.dpis.module.config.PerAppDisplayConfig
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.systemserver.diagnostics.HookLog
 import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
@@ -105,6 +106,17 @@ object RelativeViewport {
             WindowScopeResolver.resolve(source, null, it)
         }
         if (actualWindowBounds != null && windowScope?.kind != WindowScopeKind.DISPLAY) {
+            val detail = "entry=${entryName ?: "unknown"}, publishAttempted=false, " +
+                "publishResult=not_attempted, reason=window_scope"
+            RuntimeHotPathEvents.event(
+                packageName,
+                "viewport",
+                "viewport_marker_gate",
+                "marker_publish_skipped",
+                detail,
+                "system_server",
+            )
+            HookLog.logRuntimeEvidence(entryName, "marker_publish_skipped", packageName, userId, detail)
             return environment
         }
         val displaySizedWindow = if (actualWindowBounds != null) {
@@ -113,6 +125,7 @@ object RelativeViewport {
             coversEnvironmentPixels(source, environment)
         }
         if (publish(
+                entryName,
                 packageName,
                 source,
                 environment,
@@ -300,6 +313,7 @@ object RelativeViewport {
     }
 
     private fun publish(
+        entryName: String?,
         packageName: String?,
         source: Configuration?,
         environment: PerAppDisplayEnvironment?,
@@ -311,6 +325,17 @@ object RelativeViewport {
         if (source == null || environment == null || config == null ||
             !config.targetViewportSpec.isEnabled()
         ) {
+            val detail = "publishAttempted=false, publishResult=invalid_input, " +
+                "targetEnabled=${config?.targetViewportSpec?.isEnabled == true}"
+            RuntimeHotPathEvents.event(
+                packageName,
+                "viewport",
+                "viewport_marker_gate",
+                "marker_publish_rejected",
+                detail,
+                "system_server",
+            )
+            HookLog.logRuntimeEvidence(entryName, "marker_publish_rejected", packageName, userId, detail)
             return false
         }
         val windowScoped = ViewportConfigurationScope.isWindowScoped(
@@ -363,6 +388,17 @@ object RelativeViewport {
                     publishesDisplayBaseline = false,
                 )
             }
+            val detail = "publishAttempted=false, publishResult=${if (reused) "reused" else "not_reused"}, " +
+                "reason=window_scoped, scope=$scope, targetFp=${config.targetViewportSpec.fingerprint()}"
+            RuntimeHotPathEvents.event(
+                packageName,
+                "viewport",
+                "viewport_marker_gate",
+                "marker_publish_skipped",
+                detail,
+                "system_server",
+            )
+            HookLog.logRuntimeEvidence(entryName, "marker_publish_skipped", packageName, userId, detail)
             return reused
         }
         val effectStart = ViewportRuntimeAudit.startTiming()
@@ -375,6 +411,18 @@ object RelativeViewport {
             RuntimeClock.crossProcessMarkerMillis(),
             userId ?: currentUserId(),
         )
+        val publishDetail = "publishAttempted=true, publishResult=${if (published) "published" else "failed"}, " +
+            "scope=$scope, targetFp=${config.targetViewportSpec.fingerprint()}, " +
+            "sourceSig=$sourceSignature, resultSig=$targetSignature"
+        RuntimeHotPathEvents.event(
+            packageName,
+            "viewport",
+            "viewport_marker_gate",
+            "marker_publish_result",
+            publishDetail,
+            "system_server",
+        )
+        HookLog.logRuntimeEvidence(entryName, "marker_publish_result", packageName, userId, publishDetail)
         val effectTiming = ViewportRuntimeAudit.finishTiming(effectStart)
         ViewportRuntimeAudit.observeIfActive {
             ViewportAuditObservation(

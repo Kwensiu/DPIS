@@ -119,6 +119,75 @@ class EnvironmentWriteSurfaceMatrixTest {
         )
     }
 
+    /**
+     * A transient empty configuration marks a window being rebuilt. Projecting it
+     * would turn an invalid state into a valid one, which the framework reports as
+     * a configuration change and answers with a starting-window replay.
+     */
+    @Test
+    fun emptyTransitionConfigurationIsNotProjected() {
+        val environment = environment()
+        val config = systemViewportConfig()
+        val configuration = Configuration().apply {
+            screenWidthDp = 0
+            screenHeightDp = 0
+            smallestScreenWidthDp = 0
+            densityDpi = 0
+        }
+        val frame = Rect().apply { right = 1080; bottom = 2376 }
+
+        assertFalse(
+            EnvironmentWrite.apply(
+                "relayout-dispatch",
+                configuration,
+                frame,
+                null,
+                environment,
+                config,
+                0,
+            ),
+        )
+        assertEquals(0, configuration.screenWidthDp)
+        assertEquals(0, configuration.densityDpi)
+        assertEquals(environment.widthPx, frame.right - frame.left)
+    }
+
+    /**
+     * A relayout window owns its geometry but must NOT rewrite the framework
+     * Configuration. Writing density/smallestWidth here flips
+     * CONFIG_DENSITY_CHANGED / CONFIG_SMALLEST_SCREEN_SIZE_CHANGED and forces the
+     * framework to recreate the Activity, which reloads a WebView on every warm
+     * start. The projection is delivered by the app-process Resources route.
+     */
+    @Test
+    fun relayoutWindowWritesItsFrameWithoutRewritingTheFrameworkConfiguration() {
+        val environment = environment()
+        val config = systemViewportConfig()
+        val configuration = configuration()
+        val frame = Rect().apply { right = 640; bottom = 1200 }
+
+        assertTrue(
+            EnvironmentWrite.apply(
+                "relayout-dispatch",
+                configuration,
+                frame,
+                null,
+                environment,
+                config,
+                0,
+            ),
+        )
+        // Frame geometry is relayout's own responsibility.
+        assertEquals(environment.widthPx, frame.right - frame.left)
+        assertEquals(environment.heightPx, frame.bottom - frame.top)
+        // The framework Configuration must stay at the source baseline so the
+        // framework never concludes a configuration change and recreates.
+        assertEquals(360, configuration.screenWidthDp)
+        assertEquals(792, configuration.screenHeightDp)
+        assertEquals(360, configuration.smallestScreenWidthDp)
+        assertEquals(480, configuration.densityDpi)
+    }
+
     /** Unknown lifecycle entries do not mutate viewport configuration or display surfaces. */
     @Test
     fun unknownEntryFailsClosedForViewportMutation() {
@@ -147,21 +216,17 @@ class EnvironmentWriteSurfaceMatrixTest {
         assertEquals(1200, frame.bottom - frame.top)
     }
 
-    /** Config dispatch replaces every direct and merged Configuration field exposed by the target container. */
+    /** Config dispatch does not copy display state into unverified window-container fields. */
     @Test
-    fun configDispatchPropagatesViewportToNestedConfigurationFields() {
+    fun configDispatchFailsClosedForUnverifiedNestedConfigurationFields() {
         val environment = environment()
         val target = FakeConfigurationContainer()
+        val beforeFull = target.mFullConfiguration.screenWidthDp
+        val beforeMerged = target.mergedConfiguration.mMergedConfig.densityDpi
 
-        assertTrue(EnvironmentWrite.applyConfigDispatch("config-dispatch", target, environment, ViewportRuntimeAudit.SCOPE_DISPLAY))
-        assertConfiguration(environment, target.mFullConfiguration)
-        assertConfiguration(environment, target.mResolvedOverrideConfiguration)
-        assertConfiguration(environment, target.mMergedOverrideConfiguration)
-        assertConfiguration(environment, target.mTmpConfig)
-        assertConfiguration(environment, target.mConfiguration)
-        assertConfiguration(environment, target.configuration)
-        assertNestedConfiguration(environment, target.mergedConfiguration)
-        assertNestedConfiguration(environment, target.mLastReportedConfiguration)
+        assertFalse(EnvironmentWrite.applyConfigDispatch("config-dispatch", target, environment, ViewportRuntimeAudit.SCOPE_DISPLAY))
+        assertEquals(beforeFull, target.mFullConfiguration.screenWidthDp)
+        assertEquals(beforeMerged, target.mergedConfiguration.mMergedConfig.densityDpi)
 
         assertFalse(EnvironmentWrite.applyConfigDispatch("config-dispatch", target, environment))
         assertFalse(EnvironmentWrite.applyConfigDispatch("activity-start", target, environment))

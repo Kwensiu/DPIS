@@ -36,6 +36,16 @@ class ViewRootProbeHookInstallerTest {
     }
 
     @Test
+    fun buildsSetFrameLogWithoutRelayoutFlagForCurrentFrameworkSignature() {
+        val message = ViewRootProbeHookInstaller.buildSetFrameLog(1080, 2376, 900, 1840, null)
+
+        assertEquals(
+            "ViewRoot probe(setFrame): withinRelayout=unknown, frame=900x1840, oldWinFrame=1080x2376",
+            message,
+        )
+    }
+
+    @Test
     fun buildsRelayoutWindowAfterLog() {
         val message = ViewRootProbeHookInstaller.buildRelayoutWindowLog(
             "after",

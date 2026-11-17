@@ -9,6 +9,7 @@ import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeRecord
@@ -132,6 +133,140 @@ class ResourcesImplRouteScenarioTest {
      * same physical rectangle. A 2px tolerance matches the marker pixel rule,
      * because dp rounded to whole pixels cannot reproduce every pixel height.
      */
+    @Test
+    fun fullScreenConfigurationIsNotReshapedFromContentAreaPixels() {
+        val target = ViewportTargetSpec.relativeScale(119000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
+            it.setSystemServerHooksEnabled(true)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName, target, ViewportApplyMode.SYSTEM, 0, FontApplyMode.OFF, false, true,
+        )
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                target,
+                428,
+                ViewportSourceSnapshot.systemDisplayInfo(360, 736, 360, 480, 1080, 2376),
+                ViewportOverride.Result(428, 942, 428, 404),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+        VirtualDisplayState.publish(
+            packageName,
+            target,
+            ViewportSourceSnapshot.systemDisplayInfo(360, 736, 360, 480, 1080, 2376),
+            ViewportOverride.Result(428, 942, 428, 404),
+            VirtualDisplayOverride.Result(428, 942, 428, 404, 1081, 2379),
+            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+        )
+        // A real small window is recorded first: the probe showed the active window
+        // stays registered while a fullscreen-sized content area is also observed.
+        WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
+
+        val config = configuration(428, 942, 428, 404, 1.0f)
+        val metrics = metrics(1080, 2208, 404, 1.0f)
+
+        ResourcesImplHookInstaller.applyDensityOverride(packageName, config, metrics, store)
+
+
+        org.junit.Assert.assertEquals(
+            "configuration height must stay at the resolved display height",
+            942,
+            config.screenHeightDp,
+        )
+        org.junit.Assert.assertEquals(428, config.screenWidthDp)
+        org.junit.Assert.assertNotNull(
+            "window bounds must be recorded so the callback is window-scoped",
+            WindowBoundsState.currentWindowBounds(packageName),
+        )
+    }
+
+    /**
+     * A window projection must not depend on what a previous projection wrote.
+     *
+     * `ResourcesImplOverrideEngine` writes density, densityDpi and pixel size back into the
+     * caller's metrics object. If one identity is projected twice, the second pass sees the
+     * first pass's output and derives from it, which is the "works on the second attempt"
+     * behavior seen on device.
+     */
+    @Test
+    fun secondProjectionDoesNotDeriveFromTheFirstProjectionsOutput() {
+        val target = ViewportTargetSpec.relativeScale(120000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
+            it.setSystemServerHooksEnabled(true)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName, target, ViewportApplyMode.SYSTEM, 0, FontApplyMode.OFF, false, true,
+        )
+        publishSystemResult(packageName, target)
+        WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
+
+        val sharedMetrics = metrics(1080, 1920, 480, 1.0f)
+        val firstConfig = configuration(360, 640, 360, 480, 1.0f)
+        ResourcesImplHookInstaller.applyDensityOverride(
+            packageName, firstConfig, sharedMetrics, store,
+        )
+        val firstDensity = firstConfig.densityDpi
+
+        // A second, independent configuration with a display-sized rectangle reuses the
+        // same metrics object, as an identity reused across callbacks would.
+        val secondMetrics = metrics(1080, 1920, 480, 1.0f)
+        val secondConfig = configuration(360, 640, 360, 480, 1.0f)
+        ResourcesImplHookInstaller.applyDensityOverride(
+            packageName, secondConfig, secondMetrics, store,
+        )
+
+        org.junit.Assert.assertEquals(
+            "the same input must project to the same density regardless of history",
+            firstDensity,
+            secondConfig.densityDpi,
+        )
+    }
+
+    /**
+     * While a window is active, a display-shaped callback must not overwrite it.
+     *
+     * Both identities are projected in the same process: the display one carries
+     * `2376px` and the window one carries `1920px`. Because the display projection runs
+     * last, the configuration ends on the fullscreen height and the window renders
+     * unscaled. The window owns the projection for as long as it is active.
+     */
+    @Test
+    fun displayProjectionYieldsWhileAWindowIsActive() {
+        val target = ViewportTargetSpec.relativeScale(120000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
+            it.setSystemServerHooksEnabled(true)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName, target, ViewportApplyMode.SYSTEM, 0, FontApplyMode.OFF, false, true,
+        )
+        publishSystemResult(packageName, target)
+        WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
+
+        // The display-shaped callback arrives while the window episode is still active.
+        val displayConfig = configuration(360, 792, 360, 480, 1.0f)
+        val displayMetrics = metrics(1080, 2376, 480, 1.0f)
+        ResourcesImplHookInstaller.applyDensityOverride(
+            packageName, displayConfig, displayMetrics, store,
+        )
+
+        org.junit.Assert.assertEquals(
+            "a display callback must not rewrite the configuration while a window is active",
+            792,
+            displayConfig.screenHeightDp,
+        )
+        org.junit.Assert.assertEquals(480, displayConfig.densityDpi)
+    }
+
     private fun assertOneRectangle(config: Configuration, metrics: DisplayMetrics) {
         val (widthPx, heightPx) = configurationPixels(config)
         org.junit.Assert.assertTrue(

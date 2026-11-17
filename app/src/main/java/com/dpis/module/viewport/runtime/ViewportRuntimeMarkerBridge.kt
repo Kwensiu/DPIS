@@ -2,6 +2,7 @@ package com.dpis.module.viewport
 
 import android.os.Process
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.probe.RuntimeClock
 import java.lang.reflect.Method
 import java.nio.charset.StandardCharsets
@@ -318,6 +319,22 @@ object ViewportRuntimeMarkerBridge {
                         + ", property=" + propertyName)
             )
         }
+        RuntimeHotPathEvents.event(
+            packageName,
+            "viewport",
+            "viewport_marker_publish",
+            "marker_published",
+            "plane=${if (record.provenance == PROVENANCE_SYSTEM_SERVER) "system_server" else "app_process"}, " +
+                "publishAttempted=true, publishResult=${if (systemPropertyWritten) "system_property" else "process_local"}, " +
+                "publishReason=${if (systemPropertyWritten) "property_write_succeeded" else "property_write_unavailable"}, " +
+                "targetFp=${record.targetFingerprint}, sourceSig=${record.sourceSignature}, " +
+                "resultSig=${record.resultSignature}, scope=${record.scope}, userId=$userId",
+            if (record.provenance == PROVENANCE_SYSTEM_SERVER) {
+                "system_server"
+            } else {
+                "app_process"
+            },
+        )
         // A new marker changes ownership and result provenance. Invalidate the
         // app-process metrics reuse before the next Resources callback so a
         // cached inset/fullscreen projection cannot cross the marker boundary.

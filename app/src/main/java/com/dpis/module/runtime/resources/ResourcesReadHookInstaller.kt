@@ -739,8 +739,9 @@ object ResourcesReadHookInstaller {
                 "invalid_metrics_geometry",
             )
         }
-        val sample =
-            HOTPATH_SAMPLER.sample("skip|metrics|" + packageName + "|" + reason, detail)
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("skip", "metrics", packageName ?: "", reason ?: ""),
+        ) { detail ?: "" }
         if (sample.emit) {
             RuntimeHotPathEvents.skipped(
                 packageName,
@@ -757,9 +758,8 @@ object ResourcesReadHookInstaller {
         detail: String,
     ) {
         val sample = HOTPATH_SAMPLER.sample(
-            "skip|configuration|" + packageName + "|" + reason,
-            detail,
-        )
+            RuntimeHotPathEvidenceSampler.Key("skip", "configuration", packageName ?: "", reason),
+        ) { detail }
         if (sample.emit) {
             RuntimeHotPathEvents.skipped(
                 packageName,

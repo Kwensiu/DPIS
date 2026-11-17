@@ -19,6 +19,7 @@ import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.EffectiveModeResolver
+import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
@@ -182,18 +183,45 @@ object ResourcesManagerHookInstaller {
             apiCapabilities,
             HOOK_ID_RESOURCE_CREATION_PREFIX,
             { method ->
-                findConfigurationArgIndex(method).takeIf {
-                    it >= 0 && isResourceCreationMethod(method.name)
-                }
+                when {
+                    isResourceCreationMethod(method.name) -> 0
+                    returnsResources(method) -> 0
+                    else -> -1
+                }.takeIf { it >= 0 }
             },
         ) { method, chain ->
             val configArgIndex = findConfigurationArgIndex(method)
-            val config = chain.getArg(configArgIndex) as Configuration?
+            val rawArg = chain.getArg(configArgIndex)
+            val config = if (rawArg is Configuration) rawArg else configurationFromKey(rawArg)
             applyResourceOverrides(
                 config, store, packageName,
                 "ResourcesManagerCreate(" + method.name + ")", policy,
                 viewportHandlingEnabled,
             )
+            /**
+             * Seed the object the application will read before it reads it.
+             *
+             * QQ snapshots `Resources.getDisplayMetrics()` on first use and treats a later
+             * `Configuration.densityDpi` that differs from that snapshot as a reason to
+             * kill its own process. Writing the projection here means the snapshot already
+             * carries it, so the two values agree from the start instead of being
+             * reconciled after the fact.
+             */
+            val created: Any? = chain.proceed()
+            if (created != null) {
+                val target = AppProcessDensityProjection.settledTargetFor(
+                    packageName,
+                    ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+                )
+                if (target != null) {
+                    ResourcesImplStoredMetrics.applyToResources(
+                        created,
+                        target.densityDpi,
+                        config?.fontScale ?: 1f,
+                    )
+                }
+            }
+            created
         }
     }
 
@@ -485,6 +513,14 @@ object ResourcesManagerHookInstaller {
                 && "android.content.res.ResourcesKey" == parameterTypes[0]!!.name
     }
 
+    /**
+     * Index of the argument that carries the configuration for [method], or -1.
+     *
+     * Older releases pass a `Configuration` directly. Later ones pass a frozen
+     * `ResourcesKey`, which holds the configuration as a field; the manager's
+     * `applyConfigurationToResources` still receives the configuration separately, so the
+     * creation path is the only place that needs this second shape.
+     */
     private fun findConfigurationArgIndex(method: Method): Int {
         val parameterTypes = method.parameterTypes
         for (i in parameterTypes.indices) {
@@ -492,15 +528,47 @@ object ResourcesManagerHookInstaller {
                 return i
             }
         }
+        for (i in parameterTypes.indices) {
+            if (RESOURCES_KEY_CLASS_NAME == parameterTypes[i].name) {
+                return i
+            }
+        }
         return -1
     }
 
+    /** `Configuration` read from a `ResourcesKey` argument, or null. */
+    private fun configurationFromKey(key: Any?): Configuration? {
+        if (key == null) return null
+        return runCatching {
+            key.javaClass.getMethod("getConfiguration").invoke(key) as? Configuration
+        }.getOrNull() ?: runCatching {
+            key.javaClass.getDeclaredField("mOverrideConfiguration").apply {
+                isAccessible = true
+            }.get(key) as? Configuration
+        }.getOrNull()
+    }
+
+    /** `android.content.res.ResourcesKey`, the frozen configuration carrier. */
+    private const val RESOURCES_KEY_CLASS_NAME = "android.content.res.ResourcesKey"
+
+    /**
+     * A creation method whose name is stable across releases.
+     *
+     * This is the fast path only. Android 17 reaches the same result through the frozen
+     * `ResourcesKey` overloads, whose names the list above does not contain, so
+     * [installResourceCreationHooks] also accepts any method that returns `Resources`
+     * (see [returnsResources]).
+     */
     private fun isResourceCreationMethod(methodName: String?): Boolean {
         return methodName != null
                 && (methodName.contains("createResources")
                 || methodName.contains("getOrCreateResources")
                 || methodName.contains("createBaseTokenResources"))
     }
+
+    /** A method that hands resources to a caller, whatever it is called. */
+    private fun returnsResources(method: Method): Boolean =
+        android.content.res.Resources::class.java.isAssignableFrom(method.returnType)
 
     @JvmOverloads
     @JvmStatic
@@ -930,11 +998,14 @@ object ResourcesManagerHookInstaller {
         reason: String?,
         detail: String?
     ) {
-        val sample =
-            HOTPATH_SAMPLER.sample(
-                "skip|" + packageName + "|" + routeName + "|" + reason,
-                detail
-            )
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key(
+                "skip",
+                packageName ?: "",
+                routeName ?: "",
+                reason ?: "",
+            ),
+        ) { detail ?: "" }
         if (sample.emit) {
             RuntimeHotPathEvents.skipped(
                 packageName,

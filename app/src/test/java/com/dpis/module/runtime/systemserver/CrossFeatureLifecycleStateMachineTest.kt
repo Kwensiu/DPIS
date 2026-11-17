@@ -99,7 +99,13 @@ class CrossFeatureLifecycleStateMachineTest {
 
         val before = copyConfiguration(configuration)
         val expected = copyConfiguration(before)
-        if (systemViewport && environment != null) {
+        // config-dispatch and relayout no longer write the framework
+        // Configuration: doing so flips CONFIG_DENSITY_CHANGED /
+        // CONFIG_SMALLEST_SCREEN_SIZE_CHANGED and forces an Activity recreation.
+        // The projection is delivered by the app-process Resources route.
+        val entryWritesConfiguration =
+            event.entryName != "config-dispatch" && event.entryName != "relayout-dispatch"
+        if (systemViewport && environment != null && entryWritesConfiguration) {
             applyViewportExpectation(expected, environment)
         }
         if (systemFont && event.entryName == ENTRY_LAUNCH) {

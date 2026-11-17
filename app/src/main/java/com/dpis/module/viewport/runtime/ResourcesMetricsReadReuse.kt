@@ -11,7 +11,14 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Reuses a resolved display-metrics read while the resource configuration is unchanged. */
 object ResourcesMetricsReadReuse {
-    const val REUSE_TTL_NANOS: Long = 1_000_000_000L
+    /**
+     * Time-based expiry is only a safety net. Correctness comes from the
+     * generation, configuration, and source signatures, all of which are part of
+     * the cache key. At one second, scrolling expired entries constantly and paid
+     * the full ownership/lane resolution again even though nothing had changed;
+     * that repeated recompute is visible jank in resource-heavy apps.
+     */
+    const val REUSE_TTL_NANOS: Long = 10_000_000_000L
 
     internal fun isValidViewportSource(metrics: DisplayMetrics): Boolean =
         isValidViewportSource(

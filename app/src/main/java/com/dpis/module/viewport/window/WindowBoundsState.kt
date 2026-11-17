@@ -14,7 +14,15 @@ object WindowBoundsState {
     private const val CONFIGURATION_ASPECT_TOLERANCE = 0.04f
     private const val FULLSCREEN_CONFIRMATION_COUNT = 2
     private const val MAX_TRACKED_METRICS_SOURCES = 8
-    private const val DISPLAY_PIXEL_TOLERANCE = 1
+    /**
+     * The dp round trip can move a rectangle by a few pixels.
+     *
+     * The reference device reconstructs `2376px -> 792dp -> 942dp -> 2379px`, so the
+     * published display is three pixels taller than the real surface. A one-pixel
+     * tolerance left the fullscreen frame unmatched, the baseline unset, and the window
+     * episode permanent.
+     */
+    private const val DISPLAY_PIXEL_TOLERANCE = 3
     private const val NEAR_FULLSCREEN_HEIGHT_RATIO = 0.9f
 
     private class PackageState(
@@ -108,7 +116,20 @@ object WindowBoundsState {
         val bounds = PhysicalBounds(right - left, bottom - top)
         val state = states.getOrPut(packageName) { PackageState() }
         val displayBounds = display?.let { PhysicalBounds(it.widthPx, it.heightPx) }
-        if (displayBounds != null && left == 0 && top == 0 &&
+        val boundsAreTheDisplay = displayBounds != null && matchesDisplay(bounds, displayBounds)
+        /**
+         * A fullscreen surface establishes the baseline even when a window is active.
+         *
+         * The published display rectangle is reconstructed from dp and can be a few
+         * pixels wider than the real surface (`1081x2379` against `1080x2376`), so the
+         * baseline must come from [VirtualDisplayState] rather than from the observed
+         * rectangle. Without this the baseline stays null after a window episode and the
+         * episode can never end.
+         */
+        if (left == 0 && top == 0 && boundsAreTheDisplay) {
+            state.displayBaseline = displayBounds
+        }
+        if (displayBounds != null && left == 0 && top == 0 && !boundsAreTheDisplay &&
             isNearFullscreenContentArea(bounds, displayBounds)
         ) {
             // A system-bar-excluded content area is not proof of a separate
@@ -116,11 +137,7 @@ object WindowBoundsState {
             // fullscreen surface on a 1080x2376 display.
             return
         }
-        if (left == 0 && top == 0 && displayBounds != null && bounds == displayBounds) {
-            // Keep the known physical display baseline after the shared state
-            // is invalidated by a stale fullscreen observation.
-            state.displayBaseline = displayBounds
-        } else if (left == 0 && top == 0 &&
+        if (!boundsAreTheDisplay && left == 0 && top == 0 &&
             displayBounds != null &&
             state.displayBaseline == null &&
             (bounds.width > displayBounds.width || bounds.height > displayBounds.height)
@@ -129,7 +146,8 @@ object WindowBoundsState {
             // and it has to stay after that stored state is cleared.
             state.displayBaseline = bounds
         }
-        val isFullscreen = left == 0 && top == 0 && state.displayBaseline == bounds
+        val isFullscreen = left == 0 && top == 0 &&
+            (state.displayBaseline?.let { matchesDisplay(bounds, it) } == true)
         val sourceState = metricsSource?.let { source ->
             state.metricsSources[source] ?: run {
                 // WindowMetrics instances may be short-lived. Keep this
@@ -381,17 +399,43 @@ object WindowBoundsState {
         return PhysicalBounds(display.widthPx, display.heightPx)
     }
 
+    private fun matchesDisplay(bounds: PhysicalBounds, display: PhysicalBounds): Boolean =
+        matchesDisplay(bounds.width, bounds.height, display)
+
     private fun matchesDisplay(width: Int, height: Int, display: PhysicalBounds): Boolean {
         return abs(width - display.width) <= DISPLAY_PIXEL_TOLERANCE &&
                 abs(height - display.height) <= DISPLAY_PIXEL_TOLERANCE
     }
 
+    /**
+     * A content area keeps the display width and a height close to the display's.
+     *
+     * The width comparison allows [DISPLAY_PIXEL_TOLERANCE] because the published
+     * display rectangle is reconstructed from dp and can be a few pixels wider than the
+     * surface it describes: `2376px -> 792dp -> 942dp -> 2379px` on the reference
+     * device. An exact comparison let a 1080x2208 content area be stored as a window
+     * against a 1081-wide display, and every fullscreen callback then became
+     * window-scoped. The same tolerance already governs [matchesDisplay].
+     */
+    /**
+     * A content area keeps the display width but is strictly shorter than the display.
+     *
+     * The width comparison allows [DISPLAY_PIXEL_TOLERANCE] because the published
+     * display rectangle is reconstructed from dp and can be a few pixels wider than the
+     * surface it describes: `2376px -> 792dp -> 942dp -> 2379px` on the reference
+     * device. The same tolerance already governs [matchesDisplay].
+     *
+     * The height must also differ by more than that tolerance. Without this the real
+     * fullscreen surface (`1080x2376`) counts as a content area of the published
+     * display (`1081x2379`) and is discarded, so the baseline is never set and the
+     * window episode never ends.
+     */
     private fun isNearFullscreenContentArea(
         bounds: PhysicalBounds,
         display: PhysicalBounds,
     ): Boolean {
-        return bounds.width == display.width &&
-            bounds.height < display.height &&
+        return abs(bounds.width - display.width) <= DISPLAY_PIXEL_TOLERANCE &&
+            bounds.height < display.height - DISPLAY_PIXEL_TOLERANCE &&
             bounds.height.toFloat() / display.height >= NEAR_FULLSCREEN_HEIGHT_RATIO
     }
 

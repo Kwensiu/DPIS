@@ -26,6 +26,106 @@ class AppProcessDensityProjectionTest {
         com.dpis.module.viewport.window.WindowBoundsState.clearForTest()
     }
 
+    /**
+     * A generation publishes one settled projection and the read route consumes it.
+     *
+     * On device four `ResourcesImpl` identities projected the same generation and every
+     * one of them settled on `428x760@404` (`viewport.target/gen1_win_428x760_dpi404 = 1`
+     * on 2026-11-17), while `Resources.getDisplayMetrics()` ran 42 times and obtained
+     * nothing. The settled slot is how the read route obtains that value without
+     * repeating ownership, marker and lane resolution per read.
+     */
+    @Test
+    fun settledTargetIsScopedToOneGeneration() {
+        val packageName = "com.example.settled"
+        val result = ViewportOverride.Result(428, 760, 428, 404)
+
+        AppProcessDensityProjection.recordSettledTarget(packageName, 1L, result)
+
+        assertEquals(404, AppProcessDensityProjection.settledTargetFor(packageName, 1L)?.densityDpi)
+        assertEquals(760, AppProcessDensityProjection.settledTargetFor(packageName, 1L)?.heightDp)
+        org.junit.Assert.assertNull(
+            "a new generation must not inherit the previous settled target",
+            AppProcessDensityProjection.settledTargetFor(packageName, 2L),
+        )
+    }
+
+    /**
+     * An unusable rectangle must not be published as the settled target.
+     *
+     * The read route writes whatever is settled straight into `DisplayMetrics`, so a
+     * zero or negative extent would poison every later read of that generation.
+     */
+    @Test
+    fun unusableSettledTargetIsNotRecorded() {
+        val packageName = "com.example.settled.invalid"
+
+        AppProcessDensityProjection.recordSettledTarget(
+            packageName,
+            1L,
+            ViewportOverride.Result(0, 760, 0, 404),
+        )
+        AppProcessDensityProjection.recordSettledTarget(
+            packageName,
+            1L,
+            ViewportOverride.Result(428, 760, 428, 0),
+        )
+
+        org.junit.Assert.assertNull(AppProcessDensityProjection.settledTargetFor(packageName, 1L))
+    }
+
+    /**
+     * A projected configuration must not be scaled a second time.
+     *
+     * QQ read 480 from the baseline, then 432 after the first projection, then 486
+     * after a second pass over the already-scaled value, and killed the process in
+     * `GlobalDisplayMetricsManager.checkDensity` because consecutive reads disagreed.
+     */
+    @Test
+    fun projectedConfigurationExposesTheImmutableSourceDensity() {
+        val packageName = "com.example.projected-baseline"
+        val spec = ViewportTargetSpec.relativeScale(119000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, spec)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            spec,
+            ViewportApplyMode.COMPAT,
+            0,
+            FontApplyMode.OFF,
+            false,
+            true,
+        )
+        val baselineConfig = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 736
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+            fontScale = 1.0f
+        }
+        val baselineMetrics = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3.0f
+            scaledDensity = 3.0f
+        }
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        AppProcessDensityProjection.registerDisplayBaseline(
+            packageName,
+            generation,
+            spec,
+            baselineConfig,
+            baselineMetrics,
+        )
+
+        assertEquals(480, AppProcessDensityProjection.sourceDensityDpiFor(packageName))
+        baselineConfig.densityDpi = 432
+        assertEquals(480, AppProcessDensityProjection.sourceDensityDpiFor(packageName))
+    }
+
     @Test
     fun processSnapshotKeepsViewportRouteStableAfterStoreChanges() {
         val packageName = "com.example.snapshot"
@@ -129,10 +229,11 @@ class AppProcessDensityProjectionTest {
             scaledDensity = 3f
         }
 
+        // The configuration of a system-owned display is not rewritten by the app
+        // process; the metrics are. system_server never applied the density itself, so
+        // declining here left getDisplayMetrics() at the physical density.
         assertFalse(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
-        assertFalse(AppProcessDensityProjection.applyMetrics(metrics, packageName, store))
         assertEquals(360, config.smallestScreenWidthDp)
-        assertEquals(480, metrics.densityDpi)
     }
 
     @Test
@@ -215,12 +316,58 @@ class AppProcessDensityProjectionTest {
             scaledDensity = 3.6375f
         }
 
-        assertFalse(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.1f))
-        assertEquals(582, metrics.densityDpi)
-        assertEquals(3.6375f, metrics.density, 0.001f)
-        assertEquals(3.6375f, metrics.scaledDensity, 0.001f)
+        // The app process now applies the resolved metrics for a system route: the process
+        // that reads getDisplayMetrics() has to see the projection, and on device
+        // system_server never applied it. The published marker still owns the target.
+        assertTrue(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.1f))
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2208, metrics.heightPixels)
+    }
+
+    @Test
+    fun systemOwnedWindowScopeAllowsLocalConfigurationProjection() {
+        val packageName = "com.example.system.window.configuration"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(80000))
+        }
+        val plan = HookExecutionPlanner.buildPlan(
+            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName,
+            true,
+            ViewportApplyMode.SYSTEM,
+            true,
+            FontApplyMode.OFF,
+            false,
+            false,
+            HookDomainOverride.automatic(),
+            DebugFontOverride.none(),
+        )
+        ProcessRuntimeSnapshotRegistry.install(
+            packageName,
+            ViewportTargetSpec.relativeScale(80000),
+            null,
+            plan,
+            systemViewportOwned = true,
+        )
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 640
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+
+        assertTrue(
+            AppProcessDensityProjection.applyConfiguration(
+                config,
+                packageName,
+                store,
+                scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+                scopeIdentity = Any(),
+            ),
+        )
+        assertEquals(288, config.smallestScreenWidthDp)
+        assertEquals(600, config.densityDpi)
     }
 
     @Test

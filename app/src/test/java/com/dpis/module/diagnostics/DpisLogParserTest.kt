@@ -127,13 +127,14 @@ class DpisLogParserTest {
     }
 
     @Test
-    fun currentReaderUsesTheModuleLogFilesAsItsInputContract() {
+    fun currentReaderReadsRecentModuleLogFilesAsItsInputContract() {
         val source = SourceSmokeTestPaths.read(
             "src/main/java/com/dpis/module/diagnostics/device/LsposedLogReader.kt",
         )
 
         // Root-backed log collection cannot run in the JVM test harness; keep one
         // wiring anchor for the product-owned current-log input contract.
-        assertTrue(source.contains("for file in /data/adb/lspd/log/modules_*.log"))
+        assertTrue(source.contains("modules_*.log"))
+        assertTrue(source.contains("head -4"))
     }
 }

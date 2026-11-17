@@ -93,6 +93,11 @@ class AppProcessHookInstallerTest {
         assertTrue(enabled)
     }
 
+    /**
+     * `system` keeps the system_server owner but the projection must reach the
+     * app through Resources: writing the framework Configuration from
+     * `config-dispatch` flips CONFIG_DENSITY_CHANGED and recreates the Activity.
+     */
     @Test
     fun absoluteSystemViewportRecordsWindowBounds() {
         val plan = HookExecutionPlanner.buildPlan(
@@ -107,8 +112,11 @@ class AppProcessHookInstallerTest {
         )
 
         assertTrue(plan.viewportEnabled)
-        assertFalse(plan.resourcesHooksEnabled)
-        assertFalse(plan.resourcesReadHooksEnabled)
+        assertTrue(plan.resourcesHooksEnabled)
+        // ResourcesImpl carries the system projection; the read route is installed for
+        // font bookkeeping only and does not resolve a viewport there.
+        assertTrue(plan.resourcesImplHookEnabled)
+        assertTrue(plan.resourcesReadHooksEnabled)
         assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
         assertTrue(
             AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
@@ -179,14 +187,22 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
-        assertFalse(plan.resourcesWriteHooksEnabled)
-        assertFalse(plan.resourcesImplHookEnabled)
+        // The resource-write hooks install for a viewport-only route as well. Without
+        // them the ResourcesManager creation path is skipped, every Resources it creates
+        // keeps the unprojected density, and the process ends up with two different
+        // Configuration.densityDpi values. QQ kills itself when it sees that.
+        assertTrue(plan.resourcesWriteHooksEnabled)
+        // Viewport now rides ResourcesImpl in every mode: it owns the resolved
+        // configuration and caches per Resources identity, while the read route
+        // re-resolved ownership and lane on every metrics read.
+        assertTrue(plan.resourcesImplHookEnabled)
         assertTrue(plan.resourcesReadHooksEnabled)
+        // compat keeps its read-time projection definition.
         assertTrue(plan.resourcesReadPolicy.viewportHandlingEnabled)
         assertFalse(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
         assertFalse(plan.fontDomainPlan.resourcesFontEnabled)
-        assertFalse(AppProcessHookInstaller.shouldInstallResourcesImplHookForTest(plan))
+        assertTrue(AppProcessHookInstaller.shouldInstallResourcesImplHookForTest(plan))
         assertFalse(AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(plan))
         assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
     }

@@ -112,6 +112,57 @@ object HookLog {
     }
 
     @JvmStatic
+    fun logRuntimeEvidence(
+        entryName: String?,
+        stage: String,
+        packageName: String?,
+        userId: Int?,
+        detail: String,
+    ) {
+        logRuntimeEvidence(
+            entryName,
+            stage,
+            packageName,
+            userId,
+            detail,
+            RelayoutMutationEvidencePolicy.requiresMarkerIndependentEmission(
+                RuntimeTransport.isCaptureAdvertised(),
+            ),
+        )
+    }
+
+    /**
+     * @param markerIndependent when true the caller already proved this stage
+     * must be recorded despite an invisible diagnostic marker. The system_server
+     * process can start before the app publishes its marker, so a relayout
+     * mutation result would otherwise be unobservable.
+     */
+    @JvmStatic
+    fun logRuntimeEvidence(
+        entryName: String?,
+        stage: String,
+        packageName: String?,
+        userId: Int?,
+        detail: String,
+        markerIndependent: Boolean,
+    ) {
+        if (!markerIndependent && !RuntimeTransport.isCaptureAdvertised()) {
+            return
+        }
+        val message = "DPIS_DIAG_HOTPATH sessionId=${RuntimeTransport.activeCorrelationId()} " +
+                "correlationId=${RuntimeTransport.activeCorrelationId()} " +
+                "entry=${entryName ?: "unknown"} plane=system_server route=system_server " +
+                "stage=$stage routeName=system_server_callback " +
+                "package=${packageName ?: "unknown"} userId=${userId ?: "unknown"} " +
+                "detail=$detail"
+        logBridgeIfChanged(
+            "runtime-evidence|$entryName|$stage|$packageName|$userId",
+            message,
+            resolveLogMinIntervalMs(entryName),
+        )
+    }
+
+    @JvmStatic
     fun logMutationOutcome(
         entryName: String?,
         packageName: String,

@@ -73,6 +73,8 @@ object RuntimeTransport {
     private val TOTAL_DROPPED_LINES = AtomicLong()
     private val LAST_WRITE_ERROR = AtomicReference("")
     private val DROPPED_LINES = AtomicLong()
+    private val LOGGED_WRITE_FAILURES = ConcurrentHashMap.newKeySet<String>()
+    private const val MAX_WRITE_FAILURE_DIAGNOSTICS = 16
 
     @Volatile
     private var writerThread: Thread? = null
@@ -235,7 +237,7 @@ object RuntimeTransport {
 
     @JvmStatic
     fun record(category: String?, stage: String?, packageName: String?, message: String?) {
-        record(category, "", stage, packageName, message)
+        record(category, "", "", stage, packageName, message, "", "")
     }
 
     @JvmStatic
@@ -246,7 +248,7 @@ object RuntimeTransport {
         packageName: String?,
         message: String?
     ) {
-        record(category, route, "", stage, packageName, message)
+        record(category, route, "", stage, packageName, message, "", "")
     }
 
     @JvmStatic
@@ -258,6 +260,20 @@ object RuntimeTransport {
         packageName: String?,
         message: String?
     ) {
+        record(category, route, routeName, stage, packageName, message, "", "")
+    }
+
+    @JvmStatic
+    fun record(
+        category: String?,
+        route: String?,
+        routeName: String?,
+        stage: String?,
+        packageName: String?,
+        message: String?,
+        entry: String?,
+        plane: String?,
+    ) {
         if (transportClosing) {
             return
         }
@@ -265,7 +281,7 @@ object RuntimeTransport {
         if (local != null && local.available) {
             enqueueLine(
                 local.eventPath,
-                toLine(category, route, routeName, stage, packageName, message)
+                toLine(local.eventPath, local.sessionId, category, route, routeName, stage, packageName, message, entry, plane)
             )
             return
         }
@@ -273,9 +289,24 @@ object RuntimeTransport {
         if (remote != null) {
             enqueueLine(
                 remote.eventPath,
-                toLine(category, route, routeName, stage, packageName, message)
+                toLine(remote.eventPath, remote.sessionId, category, route, routeName, stage, packageName, message, entry, plane)
             )
         }
+    }
+
+    /** Returns the active capture UUID for correlating app, bridge, and marker evidence. */
+    @JvmStatic
+    fun activeCorrelationId(): String {
+        val session = activeSession
+        if (session != null && session.available) {
+            return session.sessionId ?: "unknown"
+        }
+        val remote = remoteSession
+        if (remote != null && remote.available) {
+            return remote.sessionId ?: "unknown"
+        }
+        val propertySessionId = readSystemProperty(SESSION_PROPERTY)
+        return propertySessionId.takeIf { it.matches("[0-9a-fA-F-]{36}".toRegex()) } ?: "unknown"
     }
 
     /**
@@ -485,8 +516,10 @@ object RuntimeTransport {
             shellRunner
         else ShellRunner { command -> runSuCommand(command) }
         val line = toLine(
+            eventPath,
+            sessionIdFromEventPath(eventPath),
             "runtime", "self_test", "self_test", "self_test",
-            packageName, message
+            packageName, message, "self-test", "app-process"
         )
         val result = runner.run(
             "printf %s\\\\n " + shellQuote(line) + " >> " + shellQuote(eventPath)
@@ -727,6 +760,11 @@ object RuntimeTransport {
                             for (entry in batches.entries) {
                                 val eventPath = entry.key ?: continue
                                 WRITE_ATTEMPTS.incrementAndGet()
+                                emitTransportState(
+                                    eventPath,
+                                    "write-attempt",
+                                    "batchLines=${countLines(entry.value)}",
+                                )
                                 if (!isWritableEventPath(eventPath)) {
                                     recordWriteFailure("event path unavailable: $eventPath")
                                     continue
@@ -742,6 +780,7 @@ object RuntimeTransport {
                                             StandardOpenOption.APPEND
                                         )
                                         WRITE_SUCCESSES.incrementAndGet()
+                                        emitTransportState(eventPath, "write-success", "")
                                     }
                                 } catch (ignored: IOException) {
                                     recordWriteFailure(exceptionSummary(ignored))
@@ -788,10 +827,16 @@ object RuntimeTransport {
     private fun countLines(batches: MutableMap<String?, StringBuilder>): Int {
         var count = 0
         for (batch in batches.values) {
-            for (i in 0..<batch.length) {
-                if (batch.get(i) == '\n') {
-                    count++
-                }
+            count += countLines(batch)
+        }
+        return count
+    }
+
+    private fun countLines(batch: StringBuilder): Int {
+        var count = 0
+        for (i in 0..<batch.length) {
+            if (batch[i] == '\n') {
+                count++
             }
         }
         return count
@@ -850,8 +895,35 @@ object RuntimeTransport {
 
     private fun recordWriteFailure(message: String) {
         WRITE_FAILURES.incrementAndGet()
-        LAST_WRITE_ERROR.set(message.take(240))
+        val normalized = message.take(240)
+        LAST_WRITE_ERROR.set(normalized)
+        // The target app cannot read the UI-side write counters. Publish the first
+        // failure for each path/error pair through the existing LSPosed bridge so
+        // a capture can distinguish a rejected append from a dropped queue entry.
+        emitTransportState(
+            eventPath = normalized.substringAfterLast("event path unavailable: ", ""),
+            state = "write-failure",
+            detail = "error=${diagnosticValue(normalized)}," +
+                "attempts=${WRITE_ATTEMPTS.get()},failures=${WRITE_FAILURES.get()}",
+        )
     }
+
+    private fun emitTransportState(eventPath: String, state: String, detail: String) {
+        val key = "$state|$eventPath"
+        if (LOGGED_WRITE_FAILURES.size >= MAX_WRITE_FAILURE_DIAGNOSTICS ||
+            !LOGGED_WRITE_FAILURES.add(key)
+        ) {
+            return
+        }
+        RuntimeBridgeEvents.emitTransportDiagnostic(
+            null,
+            null,
+            "state=$state,eventPath=${diagnosticValue(eventPath)},$detail",
+        )
+    }
+
+    private fun diagnosticValue(value: String): String =
+        value.replace(',', ';').replace('\n', ' ').replace('\r', ' ')
 
     private fun exceptionSummary(exception: Throwable): String {
         val detail = exception.message?.trim().orEmpty()
@@ -863,17 +935,26 @@ object RuntimeTransport {
     }
 
     private fun toLine(
+        eventPath: String,
+        sessionIdHint: String?,
         category: String?,
         route: String?,
         routeName: String?,
         stage: String?,
         packageName: String?,
-        message: String?
+        message: String?,
+        entry: String?,
+        plane: String?,
     ): String {
         val now = System.currentTimeMillis()
+        val sessionId = sessionIdHint ?: sessionIdFromEventPath(eventPath) ?: "unknown"
         return ("{\"timestampMillis\":" + now
                 + ",\"displayTime\":\"" + jsonEscape(formatTime(now)) + "\""
                 + ",\"source\":\"runtime-transport\""
+                + ",\"sessionId\":\"" + jsonEscape(sessionId) + "\""
+                + ",\"correlationId\":\"" + jsonEscape(sessionId) + "\""
+                + ",\"entry\":\"" + jsonEscape(valueOrDefault(entry, "unknown")) + "\""
+                + ",\"plane\":\"" + jsonEscape(valueOrDefault(plane, "unknown")) + "\""
                 + ",\"category\":\"" + jsonEscape(valueOrDefault(category, "runtime")) + "\""
                 + ",\"route\":\"" + jsonEscape(valueOrDefault(route, "")) + "\""
                 + ",\"routeName\":\"" + jsonEscape(valueOrDefault(routeName, "")) + "\""
@@ -891,6 +972,10 @@ object RuntimeTransport {
         for (line in raw.split("\\R".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()) {
             val timestampMillis = readLongField(line, "timestampMillis", 0L)
             val displayTime = readStringField(line, "displayTime")
+            val sessionId = readStringField(line, "sessionId")
+            val correlationId = readStringField(line, "correlationId")
+            val entry = readStringField(line, "entry")
+            val plane = readStringField(line, "plane")
             val category = readStringField(line, "category")
             val route = readStringField(line, "route")
             val routeName = readStringField(line, "routeName")
@@ -903,6 +988,10 @@ object RuntimeTransport {
             events.add(
                 (valueOrDefault(displayTime, formatTime(timestampMillis))
                         + " source=runtime-transport"
+                        + optionalPart("sessionId", sessionId)
+                        + optionalPart("correlationId", correlationId)
+                        + optionalPart("entry", entry)
+                        + optionalPart("plane", plane)
                         + " category=" + valueOrDefault(category, "runtime")
                         + routePart(route)
                         + routeNamePart(routeName)
@@ -1022,6 +1111,11 @@ object RuntimeTransport {
     private fun routeNamePart(routeName: String?): String {
         val normalized = valueOrDefault(routeName, "")
         return if (normalized.isEmpty()) "" else " routeName=" + normalized
+    }
+
+    private fun optionalPart(name: String, value: String?): String {
+        val normalized = valueOrDefault(value, "")
+        return if (normalized.isEmpty()) "" else " $name=" + normalized
     }
 
     private fun runSuCommand(command: String?): ShellResult {
@@ -1253,18 +1347,22 @@ object RuntimeTransport {
     private class Session(eventPath: String?, val available: Boolean, reason: String?) {
         val eventPath: String
         val reason: String
+        val sessionId: String?
 
         init {
             this.eventPath = if (eventPath != null) eventPath else ""
             this.reason = if (reason != null) reason else ""
+            this.sessionId = sessionIdFromEventPath(this.eventPath)
         }
     }
 
     private class RemoteSession(val available: Boolean, eventPath: String?) {
         val eventPath: String
+        val sessionId: String?
 
         init {
             this.eventPath = if (eventPath != null) eventPath else ""
+            this.sessionId = sessionIdFromEventPath(this.eventPath)
         }
 
         companion object {

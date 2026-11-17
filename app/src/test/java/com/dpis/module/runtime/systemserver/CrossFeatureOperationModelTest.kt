@@ -177,7 +177,13 @@ class CrossFeatureOperationModelTest {
 
         val before = copyConfiguration(configuration)
         val expected = copyConfiguration(before)
-        if (systemViewport && environment != null) {
+        // config-dispatch is updateReportedConfigurationAndSend: writing the
+        // projected density/smallestWidth there flips CONFIG_DENSITY_CHANGED and
+        // forces an Activity recreation, which reloads WebViews on warm start.
+        // The projection is delivered by the app-process Resources route instead.
+        val entryWritesConfiguration =
+            callback.entryName != "config-dispatch" && callback.entryName != "relayout-dispatch"
+        if (systemViewport && environment != null && entryWritesConfiguration) {
             expected.screenWidthDp = environment.widthDp
             expected.screenHeightDp = environment.heightDp
             expected.smallestScreenWidthDp = environment.smallestWidthDp

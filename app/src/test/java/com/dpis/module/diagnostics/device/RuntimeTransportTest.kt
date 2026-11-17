@@ -87,6 +87,24 @@ class RuntimeTransportTest {
         RuntimeTransport.start("com.example.app", shell::run)
 
         assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("source=local-session"))
+        assertTrue(RuntimeTransport.activeCorrelationId().matches("[0-9a-fA-F-]{36}".toRegex()))
+    }
+
+    @Test
+    fun legacyTransportEventsRemainReadableWhenOptionalCorrelationFieldsAreAbsent() {
+        val shell = FakeShell(
+            "{\"timestampMillis\":1700000000100,\"displayTime\":\"11-14 22:13:20.100\", " +
+                    "\"source\":\"runtime-transport\",\"category\":\"runtime\", " +
+                    "\"route\":\"font\",\"stage\":\"event\", " +
+                    "\"package\":\"com.example.app\",\"message\":\"legacy\"}\n",
+        )
+        RuntimeTransport.start("com.example.app", shell::run)
+
+        val snapshot = RuntimeTransport.peekSnapshot(shell::run)
+
+        assertTrue(snapshot.available)
+        assertTrue(snapshot.events.single().orEmpty().contains("message=legacy"))
+        assertFalse(snapshot.events.single().orEmpty().contains("sessionId="))
     }
 
     @Test

@@ -64,7 +64,8 @@ object RuntimeBridgeEvents {
                 return
             }
             emitBridgeMessage(
-                "$SESSION_PREFIX process-entry: package=$packageName, process=$processName, $discovery",
+                "$SESSION_PREFIX process-entry: package=$packageName, process=$processName, " +
+                        correlationFields("process-entry", "app-process") + ", $discovery",
             )
         } catch (_: Throwable) {
             // Diagnostic discovery must not affect target app startup.
@@ -80,8 +81,29 @@ object RuntimeBridgeEvents {
         routeName: String?,
         packageName: String?,
         detail: String?,
+    ) = emitHotPath(
+        categoryRoute,
+        stage,
+        routeName,
+        packageName,
+        detail,
+        "app-process",
+    )
+
+    @JvmStatic
+    fun emitHotPath(
+        categoryRoute: String?,
+        stage: String?,
+        routeName: String?,
+        packageName: String?,
+        detail: String?,
+        plane: String?,
     ) {
         val baseMessage = HOT_PATH_PREFIX +
+                " " + correlationFields(
+                    valueOrDefault(routeName, "hot-path"),
+                    valueOrDefault(plane, "app-process"),
+                ) +
                 " route=" + valueOrDefault(categoryRoute, "font") +
                 " stage=" + valueOrDefault(stage, "event") +
                 " routeName=" + valueOrDefault(routeName, "unknown") +
@@ -125,6 +147,7 @@ object RuntimeBridgeEvents {
             return
         }
         val message = HOT_PATH_PREFIX +
+                " " + correlationFields(valueOrDefault(routeName, "diagnostic-probe"), "app-process") +
                 " route=" + valueOrDefault(categoryRoute, "font") +
                 " stage=" + valueOrDefault(stage, "probe") +
                 " routeName=" + valueOrDefault(routeName, "unknown") +
@@ -140,6 +163,7 @@ object RuntimeBridgeEvents {
     fun emitTransportDiagnostic(packageName: String?, processName: String?, detail: String?) {
         emitBridgeMessage(
             "$SESSION_PREFIX transport-record: package=$packageName, process=$processName, " +
+                    correlationFields("transport", "app-process") + ", " +
                     "detail=" + valueOrDefault(detail, "unknown"),
         )
     }
@@ -154,7 +178,10 @@ object RuntimeBridgeEvents {
         if (!canDeliverHotPath()) {
             return
         }
-        enqueueHotPathMessage(PERFORMANCE_PREFIX + " " + valueOrDefault(message, "") + suffix)
+        enqueueHotPathMessage(
+            PERFORMANCE_PREFIX + " " + correlationFields("performance", "app-process") + " " +
+                    valueOrDefault(message, "") + suffix
+        )
     }
 
     private fun emitBridgeMessage(message: String) {
@@ -278,5 +305,10 @@ object RuntimeBridgeEvents {
     private fun valueOrDefault(value: String?, fallback: String): String {
         val normalized = value?.trim().orEmpty()
         return if (normalized.isEmpty()) fallback else normalized
+    }
+
+    private fun correlationFields(entry: String, plane: String): String {
+        val correlationId = RuntimeTransport.activeCorrelationId()
+        return "sessionId=$correlationId correlationId=$correlationId entry=$entry plane=$plane"
     }
 }
