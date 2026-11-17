@@ -287,6 +287,9 @@ DPIS 自定义 trace 不应为每个高频 callback 创建完整 slice。建议�
   aggregate 的 route 列表里；有这类事件时不得再输出
   `selected but no WeChat DPI route effect observed`。
 
+- 对诊断包的离线审计使用 `tools/analyze-dpis-diagnostic.ps1`。它按 TSV 列解析而不是在整行文本上 grep：统计 malformed rows、effect kind/scope/owner、耗时分位数，并按 process+pid 计算 audit counter 的 first/last/delta。`diagnostic.txt` 是快速摘要，`timeline.tsv` 是完整结构化事件，离线分析不得只取最后一个 aggregate snapshot，也不得把不同进程的 counter 相加后再归因。
+- `diagnostic.txt` 同时报告 requested viewport mode 和 effective viewport mode；`auto` 在 system hooks 可用时解析为 `system`，所以只有显式 `compat` 才能作为 app-process fixed-point 证据。viewport 路径中的 `0x0` 或非有限 metrics 不是 source baseline，也不应计为有效 projection effect；它应作为 invalid-input evidence 单独解释。
+
 `dpis-log.txt`：
 
 - DPIS UI 进程应用日志；
@@ -343,3 +346,12 @@ Perfetto 原始文件：
 - 慢调用阈值是否按 route 配置，还是先统一使用一个宽松阈值。
 - `system_server` 的证据是否与 app-process 使用同一个 session id 和传输文件。
 - 后台 DPIS/HyperOS 省电策略对 transport 和 Perfetto stop 的实际影响。
+
+## Compat projection ownership boundary
+
+Compat app-process projection rejects zero or negative geometry and non-finite or
+non-positive source density values without mutating the baseline or projected
+cache. Invalid callbacks pass through and emit only low-volume audit evidence.
+When a process snapshot freezes `APP_PROCESS + COMPAT`, `ResourcesImpl` callbacks
+retain that owner without re-reading store or marker ownership; `SYSTEM_SERVER`
+and `UNKNOWN` behavior is unchanged.
