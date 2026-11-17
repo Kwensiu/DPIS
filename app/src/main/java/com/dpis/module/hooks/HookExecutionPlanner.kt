@@ -147,8 +147,6 @@ object HookExecutionPlanner {
         val resourcesReadViewport =
             !debug.flutterSettingsOnly && viewportEnabledBase &&
                 resolvedViewportMode == ViewportApplyMode.COMPAT
-        val resourcesRead =
-            resourcesReadViewport || (!debug.flutterSettingsOnly && resourcesImpl)
         val readPolicy = ResourcesReadHookPolicy(
             resourcesReadViewport,
             !debug.flutterSettingsOnly && fieldRewriteEnabled && domainPlan.hasResourcesFont(),
@@ -158,6 +156,19 @@ object HookExecutionPlanner {
             // this flag cannot re-open the viewport resolver.
             !debug.flutterSettingsOnly && emulationEnabled && domainPlan.hasResourcesFont(),
         )
+        /**
+         * Install the read hook only when one of its gates can pass.
+         *
+         * The hook is charged to every `Resources.getDisplayMetrics` and
+         * `getConfiguration` call. All three of its gates are decided here, so a process
+         * where none of them passes installs a hook whose every callback returns at the
+         * first check; QQ is that process, and it calls `getDisplayMetrics` from inside
+         * its asynchronous inflater. Staying on [resourcesImpl] instead would install it
+         * for every viewport route, including the ones that resolve nothing there.
+         */
+        val resourcesRead = readPolicy.viewportHandlingEnabled ||
+            readPolicy.configurationFontOverrideEnabled ||
+            readPolicy.metricsTargetFontOverrideEnabled
         val resourcesHooks = resourcesWrite || resourcesImpl || resourcesRead
         val activityThread = domainPlan.hasActivityThreadFont() && !debug.flutterSettingsOnly
         val textView = domainPlan.hasTextViewHooks() && !debug.flutterSettingsOnly

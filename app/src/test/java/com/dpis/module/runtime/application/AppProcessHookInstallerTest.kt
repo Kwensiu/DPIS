@@ -113,10 +113,12 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
-        // ResourcesImpl carries the system projection; the read route is installed for
-        // font bookkeeping only and does not resolve a viewport there.
+        // ResourcesImpl carries the system projection. The read hook is not installed: all
+        // three of its gates are off here, so every callback would return at the first
+        // check while still being charged to Resources.getDisplayMetrics, which QQ calls
+        // from inside its asynchronous inflater.
         assertTrue(plan.resourcesImplHookEnabled)
-        assertTrue(plan.resourcesReadHooksEnabled)
+        assertFalse(plan.resourcesReadHooksEnabled)
         assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
         assertTrue(
             AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
