@@ -8,6 +8,8 @@ import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.application.AppProcessHookInstaller
+import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.DebugFontOverride
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
@@ -18,6 +20,7 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -172,10 +175,27 @@ class AppProcessHookInstallerTest {
             )
         )
         assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertTrue(AppProcessHookInstaller.shouldInstallCompatDisplayDensityHooksForTest(plan))
     }
 
     @Test
-    fun viewportOnlyRouteUsesAppProcessProjection() {
+    fun systemViewportDoesNotInstallCompatDisplayDensityOnlyHooks() {
+        val plan = HookExecutionPlanner.buildPlan(
+            createPolicy(safeMode = false, systemHooksEnabled = true),
+            true,
+            ViewportApplyMode.SYSTEM,
+            false,
+            FontApplyMode.OFF,
+            false,
+            false,
+            DebugFontOverride.none(),
+        )
+
+        assertFalse(AppProcessHookInstaller.shouldInstallCompatDisplayDensityHooksForTest(plan))
+    }
+
+    @Test
+    fun compatViewportKeepsManagerIntegrationButDisablesItsViewportWriter() {
         val plan = HookExecutionPlanner.buildPlan(
             createPolicy(safeMode = false, systemHooksEnabled = false),
             true,
@@ -189,17 +209,15 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
-        // The resource-write hooks install for a viewport-only route as well. Without
-        // them the ResourcesManager creation path is skipped, every Resources it creates
-        // keeps the unprojected density, and the process ends up with two different
-        // Configuration.densityDpi values. QQ kills itself when it sees that.
         assertTrue(plan.resourcesWriteHooksEnabled)
-        // Viewport now rides ResourcesImpl in every mode: it owns the resolved
-        // configuration and caches per Resources identity, while the read route
-        // re-resolved ownership and lane on every metrics read.
+        assertTrue(AppProcessHookInstaller.shouldInstallResourcesManagerHooksForTest(plan))
+        assertFalse(
+            ResourcesManagerHookInstaller.managerConfigProjectionAllowed(
+                plan.viewportEnabled, RuntimeOwner.APP_PROCESS, plan.resolvedViewportMode,
+            ),
+        )
         assertTrue(plan.resourcesImplHookEnabled)
         assertTrue(plan.resourcesReadHooksEnabled)
-        // compat keeps its read-time projection definition.
         assertTrue(plan.resourcesReadPolicy.viewportHandlingEnabled)
         assertFalse(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
@@ -208,6 +226,7 @@ class AppProcessHookInstallerTest {
         assertFalse(AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(plan))
         assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
     }
+
 
     @Test
     fun customResourcesFontRouteUsesImplSeedAndReadSideResourcesHooks() {

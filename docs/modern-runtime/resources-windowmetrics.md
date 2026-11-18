@@ -12,6 +12,34 @@
 
 Resources snapshots, cache scope, stale markers, generations, and configuration/metrics boundaries.
 
+### 2026-11-18 QQ compat display scope and settled-density reads
+
+The 2026-11-18 QQ 9.3.80 compat captures separated three facts that had initially
+been conflated:
+
+- r1170 showed `viewport.install/read=true_vp=true`, but a fallback callback passed
+  `viewportHandlingEnabled=false`; the displayed target check was therefore disabled.
+- r1193 later showed 8,188 `scope=DISPLAY` callbacks carrying
+  `smallestScreenWidthDp=508` while the published display result was 428dp@404dpi.
+  The old fallback treated the mutable width mismatch as a different scope and left
+  incoming 436dpi metrics untouched, even though the Resources callback had already
+  classified itself as DISPLAY.
+- r1195 passed the callback's resolved DISPLAY/WINDOW/UNKNOWN scope through the
+  fallback. Explicit DISPLAY callbacks no longer use smallest-width equality as an
+  ownership proxy; WINDOW and UNKNOWN remain excluded. The behavior test pins the
+  observed 508dp DISPLAY transition and preserves window isolation.
+- The first generic compat Display callbacks reported `target=-1`: lookup depended on
+  a VirtualDisplayState record matching the current process generation. The route was
+  changed to publish a separate DISPLAY-only density slot from explicitly classified
+  ResourcesImpl and DISPLAY read callbacks; Display consumers take that generation-bound
+  density without deriving from UNKNOWN metrics.
+
+The scope correction and DISPLAY slot are code/JVM evidence about route ownership and
+handoff. They do not establish that QQ's internal caches consume every getter result,
+nor do they support a performance claim. The dated device measurements and visual
+reports are in [`evidence-validation.md`](evidence-validation.md); the route decision
+is in [`history.md`](history.md).
+
 ### 2026-11-03 Resources ownership lookup cache
 
 `ResourcesRead(getDisplayMetrics)` may run at high frequency when system-emulation

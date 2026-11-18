@@ -425,6 +425,26 @@ object RelativeViewportOwnership {
         ) {
             return false
         }
+        /**
+         * Whether this configuration already carries the published dp geometry.
+         *
+         * WHAT IT IS FOR. Callers use this to tell "the published result has arrived" from
+         * "this configuration still needs a target". Density is deliberately excluded: a
+         * configuration can arrive with the published width and height while its density is
+         * still the physical value, which is a transition state rather than a different
+         * result. `retainPublishedDisplay` writes the published density in that state
+         * instead of deriving a new scale.
+         *
+         * WHY EXCLUDING DENSITY IS LOAD-BEARING. Three contracts depend on it
+         * (`publishedDimensionsKeepThePublishedDensityWithoutAnotherScale`,
+         * `publishedResultDimensionsStaySystemOwnedDuringDensityTransition`,
+         * `publishedDimensionsReceiveThePublishedDensity`). Adding a density comparison
+         * made the transition state fall through to re-derivation and failed all three.
+         *
+         * WHEN TO OVERTURN. When no caller can deliver published geometry with a
+         * non-published density, the transition state disappears and the density may join
+         * the comparison.
+         */
         return config.screenWidthDp == record.resultWidthDp &&
             config.screenHeightDp == record.resultHeightDp &&
             (config.smallestScreenWidthDp <= 0 ||

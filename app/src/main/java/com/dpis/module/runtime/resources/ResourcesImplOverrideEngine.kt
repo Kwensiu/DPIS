@@ -674,6 +674,19 @@ object ResourcesImplOverrideEngine {
             ownPixelsMatchDisplay,
             metrics,
         ) ?: result
+        if (runtimeViewport?.owner == RuntimeOwner.APP_PROCESS &&
+            runtimeViewport.mode == ViewportApplyMode.COMPAT &&
+            source?.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+            !windowScoped && !observedInsetContent && !consumingSystemRecord &&
+            !preservesWindowOrInsetProjection && originalDisplayGateMatches && gateAllowsWrite
+        ) {
+            AppProcessDensityProjection.recordSettledDisplayDensity(
+                packageName,
+                ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+                result.densityDpi,
+                source.scope,
+            )
+        }
         val needsViewportUpdate =
             result.widthDp != originalWidthDp || result.heightDp != originalHeightDp ||
                     result.smallestWidthDp != originalSmallestWidthDp ||

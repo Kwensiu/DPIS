@@ -201,25 +201,32 @@ object ResourcesManagerHookInstaller {
             /**
              * Seed the object the application will read before it reads it.
              *
-             * QQ snapshots `Resources.getDisplayMetrics()` on first use and treats a later
-             * `Configuration.densityDpi` that differs from that snapshot as a reason to
-             * kill its own process. Writing the projection here means the snapshot already
-             * carries it, so the two values agree from the start instead of being
-             * reconciled after the fact.
+             * WHAT IT IS FOR. `applyResourceOverrides` above rewrites the `Configuration`
+             * this call is about to build `Resources` from. The application reads density
+             * from `Resources.getDisplayMetrics()`, which returns `ResourcesImpl.mMetrics`
+             * — a different object. Writing the same density here keeps the two agreeing
+             * from the first read, which is the equality QQ checks in
+             * `GlobalDisplayMetricsManager.checkChangeOfSysDensity`.
+             *
+             * WHY IT READS THE CONFIGURATION INSTEAD OF THE SETTLED TARGET. The settled
+             * target is only recorded after an `ResourcesImpl` projection, so instances
+             * created before that projection found no value and kept the physical density.
+             * On 2026-11-18 a compat capture showed eleven such instances at 480dpi next to
+             * seven at the projected 404dpi in one process. The configuration this callback
+             * just processed already holds whichever density is correct for this instance,
+             * whether it was projected here or left untouched, so it is the right source.
+             *
+             * WHEN TO OVERTURN. When `Resources` creation is proven to always follow a
+             * recorded projection for the same generation, the settled target becomes the
+             * authoritative value again and this can read it directly.
              */
             val created: Any? = chain.proceed()
-            if (created != null) {
-                val target = AppProcessDensityProjection.settledTargetFor(
-                    packageName,
-                    ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+            if (created != null && config != null && config.densityDpi > 0) {
+                ResourcesImplStoredMetrics.applyToResources(
+                    created,
+                    config.densityDpi,
+                    config.fontScale,
                 )
-                if (target != null) {
-                    ResourcesImplStoredMetrics.applyToResources(
-                        created,
-                        target.densityDpi,
-                        config?.fontScale ?: 1f,
-                    )
-                }
             }
             created
         }
@@ -299,9 +306,8 @@ object ResourcesManagerHookInstaller {
         var packageName = packageName
         packageName = WebApkRuntimeOwnerBridge.resolveEffectivePackage(store, packageName)
         store = WebApkRuntimeOwnerBridge.resolveEffectiveStore(store, packageName)
-        if (!viewportHandlingEnabled) {
-            return
-        }
+        val route = managerViewportRoute(packageName, store, policy)
+        if (!shouldApplyManagerConfigProjection(viewportHandlingEnabled, route)) return
         if (resourcesManager == null || key == null) {
             recordViewportSkip(
                 packageName, "resources_manager_key_override",
@@ -413,6 +419,80 @@ object ResourcesManagerHookInstaller {
             return
         }
         copyViewportConfiguration(targetConfig, override)
+    }
+
+    /**
+     * Resolves the frozen owner used by ResourcesManager configuration callbacks.
+     *
+     * WHAT IT IS FOR. Both the global Configuration hook and ResourcesKey hook use this route
+     * before mutating viewport fields. Compat resolves to APP_PROCESS, so this manager cannot
+     * become a second configuration writer in that mode.
+     *
+     * WHY SNAPSHOT FIRST. The process generation owns the route after installation; consulting
+     * mutable prefs in each callback could switch owner in the middle of resource creation.
+     * Before the snapshot exists, the configured mode is resolved from the store and policy;
+     * compat still maps to the app-process owner.
+     *
+     * WHEN TO OVERTURN. When every Manager callback is passed an explicit immutable route, this
+     * fallback resolution can move to the caller and this helper can be deleted.
+     */
+    private fun managerViewportRoute(
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+    ): ManagerViewportRoute {
+        ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport?.let {
+            return ManagerViewportRoute(it.owner, it.mode)
+        }
+        val requestedMode = packageName?.takeIf { it.isNotBlank() }
+            ?.let { store?.getTargetViewportApplyMode(it) }
+        val mode = EffectiveModeResolver.resolveViewportMode(
+            requestedMode,
+            policy?.systemServerHooksEnabled ?: store?.isSystemServerHooksEnabled() == true,
+        )
+        val owner = if (mode == ViewportApplyMode.COMPAT) {
+            RuntimeOwner.APP_PROCESS
+        } else {
+            RuntimeOwner.UNRESOLVED
+        }
+        return ManagerViewportRoute(owner, mode)
+    }
+
+    /**
+     * Whether this Manager callback may project viewport Configuration fields.
+     *
+     * Compat assigns that mutation to the app-process ResourcesImpl route; the Manager hook
+     * remains installed for font and creation integration. A system-owned result keeps the
+     * existing Manager fallback when the caller enables it.
+     *
+     * If compat later moves its Configuration writer back to ResourcesManager as the sole
+     * owner, this exclusion must be removed together with the ResourcesImpl compat writer.
+     */
+    internal fun managerConfigProjectionAllowed(
+        viewportEnabled: Boolean,
+        owner: RuntimeOwner,
+        mode: String,
+    ): Boolean = viewportEnabled &&
+        !(owner == RuntimeOwner.APP_PROCESS && mode == ViewportApplyMode.COMPAT)
+
+    private fun shouldApplyManagerConfigProjection(
+        viewportEnabled: Boolean,
+        route: ManagerViewportRoute,
+    ): Boolean {
+        val allowed = managerConfigProjectionAllowed(
+            viewportEnabled,
+            route.owner,
+            route.mode,
+        )
+        if (viewportEnabled && !allowed) {
+            RuntimeHotPathEvents.countRouteOnce(
+                "viewport.owner_policy",
+                "compat_manager_viewport_writer_disabled",
+                "compat_manager_viewport_writer_disabled",
+                "owner=" + route.owner + ", mode=" + route.mode,
+            )
+        }
+        return allowed
     }
 
     private fun readResourcesManagerConfiguration(resourcesManager: Any): Configuration? {
@@ -551,6 +631,11 @@ object ResourcesManagerHookInstaller {
     /** `android.content.res.ResourcesKey`, the frozen configuration carrier. */
     private const val RESOURCES_KEY_CLASS_NAME = "android.content.res.ResourcesKey"
 
+    private data class ManagerViewportRoute(
+        val owner: RuntimeOwner,
+        val mode: String,
+    )
+
     /**
      * A creation method whose name is stable across releases.
      *
@@ -613,18 +698,13 @@ object ResourcesManagerHookInstaller {
         )
         FontScaleOverride.applyToConfiguration(config, fontScale)
         val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
-        val runtimeOwnsViewport = runtimeViewport?.owner == RuntimeOwner.SYSTEM_SERVER
+        val managerRoute = managerViewportRoute(packageName, store, policy)
+        val runtimeOwnsViewport = managerRoute.owner == RuntimeOwner.SYSTEM_SERVER
         val systemServerOwnsThisConfiguration = runtimeOwnsViewport &&
-                RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
-        val runtimeAppOwnsViewport = runtimeViewport?.owner == RuntimeOwner.APP_PROCESS
-        if (!viewportHandlingEnabled) {
-            return
-        }
+            RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
+        if (!shouldApplyManagerConfigProjection(viewportHandlingEnabled, managerRoute)) return
         val targetSpec = runtimeViewport?.targetSpec ?: store?.getTargetViewportSpec(packageName)
-        val effectiveViewportMode = runtimeViewport?.mode ?: EffectiveModeResolver.resolveViewportMode(
-            store?.getTargetViewportApplyMode(packageName),
-            store?.isSystemServerHooksEnabled() == true,
-        )
+        val effectiveViewportMode = managerRoute.mode
         if (runtimeViewport == null && effectiveViewportMode == ViewportApplyMode.SYSTEM &&
             targetSpec?.isEnabled == true &&
             !ViewportRuntimeMarkerBridge.read(
@@ -649,7 +729,7 @@ object ResourcesManagerHookInstaller {
             )
             return
         }
-        if (!runtimeAppOwnsViewport &&
+        if (managerRoute.owner != RuntimeOwner.APP_PROCESS &&
             RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         ) {
             ResourcesReadHookInstaller.retainPublishedDisplay(

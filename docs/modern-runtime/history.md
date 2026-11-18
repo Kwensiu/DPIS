@@ -14,6 +14,50 @@
 
 Historical route experiments and implementation corrections retained as evidence.
 
+### 2026-11-18 Compat viewport writer ownership decision
+
+The QQ 9.3.80 119% investigation first found density values consistent with repeated
+projection (for example 480 -> 404 -> 340), but subsequent captures showed the target
+formula itself resolving consistently from 360dp@480dpi to about 428dp@404dpi. Read-side
+corrections alone did not restore the reported visual scale. Runtime packages instead
+showed that Resources and Display consumers could each correct a foreign density while
+multiple ResourcesManager viewport callbacks remained active.
+
+Route bisection changed only package-scoped Debug masks. Disabling both Manager+Impl
+projection groups or disabling the Manager Configuration projection group restored the
+user's reported normal appearance; disabling only Impl did not. Masks limited to ResourcesKey, global,
+create, or Activity source branches also remained visually oversized. The complete matrix
+and package measurements are retained in [`evidence-validation.md`](evidence-validation.md).
+This established that independent compat Manager Configuration projection must be
+disabled as a shared route policy; it did not identify one callback as the sole cause.
+
+The durable decision is therefore an owner rule, not a permanent per-source toggle:
+compat is APP_PROCESS-owned, so ResourcesManager cannot independently project compat
+Configuration in either hook family. Its hooks remain installed for fonts, lifecycle,
+resource creation and framework integration. Compat projection remains at the
+ResourcesImpl/app-process boundary, with read and Display consumers reusing generation-
+bound results. System/system_server ownership and its Manager fallback remain unchanged.
+The shared gate reads the frozen process route first and resolves the configured route
+only before a snapshot exists, so Modern and Legacy use the same rule.
+
+This supersedes earlier interpretations that treated only one Manager source tag, Display
+UNKNOWN projection, numerical density tolerance, or QQ-specific hooks as the primary fix.
+The current capture supports the user's report that default compat looks normal, but does
+not prove a measured 119.0% scale or a jank improvement.
+
+#### Previous projection attempts retained as route history
+
+| Attempt | Result/status |
+|---|---|
+| Let the display projection win by keeping the configuration height when the style is already the stable target | Broke the shorter-window height contract in six tests; rejected |
+| Keep system density in the window scope instead of projecting it | Regressed to content drawn past the window edge; rejected |
+| Register the source baseline at hook install time | Read `Resources.getSystem().configuration` before initialization (width 0, density 640); rejected |
+| Reuse a per-identity `WindowMetrics` rectangle as the display baseline | A 1081x2379 vs 1080x2376 round trip prevented exact matching; rejected |
+| Treat a `windowScoped` callback as a display mismatch and veto the write | Compat legitimately keeps display pixels; contract tests failed; rejected |
+| Open the system read route and let app process apply the marker | Reintroduced QQ jank; superseded by writing `ResourcesImpl.mMetrics` |
+| Remove `system_owner_no_app_write` alone | Did not reach a reader; only worked with the stored mMetrics write |
+| Write into the `DisplayMetrics` argument to `updateConfiguration` | The argument is scratch state; stored `mMetrics` remained unchanged |
+
 ### 2026-11-01 Launch configuration ownership repair
 
 The first repair kept a smaller actual-window result in the Activity override

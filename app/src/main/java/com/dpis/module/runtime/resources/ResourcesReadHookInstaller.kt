@@ -398,9 +398,10 @@ object ResourcesReadHookInstaller {
                             thisObject.configuration,
                             packageName,
                             store,
-                            false,
+                            viewportReadHandlingEnabled,
                             metricsTargetFontOverrideEnabled,
                             runtimePolicy,
+                            resolvedScope,
                         )
                     } finally {
                         INTERNAL_UPDATE.set(false)
@@ -606,11 +607,12 @@ object ResourcesReadHookInstaller {
         viewportHandlingEnabled: Boolean,
         metricsTargetFontOverrideEnabled: Boolean,
         policy: HookRuntimePolicy? = null,
+        viewportScope: String? = null,
     ) {
         applyMetricsOverride(
             resourceScope, metrics, config, packageName,
             isWindowScoped(packageName, config), store, viewportHandlingEnabled,
-            metricsTargetFontOverrideEnabled, policy
+            metricsTargetFontOverrideEnabled, policy, viewportScope
         )
     }
 
@@ -706,6 +708,7 @@ object ResourcesReadHookInstaller {
         viewportHandlingEnabled: Boolean = true,
         metricsTargetFontOverrideEnabled: Boolean = false,
         policy: HookRuntimePolicy? = null,
+        viewportScope: String? = null,
     ) {
         val perfettoSection = beginPerfettoRouteSection()
         try {
@@ -719,6 +722,7 @@ object ResourcesReadHookInstaller {
                 viewportHandlingEnabled,
                 metricsTargetFontOverrideEnabled,
                 policy,
+                viewportScope,
             )
         } finally {
             if (perfettoSection) {

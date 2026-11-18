@@ -3,7 +3,6 @@ package com.dpis.module.runtime.application
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.hookdomain.FontHookArbitration
 import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookExecutionPlan
@@ -55,7 +54,6 @@ object AppProcessHookInstaller {
         "debug.dpis.viewport.disable_resources_impl_package"
     private const val PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE =
         "debug.dpis.viewport.disable_resources_read_package"
-
     class FontHookPlan(
         @JvmField val emulationEnabled: Boolean,
         @JvmField val fieldRewriteEnabled: Boolean,
@@ -297,6 +295,7 @@ object AppProcessHookInstaller {
         // Font-only Resources hooks must not enter the viewport resolver. The
         // font configuration/metrics paths remain installed independently.
         val viewportHandlingEnabled = plan.viewportEnabled
+        val resourcesReadViewportEnabled = plan.resourcesReadPolicy.viewportHandlingEnabled
         if (plan.resourcesHooksEnabled) {
             if (plan.resourcesWriteHooksEnabled) {
                 ResourcesManagerHookInstaller.install(
@@ -344,8 +343,7 @@ object AppProcessHookInstaller {
                     policy,
                     plan.resourcesReadPolicy.copy(
                         viewportHandlingEnabled =
-                            plan.resourcesReadPolicy.viewportHandlingEnabled &&
-                                viewportHandlingEnabled,
+                            resourcesReadViewportEnabled && viewportHandlingEnabled,
                     ),
                     apiCapabilities,
                 )
@@ -380,19 +378,28 @@ object AppProcessHookInstaller {
             WebViewFontHookInstaller.install(xposed, packageName, store, apiCapabilities)
         }
         if (shouldInstallAppProcessViewportObservationHooks(plan, packageName)) {
-            // Keep 102 replaceable anchors for the small viewport supplement hooks.
-            // Recording window bounds is required in system mode: system_server
-            // copies the display result onto a smaller window, and the app
-            // process needs those pixels to restore the window height. Frame
-            // replacement stays off, so the rect itself remains system-owned.
-            // Display metrics still have to be installed for the fallback route:
-            // React Native copies Display.getRealMetrics density for drawing and
-            // Resources scaledDensity for measuring, and leaves the text clipped
-            // when those two differ.
-            if (shouldInstallAppProcessViewportHooks(plan)) {
-                WindowMetricsHookInstaller.install(xposed, packageName)
-                DisplayHookInstaller.install(xposed, packageName, store)
-            }
+            // System owns the display rectangle; these observations let the app restore
+            // smaller window-local geometry without writing display bounds back.
+            WindowMetricsHookInstaller.install(xposed, packageName)
+            DisplayHookInstaller.install(xposed, packageName, store)
+        } else if (shouldInstallCompatDisplayDensityHooks(plan)) {
+            /**
+             * Keep compat Resources and default Display density on one settled result.
+             *
+             * WHAT IT IS FOR. COMPAT's Resources route owns the app density, while leaving
+             * Display APIs physical made callers of the two API families observe different
+             * density for the same process. The density-only installer consumes the same
+             * generation's DISPLAY record and leaves pixel geometry and window bounds alone.
+             *
+             * WHY THIS IS A SEPARATE ROUTE. UNKNOWN DisplayMetrics cannot be used as a source
+             * and the system supplement also installs geometry hooks. The compat owner may
+             * copy only its already-settled density; it cannot resolve, derive, or write a
+             * Display/DisplayInfo size.
+             *
+             * WHEN TO OVERTURN. When compat no longer owns Resources density in the app
+             * process, or Display APIs are proven to share the projected Resources object.
+             */
+            DisplayHookInstaller.installCompatDensityHooks(xposed, packageName, store, policy)
         }
         if (plan.resourcesProbeEnabled) {
             ResourcesProbeHookInstaller.install(xposed, packageName, store, policy)
@@ -453,6 +460,17 @@ object AppProcessHookInstaller {
     fun shouldInstallDisplayMetricsHooksForTest(plan: HookExecutionPlan?): Boolean {
         return shouldInstallAppProcessViewportHooks(plan)
     }
+
+    @JvmStatic
+    fun shouldInstallCompatDisplayDensityHooksForTest(plan: HookExecutionPlan?): Boolean =
+        shouldInstallCompatDisplayDensityHooks(plan)
+
+    @JvmStatic
+    fun shouldInstallResourcesManagerHooksForTest(plan: HookExecutionPlan?): Boolean =
+        plan?.resourcesHooksEnabled == true
+
+    private fun shouldInstallCompatDisplayDensityHooks(plan: HookExecutionPlan?): Boolean =
+        plan != null && plan.viewportEnabled && plan.resolvedViewportMode == ViewportApplyMode.COMPAT
 
     @JvmStatic
     fun shouldInstallResourcesImplHookForTest(plan: HookExecutionPlan?): Boolean {

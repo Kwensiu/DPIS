@@ -12,6 +12,7 @@ import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.RelativeViewportOwnership
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
@@ -76,6 +77,7 @@ internal object ResourcesMetricsRead {
         viewportHandlingEnabled: Boolean = true,
         metricsTargetFontOverrideEnabled: Boolean = false,
         policy: HookRuntimePolicy? = null,
+        viewportScope: String? = null,
     ) {
         /**
          * Fast path: this generation already settled on a projection.
@@ -96,19 +98,113 @@ internal object ResourcesMetricsRead {
                 ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
             )
         }
-        if (fastPath != null && metrics != null) {
-            val fastDensity = DensityOverride.densityFromDpi(fastPath.densityDpi)
+        /**
+         * The density this process has already published, or null when nothing is published.
+         *
+         * WHAT IT IS FOR. This is the last check before a read returns, and it exists
+         * because a callback earlier in the same process can replace or mutate the stored
+         * metrics after the projection wrote it. On 2026-11-18 a compat capture showed the
+         * stored density at 2.73375 — exactly `1080/400 x 1.0125`, the value QQ derives
+         * from its own 400dp design width — while every projection and every post-call
+         * re-assert had written 404. The read therefore returned a density this process
+         * had not published.
+         *
+         * WHY IT IS A COMPARISON AND NOT A RESOLUTION. `compat` is defined as an
+         * app-process read-time rewrite, so correcting the value here is its contract
+         * rather than an extra layer. The check costs one map lookup and a few field
+         * comparisons, and it never resolves ownership, marker or lane work.
+         *
+         * WHEN TO OVERTURN. When no callback can change the stored metrics between the
+         * projection and the read, this block becomes dead and should be deleted with the
+         * read route itself.
+         */
+        /**
+         * Whether the published display density may be enforced on this callback.
+         *
+         * WHAT IT IS FOR. The enforcement below must stay off for two callbacks that
+         * legitimately carry a different density: a font-only route, which projects
+         * scaledDensity without any viewport, and a window-scoped configuration, whose
+         * rectangle belongs to one window and must not inherit the display result.
+         *
+         * WHY BOTH CONDITIONS. Applying the display density to a font-only callback
+         * replaces a value nobody asked DPIS to change; applying it to a window-scoped one
+         * propagates a display result into an unrelated window, which is the invariant
+         * `ViewportConfigurationScope` exists to protect. Both were observed as test
+         * failures on 2026-11-18 before this guard was added.
+         *
+         * WHY THE STORE IS PART OF IT. Without a configuration store there is no DPIS
+         * viewport target for this package, so there is nothing to enforce; a caller that
+         * only wants the framework value keeps it.
+         *
+         * WHEN TO OVERTURN. When font and viewport stop sharing this callback, the
+         * font-only half of the guard becomes unnecessary; the window half stays until the
+         * display and window scopes stop sharing one metrics object.
+         */
+        val publishedRecord = if (metrics == null || fastPath != null) {
+            null
+        } else {
+            VirtualDisplayState.getForPackage(packageName) ?: VirtualDisplayState.get()
+        }
+        /**
+         * Whether the callback's established resource scope owns the published display.
+         *
+         * WHAT IT IS FOR. QQ can replace the projected smallest width while retaining a
+         * display Resources object: r1183 repeatedly reported scope DISPLAY with sw508 and
+         * density 436 although the published target was sw428@404. The earlier numeric-width
+         * check treated that display callback like an unrelated window and skipped the
+         * settled-density correction.
+         *
+         * WHY THE EXPLICIT SCOPE WINS. The Resources hook already classifies the callback as
+         * DISPLAY, WINDOW, or UNKNOWN before entering this fallback. Using that classification
+         * preserves the real window boundary without equating a mutable dp value to resource
+         * identity. Legacy/test callers without scope evidence retain the exact-result check.
+         *
+         * WHEN TO OVERTURN. When compat Display resources carry an immutable target width
+         * across all callbacks, the explicit-scope branch can collapse back to exact result
+         * matching.
+         */
+        val displayScopeMatches = when (viewportScope) {
+            ViewportSourceSnapshot.SCOPE_DISPLAY -> true
+            ViewportSourceSnapshot.SCOPE_WINDOW,
+            ViewportSourceSnapshot.SCOPE_UNKNOWN -> false
+            else -> publishedRecord != null &&
+                (config == null || config.smallestScreenWidthDp == publishedRecord.smallestWidthDp)
+        }
+        val enforcementAllowed = viewportHandlingEnabled && store != null &&
+            publishedRecord != null && displayScopeMatches
+        if (enforcementAllowed && viewportScope == ViewportSourceSnapshot.SCOPE_DISPLAY) {
+            val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+            AppProcessDensityProjection.recordSettledDisplayDensity(
+                packageName,
+                generation,
+                publishedRecord!!.densityDpi,
+                viewportScope,
+            )
+        }
+        val publishedDensityDpi = if (!enforcementAllowed) {
+            null
+        } else {
+            publishedRecord?.densityDpi?.takeIf { it > 0 }
+        }
+        val enforcedDensityDpi = fastPath?.densityDpi ?: publishedDensityDpi
+        if (enforcedDensityDpi != null && metrics != null) {
+            val fastDensity = DensityOverride.densityFromDpi(enforcedDensityDpi)
             val fastScaled = DensityOverride.scaledDensityFrom(
-                fastPath.densityDpi,
+                enforcedDensityDpi,
                 if (config != null && config.fontScale > 0f) config.fontScale else 1f,
             )
-            if (metrics.densityDpi != fastPath.densityDpi || metrics.density != fastDensity ||
+            if (metrics.densityDpi != enforcedDensityDpi || metrics.density != fastDensity ||
                 metrics.scaledDensity != fastScaled
             ) {
-                metrics.densityDpi = fastPath.densityDpi
+                val from = metrics.densityDpi
+                metrics.densityDpi = enforcedDensityDpi
                 metrics.density = fastDensity
                 metrics.scaledDensity = fastScaled
-                DensityOverride.alignProcessBitmapDensity(fastPath.densityDpi)
+                DensityOverride.alignProcessBitmapDensity(enforcedDensityDpi)
+                RuntimeHotPathEvents.countRoute(
+                    "viewport.read_assert",
+                    "from=" + from + "_to=" + enforcedDensityDpi,
+                )
             }
             return
         }

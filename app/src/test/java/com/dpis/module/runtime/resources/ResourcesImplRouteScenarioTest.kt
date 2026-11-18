@@ -66,7 +66,7 @@ class ResourcesImplRouteScenarioTest {
     }
 
     @Test
-    fun frozenCompatOwnerSurvivesStoreModeChanges() {
+    fun frozenCompatRouteKeepsSnapshotTargetAndOwnerAfterStoreChanges() {
         val target = ViewportTargetSpec.relativeScale(80000)
         val store = DpisConfigStore(FakePrefs()).also {
             it.setTargetViewportSpec(packageName, target)
@@ -82,6 +82,7 @@ class ResourcesImplRouteScenarioTest {
         assertEquals(288, firstConfig.smallestScreenWidthDp)
         assertEquals(600, firstConfig.densityDpi)
 
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
         val secondConfig = configuration(360, 792, 360, 480, 1.0f)
         val secondMetrics = metrics(1080, 2376, 480, 1.0f)

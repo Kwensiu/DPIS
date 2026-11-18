@@ -12,6 +12,9 @@ import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.putCompatV
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
@@ -98,6 +101,105 @@ class ResourcesReadStableDensityTest {
 
         assertEquals(540, metrics.densityDpi)
         assertEquals(540, DensityOverride.processBitmapDensityDpi())
+    }
+
+    @Test
+    fun compatReadFallbackRestoresThePublishedDensityAfterForeignReplacement() {
+        val resources = Any()
+        VirtualDisplayState.set(
+            VirtualDisplayOverride.Result(428, 874, 428, 404, 1080, 2208),
+        )
+        val config = Configuration().apply {
+            densityDpi = 404
+            screenWidthDp = 428
+            screenHeightDp = 874
+            smallestScreenWidthDp = 428
+            fontScale = 1.0f
+        }
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 436
+            density = 2.73375f
+            scaledDensity = 2.73375f
+            widthPixels = 1080
+            heightPixels = 2208
+        }
+
+        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+            resources,
+            metrics,
+            config,
+            PACKAGE_NAME,
+            false,
+            DpisConfigStore(FakePrefs()),
+            true,
+        )
+
+        assertEquals(404, metrics.densityDpi)
+        assertEquals(2.525f, metrics.density, 0f)
+        assertEquals(404, config.densityDpi)
+    }
+
+    @Test
+    fun displayScopedFallbackUsesPublishedDensityWhenQqChangesSmallestWidth() {
+        ProcessRuntimeSnapshotRegistry.clearForTest()
+        AppProcessDensityProjection.resetForTest()
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(119000))
+        }
+        VirtualDisplayState.set(
+            VirtualDisplayOverride.Result(428, 874, 428, 404, 1080, 2208),
+        )
+        val displayConfig = Configuration().apply {
+            densityDpi = 436
+            screenWidthDp = 508
+            screenHeightDp = 1040
+            smallestScreenWidthDp = 508
+            fontScale = 1f
+        }
+        val displayMetrics = DisplayMetrics().apply {
+            densityDpi = 436
+            density = 2.73375f
+            scaledDensity = 2.73375f
+            widthPixels = 1080
+            heightPixels = 2208
+        }
+
+        ResourcesMetricsRead.apply(
+            Any(),
+            displayMetrics,
+            displayConfig,
+            PACKAGE_NAME,
+            false,
+            store,
+            true,
+            false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+
+        assertEquals(404, displayMetrics.densityDpi)
+        assertEquals(2.525f, displayMetrics.density, 0f)
+        assertEquals(404, AppProcessDensityProjection.settledDisplayDensityFor(PACKAGE_NAME, 0L))
+
+        val windowMetrics = DisplayMetrics().apply {
+            densityDpi = 436
+            density = 2.73375f
+            scaledDensity = 2.73375f
+            widthPixels = 540
+            heightPixels = 1104
+        }
+        ResourcesMetricsRead.apply(
+            Any(),
+            windowMetrics,
+            displayConfig,
+            PACKAGE_NAME,
+            true,
+            store,
+            true,
+            false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_WINDOW,
+        )
+        assertEquals(436, windowMetrics.densityDpi)
     }
 
     @Test

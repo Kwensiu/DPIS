@@ -25,6 +25,7 @@ object AppProcessViewportStateSeeder {
                 resources.configuration,
                 resources.displayMetrics,
                 generation,
+                scopeIdentity = resources,
             )
         } catch (throwable: Throwable) {
             DpisLog.e(
@@ -44,6 +45,7 @@ object AppProcessViewportStateSeeder {
         config: Configuration?,
         metrics: DisplayMetrics?,
         generation: Long = 0L,
+        scopeIdentity: Any? = null,
     ): ViewportRuntimeRecord? {
         if (packageName.isNullOrBlank() || config == null || metrics == null || targetSpec == null ||
             !targetSpec.isEnabled()
@@ -87,7 +89,7 @@ object AppProcessViewportStateSeeder {
             sourceHeightPx,
         )
         AppProcessDensityProjection.registerDisplayBaseline(
-            packageName, generation, targetSpec, config, metrics,
+            packageName, generation, targetSpec, config, metrics, scopeIdentity,
         )
         val record = VirtualDisplayState.publish(
             packageName,

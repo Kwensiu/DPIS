@@ -74,7 +74,35 @@ object ResourcesImplHookInstaller {
                         viewportHandlingEnabled,
                         chain.thisObject,
                     )
-                    chain.proceed()
+                    val result = chain.proceed()
+                    /**
+                     * Re-assert the density after the framework has finished.
+                     *
+                     * WHAT IT IS FOR. `updateConfiguration` replaces the `DisplayMetrics`
+                     * this `ResourcesImpl` hands to readers with the instance the caller
+                     * passed in. Anything written to the stored field before the call is
+                     * discarded with the object that carried it.
+                     *
+                     * WHY IT HAS TO RUN HERE. `applyProduction` above still has to run
+                     * before the call, because it rewrites the `Configuration` the framework
+                     * is about to apply. The metrics write therefore cannot happen in the
+                     * same place: on 2026-11-18 a compat capture showed the stored metrics at
+                     * 2.73375 (= 1080/400 x 1.0125, QQ's own design-width density) while the
+                     * projected configuration said 404dpi, so the caller's value survived and
+                     * the projection did not.
+                     *
+                     * WHEN TO OVERTURN. When the framework stops replacing the metrics
+                     * instance during `updateConfiguration`, the pre-call write is enough and
+                     * this block becomes a no-op that can be deleted.
+                     */
+                    if (config != null && config.densityDpi > 0) {
+                        ResourcesImplStoredMetrics.apply(
+                            chain.thisObject,
+                            config.densityDpi,
+                            config.fontScale,
+                        )
+                    }
+                    result
                 })
             hookInstalled = true
             DpisLog.i("ResourcesImpl hook ready")

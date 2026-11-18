@@ -107,44 +107,6 @@ class ResourcesManagerRelativeOwnershipTest {
     }
 
     @Test
-    fun frozenCompatRouteUsesSnapshotTargetAfterStoreTargetChanges() {
-        val packageName = "com.example.target.frozen-target"
-        val frozenTarget = ViewportTargetSpec.relativeScale(120000)
-        val store = DpisConfigStore(FakePrefs()).also {
-            it.setTargetViewportSpec(packageName, frozenTarget)
-            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
-            it.setSystemServerHooksEnabled(true)
-        }
-        ProcessRuntimeSnapshotRegistry.installLegacy(
-            packageName,
-            frozenTarget,
-            ViewportApplyMode.COMPAT,
-            null,
-            null,
-            true,
-            true,
-        )
-        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(150000))
-        val config = Configuration().apply {
-            screenWidthDp = 360
-            screenHeightDp = 792
-            smallestScreenWidthDp = 360
-            densityDpi = 480
-            fontScale = 1.0f
-        }
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            config,
-            store,
-            packageName,
-            "ResourcesManager",
-        )
-
-        assertEquals(432, config.screenWidthDp)
-        assertEquals(432, config.smallestScreenWidthDp)
-    }
-
-    @Test
     fun frozenCompatActivitySeedIgnoresPublishedSystemMarkerAfterStoreChanges() {
         val packageName = "com.example.target.frozen-activity"
         val frozenTarget = ViewportTargetSpec.relativeScale(120000)

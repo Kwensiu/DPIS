@@ -4,6 +4,7 @@ package com.dpis.module.runtime.display
 import android.graphics.Point
 import android.os.Trace
 import android.util.DisplayMetrics
+import android.view.Display
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.DpisLog
@@ -41,8 +42,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 object DisplayHookInstaller {
+    private const val DEFAULT_DISPLAY_ID = 0
+
     @Volatile
     private var installedPid = -1
+
+    @Volatile
+    private var compatDisplayRoute: AppProcessDensityProjection.ViewportRouteContext? = null
 
     private val perfettoRouteSamples = AtomicInteger()
     private const val PERFETTO_ROUTE_SAMPLE_STRIDE = 512
@@ -74,6 +80,7 @@ object DisplayHookInstaller {
     @JvmStatic
     fun resetForHotReload() {
         installedPid = -1
+        compatDisplayRoute = null
         targetPackageName = null
         targetStore = null
         effectiveSystemServerHooksEnabled = null
@@ -101,6 +108,7 @@ object DisplayHookInstaller {
             targetPackageName = packageName
             targetStore = store
             effectiveSystemServerHooksEnabled = policy?.systemServerHooksEnabled
+            compatDisplayRoute = null
             val bootClassLoader = ClassLoader.getSystemClassLoader()
             val displayClass = Class.forName("android.view.Display", false, bootClassLoader)
             hookDisplayMetricsMethod(xposed, displayClass, "getMetrics")
@@ -110,6 +118,34 @@ object DisplayHookInstaller {
             hookPointMethod(xposed, displayClass, "getRealSize")
             installedPid = ProcessScopedInstallGate.currentPid()
             DpisLog.i("Display hook ready, " + RuntimeDiagnosticLogFingerprint.field())
+        }
+    }
+
+    @JvmStatic
+    @Throws(ReflectiveOperationException::class)
+    fun installCompatDensityHooks(
+        xposed: XposedInterface,
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy? = HookRuntimePolicy.fromStore(store),
+    ) {
+        val route = AppProcessDensityProjection.freezeRoute(store, packageName, policy)
+            ?.takeIf { it.owner == RuntimeOwner.APP_PROCESS && it.mode == ViewportApplyMode.COMPAT }
+            ?: return
+        if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) return
+        synchronized(DisplayHookInstaller::class.java) {
+            if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) return
+            targetPackageName = packageName
+            targetStore = store
+            effectiveSystemServerHooksEnabled = policy?.systemServerHooksEnabled
+            compatDisplayRoute = route
+            val bootClassLoader = ClassLoader.getSystemClassLoader()
+            val displayClass = Class.forName("android.view.Display", false, bootClassLoader)
+            hookDisplayMetricsMethod(xposed, displayClass, "getMetrics")
+            hookDisplayMetricsMethod(xposed, displayClass, "getRealMetrics")
+            hookDisplayInfoMethod(xposed, displayClass, bootClassLoader)
+            installedPid = ProcessScopedInstallGate.currentPid()
+            DpisLog.i("Display compat density hook ready: package=$packageName")
         }
     }
 
@@ -142,19 +178,25 @@ object DisplayHookInstaller {
             .intercept(Hooker { chain: XposedInterface.Chain? ->
                 val result = chain!!.proceed()
                 val metrics = chain.getArg(0) as DisplayMetrics?
-                val projectionApplied = applyAppProcessDensityProjection(metrics)
+                val displayId = (chain.thisObject as? Display)?.displayId
+                val projectionApplied = handleAppProcessDisplayMetrics(metrics, displayId)
                 /**
-                 * The projection runs first; the legacy route fills in whatever it did
-                 * not settle.
+                 * Keep the generic fallback outside the frozen compat owner route.
                  *
-                 * `AppProcessDensityProjection` now applies for every owner, so a declined
-                 * result means this process has no settled target rather than "another
-                 * writer owns it". Leaving the legacy route reachable in that case keeps
-                 * `Display.getMetrics` consistent with `Resources.getDisplayMetrics`
-                 * instead of returning the physical density to one caller and the
-                 * projection to another.
+                 * WHAT IT IS FOR. SYSTEM and unresolved routes retain their existing
+                 * projection/fallback behavior. COMPAT consumes a generation-bound DISPLAY
+                 * result above and must not fall back to deriving from UNKNOWN metrics.
+                 *
+                 * WHY THE ROUTES STAY SEPARATE. The fallback derives from a callback's
+                 * current pixels and density; in compat that input can already be an output
+                 * or belong to another surface. Falling back would recreate the repeated
+                 * density ladder this fixed-point route avoids.
+                 *
+                 * WHEN TO OVERTURN. When the generic fallback consumes the same frozen
+                 * DISPLAY result without deriving from callback metrics, both branches can
+                 * share one path.
                  */
-                if (!projectionApplied) {
+                if (!projectionApplied && compatDisplayRoute == null) {
                     applyDisplayMetrics(metrics, methodName)
                 }
                 result
@@ -202,7 +244,8 @@ object DisplayHookInstaller {
                 .intercept(Hooker { chain: XposedInterface.Chain? ->
                     val result = chain!!.proceed()
                     val displayInfo = chain.getArg(0)
-                    applyDisplayInfo(displayInfo, "getDisplayInfo")
+                    val displayId = (chain.thisObject as? Display)?.displayId
+                    applyDisplayInfo(displayInfo, "getDisplayInfo", displayId)
                     result
                 })
         } catch (ignored: ReflectiveOperationException) {
@@ -210,14 +253,133 @@ object DisplayHookInstaller {
         }
     }
 
-    private fun applyAppProcessDensityProjection(metrics: DisplayMetrics?): Boolean {
+    private fun handleAppProcessDisplayMetrics(
+        metrics: DisplayMetrics?,
+        displayId: Int?,
+    ): Boolean {
         if (metrics == null) return false
         val packageName = WebApkRuntimeOwnerBridge.resolveEffectivePackage(
             targetStore, targetPackageName,
         )
+        if (consumeCompatDisplayMetrics(metrics, displayId, packageName)) return true
         val store = WebApkRuntimeOwnerBridge.resolveEffectiveStore(targetStore, packageName)
         return AppProcessDensityProjection.applyMetrics(metrics, packageName, store)
     }
+
+    /** Returns true when the frozen compat route owns this callback, even if no DISPLAY result has settled yet. */
+    @JvmStatic
+    fun applyCompatDisplayMetricsForLegacy(metrics: DisplayMetrics?, display: Any?): Boolean {
+        val packageName = WebApkRuntimeOwnerBridge.resolveEffectivePackage(
+            targetStore, targetPackageName,
+        )
+        return consumeCompatDisplayMetrics(metrics, (display as? Display)?.displayId, packageName)
+    }
+
+    private fun consumeCompatDisplayMetrics(
+        metrics: DisplayMetrics?,
+        displayId: Int?,
+        packageName: String?,
+    ): Boolean {
+        val route = compatDisplayRouteFor(packageName) ?: return false
+        val targetDensityDpi = settledDisplayDensity(route)
+        if (metrics != null && targetDensityDpi != null) {
+            applyCompatDisplayDensity(metrics, targetDensityDpi, displayId)
+        }
+        return true
+    }
+
+    private fun compatDisplayRouteFor(
+        packageName: String?,
+    ): AppProcessDensityProjection.ViewportRouteContext? {
+        if (packageName.isNullOrBlank()) return null
+        compatDisplayRoute?.takeIf { it.packageName == packageName }?.let { return it }
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(packageName) ?: return null
+        val decision = snapshot.viewport
+        if (decision.owner != RuntimeOwner.APP_PROCESS ||
+            decision.mode != ViewportApplyMode.COMPAT || !decision.targetSpec.isEnabled
+        ) return null
+        return AppProcessDensityProjection.ViewportRouteContext(
+            packageName,
+            snapshot.generation,
+            decision.owner,
+            decision.mode,
+            decision.targetSpec,
+        )
+    }
+
+    private fun settledDisplayDensity(
+        route: AppProcessDensityProjection.ViewportRouteContext,
+    ): Int? = AppProcessDensityProjection.settledDisplayDensityFor(
+        route.packageName,
+        route.generation,
+    )
+
+    /**
+     * Makes default Display metrics consume the already resolved display target.
+     *
+     * WHAT IT IS FOR. COMPAT rewrites Resources through its app-process owner, while the
+     * corresponding Display callbacks used to remain physical. Reading a generation-bound
+     * DISPLAY record makes these APIs report the same density without deriving from the
+     * callback's UNKNOWN scope or changing its physical pixel dimensions.
+     *
+     * WHY THE DEFAULT DISPLAY AND SETTLED RECORD ARE REQUIRED. A secondary display or an
+     * unclassified scratch metrics object has no ownership proof for this app target; using
+     * it would cross-write an unrelated surface or compound from an earlier output.
+     *
+     * WHEN TO OVERTURN. When compat no longer owns the app-process viewport, or when the
+     * platform routes Display density through the same projected Resources instance, this
+     * consumer becomes redundant and can be removed.
+     */
+    private fun applyCompatDisplayDensity(
+        metrics: DisplayMetrics,
+        targetDensityDpi: Int,
+        displayId: Int?,
+    ): Boolean {
+        if (displayId != DEFAULT_DISPLAY_ID || targetDensityDpi <= 0) return false
+        val density = DensityOverride.densityFromDpi(targetDensityDpi)
+        val fontScale = if (metrics.density > 0f && metrics.scaledDensity > 0f) {
+            metrics.scaledDensity / metrics.density
+        } else {
+            1f
+        }
+        val scaledDensity = density * fontScale
+        val changed = metrics.densityDpi != targetDensityDpi ||
+            metrics.density != density || metrics.scaledDensity != scaledDensity
+        if (!changed) return true
+        val fromDensityDpi = metrics.densityDpi
+        metrics.densityDpi = targetDensityDpi
+        metrics.density = density
+        metrics.scaledDensity = scaledDensity
+        DensityOverride.alignProcessBitmapDensity(targetDensityDpi)
+        RuntimeHotPathEvents.countRoute(
+            "viewport.display_density",
+            "from=" + fromDensityDpi + "_to=" + targetDensityDpi,
+        )
+        return true
+    }
+
+    @JvmStatic
+    fun applyCompatDisplayDensityForTest(
+        metrics: DisplayMetrics?,
+        target: VirtualDisplayOverride.Result?,
+        displayId: Int?,
+    ): Boolean = metrics != null && target != null &&
+        applyCompatDisplayDensity(metrics, target.densityDpi, displayId)
+
+    private fun applyCompatDisplayInfoDensity(
+        displayInfo: Any,
+        targetDensityDpi: Int,
+        displayId: Int?,
+    ): Boolean = displayId == DEFAULT_DISPLAY_ID && targetDensityDpi > 0 &&
+        writeIntField(displayInfo, "logicalDensityDpi", targetDensityDpi)
+
+    @JvmStatic
+    fun applyCompatDisplayInfoDensityForTest(
+        displayInfo: Any?,
+        target: VirtualDisplayOverride.Result?,
+        displayId: Int?,
+    ): Boolean = displayInfo != null && target != null &&
+        applyCompatDisplayInfoDensity(displayInfo, target.densityDpi, displayId)
 
     @JvmStatic
     fun applyDisplayMetrics(metrics: DisplayMetrics?, sourceTag: String) {
@@ -453,8 +615,21 @@ object DisplayHookInstaller {
     }
 
     @JvmStatic
-    fun applyDisplayInfo(displayInfo: Any?, sourceTag: String) {
+    fun applyDisplayInfo(
+        displayInfo: Any?,
+        sourceTag: String,
+        displayId: Int? = null,
+    ) {
         if (displayInfo == null) {
+            return
+        }
+        compatDisplayRouteFor(
+            WebApkRuntimeOwnerBridge.resolveEffectivePackage(targetStore, targetPackageName),
+        )?.let { route ->
+            val targetDensityDpi = settledDisplayDensity(route)
+            if (targetDensityDpi != null) {
+                applyCompatDisplayInfoDensity(displayInfo, targetDensityDpi, displayId)
+            }
             return
         }
         if (currentPackageUsesCompatViewport()) {

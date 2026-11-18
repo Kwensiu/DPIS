@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.util.DisplayMetrics
 import android.util.Log
 import android.util.TypedValue
+import android.view.Display
 import android.widget.TextView
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ConfigSnapshotLoader
@@ -596,10 +597,17 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                 displayClass.getDeclaredMethod(methodName, DisplayMetrics::class.java)
             XposedBridge.hookMethod(method, object : XC_MethodHook() {
                 protected override fun afterHookedMethod(param: MethodHookParam) {
-                    DisplayHookInstaller.applyDisplayMetrics(
-                        param.args[0] as DisplayMetrics?,
-                        methodName ?: return
-                    )
+                    val metrics = param.args[0] as DisplayMetrics?
+                    if (!DisplayHookInstaller.applyCompatDisplayMetricsForLegacy(
+                            metrics,
+                            param.thisObject,
+                        )
+                    ) {
+                        DisplayHookInstaller.applyDisplayMetrics(
+                            metrics,
+                            methodName ?: return,
+                        )
+                    }
                 }
             })
         }
@@ -622,7 +630,12 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                     displayClass.getDeclaredMethod("getDisplayInfo", displayInfoClass)
                 XposedBridge.hookMethod(method, object : XC_MethodHook() {
                     protected override fun afterHookedMethod(param: MethodHookParam) {
-                        DisplayHookInstaller.applyDisplayInfo(param.args[0], "getDisplayInfo")
+                        val displayId = (param.thisObject as? Display)?.displayId
+                        DisplayHookInstaller.applyDisplayInfo(
+                            param.args[0],
+                            "getDisplayInfo",
+                            displayId,
+                        )
                     }
                 })
             } catch (ignored: Throwable) {

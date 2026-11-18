@@ -328,29 +328,35 @@ A new in-scope QQ capture must include `viewport_marker_app_consume`, a
 system-server mutation event, and the resulting `Configuration`/metrics values
 before visual system-versus-compat conclusions are treated as verified.
 
-The viewport app-process route now uses `AppProcessDensityProjection` as its
-first consumer-facing boundary. It projects the configured target density into
-`Resources.getConfiguration()`, `Resources.getDisplayMetrics()`,
-`Display.getMetrics()`, and `Display.getRealMetrics()` while preserving physical
-pixel dimensions and the existing font-scale factor.
+The app-process viewport uses `AppProcessDensityProjection` as its projection
+boundary. It resolves the configured result from the frozen process generation and an
+immutable DISPLAY baseline, then projects Configuration and `ResourcesImpl.mMetrics`.
 
-Ownership is deliberately split:
+Compat and system have distinct viewport owners:
 
-- `compat` uses the projection directly and does not install viewport-only
-  `ResourcesManager` or `ResourcesImpl` write hooks.
-- `system` and effective `auto` use the projection as the app-process fallback
-  until a matching system-server result is present.
-- A matching system-server result is recognized by the existing ownership and
-  marker policy; the projection does not overwrite that result.
-- Window bounds, multi-window geometry, and system-server propagation remain
-  separate routes. The projection does not change `widthPixels`,
-  `heightPixels`, or `WindowMetrics` bounds.
+- `compat` is APP_PROCESS-owned in Modern and Legacy. ResourcesManager hooks remain
+  installed for font handling, lifecycle observation, resource creation and framework
+  compatibility, but the shared callback gate disables their independent viewport
+  Configuration projection. A resource-creation callback may still copy the current
+  Configuration density into a new ResourcesImpl.mMetrics; it does not resolve a new target.
+  ResourcesImpl is the primary projection boundary, while Resources read and default
+  Display consumers preserve the same published density. Display density synchronization
+  does not change physical pixel dimensions, and window geometry remains a separate scope.
+- `system` and effective `auto` remain system_server-owned. ResourcesManager and
+  ResourcesImpl app-process behavior are fallbacks subject to the frozen owner, marker,
+  scope and settled-result gates.
+- Planner flags decide which hook families are installed. The shared Manager owner gate
+  decides whether a callback may project Configuration; this is a route-level ownership
+  decision, not a global callback lock. Compat remains APP_PROCESS-owned and has one
+  configuration projection boundary; Manager font/lifecycle/resource-creation integration
+  stays installed.
+- Display density is consumed only from a generation-bound DISPLAY result. UNKNOWN
+  callbacks do not derive a viewport, and WINDOW callbacks do not inherit display density.
 
-This is the maintained default route contract, not a debug experiment. The
-projection accepts both relative-scale and absolute-width target specs and
-computes density from the source configuration on each boundary, so rotation,
-configuration changes, and different Resources instances do not reuse a stale
-process-wide density value.
+The dated route matrix, package counters, and qualitative device reports are archived in
+[`history.md`](modern-runtime/history.md) and
+[`evidence-validation.md`](modern-runtime/evidence-validation.md). They support the current
+owner choice but do not establish a measured 119% ratio or a performance improvement.
 
 Status: instrumentation added; system_server effectiveness remains blocked by
 runtime service/scope state.
@@ -974,22 +980,22 @@ Questions and unresolved interpretations that must not be promoted to baseline.
 
 ### Current Question
 
-How does the Modern APK route viewport and font runtime changes through
-libxposed, and how do we keep future Legacy experiments from accidentally
-changing Modern behavior?
+How can a target app keep the Modern Xposed service and scope effective long enough
+to capture system_server hook installation, callback/mutation evidence, and a
+matching provenance=s marker? Until then, system-route effectiveness remains unverified.
 
-### Attempts already ruled out (do not repeat)
+### Compat investigation records
 
-| Attempt | Result |
-| --- | --- |
-| Let the display projection win by keeping the configuration height when the style is already the stable target | Broke the "shorter window keeps its own height" contract in six tests; reverted |
-| Keep the system density in the window scope instead of projecting it | Regressed to content drawn past the window edge (the defect `d46bf5ff` fixed) |
-| Register the source baseline at hook install time | Reads `Resources.getSystem().configuration` before it is initialised (width 0, density 640) and is silently dropped |
-| Reuse a per-identity `WindowMetrics` rectangle as the display baseline | `1081x2379` vs `1080x2376`: the dp round trip adds three pixels, so an exact comparison never matches |
-| Treat a `windowScoped` callback as a display mismatch and veto the write | `compat` legitimately keeps display pixels; two contract tests failed |
-| Open the read route for the system mode and let the app process apply the marker | Route fires but `getDisplayMetrics` still exits through `font_off`; QQ jank returned. Superseded: the marker is applied through `ResourcesImpl.mMetrics` instead, and the route stays closed |
-| Remove the `system_owner_no_app_write` guard | On its own this is not enough: another decline sits deeper in `applyMetrics` and the value still reaches no reader. It only worked once the write targeted `ResourcesImpl.mMetrics` |
-| Write the projection into the `DisplayMetrics` that `updateConfiguration` receives | That argument is a scratch instance; three consecutive calls arrive with three identities while `mMetrics` stays constant, so the write reaches no reader |
+Dated scope and read-fallback findings are retained in
+[`resources-windowmetrics.md`](modern-runtime/resources-windowmetrics.md). Device route-mask
+comparisons and visual-report limits are in
+[`evidence-validation.md`](modern-runtime/evidence-validation.md). The ownership decision
+and superseded attempts are in [`history.md`](modern-runtime/history.md).
+
+Compat behavior is considered visually normal for the tested QQ path based on the user's
+qualitative comparison. The evidence does not establish an exact 119% result or a jank
+improvement.
+
 
 ### Drag-resize limitation
 
@@ -1002,7 +1008,7 @@ DPIS defect.
 
 ## Appendix A. Migration Invariants
 
-- Every original H2 record and explicitly split investigation subsection is present exactly once.
+- Every original H2 record and split investigation subsection remains exactly once across this entrypoint and its linked modern-runtime archive.
 - Original technical details, dates, measurements, and uncertainty remain available.
 - Historical records are retained even when later evidence supersedes their interpretation.
 - `Experiment Ledger` remains distinct from `Update Log`.

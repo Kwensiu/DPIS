@@ -208,7 +208,7 @@ class VirtualDisplayOverrideTest {
     }
 
     @Test
-    fun compatDisplayLeavesTheCallbackUntouched() {
+    fun compatLegacyFallbackDoesNotDeriveFromAnUnknownDisplayCallback() {
         publishTargetRecord(ViewportApplyMode.COMPAT)
         val metrics = displayMetrics(10, 10, 480, 3.0f)
 
@@ -236,6 +236,87 @@ class VirtualDisplayOverrideTest {
         val displayInfo = CallbackDisplayInfo()
         DisplayHookInstaller.applyDisplayInfo(displayInfo, "getDisplayInfo")
         assertEquals(480, displayInfo.logicalDensityDpi.toLong())
+        assertEquals(1080, displayInfo.logicalWidth.toLong())
+        assertEquals(2376, displayInfo.logicalHeight.toLong())
+        assertEquals(1080, displayInfo.appWidth.toLong())
+        assertEquals(2208, displayInfo.appHeight.toLong())
+    }
+
+    @Test
+    fun compatDisplayDensityUsesSettledTargetAndPreservesPhysicalGeometry() {
+        publishTargetRecord(ViewportApplyMode.COMPAT)
+        val metrics = displayMetrics(1080, 2376, 480, 3.0f)
+
+        assertEquals(
+            true,
+            DisplayHookInstaller.applyCompatDisplayDensityForTest(
+                metrics,
+                VirtualDisplayOverride.Result(300, 613, 300, 576, 1080, 2208),
+                0,
+            ),
+        )
+        assertEquals(1080, metrics.widthPixels.toLong())
+        assertEquals(2376, metrics.heightPixels.toLong())
+        assertEquals(576, metrics.densityDpi.toLong())
+        assertEquals(3.6f, metrics.density, 0.001f)
+        assertEquals(3.6f, metrics.scaledDensity, 0.001f)
+
+        val secondary = displayMetrics(1080, 2376, 480, 3.0f)
+        assertEquals(
+            false,
+            DisplayHookInstaller.applyCompatDisplayDensityForTest(
+                secondary,
+                VirtualDisplayOverride.Result(300, 613, 300, 576, 1080, 2208),
+                1,
+            ),
+        )
+        assertEquals(480, secondary.densityDpi.toLong())
+
+        val displayInfo = CallbackDisplayInfo()
+        assertEquals(
+            true,
+            DisplayHookInstaller.applyCompatDisplayInfoDensityForTest(
+                displayInfo,
+                VirtualDisplayOverride.Result(300, 613, 300, 576, 1080, 2208),
+                0,
+            ),
+        )
+        assertEquals(576, displayInfo.logicalDensityDpi.toLong())
+        assertEquals(1080, displayInfo.logicalWidth.toLong())
+        assertEquals(2376, displayInfo.logicalHeight.toLong())
+        assertEquals(1080, displayInfo.appWidth.toLong())
+        assertEquals(2208, displayInfo.appHeight.toLong())
+    }
+
+    @Test
+    fun compatDefaultDisplayDensityUsesSettledTargetAndKeepsPhysicalGeometry() {
+        publishTargetRecord(ViewportApplyMode.COMPAT)
+        val metrics = displayMetrics(1080, 2376, 480, 3.0f)
+        val target = VirtualDisplayOverride.Result(300, 613, 300, 576, 1080, 2208)
+
+        assertEquals(
+            true,
+            DisplayHookInstaller.applyCompatDisplayDensityForTest(metrics, target, 0),
+        )
+        assertEquals(1080, metrics.widthPixels.toLong())
+        assertEquals(2376, metrics.heightPixels.toLong())
+        assertEquals(576, metrics.densityDpi.toLong())
+        assertEquals(3.6f, metrics.density, 0.001f)
+        assertEquals(3.6f, metrics.scaledDensity, 0.001f)
+
+        val secondaryMetrics = displayMetrics(1080, 2376, 480, 3.0f)
+        assertEquals(
+            false,
+            DisplayHookInstaller.applyCompatDisplayDensityForTest(secondaryMetrics, target, 1),
+        )
+        assertEquals(480, secondaryMetrics.densityDpi.toLong())
+
+        val displayInfo = CallbackDisplayInfo()
+        assertEquals(
+            true,
+            DisplayHookInstaller.applyCompatDisplayInfoDensityForTest(displayInfo, target, 0),
+        )
+        assertEquals(576, displayInfo.logicalDensityDpi.toLong())
         assertEquals(1080, displayInfo.logicalWidth.toLong())
         assertEquals(2376, displayInfo.logicalHeight.toLong())
         assertEquals(1080, displayInfo.appWidth.toLong())

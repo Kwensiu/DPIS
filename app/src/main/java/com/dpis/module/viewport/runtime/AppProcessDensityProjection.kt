@@ -41,6 +41,7 @@ object AppProcessDensityProjection {
      * (`viewport.target/gen1_win_428x760_dpi404 = 1` on 2026-11-17).
      */
     private val settledTargetByGeneration = ConcurrentHashMap<String, ViewportOverride.Result>()
+    private val settledDisplayDensityByGeneration = ConcurrentHashMap<String, Int>()
 
     /** Records the projection this generation settled on. */
     @JvmStatic
@@ -67,6 +68,38 @@ object AppProcessDensityProjection {
         return settledTargetByGeneration[packageName + "|" + generation]
     }
 
+    /**
+     * Records the settled density for the default Display APIs in this generation.
+     *
+     * WHAT IT IS FOR. Compat routes keep one DISPLAY-owned density so DisplayMetrics and
+     * Resources can agree without resolving a second target from UNKNOWN input.
+     *
+     * WHY THE SCOPE IS REQUIRED. ResourcesImpl may also settle a WINDOW density. Publishing
+     * that value as the process Display density would leak a window projection to callers of
+     * Display.getMetrics, so only an explicitly DISPLAY-scoped result is admitted.
+     *
+     * WHEN TO OVERTURN. When Display APIs read the same ResourcesImpl.mMetrics object, this
+     * cross-surface slot is redundant and can be removed with its consumer.
+     */
+    @JvmStatic
+    fun recordSettledDisplayDensity(
+        packageName: String?,
+        generation: Long,
+        densityDpi: Int,
+        scope: String?,
+    ) {
+        if (packageName.isNullOrBlank() || densityDpi <= 0 ||
+            scope != ViewportSourceSnapshot.SCOPE_DISPLAY
+        ) return
+        settledDisplayDensityByGeneration[packageName + "|" + generation] = densityDpi
+    }
+
+    @JvmStatic
+    fun settledDisplayDensityFor(packageName: String?, generation: Long): Int? {
+        if (packageName.isNullOrBlank()) return null
+        return settledDisplayDensityByGeneration[packageName + "|" + generation]
+    }
+
     private val configurationProjectionByScope = ConcurrentHashMap<ProjectionKey, ConfigurationProjection>()
     private val metricsProjectionByScope = ConcurrentHashMap<ProjectionKey, MetricsProjection>()
     private val configurationBaselineByScope = ConcurrentHashMap<BaselineKey, ConfigurationBaseline>()
@@ -79,11 +112,12 @@ object AppProcessDensityProjection {
         targetSpec: ViewportTargetSpec,
         config: Configuration,
         metrics: DisplayMetrics,
+        scopeIdentity: Any? = null,
     ) {
         if (!isValidConfigurationSource(config) ||
             !ResourcesMetricsReadReuse.isValidViewportSource(metrics)
         ) return
-        val key = BaselineKey(packageName, ViewportSourceSnapshot.SCOPE_DISPLAY)
+        val key = BaselineKey(packageName, ViewportSourceSnapshot.SCOPE_DISPLAY, scopeIdentity)
         configurationBaselineByScope[key] = ConfigurationBaseline(
             generation, targetSpec, ConfigurationSource.from(config),
         )
@@ -101,6 +135,27 @@ object AppProcessDensityProjection {
      * from whatever the current configuration already carries: a configuration that
      * has been projected once holds a derived density, and deriving again from it
      * applies the scale twice.
+     */
+    /**
+     * The recorded source density for one resource instance, or null when none exists.
+     *
+     * WHAT IT IS FOR. Callers derive a target from this value instead of from whatever
+     * the configuration currently carries. A configuration that has been projected once
+     * holds a derived density, so deriving again from it applies the scale twice: QQ's
+     * 480 base became 432, a second pass turned 432 into 486, and
+     * `GlobalDisplayMetricsManager.checkDensity` saw two different densities and killed
+     * the process.
+     *
+     * WHY IT TAKES AN INSTANCE. The baseline is recorded per resource instance because a
+     * process holds several `Resources` objects with different configurations. A caller
+     * that omits the instance reads the null-keyed entry, finds nothing, records a new
+     * baseline and overwrites the entry the projection consults, which turns a projected
+     * density into a recorded source. That is the path that produced 95043
+     * `metrics_source_changed` records in a 31 s compat capture on 2026-11-18.
+     *
+     * WHEN TO OVERTURN. When a projection is proven derivable from one source per process
+     * generation regardless of instance, the instance argument becomes redundant and the
+     * key collapses back to package and scope.
      */
     @JvmStatic
     fun sourceDensityDpiFor(
@@ -148,7 +203,7 @@ object AppProcessDensityProjection {
             scope,
         )
         val key = ProjectionKey(packageName, scope, scopeIdentity)
-        val baseline = configurationBaselineByScope[BaselineKey(packageName, scope)]
+        val baseline = configurationBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
             ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
         val previous = configurationProjectionByScope[key]
             ?.takeIf { it.matchesRoute(route, scope) }
@@ -170,15 +225,60 @@ object AppProcessDensityProjection {
                 }
                 baseline.source
             }
-            previous == null -> ConfigurationSource.from(config)
+            previous == null -> {
+                /**
+                 * A configuration already at the published target is a result, not a source.
+                 *
+                 * WHAT IT IS FOR. This branch normally records the untouched configuration as
+                 * the source to derive from. When `ResourcesManager` or an earlier
+                 * `ResourcesImpl` callback has already projected the same instance, the
+                 * configuration carries the target density instead.
+                 *
+                 * WHY IT MATTERS. Deriving from a projected configuration applies the scale
+                 * again: 480 -> 404 -> 340 for a 119% target, which reads as ~140%. The
+                 * metrics branch below carries the same guard for the same reason.
+                 *
+                 * WHEN TO OVERTURN. When a baseline is guaranteed to exist before any route can
+                 * project an instance, this check and the branch it guards become unreachable.
+                 */
+                val published = VirtualDisplayState.getForPackage(packageName)
+                    ?: VirtualDisplayState.get()
+                if (published != null && published.densityDpi > 0 &&
+                    config.densityDpi == published.densityDpi
+                ) {
+                    return true
+                }
+                ConfigurationSource.from(config)
+            }
             previous.matchesSource(config) -> previous.source
             // A raw configuration at the frozen source density can represent a
             // legitimate geometry transition; only projected-density input is
             // forbidden from becoming a new source.
             config.densityDpi == previous.source.densityDpi -> ConfigurationSource.from(config)
             else -> {
-                recordProjectionInvariant(packageName, route, scope, "configuration_source_changed")
-                return false
+                /**
+                 * An unrecognised configuration is not a reason to decline; derive from the baseline.
+                 *
+                 * WHAT IT IS FOR. Reaching this branch means the incoming dp values are neither
+                 * the recorded output nor the recorded source, so another writer replaced them.
+                 * The invariant is that a target always comes from an immutable source baseline,
+                 * which makes the recorded baseline the correct input here.
+                 *
+                 * WHY DECLINING WAS WRONG. Declining left the caller's configuration untouched,
+                 * so a foreign density survived and was reported later as the projection's own
+                 * result. The metrics branch carries the same correction for the same reason.
+                 *
+                 * WHEN TO OVERTURN. When no writer other than DPIS can change an instance's
+                 * configuration, this branch becomes unreachable.
+                 */
+                val recorded = configurationBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
+                    ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
+                if (recorded == null) {
+                    recordProjectionInvariant(packageName, route, scope, "configuration_source_changed")
+                    return false
+                }
+                recordProjectionInvariant(packageName, route, scope, "configuration_source_replaced")
+                recorded.source
             }
         }
         val targetDensityDpi = targetDensityDpi(
@@ -313,7 +413,7 @@ object AppProcessDensityProjection {
             scope,
         )
         val key = ProjectionKey(packageName, scope, scopeIdentity)
-        val baseline = metricsBaselineByScope[BaselineKey(packageName, scope)]
+        val baseline = metricsBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
             ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
         val previous = metricsProjectionByScope[key]
             ?.takeIf { it.matchesRoute(route, scope) }
@@ -342,6 +442,45 @@ object AppProcessDensityProjection {
                 sourceSmallestWidthDp = baseline.sourceSmallestWidthDp
             }
             previous == null -> {
+                /**
+                 * A metrics object already at the published target is a result, not a source.
+                 *
+                 * WHAT IT IS FOR. This branch runs when the instance has no recorded
+                 * baseline and no recorded projection, so the current density is normally the
+                 * untouched physical value and becomes the source. That assumption breaks when
+                 * another route projected this instance first: `ResourcesImpl` and
+                 * `ResourcesManager` both write before the read callback arrives.
+                 *
+                 * WHY IT MATTERS. Taking a projected density as the source applies the scale a
+                 * second time. On 2026-11-18 a compat capture showed the chain
+                 * 480 -> 404 -> 340 -> 285 in one process, and 1.19 squared is the ~140% the
+                 * user reported instead of the configured 119%.
+                 *
+                 * WHEN TO OVERTURN. When a baseline is guaranteed to exist before any route
+                 * can project an instance, this check becomes unreachable and should be
+                 * removed with the baseline-absence branch it guards.
+                 */
+                val published = VirtualDisplayState.getForPackage(packageName)
+                    ?: VirtualDisplayState.get()
+                if (published != null && published.densityDpi > 0 &&
+                    metrics.densityDpi == published.densityDpi
+                ) {
+                    ViewportRuntimeAudit.observeIfActive {
+                        ViewportAuditObservation(
+                            packageName = packageName,
+                            generation = route.generation,
+                            owner = route.owner,
+                            actor = RuntimeOwner.APP_PROCESS,
+                            scope = scope,
+                            sourceSignature = inputSignature,
+                            inputSignature = inputSignature,
+                            expectedSignature = inputSignature,
+                            actualSignature = inputSignature,
+                            writes = false,
+                        )
+                    }
+                    return true
+                }
                 sourceDensityDpi = metrics.densityDpi
                 sourceSmallestWidthDp = sourceSmallestWidthDp(metrics) ?: return false
             }
@@ -356,8 +495,34 @@ object AppProcessDensityProjection {
                 sourceSmallestWidthDp = sourceSmallestWidthDp(metrics) ?: return false
             }
             else -> {
-                recordProjectionInvariant(packageName, route, scope, "metrics_source_changed")
-                return false
+                /**
+                 * An unrecognised density is not a reason to decline; derive from the baseline.
+                 *
+                 * WHAT IT IS FOR. Reaching this branch means the incoming density is neither
+                 * the recorded output nor the recorded source: some other writer replaced it.
+                 * The project invariant is that a target is always derived from an immutable
+                 * source baseline, never from whatever a previous callback left behind, so the
+                 * recorded baseline is exactly the right input here.
+                 *
+                 * WHY DECLINING WAS WRONG. Declining left the caller's value in place. On
+                 * 2026-11-18 a compat capture showed QQ's own design-width density (436)
+                 * arriving through `updateConfiguration`, being rejected as
+                 * `metrics_source_changed`, and then propagated unchanged to the stored
+                 * metrics, so the application rendered at a density DPIS never chose.
+                 *
+                 * WHEN TO OVERTURN. When no writer other than DPIS can change the density of an
+                 * instance, this branch becomes unreachable and the invariant record alone is
+                 * enough.
+                 */
+                val recorded = metricsBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
+                    ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
+                if (recorded == null) {
+                    recordProjectionInvariant(packageName, route, scope, "metrics_source_changed")
+                    return false
+                }
+                recordProjectionInvariant(packageName, route, scope, "metrics_source_replaced")
+                sourceDensityDpi = recorded.sourceDensityDpi
+                sourceSmallestWidthDp = recorded.sourceSmallestWidthDp
             }
         }
         val targetDensityDpi = targetDensityDpi(
@@ -672,6 +837,7 @@ object AppProcessDensityProjection {
         metricsBaselineByScope.clear()
         fallbackRoutesByPackage.clear()
         settledTargetByGeneration.clear()
+        settledDisplayDensityByGeneration.clear()
         ViewportRuntimeAudit.resetForHotReload()
     }
 
@@ -683,12 +849,34 @@ object AppProcessDensityProjection {
         metricsBaselineByScope.clear()
         fallbackRoutesByPackage.clear()
         settledTargetByGeneration.clear()
+        settledDisplayDensityByGeneration.clear()
         ViewportRuntimeAudit.resetForTest()
     }
 
+    /**
+     * Identity of one recorded source baseline.
+     *
+     * WHAT IT IS FOR. A baseline records the untouched source a projection is derived
+     * from. It is keyed by the resource instance as well as the package and scope,
+     * because one process holds several `Resources` objects whose configurations differ:
+     * a compat capture on 2026-11-18 showed 428x874@404, 509x1119@340 and 360x736@480 in
+     * the same process at the same time.
+     *
+     * WHY THE INSTANCE IS PART OF THE KEY. Without it the first registration wins and
+     * every callback from another instance fails the exact comparison against it. That
+     * showed up as 119847 configuration_baseline_mismatch and 103231
+     * metrics_source_changed records in a 34 s compat capture, against 5 callbacks that
+     * actually projected.
+     *
+     * WHEN TO OVERTURN. When a projection is proven to be derivable from one source per
+     * process generation for every instance, which would make the instance part
+     * redundant. That would show up as this key differing only by instance while every
+     * instance carries the same source values.
+     */
     private data class BaselineKey(
         val packageName: String,
         val scope: String,
+        val scopeIdentity: Any? = null,
     )
 
     private data class ConfigurationBaseline(

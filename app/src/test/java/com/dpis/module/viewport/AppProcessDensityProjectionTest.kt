@@ -27,6 +27,35 @@ class AppProcessDensityProjectionTest {
     }
 
     /**
+     * Display APIs consume only a DISPLAY-scoped density from their own process generation.
+     *
+     * A WINDOW result must not become the default Display density, and a newer generation
+     * must wait for its own display projection.
+     *
+     * When Display and Resources share one metrics object, this cross-surface slot is
+     * redundant and should be removed with its consumer.
+     */
+    @Test
+    fun settledDisplayDensityRequiresDisplayScopeAndMatchingGeneration() {
+        val packageName = "com.example.display-density"
+
+        AppProcessDensityProjection.recordSettledDisplayDensity(
+            packageName, 1L, 404, ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+        AppProcessDensityProjection.recordSettledDisplayDensity(
+            packageName, 1L, 380, ViewportSourceSnapshot.SCOPE_WINDOW,
+        )
+
+        assertEquals(404, AppProcessDensityProjection.settledDisplayDensityFor(packageName, 1L))
+        org.junit.Assert.assertNull(
+            AppProcessDensityProjection.settledDisplayDensityFor(packageName, 2L),
+        )
+        org.junit.Assert.assertNull(
+            AppProcessDensityProjection.settledDisplayDensityFor("com.example.other", 1L),
+        )
+    }
+
+    /**
      * A generation publishes one settled projection and the read route consumes it.
      *
      * On device four `ResourcesImpl` identities projected the same generation and every

@@ -263,3 +263,31 @@ cache. Invalid callbacks pass through and emit only low-volume audit evidence.
 When a process snapshot freezes `APP_PROCESS + COMPAT`, `ResourcesImpl` callbacks
 retain that owner without re-reading store or marker ownership; `SYSTEM_SERVER`
 and `UNKNOWN` behavior is unchanged.
+
+### 2026-11-18 QQ 9.3.80 compat Configuration projection bisection
+
+Status: device captures plus the user's qualitative visual comparison. The user kept the
+same QQ page and reported the result for each route mask. No screenshot ruler or pixel
+measurement was collected, so “normal”/“about 140%” remains a visual report, not a measured
+scale. These runs do not establish performance.
+
+| Run | Disabled compat viewport routes | User observation |
+|---|---|---|
+| 1 | ResourcesManager Configuration + ResourcesImpl projection groups | Appeared normal |
+| 2 | ResourcesManager Configuration projection group only | Normal |
+| 3 | ResourcesImpl writer group only | About 140%, abnormal |
+| 4 | ResourcesKey source only | About 140%, abnormal |
+| 5 | Broad ResourcesManager config callback group | Normal, about 119% |
+| 6 | ResourcesManager global source only | About 140%, abnormal |
+| 7 | ResourcesManagerCreate source only | About 140%, abnormal |
+| 8 | ResourcesManagerActivity source only | About 140%, abnormal |
+| Final default | r1218 compat owner policy; no probe masks | User said it seemed normal, with limited side-by-side comparison |
+
+The route-mask counters confirmed each requested experiment. The package measurements
+also showed the same calculated target (428dp@404dpi) and no repeated @340/@285 ladder in
+the normal and abnormal runs. This rules against the target formula as the discriminating
+factor; the visual change tracked whether the compat ResourcesManager Configuration
+projection was allowed. The production policy now disables that projection for compat
+while keeping Manager hooks installed for font, lifecycle, resource creation and framework
+integration. Creation may still copy its current Configuration density into mMetrics. See
+`history.md` for the decision history and `resources-windowmetrics.md` for scope details.
