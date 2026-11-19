@@ -458,17 +458,30 @@ class ResourcesReadMetricsReuseTest {
         val resources = Any()
         val config = stableConfig()
         val metrics = stableMetrics()
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(360))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
         VirtualDisplayState.set(
             VirtualDisplayOverride.Result(360, 736, 360, 320, 720, 1472),
         )
 
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesMetricsRead.apply(
+            resources, metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
         assertEquals(320, metrics.densityDpi)
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesMetricsRead.apply(
+            resources, metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
         VirtualDisplayState.set(
             VirtualDisplayOverride.Result(360, 736, 360, 280, 630, 1288),
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesMetricsRead.apply(
+            resources, metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
 
         assertEquals(280, metrics.densityDpi)
     }

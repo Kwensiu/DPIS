@@ -80,15 +80,18 @@ internal object ResourcesMetricsRead {
         viewportScope: String? = null,
     ) {
         /**
-         * Fast path: this generation already settled on a projection.
+         * Looks up the settled target before entering the Resources read resolver.
          *
-         * Everything below this block (owner resolution, lifecycle evidence, transient
-         * classification, baseline registration, generation lookup) is charged to every
-         * `getDisplayMetrics` call once the hook is installed. That fixed cost is why
-         * `b05d2af8` removed the read hook for the system mode instead of narrowing its
-         * work. Checking the settled slot first keeps the installed hook close to a single
-         * hash lookup on the paths that matter, so the projection can reach the layout
-         * without paying the resolver on every read.
+         * WHAT IT IS FOR. A generation-stable projection can serve display reads without
+         * repeating ownership, marker, lane, and baseline resolution on every getter call.
+         *
+         * WHY IT IS ONLY A CANDIDATE. The slot stores a target, not callback authority. The
+         * viewport gate, store, and resolved DISPLAY/WINDOW/UNKNOWN scope below decide whether
+         * this particular metrics object may consume it; font scaling is then resolved on the
+         * same read path.
+         *
+         * WHEN TO OVERTURN. Replace this lookup and its compatibility scope checks when every
+         * caller supplies one immutable owner/scope context that includes the settled result.
          */
         val fastPath = if (metrics == null) {
             null
@@ -140,28 +143,27 @@ internal object ResourcesMetricsRead {
          * font-only half of the guard becomes unnecessary; the window half stays until the
          * display and window scopes stop sharing one metrics object.
          */
-        val publishedRecord = if (metrics == null || fastPath != null) {
+        val publishedRecord = if (metrics == null) {
             null
         } else {
             VirtualDisplayState.getForPackage(packageName) ?: VirtualDisplayState.get()
         }
         /**
-         * Whether the callback's established resource scope owns the published display.
+         * Allows the settled display density only when this read owns display metrics.
          *
-         * WHAT IT IS FOR. QQ can replace the projected smallest width while retaining a
-         * display Resources object: r1183 repeatedly reported scope DISPLAY with sw508 and
-         * density 436 although the published target was sw428@404. The earlier numeric-width
-         * check treated that display callback like an unrelated window and skipped the
-         * settled-density correction.
+         * WHAT IT IS FOR. The Resources hook supplies an explicit DISPLAY/WINDOW/UNKNOWN
+         * scope when available. A settled generation value is display output, so it must not
+         * replace a window rectangle or a callback whose scope is unknown. Older callers with
+         * no scope evidence may use it only when their configuration matches the published
+         * display result.
          *
-         * WHY THE EXPLICIT SCOPE WINS. The Resources hook already classifies the callback as
-         * DISPLAY, WINDOW, or UNKNOWN before entering this fallback. Using that classification
-         * preserves the real window boundary without equating a mutable dp value to resource
-         * identity. Legacy/test callers without scope evidence retain the exact-result check.
+         * WHY IT ALSO CHECKS THE ROUTE GATES. A settled value can outlive the callback that
+         * created it. `viewportHandlingEnabled` and `store` establish that this invocation is
+         * still authorized to enforce a configured target; scope alone is not authorization.
          *
-         * WHEN TO OVERTURN. When compat Display resources carry an immutable target width
-         * across all callbacks, the explicit-scope branch can collapse back to exact result
-         * matching.
+         * WHEN TO OVERTURN. When every caller supplies a frozen route context that already
+         * includes feature enablement and resolved scope, replace these compatibility gates
+         * with that single immutable decision.
          */
         val displayScopeMatches = when (viewportScope) {
             ViewportSourceSnapshot.SCOPE_DISPLAY -> true
@@ -170,42 +172,41 @@ internal object ResourcesMetricsRead {
             else -> publishedRecord != null &&
                 (config == null || config.smallestScreenWidthDp == publishedRecord.smallestWidthDp)
         }
-        val enforcementAllowed = viewportHandlingEnabled && store != null &&
-            publishedRecord != null && displayScopeMatches
+        val enforcementAllowed = viewportHandlingEnabled && store != null && displayScopeMatches &&
+            (fastPath != null || publishedRecord != null)
+        val enforcedDensityDpi = if (!enforcementAllowed) {
+            null
+        } else {
+            (fastPath?.densityDpi ?: publishedRecord?.densityDpi)?.takeIf { it > 0 }
+        }
         if (enforcementAllowed && viewportScope == ViewportSourceSnapshot.SCOPE_DISPLAY) {
             val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
             AppProcessDensityProjection.recordSettledDisplayDensity(
                 packageName,
                 generation,
-                publishedRecord!!.densityDpi,
+                enforcedDensityDpi ?: 0,
                 viewportScope,
             )
         }
-        val publishedDensityDpi = if (!enforcementAllowed) {
-            null
-        } else {
-            publishedRecord?.densityDpi?.takeIf { it > 0 }
-        }
-        val enforcedDensityDpi = fastPath?.densityDpi ?: publishedDensityDpi
         if (enforcedDensityDpi != null && metrics != null) {
-            val fastDensity = DensityOverride.densityFromDpi(enforcedDensityDpi)
-            val fastScaled = DensityOverride.scaledDensityFrom(
+            applySettledMetrics(
+                resourceScope,
+                metrics,
+                config,
+                packageName,
+                store,
                 enforcedDensityDpi,
-                if (config != null && config.fontScale > 0f) config.fontScale else 1f,
+                publishedRecord?.takeIf { record ->
+                    fastPath == null || (
+                        record.widthDp == fastPath.widthDp &&
+                            record.heightDp == fastPath.heightDp &&
+                            record.smallestWidthDp == fastPath.smallestWidthDp &&
+                            record.densityDpi == fastPath.densityDpi
+                        )
+                },
+                preserveOwnPixels = windowScoped,
+                metricsTargetFontOverrideEnabled,
             )
-            if (metrics.densityDpi != enforcedDensityDpi || metrics.density != fastDensity ||
-                metrics.scaledDensity != fastScaled
-            ) {
-                val from = metrics.densityDpi
-                metrics.densityDpi = enforcedDensityDpi
-                metrics.density = fastDensity
-                metrics.scaledDensity = fastScaled
-                DensityOverride.alignProcessBitmapDensity(enforcedDensityDpi)
-                RuntimeHotPathEvents.countRoute(
-                    "viewport.read_assert",
-                    "from=" + from + "_to=" + enforcedDensityDpi,
-                )
-            }
             return
         }
         var packageName = packageName
@@ -255,75 +256,52 @@ internal object ResourcesMetricsRead {
          */
         val settledGeneration = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
         val settled = AppProcessDensityProjection.settledTargetFor(packageName, settledGeneration)
-        if (settled != null) {
-            val settledDensity = DensityOverride.densityFromDpi(settled.densityDpi)
-            val settledScaled = DensityOverride.scaledDensityFrom(
-                settled.densityDpi,
-                if (config.fontScale > 0f) config.fontScale else 1f,
-            )
-            val changed = metrics.densityDpi != settled.densityDpi ||
-                metrics.density != settledDensity ||
-                metrics.scaledDensity != settledScaled
-            if (changed) {
-                DensityWriteTrace.instant(
-                    "metrics_read_settled",
-                    settled.densityDpi,
-                    "from=" + metrics.densityDpi,
-                )
-                metrics.densityDpi = settled.densityDpi
-                metrics.density = settledDensity
-                metrics.scaledDensity = settledScaled
+        if (settled != null && enforcementAllowed) {
+            val settledPixels = publishedRecord?.takeIf { record ->
+                record.widthDp == settled.widthDp &&
+                    record.heightDp == settled.heightDp &&
+                    record.smallestWidthDp == settled.smallestWidthDp &&
+                    record.densityDpi == settled.densityDpi
             }
-            // The settled rectangle owns the pixel extents as well: a projection that
-            // changed the density without stating the pixels leaves the caller with a
-            // density that describes a different rectangle than its metrics.
-            (VirtualDisplayState.getForPackage(packageName) ?: VirtualDisplayState.get())
-                ?.let { settledPixels ->
-                if (settledPixels.widthPx > 0 && settledPixels.heightPx > 0) {
-                    metrics.widthPixels = settledPixels.widthPx
-                    metrics.heightPixels = settledPixels.heightPx
-                }
-            }
-            DensityOverride.alignProcessBitmapDensity(settled.densityDpi)
-            ResourcesReadHookInstaller.recordMetricsSkip(
+            applySettledMetrics(
+                resourceScope,
+                metrics,
+                config,
                 packageName,
-                "settled_generation_target",
-                "source=ResourcesRead(getDisplayMetrics), reason=settled_generation_target" +
-                    ", density=" + settled.densityDpi +
-                    ", changed=" + changed,
+                store,
+                settled.densityDpi,
+                settledPixels,
+                preserveOwnPixels = windowScoped,
+                metricsTargetFontOverrideEnabled,
             )
             return
         }
         /**
-         * Nothing was settled for this generation, so this callback has no projection to
-         * apply.
+         * Skips local viewport resolution only when no generation result exists.
          *
-         * Continuing would run ownership, marker and lane resolution on every
-         * `getDisplayMetrics` call: QQ reads it 24 times in one session while its
-         * `Configuration` scope resolves to `unknown` and every `ResourcesImpl` projection
-         * is declined, so no value is ever settled for it. That resolution is the cost the
-         * 2026-11-13 jank capture measured. The metrics are left untouched; a projection
-         * that never settled must not be guessed here.
+         * WHAT IT IS FOR. With no settled result, this callback must not guess a display target;
+         * it still keeps the font metrics route reachable. A settled result rejected by the
+         * display-scope gate continues through ownership and lane resolution below.
+         *
+         * WHY THE DISTINCTION MATTERS. The target value is not sufficient authority to write a
+         * WINDOW/UNKNOWN callback, but those scopes can still need their own local resolution.
+         * QQ captures also show repeated ownership work is expensive when every ResourcesImpl
+         * projection for an UNKNOWN generation is declined.
+         *
+         * WHEN TO OVERTURN. Remove the absent-result shortcut when callbacks receive a frozen
+         * owner/scope outcome that avoids repeated resolution without changing window behavior.
          */
-        /**
-         * Nothing was settled for this generation, so this callback has no viewport
-         * projection to apply.
-         *
-         * Only the viewport half is skipped. Ownership, marker and lane resolution would
-         * otherwise run on every `getDisplayMetrics` call: QQ reads it 24 times in one
-         * session while its `Configuration` scope resolves to `unknown` and all 47 of its
-         * `ResourcesImpl` projections are declined, so no value is ever settled for it.
-         * That repetition is the cost the 2026-11-13 jank capture measured.
-         *
-         * Font projection stays reachable: a disabled viewport route must not disable the
-         * font metrics path.
-         */
-        if (viewportHandlingEnabled) {
+        if (viewportHandlingEnabled && settled == null &&
+            viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN
+        ) {
+            val skipReason = "no_settled_target"
             ResourcesReadHookInstaller.recordMetricsSkip(
                 packageName,
-                "no_settled_target",
-                "source=ResourcesRead(getDisplayMetrics), reason=no_settled_target" +
-                    ", generation=" + settledGeneration,
+                skipReason,
+                "source=ResourcesRead(getDisplayMetrics), reason=" + skipReason +
+                    ", generation=" + settledGeneration +
+                    ", scope=" + (viewportScope ?: "unresolved") +
+                    ", windowScoped=" + windowScoped,
             )
             // The font projection keeps its own full path; only the viewport resolver is
             // skipped, because this generation settled on nothing to project.
@@ -677,6 +655,83 @@ internal object ResourcesMetricsRead {
     }
 
     /**
+     * Applies an authorized settled DISPLAY result without resolving it again.
+     *
+     * WHAT IT IS FOR. Both the first hash fast path and a result published during this callback
+     * use the same density, font-suppression, and read-diagnostic behavior. Display pixels are
+     * copied only when the metrics do not belong to a borrowed window.
+     *
+     * WHY IT KEEPS FONT WORK. Resources metrics may carry Compose-suppressed scaledDensity or
+     * a configured font target independently of viewport ownership. The same observed font-scale
+     * resolver preserves that scheduler decision while pinning density to the settled target.
+     *
+     * WHEN TO OVERTURN. When font projection no longer shares Resources metrics reads, remove
+     * this delegation and let the separate font route own its fields.
+     */
+    private fun applySettledMetrics(
+        resourceScope: Any?,
+        metrics: DisplayMetrics,
+        config: Configuration?,
+        packageName: String?,
+        store: DpisConfigStore?,
+        densityDpi: Int,
+        displayResult: VirtualDisplayOverride.Result?,
+        preserveOwnPixels: Boolean,
+        metricsTargetFontOverrideEnabled: Boolean,
+    ) {
+        if (densityDpi <= 0) return
+        val densityBefore = metrics.densityDpi
+        val density = DensityOverride.densityFromDpi(densityDpi)
+        val viewportChanged = densityBefore != densityDpi ||
+            metrics.density != density
+        if (!preserveOwnPixels && displayResult != null &&
+            displayResult.widthPx > 0 && displayResult.heightPx > 0
+        ) {
+            metrics.widthPixels = displayResult.widthPx
+            metrics.heightPixels = displayResult.heightPx
+        }
+        val targetFontFactor = FontScaleOverride.targetFactorForResources(
+            store, packageName ?: "",
+        )
+        val observedFontScale = if (config != null && config.fontScale > 0f) {
+            config.fontScale
+        } else {
+            1f
+        }
+        if (!metricsTargetFontOverrideEnabled && targetFontFactor > 0f) {
+            ResourcesFontScheduler.observeResourcesFontScale(
+                resourceScope,
+                packageName,
+                observedFontScale,
+                targetFontFactor,
+            )
+        }
+        val fontScale = resolveMetricsFontScale(
+            resourceScope,
+            packageName,
+            observedFontScale,
+            targetFontFactor,
+            metricsTargetFontOverrideEnabled,
+        )
+        metrics.densityDpi = densityDpi
+        metrics.density = density
+        metrics.scaledDensity = density * fontScale
+        if (viewportChanged) {
+            DensityOverride.alignProcessBitmapDensity(densityDpi)
+            RuntimeHotPathEvents.countRoute(
+                "viewport.read_assert",
+                "from=" + densityBefore + "_to=" + densityDpi,
+            )
+        } else {
+            ResourcesReadHookInstaller.recordMetricsSkip(
+                packageName,
+                "settled_generation_target",
+                "source=ResourcesRead(getDisplayMetrics), reason=settled_generation_target",
+            )
+        }
+    }
+
+    /**
      * Font-only resources reads have no viewport ownership to resolve. Keep
      * this path independent from marker, lane, window, and viewport caches.
      */
@@ -703,10 +758,23 @@ internal object ResourcesMetricsRead {
         val originalWidthPixels = metrics.widthPixels
         val originalHeightPixels = metrics.heightPixels
         val targetFontFactor = FontScaleOverride.targetFactorForResources(store, packageName ?: "")
-        // When font is off (targetFactor=0), skip font-only metrics entirely.
-        // This function should not be called when font is disabled, but add an explicit
-        // gate to prevent unnecessary font.metrics.write events (QQ diagnostic 20261113).
-        if (targetFontFactor <= 0f) {
+        /**
+         * Skips unrelated font work but keeps an established per-Resources suppression.
+         *
+         * WHAT IT IS FOR. A settled viewport callback can still enter this function to preserve
+         * font metrics, and an observed Compose conflict can remain active after the config
+         * store no longer exposes a target factor.
+         *
+         * WHY THIS TESTS BOTH SOURCES. A configured factor starts or updates the font route;
+         * without one, only suppression bound to this exact Resources object may justify a write.
+         * Package-only suppression is intentionally not enough to mutate an unrelated object.
+         *
+         * WHEN TO OVERTURN. Remove the suppression exception if font conflicts stop sharing this
+         * callback or the scheduler no longer stores per-Resources suppression state.
+         */
+        if (targetFontFactor <= 0f &&
+            !ResourcesFontScheduler.hasActiveMetricsSuppression(resourceScope, packageName)
+        ) {
             ResourcesReadHookInstaller.recordMetricsSkip(
                 packageName,
                 "font_off",

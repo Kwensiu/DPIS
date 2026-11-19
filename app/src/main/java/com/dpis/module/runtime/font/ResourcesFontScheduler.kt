@@ -330,6 +330,9 @@ object ResourcesFontScheduler {
     fun isPackageSuppressed(packageName: String?, targetFactor: Float): Boolean =
         activePackageState(packageName, targetFactor) != null
 
+    internal fun hasActiveMetricsSuppression(resourceScope: Any?, packageName: String?): Boolean =
+        !packageName.isNullOrBlank() && activeState(resourceScope, packageName, 0f)?.suppressed == true
+
     @JvmStatic
     fun isPackageTargetSuppressed(packageName: String?, targetFactor: Float): Boolean {
         val state = activePackageState(packageName, targetFactor)

@@ -91,13 +91,20 @@ class ResourcesReadStableDensityTest {
         metrics.scaledDensity = 3.0f
         metrics.widthPixels = 1080
         metrics.heightPixels = 2376
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
 
         AppProcessDensityProjection.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(320, 704, 320, 540),
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
+        ResourcesMetricsRead.apply(
+            Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
 
         assertEquals(540, metrics.densityDpi)
         assertEquals(540, DensityOverride.processBitmapDensityDpi())
@@ -203,6 +210,54 @@ class ResourcesReadStableDensityTest {
     }
 
     @Test
+    fun settledDisplayDensityRequiresViewportGateAndStore() {
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
+        AppProcessDensityProjection.recordSettledTarget(
+            PACKAGE_NAME,
+            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportOverride.Result(320, 704, 320, 540),
+        )
+
+        val config = Configuration().apply {
+            densityDpi = 480
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            fontScale = 1f
+        }
+        val viewportDisabledMetrics = DisplayMetrics().apply {
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+            widthPixels = 1080
+            heightPixels = 2376
+        }
+        ResourcesMetricsRead.apply(
+            Any(), viewportDisabledMetrics, config, PACKAGE_NAME, false, store,
+            viewportHandlingEnabled = false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+        assertEquals(480, viewportDisabledMetrics.densityDpi)
+
+        val storelessMetrics = DisplayMetrics().apply {
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+            widthPixels = 1080
+            heightPixels = 2376
+        }
+        ResourcesMetricsRead.apply(
+            Any(), storelessMetrics, config, PACKAGE_NAME, false, null,
+            viewportHandlingEnabled = true,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+        assertEquals(480, storelessMetrics.densityDpi)
+    }
+
+    @Test
     fun stableMetricsReadRecordsFeedbackDiagnosticSkip() {
         RuntimeEvents.start(PACKAGE_NAME, request())
         val config = Configuration()
@@ -212,18 +267,25 @@ class ResourcesReadStableDensityTest {
         config.smallestScreenWidthDp = 360
         config.fontScale = 1.0f
         val metrics = DisplayMetrics()
-        metrics.densityDpi = 480
-        metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.densityDpi = 540
+        metrics.density = DensityOverride.densityFromDpi(540)
+        metrics.scaledDensity = DensityOverride.densityFromDpi(540)
         metrics.widthPixels = 1080
-        metrics.heightPixels = 2208
-
+        metrics.heightPixels = 2376
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
+        VirtualDisplayState.set(VirtualDisplayOverride.Result(320, 704, 320, 540, 1080, 2376))
         AppProcessDensityProjection.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(320, 704, 320, 540),
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
+        ResourcesMetricsRead.apply(
+            Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
 
         val events = RuntimeEvents.stopSnapshot()
         assertTrue(
@@ -281,12 +343,19 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
 
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(800))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
         AppProcessDensityProjection.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(800, 1636, 800, 216),
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
+        ResourcesMetricsRead.apply(
+            Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
 
         assertEquals(216, metrics.densityDpi)
         assertEquals(DensityOverride.densityFromDpi(216), metrics.density, 0.0001f)
@@ -317,12 +386,19 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 0
         metrics.heightPixels = 0
 
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(500))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
         AppProcessDensityProjection.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(500, 1022, 500, 346),
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
+        ResourcesMetricsRead.apply(
+            Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
 
         assertEquals(346, metrics.densityDpi)
         assertEquals(DensityOverride.densityFromDpi(346), metrics.density, 0.0001f)
