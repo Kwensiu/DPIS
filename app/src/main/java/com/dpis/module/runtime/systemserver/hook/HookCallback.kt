@@ -50,8 +50,7 @@ object HookCallback {
         entryName: String?,
     ): Any? {
         var result: Any? = null
-        var proceedAttempted = false
-        var proceeded = false
+        val originalCall = OriginalCallGuard()
         try {
             val thisObject = chain.thisObject
             val args = chain.args
@@ -82,7 +81,7 @@ object HookCallback {
                     entrySnapshot,
                     "reason=hooks_disabled",
                 )
-                return chain.proceed()
+                return originalCall.invoke { chain.proceed() }
             }
             if (EntryRoute.isDisplayManagerInfo(entryName)) {
                 val displayManagerEntrySnapshot = if (RuntimeTransport.isCaptureAdvertised()) {
@@ -101,7 +100,7 @@ object HookCallback {
                 if (loggingEnabled) {
                     HookLog.logDisplayManagerBranch(entryName)
                 }
-                val displayManagerResult = chain.proceed()
+                val displayManagerResult = originalCall.invoke { chain.proceed() }
                 DisplayManagerInfo.apply(source, entryName, displayManagerResult)
                 recordCallbackEvidence(
                     entryName,
@@ -144,7 +143,7 @@ object HookCallback {
                         "reason=hot_entry_filter",
                     )
                 }
-                return chain.proceed()
+                return originalCall.invoke { chain.proceed() }
             }
             if (loggingEnabled && HookLogGate.shouldLogInterceptEnter(entryName)) {
                 HookLog.logInterceptEnter(entryName, contextObject, contextArgs)
@@ -216,7 +215,7 @@ object HookCallback {
                 if (loggingEnabled) {
                     HookLog.logPackageResolveMiss(entryName, contextObject, contextArgs)
                 }
-                return chain.proceed()
+                return originalCall.invoke { chain.proceed() }
             }
             val config = resolvedPackage.config
             if (config == null) {
@@ -236,7 +235,7 @@ object HookCallback {
                         currentConfiguredPackages.size,
                     )
                 }
-                return chain.proceed()
+                return originalCall.invoke { chain.proceed() }
             }
             val targetUserId = resolvedUserId ?: run {
                 recordCallbackEvidence(
@@ -247,7 +246,7 @@ object HookCallback {
                     entrySnapshot,
                     "reason=user_unresolved",
                 )
-                return chain.proceed()
+                return originalCall.invoke { chain.proceed() }
             }
             if (loggingEnabled && resolvedPackage.fallbackFromPackage != null) {
                 HookLog.logConfigFallback(
@@ -271,7 +270,7 @@ object HookCallback {
                 if (loggingEnabled) {
                     HookLog.logRelayoutMutationSkip(entryName, packageName, contextObject)
                 }
-                return chain.proceed()
+                return originalCall.invoke { chain.proceed() }
             }
             val before = capture(contextObject, contextArgs)
             val preEnvironment = resolveTarget(packageName, before, before, config, targetUserId)
@@ -315,9 +314,7 @@ object HookCallback {
                     logViewportMarkerProbe(entryName, packageName, before, applyEnvironment, config)
                 }
             }
-            proceedAttempted = true
-            result = chain.proceed()
-            proceeded = true
+            result = originalCall.invoke { chain.proceed() }
             val after = capture(contextObject, contextArgs)
             val environment = resolveTarget(packageName, before, after, config, targetUserId)
             val effectiveEnvironment = afterEnvironment(preEnvironment, environment)
@@ -459,13 +456,7 @@ object HookCallback {
             return result
         } catch (throwable: Throwable) {
             DpisLog.e(HookDiagnostics.buildInterceptErrorLog(entryName, throwable), throwable)
-            if (proceeded) {
-                return result
-            }
-            if (proceedAttempted) {
-                throw throwable
-            }
-            return chain.proceed()
+            return originalCall.recover(throwable) { chain.proceed() }
         }
     }
 
@@ -626,5 +617,39 @@ object HookCallback {
             environment.smallestWidthDp,
             entryName,
         )
+    }
+}
+
+/**
+ * Tracks the one original framework invocation and its recovery boundary.
+ *
+ * WHAT IT IS FOR. HookCallback performs diagnostics and post-proceed mutations after the
+ * framework call; failures in that work must return the original result rather than invoke
+ * a mutating framework method again.
+ *
+ * WHY IT RECORDS ATTEMPT BEFORE CALLING. `proceed()` itself can throw after crossing into
+ * framework code, so a failed attempt is not proof that retrying is safe.
+ *
+ * WHEN TO OVERTURN. Remove this guard if the hook API supplies an exactly-once invocation
+ * primitive and the callback no longer owns exception recovery.
+ */
+internal class OriginalCallGuard {
+    private var attempted = false
+    private var completed = false
+    private var originalResult: Any? = null
+
+    fun invoke(original: () -> Any?): Any? {
+        check(!attempted) { "Original method already attempted" }
+        attempted = true
+        val value = original()
+        originalResult = value
+        completed = true
+        return value
+    }
+
+    fun recover(failure: Throwable, fallback: () -> Any?): Any? {
+        if (completed) return originalResult
+        if (attempted) throw failure
+        return invoke(fallback)
     }
 }

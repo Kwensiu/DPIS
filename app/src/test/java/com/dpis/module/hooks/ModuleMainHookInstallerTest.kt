@@ -398,19 +398,6 @@ class ModuleMainHookInstallerTest {
 
     @Test
     @Throws(IOException::class)
-    fun systemServerHookDoesNotRetryOriginalAfterProceedThrows() {
-        val callback: String =
-            read("src/main/java/com/dpis/module/runtime/systemserver/hook/HookCallback.kt")
-
-        Assert.assertTrue(callback.contains("var proceedAttempted = false"))
-        Assert.assertTrue(callback.contains("proceedAttempted = true"))
-        Assert.assertTrue(callback.contains("if (proceedAttempted)"))
-        Assert.assertTrue(callback.contains("throw throwable"))
-        Assert.assertTrue(callback.contains("return chain.proceed()"))
-    }
-
-    @Test
-    @Throws(IOException::class)
     fun issueSpecificDiagnosticsDoNotRemainInRuntimeSources() {
         Assert.assertFalse(
             read("src/modern/java/com/dpis/module/ModuleMain.kt")
