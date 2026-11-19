@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,7 +101,7 @@ def heading_section(text: str, start: str) -> str:
 
 def token(line: str, name: str) -> str:
     match = re.search(rf"(?:^|\s){re.escape(name)}=(\S+)", line)
-    return match.group(1) if match else ""
+    return match.group(1).rstrip(",;") if match else ""
 
 
 def kv_map(message: str) -> dict[str, str]:
@@ -127,6 +128,109 @@ def timeline_lines(pack: Pack) -> list[str]:
             f"package={cols[7]} message={cols[8]}"
         )
     return parsed
+
+
+def _log_window(raw_lsposed: str) -> tuple[datetime, datetime] | None:
+    fields: dict[str, datetime] = {}
+    for line in raw_lsposed.splitlines():
+        if line == "output:":
+            break
+        name, separator, value = line.partition(":")
+        if separator and name.strip() in {"windowStart", "windowEnd"}:
+            try:
+                fields[name.strip()] = datetime.fromisoformat(value.strip())
+            except ValueError:
+                return None
+    start = fields.get("windowStart")
+    end = fields.get("windowEnd")
+    if start is None or end is None or end < start:
+        return None
+    return start, end
+
+
+def _raw_log_time(line: str, window_start: datetime, window_end: datetime) -> datetime | None:
+    match = re.match(r"^\[\s*([^]]+)\]", line)
+    if match is None:
+        return None
+    stamp = match.group(1).strip()
+    for pattern in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(stamp, pattern)
+        except ValueError:
+            pass
+    for pattern in ("%m-%d %H:%M:%S.%f", "%m-%d %H:%M:%S"):
+        year_pattern = "%Y-" + pattern
+        for year in (window_start.year - 1, window_start.year, window_start.year + 1):
+            try:
+                candidate = datetime.strptime(f"{year}-{stamp}", year_pattern)
+            except ValueError:
+                continue
+            if window_start <= candidate <= window_end:
+                return candidate
+    return None
+
+
+def system_server_bridge_evidence(
+    pack: Pack,
+    timeline: list[str],
+    target_package: str,
+) -> dict[str, object]:
+    """Join exported system_server rows only to a bounded, matching capture.
+
+    WHAT IT IS FOR. The exported LSPosed excerpt is windowed and package-filtered, and
+    the analyzer additionally joins system_server rows to the unique session id in the
+    capture timeline.
+
+    WHY IT FAILS CLOSED. A local LSPosed log may contain adjacent or overlapping captures;
+    including an uncorrelated row would turn shared process evidence into a false current-
+    session result. The exporter records its actual time window, which this analyzer checks.
+
+    WHEN TO OVERTURN. If the export format replaces windowed text with typed events that
+    carry a guaranteed session id and epoch timestamp, consume that schema directly.
+    """
+    raw = pack.files.get("lsposed-log.txt", "")
+    window = _log_window(raw)
+    session_ids = {token(line, "sessionId") for line in timeline if token(line, "sessionId")}
+    session_id = next(iter(session_ids)) if len(session_ids) == 1 else ""
+    candidates = [
+        line for line in raw.splitlines()
+        if "DPIS_DIAG_HOTPATH" in line and "plane=system_server" in line
+    ]
+    included: list[str] = []
+    excluded_time = 0
+    excluded_session = 0
+    excluded_package = 0
+    rejection_reason = None
+    if window is None:
+        rejection_reason = "lsposed_capture_window_missing_or_invalid"
+    elif not session_id:
+        rejection_reason = "capture_timeline_session_id_missing_or_ambiguous"
+    else:
+        start, end = window
+        for line in candidates:
+            timestamp = _raw_log_time(line, start, end)
+            if timestamp is None or not start <= timestamp <= end:
+                excluded_time += 1
+                continue
+            if token(line, "sessionId") != session_id or token(line, "correlationId") != session_id:
+                excluded_session += 1
+                continue
+            if not target_package or token(line, "package") != target_package:
+                excluded_package += 1
+                continue
+            included.append(line)
+    return {
+        "lines": included,
+        "window_start": window[0].isoformat() if window else None,
+        "window_end": window[1].isoformat() if window else None,
+        "session_id": session_id or None,
+        "candidate_count": len(candidates),
+        "included_count": len(included),
+        "excluded_time": excluded_time,
+        "excluded_session": excluded_session,
+        "excluded_package": excluded_package,
+        "rejection_reason": rejection_reason,
+    }
 
 
 def message_of(line: str) -> str:
@@ -363,6 +467,10 @@ def trace_main_thread_summary(query, package: str) -> dict[str, object]:
 def summary_json(pack: Pack) -> dict[str, object]:
     diagnostic = pack.files.get("diagnostic.txt", "")
     lines = timeline_lines(pack)
+    manifest = identity_section(diagnostic, "[manifest]")
+    target_package = manifest.get("package", "")
+    bridge = system_server_bridge_evidence(pack, lines, target_package)
+    lines = lines + bridge["lines"]
     build = identity_section(diagnostic, "[build-identity]")
     runtime = identity_section(diagnostic, "[runtime-package-identity]")
     identity_keys = ("versionName", "versionCode", "buildId", "gitCommit", "variant", "buildTime", "apkSha256")
@@ -370,7 +478,6 @@ def summary_json(pack: Pack) -> dict[str, object]:
     identity_reason = "all_identity_fields_match" if identity_match else "missing_or_mismatched_identity_fields"
     sha256 = runtime.get("apkSha256") or build.get("apkSha256")
     sha256_status = "valid_sha256" if sha256 and re.fullmatch(r"[0-9a-fA-F]{64}", sha256) else "invalid_or_missing_sha256"
-    manifest = identity_section(diagnostic, "[manifest]")
     duration_ms = None
     try:
         duration_ms = int(manifest.get("durationMs", ""))
@@ -509,6 +616,7 @@ def summary_json(pack: Pack) -> dict[str, object]:
         },
         "resources": perf,
         "session_duration_ms": duration_ms,
+        "system_server_bridge_filter": {key: value for key, value in bridge.items() if key != "lines"},
         "frameTimeline": frame,
         "evidence": {"timeline_event_count": len(lines), "aggregate_rows": aggregate_rows},
     }
@@ -549,6 +657,91 @@ def wechat_events(lines: list[str]) -> list[str]:
     ]
 
 
+def correlation_summary(lines: list[str]) -> dict[str, object]:
+    """Report optional join fields without inferring route effectiveness."""
+    fields = ("sessionId", "correlationId", "entry", "plane")
+    coverage = {field: 0 for field in fields}
+    session_ids: set[str] = set()
+    correlation_ids: set[str] = set()
+    planes: collections.Counter[str] = collections.Counter()
+    entries: collections.Counter[str] = collections.Counter()
+    marker_publish = 0
+    marker_consume = 0
+    marker_publish_results: collections.Counter[str] = collections.Counter()
+    callback_stages: collections.Counter[str] = collections.Counter()
+    callback_reasons: collections.Counter[str] = collections.Counter()
+    system_mutations = 0
+    for line in lines:
+        values = {field: token(line, field) for field in fields}
+        for field, value in values.items():
+            if value:
+                coverage[field] += 1
+        if values["sessionId"]:
+            session_ids.add(values["sessionId"])
+        if values["correlationId"]:
+            correlation_ids.add(values["correlationId"])
+        if values["plane"]:
+            planes[values["plane"]] += 1
+        if values["entry"]:
+            entries[values["entry"]] += 1
+        if "viewport_marker" in line or "DPIS_VIEWPORT_MARKER" in line:
+            if "publish" in line:
+                marker_publish += 1
+                result = token(line, "publishResult")
+                if result:
+                    marker_publish_results[result] += 1
+            if "consume" in line or "marker_app_observe" in line:
+                marker_consume += 1
+        if "routeName=system_server_callback" in line:
+            stage = token(line, "stage")
+            if stage:
+                callback_stages[stage] += 1
+            reason = token(line, "reason")
+            if reason:
+                callback_reasons[reason] += 1
+        if "route=system_server" in line and "stage=mutation_applied" in line:
+            system_mutations += 1
+    return {
+        "event_count": len(lines),
+        "coverage": coverage,
+        "session_ids": sorted(session_ids),
+        "correlation_ids": sorted(correlation_ids),
+        "planes": dict(planes),
+        "entries": dict(entries),
+        "marker_publish": marker_publish,
+        "marker_consume": marker_consume,
+        "marker_publish_results": dict(marker_publish_results),
+        "callback_stages": dict(callback_stages),
+        "callback_reasons": dict(callback_reasons),
+        "system_mutations": system_mutations,
+    }
+
+
+def raw_lsposed_correlation_summary(pack: Pack) -> dict[str, object]:
+    """Count correlation fields on raw LSPosed bridge lines before timeline parsing."""
+    raw = pack.files.get("lsposed-log.txt", "")
+    lines = [line for line in raw.splitlines() if "DPIS_DIAG_" in line]
+    fields = ("sessionId", "correlationId", "entry", "plane")
+    coverage = {field: 0 for field in fields}
+    session_ids: set[str] = set()
+    correlation_ids: set[str] = set()
+    for line in lines:
+        values = {field: token(line, field) for field in fields}
+        for field, value in values.items():
+            if value:
+                coverage[field] += 1
+        if values["sessionId"]:
+            session_ids.add(values["sessionId"])
+        if values["correlationId"]:
+            correlation_ids.add(values["correlationId"])
+    return {
+        "line_count": len(lines),
+        "coverage": coverage,
+        "session_ids": sorted(session_ids),
+        "correlation_ids": sorted(correlation_ids),
+    }
+
+
 def report(pack: Pack, factor_fallback: float) -> str:
     out = io.StringIO()
     lines = timeline_lines(pack)
@@ -556,12 +749,68 @@ def report(pack: Pack, factor_fallback: float) -> str:
     factor = infer_factor(applied, factor_fallback)
     module_effects = pack.files.get("module-effects.tsv", "")
     diagnostic = pack.files.get("diagnostic.txt", "")
+    manifest = identity_section(diagnostic, "[manifest]")
+    target_package = manifest.get("package", "")
+    bridge = system_server_bridge_evidence(pack, lines, target_package)
+    lines.extend(bridge["lines"])
 
     print(f"pack: {pack.root_name}", file=out)
     print(f"timeline events: {len(lines)}", file=out)
     print(f"applied with in/out: {sum(1 for row in applied if row.incoming is not None)}", file=out)
     print(f"applied missing in/out: {sum(1 for row in applied if row.incoming is None)}", file=out)
     print(f"factor used for notes: {factor}", file=out)
+
+    correlation = correlation_summary(lines)
+    raw_correlation = raw_lsposed_correlation_summary(pack)
+    print("\n== system_server bridge filter ==", file=out)
+    print(
+        f"window: {bridge['window_start']}..{bridge['window_end']}; "
+        f"sessionId: {bridge['session_id'] or 'unavailable'}",
+        file=out,
+    )
+    print(
+        f"candidates={bridge['candidate_count']} included={bridge['included_count']} "
+        f"excluded_time={bridge['excluded_time']} "
+        f"excluded_session={bridge['excluded_session']} "
+        f"excluded_package={bridge['excluded_package']} "
+        f"reason={bridge['rejection_reason'] or 'none'}",
+        file=out,
+    )
+
+    print("\n== evidence correlation ==", file=out)
+    event_count = correlation["event_count"]
+    coverage = correlation["coverage"]
+    print(f"events: {event_count}", file=out)
+    for field in ("sessionId", "correlationId", "entry", "plane"):
+        print(f"{field} coverage: {coverage[field]}/{event_count}", file=out)
+    print(
+        "session ids: " + ",".join(correlation["session_ids"]) if correlation["session_ids"] else "session ids: none",
+        file=out,
+    )
+    print(
+        "correlation ids: " + ",".join(correlation["correlation_ids"])
+        if correlation["correlation_ids"] else "correlation ids: none",
+        file=out,
+    )
+    print(f"planes: {correlation['planes'] or 'none'}", file=out)
+    print(f"entries: {correlation['entries'] or 'none'}", file=out)
+    print(f"marker publish events: {correlation['marker_publish']}", file=out)
+    print(f"marker consume events: {correlation['marker_consume']}", file=out)
+    print(f"marker publish results: {correlation['marker_publish_results'] or 'none'}", file=out)
+    print(f"system callback stages: {correlation['callback_stages'] or 'none'}", file=out)
+    print(f"system callback reasons: {correlation['callback_reasons'] or 'none'}", file=out)
+    print(f"system mutation events: {correlation['system_mutations']}", file=out)
+    print(
+        "raw LSPosed bridge lines: " + str(raw_correlation["line_count"]),
+        file=out,
+    )
+    raw_coverage = raw_correlation["coverage"]
+    for field in ("sessionId", "correlationId", "entry", "plane"):
+        print(
+            f"raw LSPosed {field} coverage: "
+            f"{raw_coverage[field]}/{raw_correlation['line_count']}",
+            file=out,
+        )
 
     plan = heading_section(diagnostic, "[diagnostic-plan]\n")
     if plan.strip():
@@ -689,6 +938,9 @@ def self_check() -> int:
                     "[runtime-timeline]",
                     "11-15 06:13:20.100 source=runtime-transport category=performance "
                     "route=runtime stage=aggregate package=com.tencent.mm "
+                    "sessionId=11111111-1111-1111-1111-111111111111 "
+                    "correlationId=11111111-1111-1111-1111-111111111111 "
+                    "entry=aggregate plane=app-process "
                     "message=process=com.tencent.mm,pid=1;"
                     "route=textview_current_px_fallback,calls=10,applied=8,skipped=0,kept=2",
                     "11-15 06:13:20.200 source=runtime-hotpath category=runtime "
@@ -719,6 +971,8 @@ def self_check() -> int:
         "timeline applied missing in=/out=: 1",
         "count: 0",
         "textview_current_px_fallback: timeline=1 aggregate=8",
+        "sessionId coverage: 1/4",
+        "plane coverage: 1/4",
     ]
     failed = [item for item in required if item not in text]
     if failed:
