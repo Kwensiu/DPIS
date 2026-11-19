@@ -499,6 +499,8 @@ class ModuleMainHookInstallerTest {
     @Throws(IOException::class)
     fun modernRuntimeApiCapabilityDocsAndScriptMatchCurrentBoundary() {
         val docs: String = readRepositoryRoot("docs/modern-runtime-resync.md")
+        val diagnosticDocs: String = readRepositoryRoot("docs/modern-runtime/diagnostic-runtime.md")
+        val routeHistory: String = readRepositoryRoot("docs/modern-runtime/history.md")
         val script: String = readRepositoryRoot("scripts/pull-lsposed-logs.ps1")
 
         Assert.assertTrue(docs.contains("declares `minApiVersion=101`"))
@@ -510,8 +512,8 @@ class ModuleMainHookInstallerTest {
         Assert.assertTrue(docs.contains("stable hook ids"))
         Assert.assertTrue(docs.contains("framework exposes"))
         Assert.assertTrue(docs.contains("degrades to the 101 capability set"))
-        Assert.assertTrue(docs.contains("ForceTextSize hook ready"))
-        Assert.assertTrue(docs.contains("dynamic resource-creation / `createResourcesImpl` overload hooks derive ids"))
+        Assert.assertTrue(diagnosticDocs.contains("ForceTextSize hook ready"))
+        Assert.assertTrue(routeHistory.contains("dynamic resource-creation / `createResourcesImpl` overload hooks derive ids"))
         Assert.assertTrue(script.contains("[string] \$Device"))
         Assert.assertTrue(script.contains("ls -t /data/adb/lspd/log/modules_*.log"))
         Assert.assertTrue(script.contains("verbose_*.log"))
