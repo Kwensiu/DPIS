@@ -1,5 +1,6 @@
 package com.dpis.module.diagnostics.device
 
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.root.RootAppProcessLauncher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -105,6 +106,34 @@ class RuntimeTransportTest {
         assertTrue(snapshot.available)
         assertTrue(snapshot.events.single().orEmpty().contains("message=legacy"))
         assertFalse(snapshot.events.single().orEmpty().contains("sessionId="))
+    }
+
+    @Test
+    fun transportStateDiagnosticBudgetResetsForNewCapture() {
+        val bridgeLines = ArrayList<String>()
+        RuntimeBridgeEvents.setBridgeSink { bridgeLines.add(it) }
+        val shell = RuntimeTransport.ShellRunner { RootAppProcessLauncher.ShellResult(0, "") }
+        try {
+            assertTrue(RuntimeTransport.start("com.example.app", shell).available)
+            repeat(16) { index ->
+                RuntimeTransport.emitTransportStateForTest(
+                    "event-$index",
+                    "write-failure",
+                    "error=$index",
+                )
+            }
+            assertEquals(16, bridgeLines.size)
+            RuntimeTransport.emitTransportStateForTest("overflow-event", "write-failure", "")
+            assertEquals(16, bridgeLines.size)
+
+            assertTrue(RuntimeTransport.start("com.example.app", shell).available)
+            RuntimeTransport.emitTransportStateForTest("new-session-event", "write-success", "")
+
+            assertEquals(17, bridgeLines.size)
+            assertTrue(bridgeLines.last().contains("eventPath=new-session-event"))
+        } finally {
+            RuntimeBridgeEvents.setBridgeSink(null)
+        }
     }
 
     @Test

@@ -73,8 +73,10 @@ object RuntimeTransport {
     private val TOTAL_DROPPED_LINES = AtomicLong()
     private val LAST_WRITE_ERROR = AtomicReference("")
     private val DROPPED_LINES = AtomicLong()
-    private val LOGGED_WRITE_FAILURES = ConcurrentHashMap.newKeySet<String>()
-    private const val MAX_WRITE_FAILURE_DIAGNOSTICS = 16
+    private val TRANSPORT_DIAGNOSTIC_LOCK = Any()
+    private val LOGGED_TRANSPORT_STATES = HashSet<String>()
+    private var loggedTransportSessionId = ""
+    private const val MAX_TRANSPORT_STATE_DIAGNOSTICS = 16
 
     @Volatile
     private var writerThread: Thread? = null
@@ -891,6 +893,10 @@ object RuntimeTransport {
         // fresh writable file look closed. The production cache is keyed by
         // path and only invalidated on close, so tests must drop it too.
         WRITABLE_PATH_CACHE.clear()
+        synchronized(TRANSPORT_DIAGNOSTIC_LOCK) {
+            LOGGED_TRANSPORT_STATES.clear()
+            loggedTransportSessionId = ""
+        }
     }
 
     private fun recordWriteFailure(message: String) {
@@ -908,18 +914,41 @@ object RuntimeTransport {
         )
     }
 
+    /**
+     * Emits one bounded transport diagnostic per state and path within a capture.
+     *
+     * WHAT IT IS FOR. Writer attempts, successes and failures include their event path so a
+     * diagnostic can distinguish append failure from queue loss.
+     *
+     * WHY THE CAP IS SESSION-SCOPED. A process can host many captures, so a process-wide key set
+     * would let old paths silence new sessions. The 16-key limit still bounds any one capture;
+     * a new local or remote correlation id begins a fresh budget.
+     *
+     * WHEN TO OVERTURN. Replace this set when transport emits one bounded state summary per
+     * session instead of individual path transitions.
+     */
     private fun emitTransportState(eventPath: String, state: String, detail: String) {
         val key = "$state|$eventPath"
-        if (LOGGED_WRITE_FAILURES.size >= MAX_WRITE_FAILURE_DIAGNOSTICS ||
-            !LOGGED_WRITE_FAILURES.add(key)
-        ) {
-            return
+        val shouldEmit = synchronized(TRANSPORT_DIAGNOSTIC_LOCK) {
+            val sessionId = activeCorrelationId()
+            if (loggedTransportSessionId != sessionId) {
+                LOGGED_TRANSPORT_STATES.clear()
+                loggedTransportSessionId = sessionId
+            }
+            key !in LOGGED_TRANSPORT_STATES &&
+                LOGGED_TRANSPORT_STATES.size < MAX_TRANSPORT_STATE_DIAGNOSTICS &&
+                LOGGED_TRANSPORT_STATES.add(key)
         }
+        if (!shouldEmit) return
         RuntimeBridgeEvents.emitTransportDiagnostic(
             null,
             null,
             "state=$state,eventPath=${diagnosticValue(eventPath)},$detail",
         )
+    }
+
+    internal fun emitTransportStateForTest(eventPath: String, state: String, detail: String) {
+        emitTransportState(eventPath, state, detail)
     }
 
     private fun diagnosticValue(value: String): String =
