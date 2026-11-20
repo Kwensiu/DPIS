@@ -250,26 +250,27 @@ data class ViewportAuditResult(
 class ViewportAuditTracker {
     private val states = ConcurrentHashMap<String, State>()
 
-    @Synchronized
     fun observe(observation: ViewportAuditObservation): ViewportAuditResult {
-        val state = states.getOrPut(observation.key()) { State() }
-        val previousOutput = state.lastOutputSignature
-        val kind = classify(observation, previousOutput)
-        state.decisionCount += 1L
-        if (kind == ViewportAuditKind.STABLE_REUSE || kind == ViewportAuditKind.STABLE_REWRITE) {
-            state.stableCount += 1L
+        val state = states.computeIfAbsent(observation.key()) { State() }
+        synchronized(state) {
+            val previousOutput = state.lastOutputSignature
+            val kind = classify(observation, previousOutput)
+            state.decisionCount += 1L
+            if (kind == ViewportAuditKind.STABLE_REUSE || kind == ViewportAuditKind.STABLE_REWRITE) {
+                state.stableCount += 1L
+            }
+            if (observation.writes) {
+                state.writeCount += 1L
+            }
+            state.lastOutputSignature = observation.actualSignature
+            return ViewportAuditResult(
+                kind = kind,
+                decisionCount = state.decisionCount,
+                stableCount = state.stableCount,
+                writeCount = state.writeCount,
+                previousOutputSignature = previousOutput,
+            )
         }
-        if (observation.writes) {
-            state.writeCount += 1L
-        }
-        state.lastOutputSignature = observation.actualSignature
-        return ViewportAuditResult(
-            kind = kind,
-            decisionCount = state.decisionCount,
-            stableCount = state.stableCount,
-            writeCount = state.writeCount,
-            previousOutputSignature = previousOutput,
-        )
     }
 
     fun reset() {
