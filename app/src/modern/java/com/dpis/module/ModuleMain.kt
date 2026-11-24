@@ -35,6 +35,7 @@ import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
 import com.dpis.module.runtime.systemserver.MutationPolicy
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.viewport.ViewportApplyMode
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import java.io.File
@@ -138,7 +139,11 @@ class ModuleMain : XposedModule() {
         )
         val store = getOrCreateConfigStore()
         try {
-            maybeInstallAppProcessFromPackageLoaded(store, processName, param.packageName)
+            maybeInstallAppProcessFromPackageLoaded(
+                store,
+                processName,
+                param.packageName,
+            )
         } catch (throwable: Throwable) {
             rawBridgeLog(
                 "package-loaded app hook install failed: process=$processName, " +
@@ -191,6 +196,7 @@ class ModuleMain : XposedModule() {
             snapshot,
             param.packageName,
             "package-ready",
+            param.classLoader,
         )
         installChromiumViewportProbe(param.packageName, param.classLoader)
         retryTypefaceHooksWithPackageReady(store, snapshot, param.packageName)
@@ -574,6 +580,7 @@ class ModuleMain : XposedModule() {
         store: DpisConfigStore,
         processName: String,
         packageName: String,
+        classLoader: ClassLoader? = null,
     ) {
         rawBridgeLog("package-loaded app hook install enter: process=$processName, package=$packageName")
         if (HostProcess.isSystemServer(processName, packageName)) {
@@ -586,7 +593,14 @@ class ModuleMain : XposedModule() {
         if (ModernAppSpecificRouteInstaller.shouldSuppressModuleLoadedGenericHooks(packageName, processName)) {
             return
         }
-        installAppProcessHooksIfConfigured(store, policy, snapshot, packageName, "package-loaded")
+        installAppProcessHooksIfConfigured(
+            store,
+            policy,
+            snapshot,
+            packageName,
+            "package-loaded",
+            classLoader,
+        )
     }
 
     private fun resolveCurrentProcessName(): String {
@@ -627,6 +641,7 @@ class ModuleMain : XposedModule() {
         snapshot: ConfigSnapshot,
         requestedPackageName: String?,
         source: String,
+        classLoader: ClassLoader? = null,
     ) {
         if (appProcessInstallAttempted) {
             return
@@ -680,6 +695,7 @@ class ModuleMain : XposedModule() {
                 policy,
                 packagePlan,
                 getModernApiCapabilities(),
+                classLoader,
             )
         } catch (throwable: Throwable) {
             appProcessInstallAttempted = false

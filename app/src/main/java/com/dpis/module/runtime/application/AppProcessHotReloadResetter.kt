@@ -15,6 +15,7 @@ import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
 import com.dpis.module.runtime.resources.ResourcesProbeHookInstaller
 import com.dpis.module.runtime.resources.ResourcesReadHookInstaller
 import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.viewport.runtime.ResourceProjectionRegistry
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.VirtualDisplayState
@@ -41,6 +42,7 @@ object AppProcessHotReloadResetter {
         ForceTextSizeHookInstaller.resetForHotReload()
         ProcessRuntimeSnapshotRegistry.clearForHotReload()
         AppProcessDensityProjection.resetForHotReload()
+        ResourceProjectionRegistry.clearForHotReload()
         TargetViewportWidthResolver.resetForHotReload()
         ViewportRuntimeMarkerBridge.clearForHotReload()
         VirtualDisplayState.resetForHotReload()

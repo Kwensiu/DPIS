@@ -5,6 +5,7 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -20,6 +21,31 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ResourcesManagerRelativeOwnershipTest {
+    @Test
+    fun createdCompatMetricsUseSettledTargetRegardlessOfResourceScope() {
+        val packageName = "com.example.created.window"
+        val generation = 7L
+        AppProcessDensityProjection.recordSettledTarget(
+            packageName,
+            generation,
+            ViewportOverride.Result(428, 760, 428, 404),
+        )
+
+        assertEquals(
+            404,
+            ResourcesManagerHookInstaller.metricsDensityAfterCreation(
+                packageName, 480, ViewportApplyMode.COMPAT, generation,
+            ),
+        )
+        assertEquals(
+            480,
+            ResourcesManagerHookInstaller.metricsDensityAfterCreation(
+                packageName, 480, ViewportApplyMode.SYSTEM, generation,
+            ),
+        )
+        AppProcessDensityProjection.resetForTest()
+    }
+
     @Test
     fun systemRouteDoesNotAppWriteBeforeFrozenSystemResultExists() {
         val packageName = "com.example.target"

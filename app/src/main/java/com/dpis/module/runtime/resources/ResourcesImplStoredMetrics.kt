@@ -2,46 +2,57 @@ package com.dpis.module.runtime.resources
 
 import android.util.DisplayMetrics
 import com.dpis.module.viewport.DensityOverride
+import com.dpis.module.viewport.runtime.ResourceProjectionDecision
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Writes the resolved projection into the `DisplayMetrics` the application actually reads.
- *
- * `ResourcesImpl.updateConfiguration(Configuration, DisplayMetrics, CompatibilityInfo)`
- * is handed a scratch instance, not the one `Resources.getDisplayMetrics()` returns: on
- * device three consecutive calls arrived with three different instance identities while
- * the stored field stayed constant
- * (`viewport.metrics_identity/arg=4223743,9dbe70b,b7f99ec -> stored=3a21c0`). Writing the
- * projection into that argument therefore reached no reader, which is why the projected
- * `Configuration` took effect while the density did not, and why the read route had to be
- * installed just to reach the same value.
- *
- * Writing the stored field instead keeps the projection on the configuration route, which
- * runs once per configuration change. The read route can then stay closed: leaving DPIS
- * code on `Resources.getDisplayMetrics()` pushed QQ's asynchronous inflate passes back onto
- * the main thread (147 of 192 passes, against 0 of 208 with the route closed).
- */
+/** Writes the resolved projection into the DisplayMetrics applications read. */
 internal object ResourcesImplStoredMetrics {
     private const val FIELD_NAME = "mMetrics"
     private const val RESOURCES_IMPL_CLASS_NAME = "android.content.res.ResourcesImpl"
+    private val fieldByClass = ConcurrentHashMap<Class<*>, java.lang.reflect.Field>()
 
-    /** Resolved per class, because the field is looked up by reflection. */
-    private val fieldByClass = ConcurrentHashMap<Class<*>, java.lang.reflect.Field?>()
-
-    private fun metricsField(resourcesImplClass: Class<*>): java.lang.reflect.Field? =
-        fieldByClass.getOrPut(resourcesImplClass) {
-            runCatching {
-                resourcesImplClass.getDeclaredField(FIELD_NAME).apply { isAccessible = true }
-            }.getOrNull()
+    private fun findDeclaredFieldAcrossSuperclasses(
+        type: Class<*>,
+        name: String,
+    ): java.lang.reflect.Field? {
+        var current: Class<*>? = type
+        while (current != null) {
+            val field = runCatching { current.getDeclaredField(name) }.getOrNull()
+            if (field != null) {
+                return runCatching { field.apply { isAccessible = true } }.getOrNull()
+            }
+            current = current.superclass
         }
+        return null
+    }
 
-    /**
-     * Applies [densityDpi] and the font scale to the stored metrics of [resourcesImpl].
-     *
-     * Returns true when the stored instance was updated, false when the field could not be
-     * resolved or did not hold a `DisplayMetrics`. A false result means the caller has not
-     * reached the reader and must not claim the projection was applied.
-     */
+    private fun metricsField(resourcesImplClass: Class<*>): java.lang.reflect.Field? {
+        fieldByClass[resourcesImplClass]?.let { return it }
+        return findDeclaredFieldAcrossSuperclasses(resourcesImplClass, FIELD_NAME)?.also {
+            fieldByClass[resourcesImplClass] = it
+        }
+    }
+
+    /** Copies the authoritative stored Metrics, not updateConfiguration's scratch argument. */
+    @JvmStatic
+    fun snapshot(resources: Any?): DisplayMetrics? {
+        if (resources == null) return null
+        val resourcesImpl = resourcesImplOf(resources) ?: return null
+        val field = metricsField(resourcesImpl.javaClass) ?: return null
+        val stored = runCatching { field.get(resourcesImpl) as? DisplayMetrics }.getOrNull()
+            ?: return null
+        return DisplayMetrics().apply {
+            widthPixels = stored.widthPixels
+            heightPixels = stored.heightPixels
+            densityDpi = stored.densityDpi
+            density = stored.density
+            scaledDensity = stored.scaledDensity
+            xdpi = stored.xdpi
+            ydpi = stored.ydpi
+        }
+    }
+
+    /** updateConfiguration passes scratch Metrics; readers use the stored mMetrics field. */
     @JvmStatic
     fun apply(
         resourcesImpl: Any?,
@@ -67,20 +78,20 @@ internal object ResourcesImplStoredMetrics {
         return true
     }
 
-    /**
-     * Applies the projection to a freshly created `Resources` instance.
-     *
-     * QQ treats `Configuration.densityDpi` and the density it captured from
-     * `Resources.getDisplayMetrics()` at startup as the same value and calls
-     * `killProcess` when they diverge
-     * (`GlobalDisplayMetricsManager.checkChangeOfSysDensity`, decompiled: it compares
-     * against `sOriginDisplayMetrics`, a snapshot of `context.getResources()
-     * .getDisplayMetrics()` taken on first use). Reaching the snapshot means writing before
-     * QQ touches it, which is why this runs when `Resources` is created rather than when
-     * `updateConfiguration` arrives.
-     *
-     * Accepts either the `Resources` wrapper or the `ResourcesImpl` itself.
-     */
+    @JvmStatic
+    fun applyDecision(
+        resourcesImpl: Any?,
+        decision: ResourceProjectionDecision,
+        fontScale: Float,
+    ): Boolean {
+        if (resourcesImpl == null || !decision.writable) return false
+        val field = metricsField(resourcesImpl.javaClass) ?: return false
+        val stored = runCatching { field.get(resourcesImpl) as? DisplayMetrics }.getOrNull()
+            ?: return false
+        return decision.applyMetrics(stored, fontScale)
+    }
+
+    /** Seeds stored metrics before application code reads a newly created resource. */
     @JvmStatic
     fun applyToResources(
         resources: Any?,
@@ -93,20 +104,16 @@ internal object ResourcesImplStoredMetrics {
         return apply(resourcesImplOf(resources), densityDpi, fontScale, widthPx, heightPx)
     }
 
-    /**
-     * The `ResourcesImpl` behind a `Resources`, or the argument when it is one already.
-     *
-     * `Resources` does not declare `mMetrics`; only `ResourcesImpl` does. Resolving the
-     * implementation first keeps the field lookup off the wrapper class, which would
-     * otherwise cache a permanent miss for `Resources` itself.
-     */
+    /** Resolves mResourcesImpl before reflection because only it declares mMetrics. */
     private fun resourcesImplOf(resources: Any): Any? {
-        if (RESOURCES_IMPL_CLASS_NAME == resources.javaClass.name) return resources
-        return runCatching {
-            resources.javaClass.getDeclaredField("mResourcesImpl").apply {
-                isAccessible = true
-            }.get(resources)
-        }.getOrNull()
+        if (RESOURCES_IMPL_CLASS_NAME == resources.javaClass.name ||
+            metricsField(resources.javaClass) != null
+        ) {
+            return resources
+        }
+        val field = findDeclaredFieldAcrossSuperclasses(resources.javaClass, "mResourcesImpl")
+            ?: return null
+        return runCatching { field.get(resources) }.getOrNull()
     }
 
     @JvmStatic

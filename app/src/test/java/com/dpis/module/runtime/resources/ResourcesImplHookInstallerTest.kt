@@ -6,8 +6,9 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverride
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverrideForTest
+import com.dpis.module.runtime.resources.ResourceProjectionTestIdentityFixture
+import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverride as applyDensityOverrideWithIdentity
+import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverrideForTest as applyDensityOverrideForTestWithIdentity
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.shouldPublishResourcesImplResultForTest
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
@@ -15,6 +16,7 @@ import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.runtime.ResourceProjectionScope
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
@@ -29,6 +31,8 @@ import org.junit.Before
 import org.junit.Test
 
 class ResourcesImplHookInstallerTest {
+    private val resourceIdentityFixture = ResourceProjectionTestIdentityFixture()
+
     @Before
     fun setUp() {
         DensityOverride.resetProcessBitmapDensityForTest()
@@ -45,6 +49,7 @@ class ResourcesImplHookInstallerTest {
 
     private fun clearProcessViewportState() {
         VirtualDisplayState.set(null)
+        resourceIdentityFixture.clear()
         ViewportRuntimeMarkerBridge.clearForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ProcessRuntimeSnapshotRegistry.clearForTest()
@@ -101,7 +106,7 @@ class ResourcesImplHookInstallerTest {
         applyDensityOverride(packageName, config, metrics, store)
 
         Assert.assertEquals(299, config.screenWidthDp.toLong())
-        Assert.assertNotEquals(697, config.densityDpi.toLong())
+        Assert.assertEquals(697, config.densityDpi.toLong())
         Assert.assertEquals(1.0f, config.fontScale, 0.0f)
     }
 
@@ -139,7 +144,7 @@ class ResourcesImplHookInstallerTest {
     }
 
     @Test
-    fun configurationDensityOverridesWhenMetricsNull() {
+    fun compatWithoutMetricsBaselineLeavesViewportConfigurationUntouched() {
         val config = Configuration()
         config.densityDpi = 320
         config.screenWidthDp = 600
@@ -152,16 +157,10 @@ class ResourcesImplHookInstallerTest {
 
         applyDensityOverride("bin.mt.plus.canary", config, null, store)
 
-        Assert.assertEquals(
-            TARGET_WIDTH_DP.toLong(),
-            config.screenWidthDp.toLong()
-        )
-        Assert.assertEquals(600, config.screenHeightDp.toLong())
-        Assert.assertEquals(
-            TARGET_WIDTH_DP.toLong(),
-            config.smallestScreenWidthDp.toLong()
-        )
-        Assert.assertEquals(533, config.densityDpi.toLong())
+        Assert.assertEquals(600, config.screenWidthDp.toLong())
+        Assert.assertEquals(1000, config.screenHeightDp.toLong())
+        Assert.assertEquals(600, config.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(320, config.densityDpi.toLong())
     }
 
     @Test
@@ -193,7 +192,7 @@ class ResourcesImplHookInstallerTest {
             TARGET_WIDTH_DP.toLong(),
             config.smallestScreenWidthDp.toLong()
         )
-        Assert.assertEquals(533, config.densityDpi.toLong())
+        Assert.assertEquals(320, config.densityDpi.toLong())
         Assert.assertEquals(533, metrics.densityDpi.toLong())
         Assert.assertEquals(DensityOverride.densityFromDpi(533), metrics.density, 0.0001f)
         Assert.assertEquals(
@@ -353,7 +352,7 @@ class ResourcesImplHookInstallerTest {
     }
 
     @Test
-    fun restoresStableDensityWhenTargetConfigWasReDerivedFromStaleMetrics() {
+    fun inconsistentSourceGeometryDoesNotReuseAStaleTargetBaseline() {
         VirtualDisplayState.set(
             VirtualDisplayOverride.Result(
                 800, 1636, 800,
@@ -378,11 +377,14 @@ class ResourcesImplHookInstallerTest {
 
         applyDensityOverride("bin.mt.plus.canary", config, metrics, store)
 
-        Assert.assertEquals(216, config.densityDpi.toLong())
-        Assert.assertEquals(216, metrics.densityDpi.toLong())
-        Assert.assertEquals(DensityOverride.densityFromDpi(216), metrics.density, 0.0001f)
+        Assert.assertEquals(800, config.screenWidthDp.toLong())
+        Assert.assertEquals(1636, config.screenHeightDp.toLong())
+        Assert.assertEquals(800, config.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(456, config.densityDpi.toLong())
+        Assert.assertEquals(456, metrics.densityDpi.toLong())
         Assert.assertEquals(1080, metrics.widthPixels.toLong())
-        Assert.assertEquals(2209, metrics.heightPixels.toLong())
+        Assert.assertEquals(2208, metrics.heightPixels.toLong())
+        Assert.assertEquals(216, VirtualDisplayState.get()!!.densityDpi.toLong())
     }
 
     @Test
@@ -472,7 +474,7 @@ class ResourcesImplHookInstallerTest {
     }
 
     @Test
-    fun validDensityWithoutTrustedMetricsPixelsDoesNotPublishVirtualDisplayState() {
+    fun missingMetricsPixelsFailClosedAndDoNotPublishVirtualDisplayState() {
         val config = Configuration()
         config.densityDpi = 480
         config.screenWidthDp = 360
@@ -491,12 +493,13 @@ class ResourcesImplHookInstallerTest {
 
         applyDensityOverride("bin.mt.plus.canary", config, metrics, store)
 
-        Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(360, config.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(480, config.densityDpi.toLong())
         Assert.assertEquals(null, VirtualDisplayState.get())
     }
 
     @Test
-    fun untrustedMetricsPixelsDoNotReuseStaleVirtualDisplayState() {
+    fun untrustedMetricsPixelsFailClosedInsteadOfReusingStaleState() {
         VirtualDisplayState.set(
             VirtualDisplayOverride.Result(
                 360, 736, 360,
@@ -521,11 +524,12 @@ class ResourcesImplHookInstallerTest {
 
         applyDensityOverride("bin.mt.plus.canary", config, metrics, store)
 
-        Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(346, config.densityDpi.toLong())
-        Assert.assertEquals(346, metrics.densityDpi.toLong())
+        Assert.assertEquals(360, config.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(480, config.densityDpi.toLong())
+        Assert.assertEquals(480, metrics.densityDpi.toLong())
         Assert.assertEquals(0, metrics.widthPixels.toLong())
         Assert.assertEquals(0, metrics.heightPixels.toLong())
+        Assert.assertEquals(480, VirtualDisplayState.get()!!.densityDpi.toLong())
     }
 
     @Test
@@ -554,11 +558,12 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(1080, VirtualDisplayState.get()!!.widthPx.toLong())
         Assert.assertEquals(2208, VirtualDisplayState.get()!!.heightPx.toLong())
         Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(346, config.densityDpi.toLong())
+        Assert.assertEquals(480, config.densityDpi.toLong())
+        Assert.assertEquals(346, metrics.densityDpi.toLong())
     }
 
     @Test
-    fun absoluteViewportRecordRestoresDensityWhenTargetConfigWasReDerived() {
+    fun absoluteViewportKeepsSourceConfigurationDensityAndTargetsMetrics() {
         val packageName = "com.example.viewport"
         val targetSpec = ViewportTargetSpec.absoluteDp(500)
         val source = ViewportSourceSnapshot.systemDisplayInfo(
@@ -578,15 +583,15 @@ class ResourcesImplHookInstallerTest {
             ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER
         )
         val config = Configuration()
-        config.densityDpi = 432
-        config.screenWidthDp = 500
-        config.screenHeightDp = 1022
-        config.smallestScreenWidthDp = 500
+        config.densityDpi = 480
+        config.screenWidthDp = 360
+        config.screenHeightDp = 736
+        config.smallestScreenWidthDp = 360
         config.fontScale = 1.0f
         val metrics = DisplayMetrics()
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
-        metrics.densityDpi = 432
+        metrics.densityDpi = 480
         val prefs = FakePrefs()
         val store = DpisConfigStore(prefs)
         store.setTargetViewportSpec(packageName, targetSpec)
@@ -597,7 +602,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(500, config.screenWidthDp.toLong())
         Assert.assertEquals(1022, config.screenHeightDp.toLong())
         Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(346, config.densityDpi.toLong())
+        Assert.assertEquals(480, config.densityDpi.toLong())
         Assert.assertEquals(346, metrics.densityDpi.toLong())
     }
 
@@ -636,7 +641,8 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(2002, landscape.screenWidthDp.toLong())
         Assert.assertEquals(924, landscape.screenHeightDp.toLong())
         Assert.assertEquals(924, landscape.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(187, landscape.densityDpi.toLong())
+        Assert.assertEquals(374, landscape.densityDpi.toLong())
+        Assert.assertEquals(187, metrics.densityDpi.toLong())
     }
 
     @Test
@@ -664,7 +670,8 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(2002, config.screenWidthDp.toLong())
         Assert.assertEquals(924, config.screenHeightDp.toLong())
         Assert.assertEquals(924, config.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(187, config.densityDpi.toLong())
+        Assert.assertEquals(374, config.densityDpi.toLong())
+        Assert.assertEquals(187, metrics.densityDpi.toLong())
     }
 
     @Test
@@ -690,7 +697,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(500, config.screenWidthDp.toLong())
         Assert.assertEquals(1022, config.screenHeightDp.toLong())
         Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(346, config.densityDpi.toLong())
+        Assert.assertEquals(432, config.densityDpi.toLong())
         Assert.assertEquals(346, metrics.densityDpi.toLong())
         Assert.assertEquals(1080, metrics.widthPixels.toLong())
         Assert.assertEquals(2208, metrics.heightPixels.toLong())
@@ -719,7 +726,7 @@ class ResourcesImplHookInstallerTest {
         applyDensityOverride(packageName, config, metrics, store)
 
         Assert.assertEquals(320, config.screenWidthDp.toLong())
-        Assert.assertEquals(540, config.densityDpi.toLong())
+        Assert.assertEquals(480, config.densityDpi.toLong())
         Assert.assertEquals(540, metrics.densityDpi.toLong())
         Assert.assertEquals(1080, metrics.widthPixels.toLong())
         Assert.assertEquals(2376, metrics.heightPixels.toLong())
@@ -749,7 +756,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(500, config.screenWidthDp.toLong())
         Assert.assertEquals(1022, config.screenHeightDp.toLong())
         Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(346, config.densityDpi.toLong())
+        Assert.assertEquals(432, config.densityDpi.toLong())
         Assert.assertEquals(346, metrics.densityDpi.toLong())
     }
 
@@ -803,15 +810,15 @@ class ResourcesImplHookInstallerTest {
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
 
         val firstConfig = Configuration()
-        firstConfig.densityDpi = 410
-        firstConfig.screenWidthDp = 432
-        firstConfig.screenHeightDp = 883
-        firstConfig.smallestScreenWidthDp = 432
+        firstConfig.densityDpi = 480
+        firstConfig.screenWidthDp = 360
+        firstConfig.screenHeightDp = 792
+        firstConfig.smallestScreenWidthDp = 360
         firstConfig.fontScale = 1.0f
         val firstMetrics = DisplayMetrics()
         firstMetrics.widthPixels = 1080
-        firstMetrics.heightPixels = 2208
-        firstMetrics.densityDpi = 410
+        firstMetrics.heightPixels = 2376
+        firstMetrics.densityDpi = 480
 
         applyDensityOverride(
             packageName, firstConfig, firstMetrics, store
@@ -821,30 +828,27 @@ class ResourcesImplHookInstallerTest {
         // projection is derived from the observed content pixels. The second
         // callback must still remain at its already-resolved target instead of
         // compounding the relative scale.
-        Assert.assertEquals(505, firstConfig.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(432, firstConfig.smallestScreenWidthDp.toLong())
 
         val secondConfig = Configuration()
-        secondConfig.densityDpi = 410
-        secondConfig.screenWidthDp = 505
-        secondConfig.screenHeightDp = 1033
-        secondConfig.smallestScreenWidthDp = 505
+        secondConfig.densityDpi = 480
+        secondConfig.screenWidthDp = 432
+        secondConfig.screenHeightDp = 950
+        secondConfig.smallestScreenWidthDp = 432
         secondConfig.fontScale = 1.0f
-        val secondMetrics = DisplayMetrics()
-        secondMetrics.widthPixels = 1080
-        secondMetrics.heightPixels = 2208
-        secondMetrics.densityDpi = 410
+        val secondMetrics = firstMetrics
 
         applyDensityOverride(
             packageName, secondConfig, secondMetrics, store
         )
 
-        Assert.assertEquals(505, secondConfig.screenWidthDp.toLong())
-        Assert.assertEquals(1033, secondConfig.screenHeightDp.toLong())
-        Assert.assertEquals(505, secondConfig.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(342, secondConfig.densityDpi.toLong())
-        Assert.assertEquals(342, secondMetrics.densityDpi.toLong())
+        Assert.assertEquals(432, secondConfig.screenWidthDp.toLong())
+        Assert.assertEquals(950, secondConfig.screenHeightDp.toLong())
+        Assert.assertEquals(432, secondConfig.smallestScreenWidthDp.toLong())
+        Assert.assertEquals(480, secondConfig.densityDpi.toLong())
+        Assert.assertEquals(400, secondMetrics.densityDpi.toLong())
         Assert.assertEquals(1080, secondMetrics.widthPixels.toLong())
-        Assert.assertEquals(2208, secondMetrics.heightPixels.toLong())
+        Assert.assertEquals(2376, secondMetrics.heightPixels.toLong())
     }
 
     @Test
@@ -1140,7 +1144,8 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(432, tallWindow.screenWidthDp.toLong())
         Assert.assertEquals(768, tallWindow.screenHeightDp.toLong())
         Assert.assertEquals(432, tallWindow.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(400, tallWindow.densityDpi.toLong())
+        Assert.assertEquals(480, tallWindow.densityDpi.toLong())
+        Assert.assertEquals(400, tallMetrics.densityDpi.toLong())
         Assert.assertEquals(1080, tallMetrics.widthPixels.toLong())
         Assert.assertEquals(1920, tallMetrics.heightPixels.toLong())
 
@@ -1152,7 +1157,8 @@ class ResourcesImplHookInstallerTest {
 
         Assert.assertEquals(432, shortWindow.screenWidthDp.toLong())
         Assert.assertEquals(576, shortWindow.screenHeightDp.toLong())
-        Assert.assertEquals(400, shortWindow.densityDpi.toLong())
+        Assert.assertEquals(480, shortWindow.densityDpi.toLong())
+        Assert.assertEquals(400, shortMetrics.densityDpi.toLong())
         Assert.assertEquals(1079, shortMetrics.widthPixels.toLong())
         Assert.assertEquals(1439, shortMetrics.heightPixels.toLong())
         Assert.assertEquals(2376, VirtualDisplayState.get()!!.heightPx.toLong())
@@ -1198,7 +1204,8 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(768, landscape.screenWidthDp.toLong())
         Assert.assertEquals(432, landscape.screenHeightDp.toLong())
         Assert.assertEquals(432, landscape.smallestScreenWidthDp.toLong())
-        Assert.assertEquals(400, landscape.densityDpi.toLong())
+        Assert.assertEquals(480, landscape.densityDpi.toLong())
+        Assert.assertEquals(400, metrics.densityDpi.toLong())
         Assert.assertEquals(1921, metrics.widthPixels.toLong())
         Assert.assertEquals(1081, metrics.heightPixels.toLong())
         Assert.assertEquals(1080, VirtualDisplayState.get()!!.widthPx.toLong())
@@ -1370,6 +1377,51 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(400, config.densityDpi.toLong())
         Assert.assertEquals(1080, metrics.widthPixels.toLong())
         Assert.assertEquals(1920, metrics.heightPixels.toLong())
+    }
+
+    private fun applyDensityOverride(
+        packageName: String?,
+        config: Configuration?,
+        metrics: DisplayMetrics?,
+        store: DpisConfigStore?,
+    ) {
+        val identity = resourceIdentityFixture.bind(packageName, config, metrics)
+        applyDensityOverrideWithIdentity(
+            packageName,
+            config,
+            metrics,
+            store,
+            resourceScope = identity,
+        )
+    }
+
+    private fun applyDensityOverrideForTest(
+        packageName: String?,
+        config: Configuration?,
+        metrics: DisplayMetrics?,
+        store: DpisConfigStore?,
+        windowScoped: Boolean,
+        viewportHandlingEnabled: Boolean = true,
+    ) {
+        val identity = resourceIdentityFixture.bind(
+            packageName,
+            config,
+            metrics,
+            if (windowScoped) {
+                com.dpis.module.viewport.runtime.ResourceProjectionScope.WINDOW
+            } else {
+                com.dpis.module.viewport.runtime.ResourceProjectionScope.DISPLAY
+            },
+        )
+        applyDensityOverrideForTestWithIdentity(
+            packageName,
+            config,
+            metrics,
+            store,
+            windowScoped,
+            viewportHandlingEnabled,
+            identity,
+        )
     }
 
     companion object {

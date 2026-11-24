@@ -50,10 +50,14 @@ object AppProcessHookInstaller {
         "debug.dpis.font.disable_activity_thread_package"
     private const val PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE =
         "debug.dpis.viewport.disable_display_supplement_package"
+    private const val PROP_DISABLE_VIEWPORT_RESOURCES_MANAGER_PACKAGE =
+        "debug.dpis.viewport.disable_resources_manager_package"
     private const val PROP_DISABLE_VIEWPORT_RESOURCES_IMPL_PACKAGE =
         "debug.dpis.viewport.disable_resources_impl_package"
     private const val PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE =
         "debug.dpis.viewport.disable_resources_read_package"
+    private const val PROP_DISABLE_VIEWPORT_DISPLAY_READ_PACKAGE =
+        "debug.dpis.viewport.disable_display_read_package"
     class FontHookPlan(
         @JvmField val emulationEnabled: Boolean,
         @JvmField val fieldRewriteEnabled: Boolean,
@@ -67,6 +71,7 @@ object AppProcessHookInstaller {
         policy: HookRuntimePolicy?,
         packagePlan: ModulePackagePlan,
         apiCapabilities: ModernApiCapabilities,
+        classLoader: ClassLoader? = null,
     ) {
         val packageName = packagePlan.packageName
         val debugOverride = resolveDebugFontOverrideForPackage(packageName)
@@ -113,7 +118,7 @@ object AppProcessHookInstaller {
                 packageName,
                 packagePlan.targetViewportSpec,
                 packagePlan.targetViewportMode,
-                policy == null || policy.systemServerHooksEnabled,
+                runtimePolicy.systemServerHooksEnabled,
                 runtimeSnapshot?.generation ?: 0L,
             )
         }
@@ -297,7 +302,15 @@ object AppProcessHookInstaller {
         val viewportHandlingEnabled = plan.viewportEnabled
         val resourcesReadViewportEnabled = plan.resourcesReadPolicy.viewportHandlingEnabled
         if (plan.resourcesHooksEnabled) {
-            if (plan.resourcesWriteHooksEnabled) {
+            if (!plan.resourcesWriteHooksEnabled) {
+                DpisLog.i("Resources write hooks skipped: package=$packageName")
+            } else if (isDebugPropertyPackageMatch(
+                    PROP_DISABLE_VIEWPORT_RESOURCES_MANAGER_PACKAGE,
+                    packageName,
+                )
+            ) {
+                DpisLog.i("ResourcesManager hook skipped by debug property for $packageName")
+            } else {
                 ResourcesManagerHookInstaller.install(
                     xposed,
                     packageName,
@@ -306,8 +319,6 @@ object AppProcessHookInstaller {
                     apiCapabilities,
                     viewportHandlingEnabled,
                 )
-            } else {
-                DpisLog.i("Resources write hooks skipped: package=$packageName")
             }
             if (!shouldInstallResourcesImplHook(plan)) {
                 DpisLog.i("ResourcesImpl hook skipped: package=$packageName")
@@ -344,6 +355,11 @@ object AppProcessHookInstaller {
                     plan.resourcesReadPolicy.copy(
                         viewportHandlingEnabled =
                             resourcesReadViewportEnabled && viewportHandlingEnabled,
+                        displayViewportHandlingEnabled =
+                            !isDebugPropertyPackageMatch(
+                                PROP_DISABLE_VIEWPORT_DISPLAY_READ_PACKAGE,
+                                packageName,
+                            ),
                     ),
                     apiCapabilities,
                 )

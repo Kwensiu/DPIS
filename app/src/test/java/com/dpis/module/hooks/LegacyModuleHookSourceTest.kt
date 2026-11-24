@@ -26,7 +26,9 @@ class LegacyModuleHookSourceTest {
         assertTrue(source.contains("DisplayHookInstaller.setTargetPackageNameForLegacy(packageName)"))
         assertTrue(source.contains("DisplayHookInstaller.setTargetStoreForLegacy(store)"))
         assertTrue(source.contains("FONT_TEXTVIEW_UPDATE"))
-        assertTrue(source.contains("installResourcesReadHooks(packageName, store)"))
+        assertTrue(source.contains("installResourcesReadHooks("))
+        assertTrue(source.contains("executionPlan.resourcesReadHooksEnabled"))
+        assertTrue(source.contains("executionPlan.resourcesReadPolicy"))
         assertTrue(source.contains("installResourcesKeyHooks("))
         assertTrue(source.contains("ResourcesManagerHookInstaller.maybeApplyKeyOverride"))
         assertTrue(source.contains("\"createResourcesImpl\".equals(methodName)"))
@@ -44,7 +46,7 @@ class LegacyModuleHookSourceTest {
                     source.indexOf("installResourcesImplHook(packageName, store)"),
         )
         assertTrue(
-            source.indexOf("installResourcesReadHooks(packageName, store)") <
+            source.indexOf("executionPlan.resourcesReadHooksEnabled") <
                     source.indexOf("if (plan.typefaceEnabled)"),
         )
         assertTrue(source.contains("ResourcesReadHookInstaller.applyConfigurationOverride"))

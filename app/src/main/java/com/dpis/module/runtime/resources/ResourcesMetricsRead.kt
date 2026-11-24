@@ -6,6 +6,7 @@ import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.HookRuntimePolicy
@@ -206,6 +207,7 @@ internal object ResourcesMetricsRead {
                 },
                 preserveOwnPixels = windowScoped,
                 metricsTargetFontOverrideEnabled,
+                compatRead = AppProcessDensityProjection.isCompatRoute(store, packageName, policy),
             )
             return
         }
@@ -273,6 +275,7 @@ internal object ResourcesMetricsRead {
                 settledPixels,
                 preserveOwnPixels = windowScoped,
                 metricsTargetFontOverrideEnabled,
+                compatRead = AppProcessDensityProjection.isCompatRoute(store, packageName, policy),
             )
             return
         }
@@ -678,6 +681,7 @@ internal object ResourcesMetricsRead {
         displayResult: VirtualDisplayOverride.Result?,
         preserveOwnPixels: Boolean,
         metricsTargetFontOverrideEnabled: Boolean,
+        compatRead: Boolean,
     ) {
         if (densityDpi <= 0) return
         val densityBefore = metrics.densityDpi
@@ -718,10 +722,12 @@ internal object ResourcesMetricsRead {
         metrics.scaledDensity = density * fontScale
         if (viewportChanged) {
             DensityOverride.alignProcessBitmapDensity(densityDpi)
-            RuntimeHotPathEvents.countRoute(
-                "viewport.read_assert",
-                "from=" + densityBefore + "_to=" + densityDpi,
-            )
+            if (RuntimeTransport.isCaptureActive) {
+                RuntimeHotPathEvents.countRoute(
+                    "viewport.read_assert",
+                    "from=" + densityBefore + "_to=" + densityDpi,
+                )
+            }
         } else {
             ResourcesReadHookInstaller.recordMetricsSkip(
                 packageName,

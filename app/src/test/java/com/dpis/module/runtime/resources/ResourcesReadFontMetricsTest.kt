@@ -120,7 +120,7 @@ class ResourcesReadFontMetricsTest {
         assertEquals(2002, config.screenWidthDp)
         assertEquals(924, config.screenHeightDp)
         assertEquals(924, config.smallestScreenWidthDp)
-        assertEquals(187, config.densityDpi)
+        assertEquals(374, config.densityDpi)
     }
 
     @Test

@@ -43,6 +43,11 @@ object AppProcessDensityProjection {
     private val settledTargetByGeneration = ConcurrentHashMap<String, ViewportOverride.Result>()
     private val settledDisplayDensityByGeneration = ConcurrentHashMap<String, Int>()
 
+    /** Fast-path density for the current app process; reset with the process route. */
+    @JvmField
+    @Volatile
+    var cachedSettledDisplayDensityDpi: Int = 0
+
     /** Records the projection this generation settled on. */
     @JvmStatic
     fun recordSettledTarget(
@@ -66,6 +71,22 @@ object AppProcessDensityProjection {
     fun settledTargetFor(packageName: String?, generation: Long): ViewportOverride.Result? {
         if (packageName.isNullOrBlank()) return null
         return settledTargetByGeneration[packageName + "|" + generation]
+    }
+
+    /** Returns the target width from the settled projection or its recorded DISPLAY baseline. */
+    @JvmStatic
+    fun targetSmallestWidthDpFor(packageName: String?, generation: Long): Int? {
+        if (packageName.isNullOrBlank()) return null
+        settledTargetFor(packageName, generation)?.smallestWidthDp?.takeIf { it > 0 }?.let { return it }
+        return configurationBaselineByScope.entries
+            .firstOrNull { (key, baseline) ->
+                key.packageName == packageName &&
+                    key.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                    baseline.generation == generation
+            }
+            ?.let { (_, baseline) ->
+                targetSmallestWidthDp(baseline.targetSpec, baseline.source.smallestWidthDp)
+            }
     }
 
     /**
@@ -92,6 +113,7 @@ object AppProcessDensityProjection {
             scope != ViewportSourceSnapshot.SCOPE_DISPLAY
         ) return
         settledDisplayDensityByGeneration[packageName + "|" + generation] = densityDpi
+        cachedSettledDisplayDensityDpi = densityDpi
     }
 
     @JvmStatic
@@ -104,6 +126,16 @@ object AppProcessDensityProjection {
     private val metricsProjectionByScope = ConcurrentHashMap<ProjectionKey, MetricsProjection>()
     private val configurationBaselineByScope = ConcurrentHashMap<BaselineKey, ConfigurationBaseline>()
     private val metricsBaselineByScope = ConcurrentHashMap<BaselineKey, MetricsBaseline>()
+
+    /**
+     * WHY. The same foreign Metrics signature can arrive on many Resources identities, each
+     * with its own projection but the same immutable package route.
+     * WHAT. Deduplicate one declined signature per package, then verify route, scope, and input
+     * before short-circuiting; the map retains one entry per package.
+     * WHEN TO OVERTURN. Remove this slot if Metrics baselines become process-global or may vary
+     * between identities while remaining absent for an otherwise identical input.
+     */
+    private val lastRejectedMetricsSourceByPackage = ConcurrentHashMap<String, RejectedMetricsRouteInput>()
 
     @JvmStatic
     fun registerDisplayBaseline(
@@ -185,6 +217,8 @@ object AppProcessDensityProjection {
             return false
         }
         val route = frozenRoute?.toSnapshot() ?: routeSnapshot(store, packageName, policy)
+        val writeConfigurationDensity =
+            ViewportModePolicy.shouldWriteTargetConfigurationDensity(route.mode)
         val decision = ViewportProjectionDecision.resolve(route.owner, scope)
         if (!decision.allowsAppProcessResourceProjection) {
             recordProjectionInvariant(packageName, route, scope, decision.reason)
@@ -195,6 +229,14 @@ object AppProcessDensityProjection {
         } else if (!shouldApplyConfiguration(store, packageName, policy, config, route)) {
             return false
         }
+        val key = ProjectionKey(packageName, scope, scopeIdentity)
+        val baseline = configurationBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
+            ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
+        val previous = configurationProjectionByScope[key]
+            ?.takeIf { it.matchesRoute(route, scope) }
+        if (baseline == null && previous?.lastRejectedSourceInput?.matches(config, scope) == true) {
+            return false
+        }
         val inputSignature = ViewportRuntimeAudit.signature(
             config.screenWidthDp,
             config.screenHeightDp,
@@ -202,18 +244,16 @@ object AppProcessDensityProjection {
             config.densityDpi,
             scope,
         )
-        val key = ProjectionKey(packageName, scope, scopeIdentity)
-        val baseline = configurationBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
-            ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
-        val previous = configurationProjectionByScope[key]
-            ?.takeIf { it.matchesRoute(route, scope) }
         if (previous == null && baseline != null) {
             val baselineTarget = targetDensityDpi(
                 route.targetSpec, baseline.source.densityDpi, baseline.source.smallestWidthDp,
-            )?.let { baseline.source.project(it) }
+            )?.let { baseline.source.project(it, writeConfigurationDensity) }
             if (baselineTarget?.matches(config) == true) return true
         }
         if (previous?.matchesOutput(config) == true) {
+            if (previous.lastRejectedSourceInput != null) {
+                configurationProjectionByScope[key] = previous.copy(lastRejectedSourceInput = null)
+            }
             observeStableConfiguration(packageName, route, scope, previous, config)
             return true
         }
@@ -274,6 +314,15 @@ object AppProcessDensityProjection {
                 val recorded = configurationBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
                     ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
                 if (recorded == null) {
+                    configurationProjectionByScope[key] = previous.copy(
+                        lastRejectedSourceInput = RejectedConfigurationInput(
+                            config.screenWidthDp,
+                            config.screenHeightDp,
+                            config.smallestScreenWidthDp,
+                            config.densityDpi,
+                            scope,
+                        ),
+                    )
                     recordProjectionInvariant(packageName, route, scope, "configuration_source_changed")
                     return false
                 }
@@ -286,7 +335,7 @@ object AppProcessDensityProjection {
             source.densityDpi,
             source.smallestWidthDp,
         ) ?: return false
-        val target = source.project(targetDensityDpi)
+        val target = source.project(targetDensityDpi, writeConfigurationDensity)
         val sourceSignature = ViewportRuntimeAudit.signature(
             source.widthDp,
             source.heightDp,
@@ -405,18 +454,42 @@ object AppProcessDensityProjection {
         } else if (!shouldApplyMetrics(store, packageName, metrics, route, policy)) {
             return false
         }
-        val inputSignature = ViewportRuntimeAudit.signature(
+        val key = ProjectionKey(packageName, scope, scopeIdentity)
+        val baseline = metricsBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
+            ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
+        val previous = metricsProjectionByScope[key]
+            ?.takeIf { it.matchesRoute(route, scope) }
+        val rejectedInput = RejectedMetricsSourceInput(
             metrics.widthPixels,
             metrics.heightPixels,
             sourceSmallestWidthDp(metrics) ?: 0,
             metrics.densityDpi,
             scope,
         )
-        val key = ProjectionKey(packageName, scope, scopeIdentity)
-        val baseline = metricsBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
-            ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
-        val previous = metricsProjectionByScope[key]
-            ?.takeIf { it.matchesRoute(route, scope) }
+        val outputGeometryMatches = previous != null &&
+            metrics.densityDpi == previous.outputDensityDpi &&
+            metrics.widthPixels == previous.widthPixels &&
+            metrics.heightPixels == previous.heightPixels
+        val hasUnknownSourceDensity = previous != null && !outputGeometryMatches &&
+            metrics.densityDpi != previous.sourceDensityDpi
+        if (baseline == null && hasUnknownSourceDensity &&
+            lastRejectedMetricsSourceByPackage[packageName]?.matches(
+                route,
+                scope,
+                metrics.widthPixels,
+                metrics.heightPixels,
+                sourceSmallestWidthDp(metrics) ?: 0,
+                metrics.densityDpi,
+            ) == true
+        ) {
+            return false
+        }
+        if (previous?.lastRejectedSourceInput?.matches(metrics, scope) == true && baseline == null) {
+            return false
+        }
+        if (previous?.lastRejectedSourceInput != null) {
+            metricsProjectionByScope[key] = previous.copy(lastRejectedSourceInput = null)
+        }
         if (previous == null && baseline != null) {
             val baselineTarget = targetDensityDpi(
                 route.targetSpec, baseline.sourceDensityDpi, baseline.sourceSmallestWidthDp,
@@ -426,10 +499,6 @@ object AppProcessDensityProjection {
                 metrics.heightPixels == baseline.sourceHeightPixels
             ) return true
         }
-        val outputGeometryMatches = previous != null &&
-            metrics.densityDpi == previous.outputDensityDpi &&
-            metrics.widthPixels == previous.widthPixels &&
-            metrics.heightPixels == previous.heightPixels
         val sourceDensityDpi: Int
         val sourceSmallestWidthDp: Int
         when {
@@ -465,19 +534,28 @@ object AppProcessDensityProjection {
                 if (published != null && published.densityDpi > 0 &&
                     metrics.densityDpi == published.densityDpi
                 ) {
-                    ViewportRuntimeAudit.observeIfActive {
-                        ViewportAuditObservation(
-                            packageName = packageName,
-                            generation = route.generation,
-                            owner = route.owner,
-                            actor = RuntimeOwner.APP_PROCESS,
-                            scope = scope,
-                            sourceSignature = inputSignature,
-                            inputSignature = inputSignature,
-                            expectedSignature = inputSignature,
-                            actualSignature = inputSignature,
-                            writes = false,
+                    if (ViewportRuntimeAudit.isCaptureActive()) {
+                        val inputSignature = ViewportRuntimeAudit.signature(
+                            metrics.widthPixels,
+                            metrics.heightPixels,
+                            sourceSmallestWidthDp(metrics) ?: 0,
+                            metrics.densityDpi,
+                            scope,
                         )
+                        ViewportRuntimeAudit.observeIfActive {
+                            ViewportAuditObservation(
+                                packageName = packageName,
+                                generation = route.generation,
+                                owner = route.owner,
+                                actor = RuntimeOwner.APP_PROCESS,
+                                scope = scope,
+                                sourceSignature = inputSignature,
+                                inputSignature = inputSignature,
+                                expectedSignature = inputSignature,
+                                actualSignature = inputSignature,
+                                writes = false,
+                            )
+                        }
                     }
                     return true
                 }
@@ -517,6 +595,18 @@ object AppProcessDensityProjection {
                 val recorded = metricsBaselineByScope[BaselineKey(packageName, scope, scopeIdentity)]
                     ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
                 if (recorded == null) {
+                    metricsProjectionByScope[key] = previous.copy(
+                        lastRejectedSourceInput = rejectedInput,
+                    )
+                    lastRejectedMetricsSourceByPackage[packageName] = RejectedMetricsRouteInput(
+                        route.targetSpec,
+                        route.generation,
+                        scope,
+                        metrics.widthPixels,
+                        metrics.heightPixels,
+                        sourceSmallestWidthDp(metrics) ?: 0,
+                        metrics.densityDpi,
+                    )
                     recordProjectionInvariant(packageName, route, scope, "metrics_source_changed")
                     return false
                 }
@@ -530,20 +620,6 @@ object AppProcessDensityProjection {
             sourceDensityDpi,
             sourceSmallestWidthDp,
         ) ?: return false
-        val sourceSignature = ViewportRuntimeAudit.signature(
-            metrics.widthPixels,
-            metrics.heightPixels,
-            sourceSmallestWidthDp,
-            sourceDensityDpi,
-            scope,
-        )
-        val targetSignature = ViewportRuntimeAudit.signature(
-            metrics.widthPixels,
-            metrics.heightPixels,
-            0,
-            targetDensityDpi,
-            scope,
-        )
         val resolvedFontScale = fontScale?.takeIf { it > 0f } ?: if (metrics.density > 0f) {
             metrics.scaledDensity / metrics.density
         } else {
@@ -555,21 +631,55 @@ object AppProcessDensityProjection {
             } == true
         ) {
             metrics.scaledDensity = metrics.density * resolvedFontScale
-            ViewportRuntimeAudit.observeIfActive {
-                ViewportAuditObservation(
-                    packageName = packageName,
-                    generation = route.generation,
-                    owner = route.owner,
-                    actor = RuntimeOwner.APP_PROCESS,
-                    scope = scope,
-                    sourceSignature = sourceSignature,
-                    inputSignature = inputSignature,
-                    expectedSignature = targetSignature,
-                    actualSignature = targetSignature,
-                    writes = false,
+            if (ViewportRuntimeAudit.isCaptureActive()) {
+                val inputSignature = ViewportRuntimeAudit.signature(
+                    metrics.widthPixels,
+                    metrics.heightPixels,
+                    sourceSmallestWidthDp(metrics) ?: 0,
+                    metrics.densityDpi,
+                    scope,
                 )
+                val sourceSignature = ViewportRuntimeAudit.signature(
+                    metrics.widthPixels,
+                    metrics.heightPixels,
+                    sourceSmallestWidthDp,
+                    sourceDensityDpi,
+                    scope,
+                )
+                val targetSignature = ViewportRuntimeAudit.signature(
+                    metrics.widthPixels,
+                    metrics.heightPixels,
+                    0,
+                    targetDensityDpi,
+                    scope,
+                )
+                ViewportRuntimeAudit.observeIfActive {
+                    ViewportAuditObservation(
+                        packageName = packageName,
+                        generation = route.generation,
+                        owner = route.owner,
+                        actor = RuntimeOwner.APP_PROCESS,
+                        scope = scope,
+                        sourceSignature = sourceSignature,
+                        inputSignature = inputSignature,
+                        expectedSignature = targetSignature,
+                        actualSignature = targetSignature,
+                        writes = false,
+                    )
+                }
             }
             return true
+        }
+        val auditInputSignature = if (ViewportRuntimeAudit.isCaptureActive()) {
+            ViewportRuntimeAudit.signature(
+                rejectedInput.widthPixels,
+                rejectedInput.heightPixels,
+                rejectedInput.smallestWidthDp,
+                rejectedInput.densityDpi,
+                rejectedInput.scope,
+            )
+        } else {
+            null
         }
         DensityWriteTrace.instant(
             "app_process_metrics",
@@ -581,7 +691,23 @@ object AppProcessDensityProjection {
         metrics.density = targetDensityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
         metrics.scaledDensity = metrics.density * resolvedFontScale
         val effectTiming = ViewportRuntimeAudit.finishTiming(effectStart)
-        ViewportRuntimeAudit.observeIfActive {
+        if (auditInputSignature != null && ViewportRuntimeAudit.isCaptureActive()) {
+            val inputSignature = auditInputSignature
+            val sourceSignature = ViewportRuntimeAudit.signature(
+                metrics.widthPixels,
+                metrics.heightPixels,
+                sourceSmallestWidthDp,
+                sourceDensityDpi,
+                scope,
+            )
+            val targetSignature = ViewportRuntimeAudit.signature(
+                metrics.widthPixels,
+                metrics.heightPixels,
+                0,
+                targetDensityDpi,
+                scope,
+            )
+            ViewportRuntimeAudit.observeIfActive {
             ViewportAuditObservation(
                 packageName = packageName,
                 generation = route.generation,
@@ -611,6 +737,7 @@ object AppProcessDensityProjection {
                  */
                 consumesSystemResult = route.owner == RuntimeOwner.SYSTEM_SERVER,
             )
+        }
         }
         metricsProjectionByScope[key] = MetricsProjection(
             targetSpec = route.targetSpec,
@@ -707,19 +834,31 @@ object AppProcessDensityProjection {
             config.smallestScreenWidthDp > 0 &&
             config.densityDpi > 0
 
+    @JvmStatic
+    fun targetSmallestWidthDp(
+        targetSpec: ViewportTargetSpec?,
+        sourceSmallestWidthDp: Int,
+    ): Int? {
+        if (targetSpec == null || !targetSpec.isEnabled || sourceSmallestWidthDp <= 0) return null
+        if (targetSpec.isAbsoluteDp) return targetSpec.absoluteWidthDp().takeIf { it > 0 }
+        if (!targetSpec.isRelativeScale) return null
+        return (sourceSmallestWidthDp * targetSpec.scaleMilliPercent() / 100000f)
+            .roundToInt()
+            .coerceAtLeast(1)
+    }
+
+    @JvmStatic
+    fun sourceSmallestWidthDp(metrics: DisplayMetrics?): Int? = metrics?.let {
+        sourceSmallestWidthDpFromPixels(it.widthPixels, it.heightPixels, it.densityDpi)
+    }
+
     private fun targetDensityDpi(
         targetSpec: ViewportTargetSpec,
         sourceDensityDpi: Int,
         sourceSmallestWidthDp: Int,
     ): Int? {
-        if (sourceDensityDpi <= 0 || sourceSmallestWidthDp <= 0) return null
-        if (!targetSpec.isEnabled) return null
-        val targetSmallestWidthDp = if (targetSpec.isRelativeScale) {
-            (sourceSmallestWidthDp * targetSpec.scaleMilliPercent() / 100000f).roundToInt()
-        } else {
-            targetSpec.absoluteWidthDp()
-        }
-        if (targetSmallestWidthDp <= 0) return sourceDensityDpi
+        val targetSmallestWidthDp = targetSmallestWidthDp(targetSpec, sourceSmallestWidthDp) ?: return null
+        if (sourceDensityDpi <= 0) return null
         return (sourceDensityDpi.toFloat() * sourceSmallestWidthDp / targetSmallestWidthDp)
             .roundToInt()
             .coerceAtLeast(1)
@@ -831,6 +970,7 @@ object AppProcessDensityProjection {
 
     @JvmStatic
     fun resetForHotReload() {
+        cachedSettledDisplayDensityDpi = 0
         configurationProjectionByScope.clear()
         metricsProjectionByScope.clear()
         configurationBaselineByScope.clear()
@@ -838,11 +978,13 @@ object AppProcessDensityProjection {
         fallbackRoutesByPackage.clear()
         settledTargetByGeneration.clear()
         settledDisplayDensityByGeneration.clear()
+        lastRejectedMetricsSourceByPackage.clear()
         ViewportRuntimeAudit.resetForHotReload()
     }
 
     @JvmStatic
     fun resetForTest() {
+        cachedSettledDisplayDensityDpi = 0
         configurationProjectionByScope.clear()
         metricsProjectionByScope.clear()
         configurationBaselineByScope.clear()
@@ -850,6 +992,7 @@ object AppProcessDensityProjection {
         fallbackRoutesByPackage.clear()
         settledTargetByGeneration.clear()
         settledDisplayDensityByGeneration.clear()
+        lastRejectedMetricsSourceByPackage.clear()
         ViewportRuntimeAudit.resetForTest()
     }
 
@@ -911,13 +1054,16 @@ object AppProcessDensityProjection {
         val smallestWidthDp: Int,
         val densityDpi: Int,
     ) {
-        fun project(targetDensityDpi: Int): ConfigurationResult {
+        fun project(
+            targetDensityDpi: Int,
+            writeTargetDensity: Boolean = true,
+        ): ConfigurationResult {
             val scale = densityDpi.toFloat() / targetDensityDpi
             return ConfigurationResult(
                 scaleDp(widthDp, scale),
                 scaleDp(heightDp, scale),
                 scaleDp(smallestWidthDp, scale),
-                targetDensityDpi,
+                if (writeTargetDensity) targetDensityDpi else densityDpi,
             )
         }
 
@@ -951,12 +1097,36 @@ object AppProcessDensityProjection {
         }
     }
 
+    private data class RejectedConfigurationInput(
+        val widthDp: Int,
+        val heightDp: Int,
+        val smallestWidthDp: Int,
+        val densityDpi: Int,
+        val scope: String,
+    ) {
+        fun matches(config: Configuration, requestedScope: String): Boolean =
+            scope == requestedScope &&
+                widthDp == config.screenWidthDp &&
+                heightDp == config.screenHeightDp &&
+                smallestWidthDp == config.smallestScreenWidthDp &&
+                densityDpi == config.densityDpi
+    }
+
     private data class ConfigurationProjection(
         val targetSpec: ViewportTargetSpec,
         val generation: Long,
         val scope: String,
         val source: ConfigurationSource,
         val output: ConfigurationResult,
+        /**
+         * WHY. Repeated foreign Configuration reads can otherwise re-run the same failed baseline
+         * lookup and increment audit counters on the UI thread.
+         * WHAT. The last exact input declined because this route had no recorded source baseline;
+         * compare its primitive fields before building a diagnostic signature string.
+         * WHEN TO OVERTURN. Clear or remove this memo if baseline availability or route changes
+         * without changing the projection key; current code retries whenever a baseline appears.
+         */
+        val lastRejectedSourceInput: RejectedConfigurationInput? = null,
     ) {
         fun matchesRoute(route: RouteSnapshot, requestedScope: String): Boolean =
             generation == route.generation && scope == requestedScope && targetSpec == route.targetSpec
@@ -974,6 +1144,63 @@ object AppProcessDensityProjection {
                 config.densityDpi == output.densityDpi
     }
 
+    /**
+     * WHY. A foreign metrics density can recur after another instance projected the package,
+     * while this resource has no source baseline of its own.
+     * WHAT. Retain the primitive fields needed to identify the rejected input without a formatted
+     * signature allocation on each repeat.
+     * WHEN TO OVERTURN. Remove this tuple once each Metrics instance always has a baseline.
+     */
+    private data class RejectedMetricsSourceInput(
+        val widthPixels: Int,
+        val heightPixels: Int,
+        val smallestWidthDp: Int,
+        val densityDpi: Int,
+        val scope: String,
+    ) {
+        fun matches(metrics: DisplayMetrics, requestedScope: String): Boolean =
+            scope == requestedScope &&
+                widthPixels == metrics.widthPixels &&
+                heightPixels == metrics.heightPixels &&
+                smallestWidthDp == (sourceSmallestWidthDp(metrics) ?: 0) &&
+                densityDpi == metrics.densityDpi
+    }
+
+    /**
+     * WHY. Metrics projections are per Resources identity, but a foreign density from the same
+     * upstream writer can recur with different pixel extents across those identities.
+     * WHAT. Qualify one rejected foreign density by package route, generation, and scope; the
+     * caller has already checked that this instance has no baseline and the density is neither
+     * its own source nor an exact output geometry.
+     * WHEN TO OVERTURN. Narrow the key back to full geometry if any rejected density can be
+     * corrected differently based only on width/height after those per-instance guards.
+     */
+    private data class RejectedMetricsRouteInput(
+        val targetSpec: ViewportTargetSpec,
+        val generation: Long,
+        val scope: String,
+        val widthPixels: Int,
+        val heightPixels: Int,
+        val smallestWidthDp: Int,
+        val densityDpi: Int,
+    ) {
+        fun matches(
+            route: RouteSnapshot,
+            requestedScope: String,
+            requestedWidthPixels: Int,
+            requestedHeightPixels: Int,
+            requestedSmallestWidthDp: Int,
+            requestedDensityDpi: Int,
+        ): Boolean =
+            targetSpec == route.targetSpec &&
+                generation == route.generation &&
+                scope == requestedScope &&
+                widthPixels == requestedWidthPixels &&
+                heightPixels == requestedHeightPixels &&
+                smallestWidthDp == requestedSmallestWidthDp &&
+                densityDpi == requestedDensityDpi
+    }
+
     private data class MetricsProjection(
         val targetSpec: ViewportTargetSpec,
         val generation: Long,
@@ -985,6 +1212,14 @@ object AppProcessDensityProjection {
         val widthPixels: Int,
         val heightPixels: Int,
         val outputDensityDpi: Int,
+        /**
+         * WHY. Repeated foreign Metrics callbacks for this instance can retry a missing-baseline
+         * lookup even when the input is unchanged.
+         * WHAT. Memoize this projection key's most recently declined primitive metrics tuple.
+         * WHEN TO OVERTURN. Remove this field if the route-wide memo fully replaces local state or
+         * every projection update replaces this record before a repeat can occur.
+         */
+        val lastRejectedSourceInput: RejectedMetricsSourceInput? = null,
     ) {
         fun matchesRoute(route: RouteSnapshot, requestedScope: String): Boolean =
             generation == route.generation && scope == requestedScope && targetSpec == route.targetSpec
@@ -1020,10 +1255,7 @@ object AppProcessDensityProjection {
         owner = owner,
     )
 
-    private fun sourceSmallestWidthDp(metrics: DisplayMetrics): Int? =
-        sourceSmallestWidthDp(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
-
-    private fun sourceSmallestWidthDp(widthPixels: Int, heightPixels: Int, densityDpi: Int): Int? {
+    private fun sourceSmallestWidthDpFromPixels(widthPixels: Int, heightPixels: Int, densityDpi: Int): Int? {
         if (densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0) return null
         val density = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
         return minOf(

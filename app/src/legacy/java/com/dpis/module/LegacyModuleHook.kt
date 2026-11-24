@@ -17,13 +17,16 @@ import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.display.DisplayHookInstaller
 import com.dpis.module.runtime.font.ForceTextSizeHookRuntime
+import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.font.PaintTextSizeFallbackHookInstaller
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller
 import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
 import com.dpis.module.runtime.resources.ResourcesReadHookInstaller
+import com.dpis.module.runtime.resources.ResourcesReadHookPolicy
 import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.window.WindowFrameOverride
 import com.dpis.module.viewport.VirtualDisplayOverride
@@ -114,6 +117,10 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                     + ", targetFontScalePercent=" + plan.targetFontScalePercent
                     + ", targetTypefaceId=" + plan.targetTypefaceId)
         )
+        val executionPlan = plan.buildExecutionPlan(
+            HookRuntimePolicy.fromStore(store),
+            null,
+        )
         ProcessRuntimeSnapshotRegistry.installLegacy(
             packageName,
             plan.targetViewportSpec,
@@ -131,7 +138,13 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                 packageName,
                 store
             )
-            installResourcesReadHooks(packageName, store)
+            if (executionPlan.resourcesReadHooksEnabled) {
+                installResourcesReadHooks(
+                    packageName,
+                    store,
+                    executionPlan.resourcesReadPolicy,
+                )
+            }
         }
         if (plan.typefaceEnabled) {
             installTypefaceOverrideHook(
@@ -244,7 +257,21 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                             packageName,
                             param.args[0] as Configuration?,
                             param.args[1] as DisplayMetrics?,
-                            store
+                            store,
+                            policy = null,
+                            viewportHandlingEnabled = true,
+                            resourceScope = param.thisObject,
+                        )
+                    }
+
+                    protected override fun afterHookedMethod(param: MethodHookParam) {
+                        ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+                            param.thisObject,
+                            packageName,
+                            param.args[0] as Configuration?,
+                            store,
+                            policy = null,
+                            viewportHandlingEnabled = true,
                         )
                     }
                 })
@@ -434,7 +461,11 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                     && "android.content.res.ResourcesKey" == parameterTypes[0]?.name
         }
 
-        private fun installResourcesReadHooks(packageName: String?, store: DpisConfigStore?) {
+        private fun installResourcesReadHooks(
+            packageName: String?,
+            store: DpisConfigStore?,
+            policy: ResourcesReadHookPolicy,
+        ) {
             if (!RESOURCES_READ_HOOKED.compareAndSet(
                     false,
                     true
@@ -463,6 +494,39 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                                     activePackage,
                                     store
                                 )
+                            val activeResources = param.thisObject as? Resources
+                            if (!policy.viewportHandlingEnabled) {
+                                if (policy.configurationFontOverrideEnabled &&
+                                    activeResources != null && activePackage != null
+                                ) {
+                                    val fontScale = FontScaleOverride.resolveForResources(
+                                        activeResources,
+                                        activeStore,
+                                        activePackage,
+                                        result.fontScale,
+                                    )
+                                    FontScaleOverride.applyToConfiguration(result, fontScale)
+                                }
+                                return
+                            }
+                            val decision = ResourcesReadHookInstaller.projectionDecisionFor(
+                                activeResources,
+                                activePackage,
+                            )
+                            ResourcesReadHookInstaller.recordDecisionProbe("legacy_configuration", decision)
+                            if (decision != null) {
+                                decision.applyConfiguration(result)
+                                if (activeResources != null && activePackage != null) {
+                                    val fontScale = FontScaleOverride.resolveForResources(
+                                        activeResources,
+                                        activeStore,
+                                        activePackage,
+                                        result.fontScale,
+                                    )
+                                    FontScaleOverride.applyToConfiguration(result, fontScale)
+                                }
+                                return
+                            }
                             ResourcesReadHookInstaller.applyConfigurationOverride(
                                 result, activePackage, activeStore ?: return,
                                 "LegacyResourcesRead(getConfiguration)"
@@ -492,6 +556,24 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                                 resolveActivePackageName(
                                     packageName
                                 )
+                            if (!policy.viewportHandlingEnabled) {
+                                if (policy.metricsTargetFontOverrideEnabled) {
+                                    FontScaleOverride.applyScaledDensity(result, config)
+                                }
+                                return
+                            }
+                            val decision = ResourcesReadHookInstaller.projectionDecisionFor(
+                                thisObject,
+                                activePackage,
+                            )
+                            ResourcesReadHookInstaller.recordDecisionProbe("legacy_metrics", decision)
+                            if (decision != null) {
+                                decision.applyMetrics(
+                                    result,
+                                    config?.fontScale ?: thisObject.configuration.fontScale,
+                                )
+                                return
+                            }
                             ResourcesReadHookInstaller.applyMetricsOverride(
                                 result,
                                 config,
@@ -524,6 +606,21 @@ class LegacyModuleHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                                     activePackage,
                                     store
                                 )
+                            if (!policy.viewportHandlingEnabled) {
+                                if (policy.configurationFontOverrideEnabled && activePackage != null) {
+                                    val fontScale = FontScaleOverride.resolveForResources(
+                                        result,
+                                        activeStore,
+                                        activePackage,
+                                        config?.fontScale ?: result.configuration.fontScale,
+                                    )
+                                    FontScaleOverride.applyToConfiguration(config, fontScale)
+                                }
+                                if (policy.metricsTargetFontOverrideEnabled) {
+                                    FontScaleOverride.applyScaledDensity(result.displayMetrics, config)
+                                }
+                                return
+                            }
                             ResourcesReadHookInstaller.applyConfigurationOverride(
                                 config, activePackage, activeStore ?: return,
                                 "LegacyResourcesRead(getSystem)"

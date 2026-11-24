@@ -25,6 +25,7 @@ import com.dpis.module.viewport.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -210,6 +211,43 @@ class ResourcesReadStableDensityTest {
     }
 
     @Test
+    fun settledDisplayReadFastPathRequiresExactConfigurationMetricsAndPixels() {
+        val target = ViewportOverride.Result(428, 874, 428, 404)
+        val display = VirtualDisplayOverride.Result(428, 874, 428, 404, 1080, 2208)
+        val config = Configuration().apply {
+            densityDpi = 404
+            screenWidthDp = 428
+            screenHeightDp = 874
+            smallestScreenWidthDp = 428
+            fontScale = 1.0f
+        }
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 404
+            density = 404f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+            widthPixels = 1080
+            heightPixels = 2208
+        }
+
+        assertTrue(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+
+        metrics.densityDpi = 436
+        metrics.density = 436f / DisplayMetrics.DENSITY_DEFAULT
+        metrics.scaledDensity = metrics.density
+        assertFalse(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+
+        metrics.densityDpi = 404
+        metrics.density = 404f / DisplayMetrics.DENSITY_DEFAULT
+        metrics.scaledDensity = metrics.density
+        metrics.heightPixels = 1104
+        assertFalse(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+
+        metrics.heightPixels = 2208
+        config.screenHeightDp = 760
+        assertFalse(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+    }
+
+    @Test
     fun settledDisplayDensityRequiresViewportGateAndStore() {
         val store = DpisConfigStore(FakePrefs()).also {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
@@ -321,7 +359,7 @@ class ResourcesReadStableDensityTest {
             "ResourcesRead(getConfiguration)",
         )
 
-        assertEquals(216, config.densityDpi)
+        assertEquals(456, config.densityDpi)
         assertEquals(216, VirtualDisplayState.get()!!.densityDpi)
     }
 

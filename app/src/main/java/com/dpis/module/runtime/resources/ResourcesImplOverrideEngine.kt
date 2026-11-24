@@ -19,6 +19,13 @@ import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.RelativeViewportOwnership
+import com.dpis.module.viewport.runtime.ConfigurationDensityPolicy
+import com.dpis.module.viewport.runtime.MetricsDensityPolicy
+import com.dpis.module.viewport.runtime.MetricsPixelPolicy
+import com.dpis.module.viewport.runtime.ResourceProjectionRegistry
+import com.dpis.module.viewport.runtime.ResourceProjectionScope
+import com.dpis.module.viewport.runtime.ScopeEpisodeState
+import com.dpis.module.viewport.runtime.ResourceProjectionTarget
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -109,6 +116,7 @@ object ResourcesImplOverrideEngine {
         store: DpisConfigStore?,
         windowScoped: Boolean,
         viewportHandlingEnabled: Boolean = true,
+        resourceScope: Any? = null,
     ) {
         applyDensityOverride(
             packageName,
@@ -118,7 +126,7 @@ object ResourcesImplOverrideEngine {
             null,
             windowScoped,
             viewportHandlingEnabled,
-            null,
+            resourceScope,
             deriveCompatTargetLocally = true,
         )
     }
@@ -336,17 +344,50 @@ object ResourcesImplOverrideEngine {
         if (!windowScoped && differsFromPublishedDisplay(packageName, config, resolution, metrics)) {
             windowScoped = true
         }
-        /**
-         * Observation only. The scope is expected to be resolved once per process
-         * generation; a change here means a callback re-derived it from the object it is
-         * about to write, and consecutive display/window projections then overwrite each
-         * other. Nothing downstream reads this call.
-         */
         ViewportRuntimeAudit.observeScope(
             packageName,
             ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
             if (windowScoped) ViewportRuntimeAudit.SCOPE_WINDOW else ViewportRuntimeAudit.SCOPE_DISPLAY,
         )
+        val requestedScope = if (windowScoped) {
+            ResourceProjectionScope.WINDOW
+        } else {
+            ResourceProjectionScope.DISPLAY
+        }
+        val scopeGeneration = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        val scopeTransition = ResourceProjectionRegistry.observeScope(
+            resourceScope,
+            packageName,
+            scopeGeneration,
+            requestedScope,
+            confirmed = windowScopedOverride != null ||
+                ViewportConfigurationScope.isWindowScoped(config) ||
+                WindowBoundsState.matchesWindowConfiguration(packageName, config) ||
+                ownPixelsMatchDisplay,
+        )
+        ResourceProjectionRegistry.invalidateDecisionForScopeTransition(
+            resourceScope,
+            packageName,
+            scopeGeneration,
+            requestedScope,
+            scopeTransition,
+        )
+        if (!scopeTransition.accepted) {
+            RuntimeHotPathEvents.countRouteOnce(
+                "viewport_scope_episode",
+                scopeTransition.reason,
+                scopeTransition.reason,
+                "package=" + packageName + ", episode=" + scopeTransition.episode,
+            )
+            if (scopeTransition.current != when (requestedScope) {
+                    ResourceProjectionScope.WINDOW -> ScopeEpisodeState.WINDOW
+                    ResourceProjectionScope.DISPLAY -> ScopeEpisodeState.DISPLAY
+                    ResourceProjectionScope.UNKNOWN -> ScopeEpisodeState.UNKNOWN
+                }
+            ) {
+                return
+            }
+        }
         val sourceWidthPx = if (metrics != null) metrics.widthPixels else 0
         val sourceHeightPx = if (metrics != null) metrics.heightPixels else 0
         val displayBaseline = VirtualDisplayState.get()
@@ -906,8 +947,11 @@ object ResourcesImplOverrideEngine {
             ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
             result,
         )
+        val writeConfigurationDensity = ViewportModePolicy.shouldWriteTargetConfigurationDensity(
+            runtimeViewport?.mode ?: ViewportModePolicy.resolve(store, packageName),
+        )
         if (applyToConfiguration) {
-            ViewportOverride.apply(config, result)
+            ViewportOverride.apply(config, result, writeConfigurationDensity)
         }
         val targetDensity = DensityOverride.densityFromDpi(result.densityDpi)
         val targetScaledDensity = DensityOverride.scaledDensityFrom(
@@ -925,9 +969,39 @@ object ResourcesImplOverrideEngine {
             ?: physicalWindowBounds?.takeIf { windowScoped && !ownPixelsMatchDisplay }?.width
         val storedMetricsHeightPx = publishableSharedResult?.heightPx
             ?: physicalWindowBounds?.takeIf { windowScoped && !ownPixelsMatchDisplay }?.height
+        val projectionDecision = ResourceProjectionRegistry.decisionFor(
+            resourceScope,
+            packageName,
+            ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+            if (windowScoped) ResourceProjectionScope.WINDOW else ResourceProjectionScope.DISPLAY,
+            ResourceProjectionTarget(
+                result.widthDp,
+                result.heightDp,
+                result.smallestWidthDp,
+                result.densityDpi,
+                storedMetricsWidthPx ?: resultPixels(result).first,
+                storedMetricsHeightPx ?: resultPixels(result).second,
+            ),
+            if (writeConfigurationDensity) {
+                ConfigurationDensityPolicy.TARGET
+            } else {
+                ConfigurationDensityPolicy.SOURCE
+            },
+            MetricsDensityPolicy.TARGET,
+            if (windowScoped && !ownPixelsMatchDisplay) {
+                MetricsPixelPolicy.WINDOW
+            } else {
+                MetricsPixelPolicy.DISPLAY
+            },
+        )
+        ResourceProjectionRegistry.rememberDecision(
+            resourceScope,
+            packageName,
+            projectionDecision,
+        )
         val storedMetricsApplied = ResourcesImplStoredMetrics.apply(
             resourceScope,
-            result.densityDpi,
+            projectionDecision.metricsDensityDpi() ?: result.densityDpi,
             config.fontScale,
             widthPx = storedMetricsWidthPx,
             heightPx = storedMetricsHeightPx,
@@ -980,7 +1054,8 @@ object ResourcesImplOverrideEngine {
                 + ", widthDp=" + originalWidthDp + "->" + result.widthDp
                 + ", heightDp=" + originalHeightDp + "->" + result.heightDp
                 + ", smallestWidthDp=" + originalSmallestWidthDp + "->" + result.smallestWidthDp
-                + ", densityDpi=" + originalDensityDpi + "->" + result.densityDpi
+                + ", densityDpi=" + originalDensityDpi + "->" + config.densityDpi
+                + ", targetMetricsDensityDpi=" + result.densityDpi
                 + ", resolutionReason=" + (resolution.reason ?: "unknown")
                 + ", selectionSource=" + selection.source.name
                 + ", gateDecision=" + gateDecision
@@ -998,7 +1073,8 @@ object ResourcesImplOverrideEngine {
                     "heightDp $originalHeightDp -> ${result.heightDp}, " +
                     "smallestWidthDp $originalSmallestWidthDp -> ${result.smallestWidthDp}, " +
                     "resolution=${describeResolution(resolution)}, " +
-                    "densityDpi $originalDensityDpi -> ${result.densityDpi}, " +
+                    "configurationDensityDpi $originalDensityDpi -> ${config.densityDpi}, " +
+                    "targetMetricsDensityDpi=${result.densityDpi}, " +
                     "fontScale ${fontScale.original} -> ${config.fontScale}, " +
                     "metricsDensityDpi=${if (metrics != null) metrics.densityDpi else -1}, " +
                     "metricsWidthPx=${if (metrics != null) metrics.widthPixels else -1}, " +

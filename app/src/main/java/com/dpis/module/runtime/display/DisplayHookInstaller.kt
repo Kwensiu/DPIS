@@ -15,6 +15,7 @@ import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
+import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
@@ -43,12 +44,17 @@ import kotlin.math.min
 
 object DisplayHookInstaller {
     private const val DEFAULT_DISPLAY_ID = 0
+    private const val PROP_DISABLE_COMPAT_DISPLAY_DENSITY_PACKAGE =
+        "debug.dpis.compat_display_density_off_package"
 
     @Volatile
     private var installedPid = -1
 
     @Volatile
     private var compatDisplayRoute: AppProcessDensityProjection.ViewportRouteContext? = null
+
+    @Volatile
+    private var compatDisplayDensityWriteDisabled = false
 
     private val perfettoRouteSamples = AtomicInteger()
     private const val PERFETTO_ROUTE_SAMPLE_STRIDE = 512
@@ -81,6 +87,7 @@ object DisplayHookInstaller {
     fun resetForHotReload() {
         installedPid = -1
         compatDisplayRoute = null
+        compatDisplayDensityWriteDisabled = false
         targetPackageName = null
         targetStore = null
         effectiveSystemServerHooksEnabled = null
@@ -109,6 +116,7 @@ object DisplayHookInstaller {
             targetStore = store
             effectiveSystemServerHooksEnabled = policy?.systemServerHooksEnabled
             compatDisplayRoute = null
+            compatDisplayDensityWriteDisabled = false
             val bootClassLoader = ClassLoader.getSystemClassLoader()
             val displayClass = Class.forName("android.view.Display", false, bootClassLoader)
             hookDisplayMetricsMethod(xposed, displayClass, "getMetrics")
@@ -139,13 +147,20 @@ object DisplayHookInstaller {
             targetStore = store
             effectiveSystemServerHooksEnabled = policy?.systemServerHooksEnabled
             compatDisplayRoute = route
+            compatDisplayDensityWriteDisabled = DebugPackageOverride.matches(
+                PROP_DISABLE_COMPAT_DISPLAY_DENSITY_PACKAGE,
+                packageName,
+            )
             val bootClassLoader = ClassLoader.getSystemClassLoader()
             val displayClass = Class.forName("android.view.Display", false, bootClassLoader)
             hookDisplayMetricsMethod(xposed, displayClass, "getMetrics")
             hookDisplayMetricsMethod(xposed, displayClass, "getRealMetrics")
             hookDisplayInfoMethod(xposed, displayClass, bootClassLoader)
             installedPid = ProcessScopedInstallGate.currentPid()
-            DpisLog.i("Display compat density hook ready: package=$packageName")
+            DpisLog.i(
+                "Display compat density hook ready: package=$packageName, " +
+                    "densityWriteDisabled=$compatDisplayDensityWriteDisabled",
+            )
         }
     }
 
@@ -178,6 +193,12 @@ object DisplayHookInstaller {
             .intercept(Hooker { chain: XposedInterface.Chain? ->
                 val result = chain!!.proceed()
                 val metrics = chain.getArg(0) as DisplayMetrics?
+                val cachedSettledDensity = AppProcessDensityProjection.cachedSettledDisplayDensityDpi
+                if (metrics != null && cachedSettledDensity > 0 &&
+                    metrics.densityDpi == cachedSettledDensity
+                ) {
+                    return@Hooker result
+                }
                 val displayId = (chain.thisObject as? Display)?.displayId
                 val projectionApplied = handleAppProcessDisplayMetrics(metrics, displayId)
                 /**
@@ -282,7 +303,7 @@ object DisplayHookInstaller {
     ): Boolean {
         val route = compatDisplayRouteFor(packageName) ?: return false
         val targetDensityDpi = settledDisplayDensity(route)
-        if (metrics != null && targetDensityDpi != null) {
+        if (metrics != null && targetDensityDpi != null && !compatDisplayDensityWriteDisabled) {
             applyCompatDisplayDensity(metrics, targetDensityDpi, displayId)
         }
         return true

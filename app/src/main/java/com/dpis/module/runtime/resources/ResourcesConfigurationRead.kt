@@ -150,15 +150,10 @@ internal object ResourcesConfigurationRead {
         )
         val resolution =
             TargetViewportWidthResolver.resolve(store, packageName, source)
-        val targetViewportWidth = if (resolution.hasTarget()) {
+        val resolvedTargetViewportWidth = if (resolution.hasTarget()) {
             resolution.effectiveSmallestWidthDp
         } else {
             null
-        }
-        if (targetViewportWidth != null && resolution.spec.isEnabled) {
-            ViewportRuntimeMarkerProbe.observeAppProcessProbe(
-                packageName, resolution.spec, sourceTag,
-            )
         }
         val windowScoped = if (windowScopedOverride != null) {
             windowScopedOverride
@@ -166,8 +161,42 @@ internal object ResourcesConfigurationRead {
             ViewportConfigurationScope.isWindowScoped(config)
                     || WindowBoundsState.matchesWindowConfiguration(packageName, config)
         }
+        val configurationMode = runtimeViewport?.mode
+            ?: ViewportModePolicy.resolve(policy, store, packageName)
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        /**
+         * WHY. An extent-only window output retains the source Configuration density, so
+         * resolving its relative target again from that output multiplies the dp width twice.
+         * WHAT. Compat WINDOW reads reuse this generation's settled target width while still
+         * deriving height from the current physical window bounds.
+         * WHEN TO OVERTURN. Remove this override when target resolution is proven to use the
+         * immutable process-start baseline for an already-projected window Configuration.
+         */
+        val targetViewportWidth = if (
+            windowScoped && ViewportApplyMode.COMPAT == ViewportApplyMode.normalize(configurationMode)
+        ) {
+            AppProcessDensityProjection.settledTargetFor(packageName, generation)?.smallestWidthDp
+                ?: resolvedTargetViewportWidth
+        } else {
+            resolvedTargetViewportWidth
+        }
+        if (targetViewportWidth != null && resolution.spec.isEnabled) {
+            ViewportRuntimeMarkerProbe.observeAppProcessProbe(
+                packageName, resolution.spec, sourceTag,
+            )
+        }
+        val writeConfigurationDensity =
+            ViewportModePolicy.shouldWriteTargetConfigurationDensity(configurationMode)
+        val stableTarget =
+            ViewportResolvedTarget.virtualDisplayResult(resolution, targetViewportWidth)
         val physicalWindowBounds = if (windowScoped) {
-            WindowBoundsState.pixelsForConfiguration(packageName, config)
+            physicalWindowBoundsForConfigurationRead(
+                packageName,
+                config,
+                targetViewportWidth ?: 0,
+                stableTarget,
+                preserveConfigurationDensity = !writeConfigurationDensity,
+            )
         } else {
             null
         }
@@ -187,8 +216,6 @@ internal object ResourcesConfigurationRead {
                 return
             }
         }
-        val stableTarget =
-            ViewportResolvedTarget.virtualDisplayResult(resolution, targetViewportWidth)
         val resolvedRecordResult =
             ViewportResolvedTarget.viewportResult(resolution, windowScoped, config)
         val result = if (physicalWindowBounds != null) {
@@ -234,7 +261,7 @@ internal object ResourcesConfigurationRead {
         )
         if (needsViewportUpdate) {
             if (applyToConfiguration) {
-                ViewportOverride.apply(config, result)
+                ViewportOverride.apply(config, result, writeConfigurationDensity)
             }
         }
 
@@ -288,8 +315,8 @@ internal object ResourcesConfigurationRead {
                 VirtualDisplayState.getStableTargetResult(
                     packageName, originalSmallestWidthDp, targetViewportWidth,
                 )
-            if (result.densityDpi <= 0 && stableResult != null && stableResult.densityDpi > 0 &&
-                config.densityDpi != stableResult.densityDpi
+            if (writeConfigurationDensity && result.densityDpi <= 0 && stableResult != null &&
+                stableResult.densityDpi > 0 && config.densityDpi != stableResult.densityDpi
             ) {
                 DensityWriteTrace.instant(
                     "resources_configuration_stable_config",
@@ -396,6 +423,37 @@ internal object ResourcesConfigurationRead {
                 originalDensityDpi,
                 config,
             )
+        }
+    }
+
+    private fun physicalWindowBoundsForConfigurationRead(
+        packageName: String?,
+        config: Configuration,
+        targetWidthDp: Int,
+        stableTarget: com.dpis.module.viewport.VirtualDisplayOverride.Result?,
+        preserveConfigurationDensity: Boolean,
+    ): WindowBoundsState.PhysicalBounds? {
+        if (!preserveConfigurationDensity || targetWidthDp <= 0 || stableTarget == null) {
+            return WindowBoundsState.pixelsForConfiguration(packageName, config)
+        }
+        val observed = WindowBoundsState.currentWindowBounds(packageName)
+            ?: return WindowBoundsState.pixelsForConfiguration(packageName, config)
+        val projected = ViewportOverride.deriveWindowScoped(
+            config,
+            targetWidthDp,
+            stableTarget,
+            observed.width,
+            observed.height,
+        ) ?: return WindowBoundsState.pixelsForConfiguration(packageName, config)
+        val configAlreadyCarriesExtents =
+            config.screenWidthDp == projected.widthDp &&
+                config.screenHeightDp == projected.heightDp &&
+                config.smallestScreenWidthDp == projected.smallestWidthDp &&
+                config.densityDpi != projected.densityDpi
+        return if (configAlreadyCarriesExtents) {
+            observed
+        } else {
+            WindowBoundsState.pixelsForConfiguration(packageName, config)
         }
     }
 

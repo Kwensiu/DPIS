@@ -8,6 +8,8 @@ import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportOverride
@@ -24,22 +26,29 @@ import org.junit.Before
 import org.junit.Test
 
 class ResourcesImplRouteScenarioTest {
+    private val resourceIdentityFixture = ResourceProjectionTestIdentityFixture()
     private val packageName = "com.example.qq-route"
 
     @Before
     fun setUp() {
         VirtualDisplayState.set(null)
+        resourceIdentityFixture.clear()
         ViewportRuntimeMarkerBridge.clearForTest()
         WindowBoundsState.clearForTest()
         ProcessRuntimeSnapshotRegistry.clearForTest()
+        AppProcessDensityProjection.resetForTest()
+        TargetViewportWidthResolver.resetResolveCacheForTest()
     }
 
     @After
     fun tearDown() {
         VirtualDisplayState.set(null)
+        resourceIdentityFixture.clear()
         ViewportRuntimeMarkerBridge.clearForTest()
         WindowBoundsState.clearForTest()
         ProcessRuntimeSnapshotRegistry.clearForTest()
+        AppProcessDensityProjection.resetForTest()
+        TargetViewportWidthResolver.resetResolveCacheForTest()
     }
 
     @Test
@@ -54,15 +63,90 @@ class ResourcesImplRouteScenarioTest {
         val config = configuration(248, 507, 248, 697, 1.0f)
         val metrics = metrics(1080, 2208, 697, 1.0f)
 
-        ResourcesImplHookInstaller.applyDensityOverride(packageName, config, metrics, store)
+        applyDensityOverride(packageName, config, metrics, store)
 
         assertEquals(298, config.screenWidthDp)
         assertEquals(609, config.screenHeightDp)
         assertEquals(298, config.smallestScreenWidthDp)
-        assertEquals(580, config.densityDpi)
+        assertEquals(697, config.densityDpi)
         assertEquals(580, metrics.densityDpi)
         assertEquals(2208, metrics.heightPixels)
         assertEquals(1.1f, config.fontScale, 0.0001f)
+    }
+
+    @Test
+    fun compatWindowPreservesConfigurationDensityWhileMetricsUseTargetDensity() {
+        val target = ViewportTargetSpec.relativeScale(119000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName, target, ViewportApplyMode.COMPAT, null, FontApplyMode.OFF, true, true,
+        )
+        val displaySource = ViewportSourceSnapshot.systemDisplayInfo(
+            360, 792, 360, 480, 1080, 2376,
+        )
+        val displayResult = ViewportOverride.Result(428, 942, 428, 404)
+        VirtualDisplayState.publish(
+            packageName,
+            target,
+            displaySource,
+            displayResult,
+            VirtualDisplayOverride.Result(428, 942, 428, 404, 1080, 2376),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+        )
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                target,
+                428,
+                displaySource,
+                displayResult,
+                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+        WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
+        val config = configuration(360, 640, 360, 480, 1.0f)
+        val metrics = metrics(1080, 1920, 480, 1.0f)
+
+        applyDensityOverrideForTest(
+            packageName,
+            config,
+            metrics,
+            store,
+            windowScoped = true,
+        )
+
+        assertEquals(428, config.screenWidthDp)
+        assertEquals(760, config.screenHeightDp)
+        assertEquals(428, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
+        assertEquals(404, metrics.densityDpi)
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        assertEquals(
+            428,
+            AppProcessDensityProjection.settledTargetFor(packageName, generation)?.smallestWidthDp,
+        )
+
+        ResourcesConfigurationRead.apply(
+            resourceScope = Any(),
+            config = config,
+            packageName = packageName,
+            store = store,
+            sourceTag = "ResourcesRead(getConfiguration)",
+            windowScopedOverride = true,
+        )
+
+        assertEquals(428, config.screenWidthDp)
+        assertEquals(760, config.screenHeightDp)
+        assertEquals(428, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
+        assertEquals(404, metrics.densityDpi)
+        assertEquals(1080, metrics.widthPixels)
+        assertEquals(1920, metrics.heightPixels)
     }
 
     @Test
@@ -78,17 +162,17 @@ class ResourcesImplRouteScenarioTest {
 
         val firstConfig = configuration(360, 792, 360, 480, 1.0f)
         val firstMetrics = metrics(1080, 2376, 480, 1.0f)
-        ResourcesImplHookInstaller.applyDensityOverride(packageName, firstConfig, firstMetrics, store)
+        applyDensityOverride(packageName, firstConfig, firstMetrics, store)
         assertEquals(288, firstConfig.smallestScreenWidthDp)
-        assertEquals(600, firstConfig.densityDpi)
+        assertEquals(480, firstConfig.densityDpi)
 
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
         val secondConfig = configuration(360, 792, 360, 480, 1.0f)
         val secondMetrics = metrics(1080, 2376, 480, 1.0f)
-        ResourcesImplHookInstaller.applyDensityOverride(packageName, secondConfig, secondMetrics, store)
+        applyDensityOverride(packageName, secondConfig, secondMetrics, store)
         assertEquals(288, secondConfig.smallestScreenWidthDp)
-        assertEquals(600, secondConfig.densityDpi)
+        assertEquals(480, secondConfig.densityDpi)
         assertEquals(600, secondMetrics.densityDpi)
     }
 
@@ -107,7 +191,7 @@ class ResourcesImplRouteScenarioTest {
         val config = configuration(360, 736, 360, 480, 1.0f)
         val metrics = metrics(1080, 2208, 480, 1.0f)
 
-        ResourcesImplHookInstaller.applyDensityOverride(packageName, config, metrics, store)
+        applyDensityOverride(packageName, config, metrics, store)
 
         assertOneRectangle(config, metrics)
     }
@@ -124,7 +208,7 @@ class ResourcesImplRouteScenarioTest {
         val config = configuration(360, 792, 360, 480, 1.0f)
         val metrics = metrics(1080, 2376, 480, 1.0f)
 
-        ResourcesImplHookInstaller.applyDensityOverride(packageName, config, metrics, store)
+        applyDensityOverride(packageName, config, metrics, store)
 
         assertOneRectangle(config, metrics)
     }
@@ -172,7 +256,7 @@ class ResourcesImplRouteScenarioTest {
         val config = configuration(428, 942, 428, 404, 1.0f)
         val metrics = metrics(1080, 2208, 404, 1.0f)
 
-        ResourcesImplHookInstaller.applyDensityOverride(packageName, config, metrics, store)
+        applyDensityOverride(packageName, config, metrics, store)
 
 
         org.junit.Assert.assertEquals(
@@ -211,7 +295,7 @@ class ResourcesImplRouteScenarioTest {
 
         val sharedMetrics = metrics(1080, 1920, 480, 1.0f)
         val firstConfig = configuration(360, 640, 360, 480, 1.0f)
-        ResourcesImplHookInstaller.applyDensityOverride(
+        applyDensityOverride(
             packageName, firstConfig, sharedMetrics, store,
         )
         val firstDensity = firstConfig.densityDpi
@@ -220,7 +304,7 @@ class ResourcesImplRouteScenarioTest {
         // same metrics object, as an identity reused across callbacks would.
         val secondMetrics = metrics(1080, 1920, 480, 1.0f)
         val secondConfig = configuration(360, 640, 360, 480, 1.0f)
-        ResourcesImplHookInstaller.applyDensityOverride(
+        applyDensityOverride(
             packageName, secondConfig, secondMetrics, store,
         )
 
@@ -256,7 +340,7 @@ class ResourcesImplRouteScenarioTest {
         // The display-shaped callback arrives while the window episode is still active.
         val displayConfig = configuration(360, 792, 360, 480, 1.0f)
         val displayMetrics = metrics(1080, 2376, 480, 1.0f)
-        ResourcesImplHookInstaller.applyDensityOverride(
+        applyDensityOverride(
             packageName, displayConfig, displayMetrics, store,
         )
 
@@ -266,6 +350,46 @@ class ResourcesImplRouteScenarioTest {
             displayConfig.screenHeightDp,
         )
         org.junit.Assert.assertEquals(480, displayConfig.densityDpi)
+    }
+
+    private fun applyDensityOverride(
+        packageName: String?,
+        config: Configuration?,
+        metrics: DisplayMetrics?,
+        store: DpisConfigStore?,
+        policy: com.dpis.module.hooks.HookRuntimePolicy? = null,
+        viewportHandlingEnabled: Boolean = true,
+    ) {
+        val identity = resourceIdentityFixture.bind(packageName, config, metrics)
+        ResourcesImplHookInstaller.applyDensityOverride(
+            packageName,
+            config,
+            metrics,
+            store,
+            policy,
+            viewportHandlingEnabled,
+            identity,
+        )
+    }
+
+    private fun applyDensityOverrideForTest(
+        packageName: String?,
+        config: Configuration?,
+        metrics: DisplayMetrics?,
+        store: DpisConfigStore?,
+        windowScoped: Boolean,
+        viewportHandlingEnabled: Boolean = true,
+    ) {
+        val identity = resourceIdentityFixture.bind(packageName, config, metrics)
+        ResourcesImplHookInstaller.applyDensityOverrideForTest(
+            packageName,
+            config,
+            metrics,
+            store,
+            windowScoped,
+            viewportHandlingEnabled,
+            identity,
+        )
     }
 
     private fun assertOneRectangle(config: Configuration, metrics: DisplayMetrics) {
@@ -311,7 +435,7 @@ class ResourcesImplRouteScenarioTest {
         repeat(40) {
             val display = configuration(230, 507, 230, 751, 1.0f)
             val displayMetrics = metrics(1080, 2376, 751, 1.0f)
-            ResourcesImplHookInstaller.applyDensityOverride(
+            applyDensityOverride(
                 packageName,
                 display,
                 displayMetrics,
@@ -323,7 +447,7 @@ class ResourcesImplRouteScenarioTest {
 
             val window = configuration(230, 409, 230, 751, 1.0f)
             val windowMetrics = metrics(1080, 1920, 751, 1.0f)
-            ResourcesImplHookInstaller.applyDensityOverride(
+            applyDensityOverride(
                 packageName,
                 window,
                 windowMetrics,
@@ -349,7 +473,7 @@ class ResourcesImplRouteScenarioTest {
         val config = configuration(360, 736, 360, 480, 1.3f)
         val metrics = metrics(1080, 2208, 480, 1.3f)
 
-        ResourcesImplHookInstaller.applyDensityOverride(
+        applyDensityOverride(
             packageName,
             config,
             metrics,

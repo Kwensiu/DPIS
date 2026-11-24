@@ -4,6 +4,9 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlanner
@@ -35,6 +38,75 @@ class AppProcessDensityProjectionTest {
      * When Display and Resources share one metrics object, this cross-surface slot is
      * redundant and should be removed with its consumer.
      */
+    @Test
+    fun qqWidthLookupUsesSettledTargetThenDisplayBaseline() {
+        val packageName = "com.tencent.mobileqq"
+        val spec = ViewportTargetSpec.relativeScale(119000)
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 640
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 1920
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+        AppProcessDensityProjection.registerDisplayBaseline(
+            packageName,
+            7L,
+            spec,
+            config,
+            metrics,
+        )
+
+        assertEquals(
+            428,
+            AppProcessDensityProjection.targetSmallestWidthDpFor(packageName, 7L),
+        )
+        assertEquals(
+            null,
+            AppProcessDensityProjection.targetSmallestWidthDpFor(packageName, 8L),
+        )
+
+        AppProcessDensityProjection.recordSettledTarget(
+            packageName,
+            7L,
+            ViewportOverride.Result(420, 760, 420, 412),
+        )
+        assertEquals(
+            420,
+            AppProcessDensityProjection.targetSmallestWidthDpFor(packageName, 7L),
+        )
+    }
+
+    @Test
+    fun targetSmallestWidthUsesSharedRelativeAndAbsoluteRules() {
+        assertEquals(
+            428,
+            AppProcessDensityProjection.targetSmallestWidthDp(
+                ViewportTargetSpec.relativeScale(119000),
+                360,
+            ),
+        )
+        assertEquals(
+            428,
+            AppProcessDensityProjection.targetSmallestWidthDp(
+                ViewportTargetSpec.absoluteDp(428),
+                360,
+            ),
+        )
+        org.junit.Assert.assertNull(
+            AppProcessDensityProjection.targetSmallestWidthDp(
+                ViewportTargetSpec.relativeScale(119000),
+                0,
+            ),
+        )
+    }
+
     @Test
     fun settledDisplayDensityRequiresDisplayScopeAndMatchingGeneration() {
         val packageName = "com.example.display-density"
@@ -184,7 +256,7 @@ class AppProcessDensityProjectionTest {
 
         assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
         assertEquals(288, config.smallestScreenWidthDp)
-        assertEquals(600, config.densityDpi)
+        assertEquals(480, config.densityDpi)
     }
 
     @Test
@@ -213,7 +285,7 @@ class AppProcessDensityProjectionTest {
             ),
         )
         assertEquals(288, config.smallestScreenWidthDp)
-        assertEquals(600, config.densityDpi)
+        assertEquals(480, config.densityDpi)
     }
 
     @Test
@@ -351,6 +423,58 @@ class AppProcessDensityProjectionTest {
         assertTrue(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.1f))
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2208, metrics.heightPixels)
+    }
+
+    @Test
+    fun compatWindowConfigurationKeepsSourceDensityAndCachesTargetGeometry() {
+        val packageName = "com.example.compat.window.configuration"
+        val target = ViewportTargetSpec.relativeScale(119000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            target,
+            ViewportApplyMode.COMPAT,
+            null,
+            FontApplyMode.OFF,
+            true,
+            true,
+        )
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 640
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+        val scopeIdentity = Any()
+
+        assertTrue(
+            AppProcessDensityProjection.applyConfiguration(
+                config,
+                packageName,
+                store,
+                scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+                scopeIdentity = scopeIdentity,
+            ),
+        )
+        assertEquals(428, config.screenWidthDp)
+        assertEquals(760, config.screenHeightDp)
+        assertEquals(428, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
+
+        assertTrue(
+            AppProcessDensityProjection.applyConfiguration(
+                config,
+                packageName,
+                store,
+                scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+                scopeIdentity = scopeIdentity,
+            ),
+        )
+        assertEquals(428, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
     }
 
     @Test
@@ -635,7 +759,7 @@ class AppProcessDensityProjectionTest {
         assertEquals(true, AppProcessDensityProjection.applyMetrics(metrics, packageName, store))
         assertEquals(461, config.smallestScreenWidthDp)
         assertEquals(1014, config.screenHeightDp)
-        assertEquals(375, config.densityDpi)
+        assertEquals(480, config.densityDpi)
         assertEquals(375, metrics.densityDpi)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2376, metrics.heightPixels)
@@ -670,7 +794,7 @@ class AppProcessDensityProjectionTest {
         assertTrue(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.5f))
 
         assertEquals(461, config.smallestScreenWidthDp)
-        assertEquals(375, config.densityDpi)
+        assertEquals(480, config.densityDpi)
         assertEquals(1.0f, config.fontScale, 0.001f)
         assertEquals(375, metrics.densityDpi)
         assertEquals(2.34375f, metrics.density, 0.001f)
@@ -699,13 +823,13 @@ class AppProcessDensityProjectionTest {
         repeat(3) {
             assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
             assertEquals(428, config.smallestScreenWidthDp)
-            assertEquals(404, config.densityDpi)
+            assertEquals(480, config.densityDpi)
         }
 
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
         assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
         assertEquals(428, config.smallestScreenWidthDp)
-        assertEquals(404, config.densityDpi)
+        assertEquals(480, config.densityDpi)
     }
 
     @Test
@@ -734,9 +858,193 @@ class AppProcessDensityProjectionTest {
         assertTrue(AppProcessDensityProjection.applyConfiguration(resized, packageName, store))
 
         assertEquals(428, first.smallestScreenWidthDp)
-        assertEquals(404, first.densityDpi)
+        assertEquals(480, first.densityDpi)
         assertEquals(381, resized.smallestScreenWidthDp)
-        assertEquals(403, resized.densityDpi)
+        assertEquals(480, resized.densityDpi)
+    }
+
+    @Test
+    fun identicalUnrecognizedConfigurationInputIsAuditedOnlyOnce() {
+        val packageName = "com.example.repeated-source-change"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        val scopeIdentity = Any()
+        val source = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+        assertTrue(
+            AppProcessDensityProjection.applyConfiguration(
+                source,
+                packageName,
+                store,
+                scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                scopeIdentity = scopeIdentity,
+            ),
+        )
+        val foreign = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 792
+            smallestScreenWidthDp = 360
+            densityDpi = 436
+        }
+        RuntimeHotPathEvents.resetForTest()
+        RuntimeTransport.start(
+            packageName,
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+        try {
+            assertFalse(
+                AppProcessDensityProjection.applyConfiguration(
+                    foreign,
+                    packageName,
+                    store,
+                    scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    scopeIdentity = scopeIdentity,
+                ),
+            )
+            val routeCounter = "viewport_audit/SOURCE_INVARIANT_FAILURE/configuration_source_changed"
+            assertEquals(1L, RuntimeHotPathEvents.counterSnapshot()[routeCounter])
+
+            assertFalse(
+                AppProcessDensityProjection.applyConfiguration(
+                    foreign,
+                    packageName,
+                    store,
+                    scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    scopeIdentity = scopeIdentity,
+                ),
+            )
+            assertEquals(1L, RuntimeHotPathEvents.counterSnapshot()[routeCounter])
+
+            foreign.screenWidthDp = 361
+            assertFalse(
+                AppProcessDensityProjection.applyConfiguration(
+                    foreign,
+                    packageName,
+                    store,
+                    scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    scopeIdentity = scopeIdentity,
+                ),
+            )
+            assertEquals(2L, RuntimeHotPathEvents.counterSnapshot()[routeCounter])
+        } finally {
+            RuntimeTransport.cancel { ShellResult(0, "") }
+            RuntimeHotPathEvents.resetForTest()
+        }
+    }
+
+    @Test
+    fun identicalUnrecognizedMetricsInputIsAuditedOnlyOnce() {
+        val packageName = "com.example.repeated-metrics-source-change"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(119000))
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        val scopeIdentity = Any()
+        val source = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+        assertTrue(
+            AppProcessDensityProjection.applyMetrics(
+                source,
+                packageName,
+                store,
+                scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                scopeIdentity = scopeIdentity,
+            ),
+        )
+        val secondScopeIdentity = Any()
+        val secondSource = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+        }
+        assertTrue(
+            AppProcessDensityProjection.applyMetrics(
+                secondSource,
+                packageName,
+                store,
+                scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                scopeIdentity = secondScopeIdentity,
+            ),
+        )
+        val foreign = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+        }
+        RuntimeHotPathEvents.resetForTest()
+        RuntimeTransport.start(
+            packageName,
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+        try {
+            assertFalse(
+                AppProcessDensityProjection.applyMetrics(
+                    foreign,
+                    packageName,
+                    store,
+                    scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    scopeIdentity = scopeIdentity,
+                ),
+            )
+            val counter = "viewport_audit/SOURCE_INVARIANT_FAILURE/metrics_source_changed"
+            assertEquals(1L, RuntimeHotPathEvents.counterSnapshot()[counter])
+
+            foreign.widthPixels = 1081
+            foreign.heightPixels = 2377
+            assertFalse(
+                AppProcessDensityProjection.applyMetrics(
+                    foreign,
+                    packageName,
+                    store,
+                    scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    scopeIdentity = secondScopeIdentity,
+                ),
+            )
+            assertEquals(2L, RuntimeHotPathEvents.counterSnapshot()[counter])
+
+            assertFalse(
+                AppProcessDensityProjection.applyMetrics(
+                    foreign,
+                    packageName,
+                    store,
+                    scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    scopeIdentity = scopeIdentity,
+                ),
+            )
+            assertEquals(2L, RuntimeHotPathEvents.counterSnapshot()[counter])
+
+            foreign.densityDpi = 437
+            foreign.density = 437f / DisplayMetrics.DENSITY_DEFAULT
+            foreign.scaledDensity = foreign.density
+            assertFalse(
+                AppProcessDensityProjection.applyMetrics(
+                    foreign,
+                    packageName,
+                    store,
+                    scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    scopeIdentity = scopeIdentity,
+                ),
+            )
+            assertEquals(3L, RuntimeHotPathEvents.counterSnapshot()[counter])
+        } finally {
+            RuntimeTransport.cancel { ShellResult(0, "") }
+            RuntimeHotPathEvents.resetForTest()
+        }
     }
 
     @Test
@@ -763,7 +1071,7 @@ class AppProcessDensityProjectionTest {
         assertFalse(AppProcessDensityProjection.applyConfiguration(resizedAtProjectedDensity, packageName, store))
 
         assertEquals(428, initial.smallestScreenWidthDp)
-        assertEquals(404, initial.densityDpi)
+        assertEquals(480, initial.densityDpi)
         assertEquals(380, resizedAtProjectedDensity.smallestScreenWidthDp)
         assertEquals(404, resizedAtProjectedDensity.densityDpi)
     }

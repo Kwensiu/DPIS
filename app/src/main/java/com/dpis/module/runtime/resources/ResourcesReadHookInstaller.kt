@@ -7,6 +7,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.os.Trace
 import android.util.DisplayMetrics
+import com.dpis.module.BuildConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
@@ -15,7 +16,9 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.RuntimeOwner
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.FontScaleOverride
+import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.hookapi.ModernApiCapabilities
 import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
@@ -27,12 +30,18 @@ import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.VirtualDisplayOverride
+import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.runtime.ResourceProjectionDecision
+import com.dpis.module.viewport.runtime.ResourceProjectionRegistry
+import com.dpis.module.viewport.runtime.ResourceProjectionScope
 import com.dpis.module.viewport.window.WindowBoundsState
 import com.dpis.module.viewport.window.WindowScopeKind
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.HookBuilder
 import io.github.libxposed.api.XposedInterface.Hooker
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.Volatile
 
@@ -48,12 +57,17 @@ object ResourcesReadHookInstaller {
 
     @Volatile
     private var metricsTargetFontOverrideEnabled = false
+
+    @Volatile
+    private var displayViewportHandlingEnabled = true
     private val INTERNAL_UPDATE = ThreadLocal<Boolean>()
     private val LAST_MESSAGES = ConcurrentHashMap<String, String>()
     private val HOTPATH_SAMPLER = RuntimeHotPathEvidenceSampler()
     private val reusedDisplayMetricsHits = AtomicInteger()
     private val perfettoRouteSamples = AtomicInteger()
     private val diagnosticCorrelationSamples = AtomicInteger()
+    private val decisionProbeCounts = Array(4) { AtomicInteger() }
+    private val decisionProbeComplete = Array(4) { AtomicBoolean() }
 
     internal fun retainPublishedDisplay(
         store: DpisConfigStore?,
@@ -166,6 +180,7 @@ object ResourcesReadHookInstaller {
                 resolvedPolicy.configurationFontOverrideEnabled
             metricsTargetFontOverrideEnabled =
                 resolvedPolicy.metricsTargetFontOverrideEnabled
+            displayViewportHandlingEnabled = resolvedPolicy.displayViewportHandlingEnabled
             val frozenRoute = AppProcessDensityProjection.freezeRoute(
                 store, packageName, runtimePolicy,
             )
@@ -173,7 +188,8 @@ object ResourcesReadHookInstaller {
             val resourcesClass =
                 Class.forName("android.content.res.Resources", false, bootClassLoader)
 
-            val getConfigurationMethod = resourcesClass.getDeclaredMethod("getConfiguration")
+            if (resolvedPolicy.viewportHandlingEnabled) {
+                val getConfigurationMethod = resourcesClass.getDeclaredMethod("getConfiguration")
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(getConfigurationMethod)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
@@ -195,6 +211,20 @@ object ResourcesReadHookInstaller {
                         return@Hooker result
                     }
                     val thisObject = chain.thisObject
+                    if (viewportReadHandlingEnabled && thisObject is Resources) {
+                        val decision = projectionDecisionFor(thisObject, packageName)
+                        recordDecisionProbe("configuration", decision)
+                        if (decision != null) {
+                            decision.applyConfiguration(result)
+                            if (configurationFontOverrideEnabled && packageName != null) {
+                                val fontScale = FontScaleOverride.resolveForResources(
+                                    thisObject, store, packageName, result.fontScale,
+                                )
+                                FontScaleOverride.applyToConfiguration(result, fontScale)
+                            }
+                            return@Hooker result
+                        }
+                    }
                     val resolvedScope = when (ViewportConfigurationScope.resolveKind(result)) {
                         WindowScopeKind.DISPLAY -> ViewportSourceSnapshot.SCOPE_DISPLAY
                         WindowScopeKind.WINDOW -> ViewportSourceSnapshot.SCOPE_WINDOW
@@ -248,7 +278,9 @@ object ResourcesReadHookInstaller {
                     )
                     result
                 })
-            val getDisplayMetricsMethod = resourcesClass.getDeclaredMethod("getDisplayMetrics")
+            }
+            if (resolvedPolicy.viewportHandlingEnabled) {
+                val getDisplayMetricsMethod = resourcesClass.getDeclaredMethod("getDisplayMetrics")
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(getDisplayMetricsMethod)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
@@ -265,6 +297,15 @@ object ResourcesReadHookInstaller {
                     val thisObject = chain.thisObject
                     if (thisObject !is Resources) {
                         return@Hooker result
+                    }
+                    if (viewportReadHandlingEnabled) {
+                        val decision = projectionDecisionFor(thisObject, packageName)
+                        recordDecisionProbe("metrics", decision)
+                        if (decision != null) {
+                            val fontScale = thisObject.configuration.fontScale
+                            decision.applyMetrics(result, fontScale)
+                            return@Hooker result
+                        }
                     }
                     recordDiagnosticCorrelation(packageName, "entered")
                     recordPerfettoRouteInstant()
@@ -298,6 +339,35 @@ object ResourcesReadHookInstaller {
                             "source=ResourcesRead(getDisplayMetrics), reason=unknown_metrics_scope",
                         )
                         return@Hooker result
+                    }
+                    if (viewportReadHandlingEnabled && !displayViewportHandlingEnabled &&
+                        resolvedScope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                        !metricsTargetFontOverrideEnabled
+                    ) {
+                        return@Hooker result
+                    }
+                    if (viewportReadHandlingEnabled &&
+                        resolvedScope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                        !metricsTargetFontOverrideEnabled &&
+                        packageName != null &&
+                        !ResourcesFontScheduler.hasActiveMetricsSuppression(thisObject, packageName)
+                    ) {
+                        val settledRoute = frozenRoute?.takeIf {
+                            it.owner == RuntimeOwner.APP_PROCESS && it.mode == ViewportApplyMode.COMPAT
+                        }
+                        val settledTarget = settledRoute?.let { route ->
+                            AppProcessDensityProjection.settledTargetFor(packageName, route.generation)
+                        }
+                        val publishedDisplay = settledTarget?.let {
+                            VirtualDisplayState.getForPackage(packageName) ?: VirtualDisplayState.get()
+                        }
+                        if (settledTarget != null && publishedDisplay != null &&
+                            canSkipSettledDisplayMetricsRead(
+                                result, thisObject.configuration, settledTarget, publishedDisplay,
+                            )
+                        ) {
+                            return@Hooker result
+                        }
                     }
                     if (!viewportReadHandlingEnabled &&
                         metricsTargetFontOverrideEnabled &&
@@ -408,6 +478,7 @@ object ResourcesReadHookInstaller {
                     }
                     result
                 })
+            }
             val getSystemMethod = resourcesClass.getDeclaredMethod("getSystem")
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(getSystemMethod)
@@ -621,6 +692,49 @@ object ResourcesReadHookInstaller {
         metricsTargetFontOverrideEnabled: Boolean,
     ): Boolean = !viewportReadHandlingEnabled && metricsTargetFontOverrideEnabled
 
+    /**
+     * Reuses an exact compat DISPLAY projection without repeating the resolver.
+     *
+     * WHY. QQ can call getDisplayMetrics thousands of times per second; once both
+     * the configuration and metrics exactly match the published result, another
+     * write has no effect and only adds callback work.
+     * WHAT. This validates density, dimensions, font scale, and pixel geometry.
+     * WHEN TO OVERTURN. Remove this guard if display reads become necessary to
+     * repair a value while every compared field already matches the projection.
+     */
+    internal fun canSkipSettledDisplayMetricsRead(
+        metrics: DisplayMetrics,
+        config: Configuration,
+        target: ViewportOverride.Result,
+        display: VirtualDisplayOverride.Result,
+    ): Boolean {
+        if (target.densityDpi <= 0 ||
+            target.widthDp <= 0 ||
+            target.heightDp <= 0 ||
+            target.smallestWidthDp <= 0 ||
+            display.densityDpi != target.densityDpi ||
+            display.widthPx <= 0 ||
+            display.heightPx <= 0
+        ) {
+            return false
+        }
+        if (config.densityDpi != target.densityDpi ||
+            config.screenWidthDp != target.widthDp ||
+            config.screenHeightDp != target.heightDp ||
+            config.smallestScreenWidthDp != target.smallestWidthDp
+        ) {
+            return false
+        }
+        val density = target.densityDpi / 160f
+        val fontScale = config.fontScale.takeIf { it > 0f } ?: 1f
+        val expectedScaledDensity = density * fontScale
+        return metrics.densityDpi == target.densityDpi &&
+            kotlin.math.abs(metrics.density - density) <= 0.001f &&
+            kotlin.math.abs(metrics.scaledDensity - expectedScaledDensity) <= 0.001f &&
+            metrics.widthPixels == display.widthPx &&
+            metrics.heightPixels == display.heightPx
+    }
+
     @JvmStatic
     fun applyMetricsOverrideForTest(
         resourceScope: Any?,
@@ -780,6 +894,8 @@ object ResourcesReadHookInstaller {
         reusedDisplayMetricsHits.set(0)
         perfettoRouteSamples.set(0)
         diagnosticCorrelationSamples.set(0)
+        decisionProbeCounts.forEach { it.set(0) }
+        decisionProbeComplete.forEach { it.set(false) }
         ResourcesMetricsReadReuse.clearForTest()
     }
 
@@ -842,6 +958,7 @@ object ResourcesReadHookInstaller {
         Trace.endSection()
     }
 
+    private const val DECISION_PROBE_SAMPLES_PER_OUTCOME = 2
     private const val PERFETTO_ROUTE_SAMPLE_STRIDE = 512
     private const val DIAGNOSTIC_CORRELATION_STRIDE = 2048
 
@@ -864,6 +981,38 @@ object ResourcesReadHookInstaller {
             "skipped",
             "source=ResourcesRead(getDisplayMetrics), reason=reused_stable_metrics, hitCount=$hit",
         )
+    }
+
+    internal fun projectionDecisionFor(
+        resources: Resources?,
+        packageName: String?,
+    ): ResourceProjectionDecision? {
+        if (resources == null || packageName.isNullOrBlank()) return null
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        return ResourceProjectionRegistry.decisionForResource(resources, packageName, generation)
+            ?.takeIf { it.scope != ResourceProjectionScope.UNKNOWN }
+    }
+
+    internal fun recordDecisionProbe(path: String, decision: ResourceProjectionDecision?) {
+        if (!BuildConfig.DEBUG) return
+        val pathIndex = if (path.contains("metrics")) 2 else 0
+        val outcomeIndex = if (decision == null) 0 else 1
+        val sampleIndex = pathIndex + outcomeIndex
+        val complete = decisionProbeComplete[sampleIndex]
+        if (complete.get()) return
+        val sample = decisionProbeCounts[sampleIndex].incrementAndGet()
+        if (sample > DECISION_PROBE_SAMPLES_PER_OUTCOME) {
+            complete.set(true)
+            return
+        }
+        val outcome = if (decision == null) "miss" else "hit"
+        DpisLog.i(
+            "ResourcesRead decision probe: path=" + path +
+                ", result=" + outcome +
+                ", scope=" + (decision?.scope?.name ?: "none") +
+                ", generation=" + (decision?.generation ?: 0L),
+        )
+        if (sample == DECISION_PROBE_SAMPLES_PER_OUTCOME) complete.set(true)
     }
 
     internal fun logIfChanged(key: String?, message: String): Boolean {

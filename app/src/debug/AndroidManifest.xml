@@ -8,7 +8,12 @@
             android:name=".diagnostics.DiagnosticAutomationActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            tools:replace="android:exported" />
+            tools:replace="android:exported">
+            <intent-filter>
+                <action android:name="com.dpis.module.action.AUTOMATION_DIAGNOSTIC" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".diagnostics.DiagnosticAutomationMarkerReceiver"
             android:exported="true">

@@ -10,6 +10,10 @@ import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.hookapi.ModernApiCapabilities
 import com.dpis.module.viewport.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportModePolicy
+import com.dpis.module.viewport.runtime.ResourceProjectionRegistry
+import com.dpis.module.viewport.runtime.ResourceProjectionScope
 import com.dpis.module.viewport.ViewportTargetResolution
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.HookBuilder
@@ -64,6 +68,22 @@ object ResourcesImplHookInstaller {
                     val metrics = chain.getArg(1) as DisplayMetrics?
                     recordConfigurationReplay(packageName, config)
                     recordReplayMetricsProbe(packageName, config, metrics, chain.thisObject)
+                    val identityBaseline = ResourceProjectionRegistry.bind(
+                        chain.thisObject,
+                        packageName,
+                        ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+                        config,
+                        ResourcesImplStoredMetrics.snapshot(chain.thisObject),
+                        ResourceProjectionScope.UNKNOWN,
+                    )
+                    if (viewportHandlingEnabled && identityBaseline == null) {
+                        RuntimeHotPathEvents.countRouteOnce(
+                            "resource_projection_baseline",
+                            "rejected_geometry",
+                            "resources_impl|" + packageName,
+                            "package=" + packageName + ", source baseline is incomplete or inconsistent",
+                        )
+                    }
                     ResourcesMetricsReadReuse.invalidateConfigurationReads()
                     ResourcesImplOverrideEngine.applyProduction(
                         packageName,
@@ -71,7 +91,7 @@ object ResourcesImplHookInstaller {
                         metrics,
                         store,
                         policy,
-                        viewportHandlingEnabled,
+                        viewportHandlingEnabled && identityBaseline != null,
                         chain.thisObject,
                     )
                     val result = chain.proceed()
@@ -87,7 +107,7 @@ object ResourcesImplHookInstaller {
                      * before the call, because it rewrites the `Configuration` the framework
                      * is about to apply. The metrics write therefore cannot happen in the
                      * same place: on 2026-11-18 a compat capture showed the stored metrics at
-                     * 2.73375 (= 1080/400 x 1.0125, QQ's own design-width density) while the
+                     * a density different from the selected target while the
                      * projected configuration said 404dpi, so the caller's value survived and
                      * the projection did not.
                      *
@@ -95,13 +115,14 @@ object ResourcesImplHookInstaller {
                      * instance during `updateConfiguration`, the pre-call write is enough and
                      * this block becomes a no-op that can be deleted.
                      */
-                    if (config != null && config.densityDpi > 0) {
-                        ResourcesImplStoredMetrics.apply(
-                            chain.thisObject,
-                            config.densityDpi,
-                            config.fontScale,
-                        )
-                    }
+                    ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+                        chain.thisObject,
+                        packageName,
+                        config,
+                        store,
+                        policy,
+                        viewportHandlingEnabled,
+                    )
                     result
                 })
             hookInstalled = true
@@ -177,15 +198,63 @@ object ResourcesImplHookInstaller {
         viewportHandlingEnabled: Boolean = true,
         resourceScope: Any? = null,
     ) {
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        val baseline = ResourceProjectionRegistry.bind(
+            resourceScope,
+            packageName,
+            generation,
+            config,
+            ResourcesImplStoredMetrics.snapshot(resourceScope),
+            ResourceProjectionScope.UNKNOWN,
+        )
+        val compatRoute = viewportHandlingEnabled &&
+            ViewportModePolicy.resolve(policy, store, packageName) == ViewportApplyMode.COMPAT
+        val allowViewportProjection = !compatRoute || baseline != null
+        if (compatRoute && !allowViewportProjection) {
+            RuntimeHotPathEvents.countRouteOnce(
+                "resource_projection_baseline",
+                "rejected_geometry",
+                "legacy|" + packageName,
+                "package=" + packageName + ", shared source baseline unavailable",
+            )
+        }
         ResourcesImplOverrideEngine.apply(
             packageName,
             config,
             metrics,
             store,
             policy,
-            viewportHandlingEnabled,
+            viewportHandlingEnabled && allowViewportProjection,
             resourceScope,
         )
+    }
+
+    @JvmStatic
+    fun applyStoredMetricsAfterUpdate(
+        resourceScope: Any?,
+        packageName: String?,
+        config: Configuration?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+        viewportHandlingEnabled: Boolean,
+    ): Boolean {
+        if (config == null || resourceScope == null) return false
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        val decision = ResourceProjectionRegistry.decisionForResource(
+            resourceScope,
+            packageName,
+            generation,
+        )
+        if (decision != null) {
+            return ResourcesImplStoredMetrics.applyDecision(resourceScope, decision, config.fontScale)
+        }
+        val compatRoute = viewportHandlingEnabled &&
+            ViewportModePolicy.resolve(policy, store, packageName) == ViewportApplyMode.COMPAT
+        return if (compatRoute) {
+            false
+        } else {
+            ResourcesImplStoredMetrics.apply(resourceScope, config.densityDpi, config.fontScale)
+        }
     }
 
     @JvmStatic
@@ -196,14 +265,27 @@ object ResourcesImplHookInstaller {
         store: DpisConfigStore?,
         windowScoped: Boolean,
         viewportHandlingEnabled: Boolean = true,
+        resourceScope: Any? = null,
     ) {
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        val baseline = ResourceProjectionRegistry.bind(
+            resourceScope,
+            packageName,
+            generation,
+            config,
+            ResourcesImplStoredMetrics.snapshot(resourceScope),
+            if (windowScoped) ResourceProjectionScope.WINDOW else ResourceProjectionScope.DISPLAY,
+        )
+        val compatRoute = viewportHandlingEnabled &&
+            ViewportModePolicy.resolve(null, store, packageName) == ViewportApplyMode.COMPAT
         ResourcesImplOverrideEngine.applyForTest(
             packageName,
             config,
             metrics,
             store,
             windowScoped,
-            viewportHandlingEnabled,
+            viewportHandlingEnabled && (!compatRoute || baseline != null),
+            resourceScope,
         )
     }
 

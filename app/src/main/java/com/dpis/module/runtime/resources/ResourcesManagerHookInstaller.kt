@@ -17,6 +17,8 @@ import com.dpis.module.runtime.hookapi.ModernApiCapabilities
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
+import com.dpis.module.viewport.runtime.ResourceProjectionRegistry
+import com.dpis.module.viewport.runtime.ResourceProjectionScope
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.AppProcessDensityProjection
@@ -189,47 +191,86 @@ object ResourcesManagerHookInstaller {
                     else -> -1
                 }.takeIf { it >= 0 }
             },
+            afterProceed = { method, chain, created ->
+                seedCreatedResources(
+                    method, chain, created, packageName, store, policy,
+                )
+            },
         ) { method, chain ->
             val configArgIndex = findConfigurationArgIndex(method)
-            val rawArg = chain.getArg(configArgIndex)
-            val config = if (rawArg is Configuration) rawArg else configurationFromKey(rawArg)
-            applyResourceOverrides(
-                config, store, packageName,
-                "ResourcesManagerCreate(" + method.name + ")", policy,
-                viewportHandlingEnabled,
-            )
-            /**
-             * Seed the object the application will read before it reads it.
-             *
-             * WHAT IT IS FOR. `applyResourceOverrides` above rewrites the `Configuration`
-             * this call is about to build `Resources` from. The application reads density
-             * from `Resources.getDisplayMetrics()`, which returns `ResourcesImpl.mMetrics`
-             * — a different object. Writing the same density here keeps the two agreeing
-             * from the first read, which is the equality QQ checks in
-             * `GlobalDisplayMetricsManager.checkChangeOfSysDensity`.
-             *
-             * WHY IT READS THE CONFIGURATION INSTEAD OF THE SETTLED TARGET. The settled
-             * target is only recorded after an `ResourcesImpl` projection, so instances
-             * created before that projection found no value and kept the physical density.
-             * On 2026-11-18 a compat capture showed eleven such instances at 480dpi next to
-             * seven at the projected 404dpi in one process. The configuration this callback
-             * just processed already holds whichever density is correct for this instance,
-             * whether it was projected here or left untouched, so it is the right source.
-             *
-             * WHEN TO OVERTURN. When `Resources` creation is proven to always follow a
-             * recorded projection for the same generation, the settled target becomes the
-             * authoritative value again and this can read it directly.
-             */
-            val created: Any? = chain.proceed()
-            if (created != null && config != null && config.densityDpi > 0) {
-                ResourcesImplStoredMetrics.applyToResources(
-                    created,
-                    config.densityDpi,
-                    config.fontScale,
+            if (configArgIndex >= 0) {
+                val rawArg = chain.getArg(configArgIndex)
+                val config = if (rawArg is Configuration) rawArg else configurationFromKey(rawArg)
+                if (rawArg != null && rawArg !is Configuration && config != null) {
+                    ResourceProjectionRegistry.bind(
+                        rawArg,
+                        packageName,
+                        ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
+                        Configuration(config),
+                        readResourcesManagerDisplayMetrics(chain.thisObject),
+                        ResourceProjectionScope.UNKNOWN,
+                    )
+                }
+                applyResourceOverrides(
+                    config, store, packageName,
+                    "ResourcesManagerCreate(" + method.name + ")", policy,
+                    viewportHandlingEnabled,
                 )
             }
-            created
         }
+    }
+
+    /**
+     * Seeds the created resource only after the framework has produced its ResourcesImpl.
+     *
+     * WHY. ResourcesImpl's update hook may settle target metrics during the original call;
+     * the shared wrapper therefore must finish that call before this seed step runs, and this
+     * helper must never proceed the chain itself.
+     * WHAT. Copy the configuration font scale and route-selected density into the created
+     * ResourcesImpl.mMetrics object without changing the original Resources return value.
+     * WHEN TO OVERTURN. Replace this callback when the creation API directly exposes the final
+     * stored DisplayMetrics used by the returned Resources.
+     */
+    private fun seedCreatedResources(
+        method: Method,
+        chain: XposedInterface.Chain,
+        created: Any?,
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+    ) {
+        val configArgIndex = findConfigurationArgIndex(method)
+        val config = if (configArgIndex >= 0) {
+            val rawArg = chain.getArg(configArgIndex)
+            if (rawArg is Configuration) rawArg else configurationFromKey(rawArg)
+        } else {
+            readResourcesManagerConfiguration(chain.thisObject)
+        }
+        if (created == null || config == null || config.densityDpi <= 0) return
+
+        val sourceIdentity = configArgIndex.takeIf { it >= 0 }
+            ?.let { chain.getArg(it) }
+            ?.takeUnless { it is Configuration }
+        val generation =
+            ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+        ResourceProjectionRegistry.aliasResources(
+            created,
+            sourceIdentity,
+            packageName,
+            generation,
+        )
+
+        val createdRoute = managerViewportRoute(packageName, store, policy)
+        ResourcesImplStoredMetrics.applyToResources(
+            created,
+            metricsDensityAfterCreation(
+                packageName,
+                config.densityDpi,
+                createdRoute.mode,
+                generation,
+            ),
+            config.fontScale,
+        )
     }
 
     private fun installResourcesKeyHooks(
@@ -272,6 +313,7 @@ object ResourcesManagerHookInstaller {
         apiCapabilities: ModernApiCapabilities,
         hookIdPrefix: String,
         argumentIndex: (Method) -> Int?,
+        afterProceed: (Method, XposedInterface.Chain, Any?) -> Unit = { _, _, _ -> },
         beforeProceed: (Method, XposedInterface.Chain) -> Unit,
     ): Int {
         val hookedMethods = HashSet<Method>()
@@ -283,8 +325,11 @@ object ResourcesManagerHookInstaller {
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
                 hookIdPrefix + "#" + method.toGenericString(),
             ).intercept(Hooker { chain: XposedInterface.Chain? ->
-                beforeProceed(method, chain!!)
-                chain.proceed()
+                val activeChain = chain!!
+                beforeProceed(method, activeChain)
+                val result = activeChain.proceed()
+                afterProceed(method, activeChain, result)
+                result
             })
             hookedCount++
         }
@@ -510,6 +555,14 @@ object ResourcesManagerHookInstaller {
         return if (config is Configuration) config else null
     }
 
+    private fun readResourcesManagerDisplayMetrics(resourcesManager: Any): DisplayMetrics? {
+        return runCatching {
+            resourcesManager.javaClass.getDeclaredMethod("getDisplayMetrics").apply {
+                isAccessible = true
+            }.invoke(resourcesManager) as? DisplayMetrics
+        }.getOrNull() ?: (readField(resourcesManager, "mResDisplayMetrics") as? DisplayMetrics)
+    }
+
     private fun isEffectivelyEmpty(config: Configuration?): Boolean {
         return config != null && config.screenWidthDp <= 0 && config.screenHeightDp <= 0 && config.smallestScreenWidthDp <= 0 && config.densityDpi <= 0
     }
@@ -554,7 +607,7 @@ object ResourcesManagerHookInstaller {
         )
         val resolution =
             TargetViewportWidthResolver.resolve(store, packageName, source)
-        if (resolution == null || resolution.record == null) {
+        if (resolution.record == null) {
             return false
         }
         val displayResult =
@@ -654,6 +707,29 @@ object ResourcesManagerHookInstaller {
     /** A method that hands resources to a caller, whatever it is called. */
     private fun returnsResources(method: Method): Boolean =
         android.content.res.Resources::class.java.isAssignableFrom(method.returnType)
+
+    /**
+     * Selects the density to seed into stored metrics after Resources creation.
+     *
+     * COMPAT keeps source density in Configuration and projects target density into
+     * ResourcesImpl.mMetrics. Use the generation's settled target for that route; other
+     * owners seed the density already present in their Configuration.
+     * Revisit this lookup if creation callbacks expose their final stored DisplayMetrics.
+     */
+    internal fun metricsDensityAfterCreation(
+        packageName: String?,
+        configurationDensityDpi: Int,
+        viewportMode: String,
+        generation: Long,
+    ): Int {
+        if (ViewportModePolicy.shouldWriteTargetConfigurationDensity(viewportMode)) {
+            return configurationDensityDpi
+        }
+        return AppProcessDensityProjection.settledTargetFor(packageName, generation)
+            ?.densityDpi
+            ?.takeIf { it > 0 }
+            ?: configurationDensityDpi
+    }
 
     @JvmOverloads
     @JvmStatic
@@ -813,6 +889,8 @@ object ResourcesManagerHookInstaller {
                 isWindowScoped(config) ||
                 WindowBoundsState.isWindowScopedForConfiguration(packageName, config) ||
                 isLikelyWindowScopedRelativeConfiguration(packageName, config, resolution)
+        val writeConfigurationDensity =
+            ViewportModePolicy.shouldWriteTargetConfigurationDensity(effectiveViewportMode)
         val stableTarget =
             ViewportResolvedTarget.virtualDisplayResult(resolution, targetViewportWidth)
         val physicalWindowBounds = if (windowScoped)
@@ -908,7 +986,9 @@ object ResourcesManagerHookInstaller {
                     packageName, originalSmallestWidthDp, targetViewportWidth
                 )
             var stableTargetApplied = false
-            if (result.densityDpi <= 0 && stableResult != null && stableResult.densityDpi > 0 && config.densityDpi != stableResult.densityDpi) {
+            if (writeConfigurationDensity && result.densityDpi <= 0 && stableResult != null &&
+                stableResult.densityDpi > 0 && config.densityDpi != stableResult.densityDpi
+            ) {
                 DensityWriteTrace.instant(
                     "resources_manager_stable_config",
                     stableResult.densityDpi,
@@ -945,7 +1025,7 @@ object ResourcesManagerHookInstaller {
             return
         }
         if (applyToConfiguration && needsViewportUpdate) {
-            ViewportOverride.apply(config, result)
+            ViewportOverride.apply(config, result, writeConfigurationDensity)
         }
         val modeLabel = if (applyToConfiguration) "config" else "metrics"
         val detail = ("source=" + sourceTag
@@ -956,7 +1036,8 @@ object ResourcesManagerHookInstaller {
                 + ", heightDp=" + originalHeightDp + "->" + result.heightDp
                 + ", smallestWidthDp=" + originalSmallestWidthDp + "->"
                 + result.smallestWidthDp
-                + ", densityDpi=" + originalDensityDpi + "->" + result.densityDpi
+                + ", densityDpi=" + originalDensityDpi + "->" + config.densityDpi
+                + ", targetMetricsDensityDpi=" + result.densityDpi
                 + ", fontScale=" + fontScale.original + "->" + config.fontScale)
         val message = ("DPIS_VIEWPORT " + sourceTag + " (" + modeLabel
                 + ") override: package=" + packageName
@@ -969,8 +1050,8 @@ object ResourcesManagerHookInstaller {
                 + ", heightDp " + originalHeightDp + " -> " + result.heightDp
                 + ", smallestWidthDp " + originalSmallestWidthDp + " -> "
                 + result.smallestWidthDp
-                + ", densityDpi " + originalDensityDpi + " -> "
-                + result.densityDpi
+                + ", densityDpi " + originalDensityDpi + " -> " + config.densityDpi
+                + ", targetMetricsDensityDpi " + result.densityDpi
                 + ", fontScale " + fontScale.original + " -> " + config.fontScale)
         if (logIfChanged(packageName + ":" + sourceTag, message)) {
             RuntimeHotPathEvents.applied(

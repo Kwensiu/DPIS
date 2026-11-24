@@ -148,7 +148,7 @@ class ResourcesReadRelativeScaleTest {
         assertEquals(360, config.screenWidthDp)
         assertEquals(720, config.screenHeightDp)
         assertEquals(360, config.smallestScreenWidthDp)
-        assertEquals(467, config.densityDpi)
+        assertEquals(420, config.densityDpi)
         val record = VirtualDisplayState.findBySignature(
             PACKAGE_NAME,
             targetSpec,
@@ -188,6 +188,45 @@ class ResourcesReadRelativeScaleTest {
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(480, config.densityDpi)
         assertNull(VirtualDisplayState.get())
+    }
+
+    @Test
+    fun compatWindowConfigurationReadKeepsSourceDensityAndProjectsWindowGeometry() {
+        val config = Configuration().apply {
+            densityDpi = 480
+            screenWidthDp = 360
+            screenHeightDp = 640
+            smallestScreenWidthDp = 360
+            fontScale = 1.0f
+        }
+        val targetSpec = ViewportTargetSpec.relativeScale(119000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
+        VirtualDisplayState.publish(
+            PACKAGE_NAME,
+            targetSpec,
+            ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+            ViewportOverride.Result(428, 942, 428, 404),
+            VirtualDisplayOverride.Result(428, 942, 428, 404, 1080, 2376),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+        )
+        WindowBoundsState.record(PACKAGE_NAME, 759, 144, 1839, 2064)
+
+        ResourcesConfigurationRead.apply(
+            resourceScope = Any(),
+            config = config,
+            packageName = PACKAGE_NAME,
+            store = store,
+            sourceTag = "ResourcesRead(getConfiguration)",
+            windowScopedOverride = true,
+        )
+
+        assertEquals(428, config.screenWidthDp)
+        assertEquals(760, config.screenHeightDp)
+        assertEquals(428, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
     }
 
     @Test
@@ -340,7 +379,7 @@ class ResourcesReadRelativeScaleTest {
         assertEquals(432, windowConfig.screenWidthDp)
         assertEquals(576, windowConfig.screenHeightDp)
         assertEquals(432, windowConfig.smallestScreenWidthDp)
-        assertEquals(400, windowConfig.densityDpi)
+        assertEquals(480, windowConfig.densityDpi)
     }
 
     @Test
