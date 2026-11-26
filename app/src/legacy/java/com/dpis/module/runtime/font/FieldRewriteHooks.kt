@@ -4,13 +4,13 @@ import android.graphics.Paint
 import android.util.TypedValue
 import android.widget.TextView
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.runtime.legacy.LegacyHookLog.debug
-import com.dpis.module.runtime.legacy.LegacyHookLog.error
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
+import com.dpis.module.runtime.legacy.XposedHookLog.debug
+import com.dpis.module.runtime.legacy.XposedHookLog.error
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal class LegacyFieldRewriteHooks(private val registration: LegacyHookRegistration) {
+internal class FieldRewriteHooks(private val registration: Xposed82HookRegistration) {
     companion object {
         private val FONT_FIELD_REWRITE_INSTALLED = AtomicBoolean(false)
         private val FONT_TEXTVIEW_UPDATE = ThreadLocal.withInitial { false }

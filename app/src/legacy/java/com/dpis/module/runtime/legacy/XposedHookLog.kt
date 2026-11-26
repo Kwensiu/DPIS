@@ -4,7 +4,7 @@ import android.util.Log
 import com.dpis.module.diagnostics.DpisLog
 import de.robv.android.xposed.XposedBridge
 
-internal object LegacyHookLog {
+internal object XposedHookLog {
     private fun compatLog(message: String?) {
         DpisLog.i(message)
     }

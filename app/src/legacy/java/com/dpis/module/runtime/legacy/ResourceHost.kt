@@ -5,7 +5,7 @@ import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-internal object LegacyResourceHost {
+internal object ResourceHost {
     private val CURRENT_PACKAGE_METHOD = AtomicReference<Method?>()
     private val LEGACY_HOST_STORE_CACHE = ConcurrentHashMap<String, DpisConfigStore>()
 
@@ -47,7 +47,7 @@ internal object LegacyResourceHost {
         }
         try {
             return LEGACY_HOST_STORE_CACHE.computeIfAbsent(
-                packageName, LegacyConfigStoreFactory::create
+                packageName, XSharedPreferencesConfigStoreFactory::create
             )
         } catch (ignored: Throwable) {
             return fallbackStore

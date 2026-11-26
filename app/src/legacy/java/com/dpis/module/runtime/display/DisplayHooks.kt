@@ -5,16 +5,16 @@ import android.graphics.Rect
 import android.util.DisplayMetrics
 import android.view.Display
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.runtime.legacy.LegacyHookLog.debug
-import com.dpis.module.runtime.legacy.LegacyHookLog.error
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
+import com.dpis.module.runtime.legacy.XposedHookLog.debug
+import com.dpis.module.runtime.legacy.XposedHookLog.error
 import com.dpis.module.runtime.window.WindowFrameOverride
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayState
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal class LegacyDisplayHooks(private val registration: LegacyHookRegistration) {
+internal class DisplayHooks(private val registration: Xposed82HookRegistration) {
     companion object {
         private val DISPLAY_INSTALLED = AtomicBoolean(false)
         private val WINDOW_METRICS_INSTALLED = AtomicBoolean(false)

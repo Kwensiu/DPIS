@@ -3,11 +3,11 @@ package com.dpis.module.runtime.legacy
 import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.wechat.LegacyWechatDpiHooks
+import com.dpis.module.wechat.WechatDpiHooks
 import com.highcapable.yukihookapi.hook.param.PackageParam
 
-internal object LegacyAppRoutes {
-    fun handleLoadPackage(registration: LegacyHookRegistration, param: PackageParam?): Boolean {
+internal object WechatDpiRoute {
+    fun handleLoadPackage(registration: Xposed82HookRegistration, param: PackageParam?): Boolean {
         if (param == null || !WechatDpiConfig.appliesTo(param.packageName)) {
             return false
         }
@@ -24,7 +24,7 @@ internal object LegacyAppRoutes {
                 "process=${param.processName}",
             )
             try {
-                val hookInstalled = LegacyWechatDpiHooks.install(registration, param)
+                val hookInstalled = WechatDpiHooks.install(registration, param)
                 DpisLog.i(
                     "legacy WeChat DPI route registration requested: package=${param.packageName}, " +
                             "process=${param.processName}, hookInstalled=$hookInstalled",

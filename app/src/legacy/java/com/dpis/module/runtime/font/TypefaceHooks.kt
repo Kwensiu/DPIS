@@ -15,13 +15,13 @@ import com.dpis.module.fonts.FontProviderTypefaceLoader
 import com.dpis.module.fonts.FontTypefaceLoader
 import com.dpis.module.fonts.PublishedFontFileResolver
 import com.dpis.module.fonts.SystemFontRegistry
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import de.robv.android.xposed.XposedBridge
 import java.io.File
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
-internal object LegacyTypefaceHooks {
+internal object TypefaceHooks {
     private val LOG_PREFIX = "DPIS_FONT_STYLE "
     private val LAST_MESSAGES: MutableMap<String?, String?> = ConcurrentHashMap()
     private val INTERNAL_UPDATE: ThreadLocal<Boolean?> = ThreadLocal.withInitial { false }
@@ -34,7 +34,7 @@ internal object LegacyTypefaceHooks {
 
     @Throws(ReflectiveOperationException::class)
     fun install(
-        registration: LegacyHookRegistration,
+        registration: Xposed82HookRegistration,
         packageName: String?,
         targetTypefaceId: String?,
         store: DpisConfigStore?,
@@ -43,7 +43,7 @@ internal object LegacyTypefaceHooks {
         if (isHookInstalledForCurrentProcess) {
             return
         }
-        synchronized(LegacyTypefaceHooks::class.java) {
+        synchronized(TypefaceHooks::class.java) {
             if (isHookInstalledForCurrentProcess) {
                 return
             }
@@ -321,7 +321,7 @@ internal object LegacyTypefaceHooks {
     }
 
     private fun installTextViewAttachHook(
-        registration: LegacyHookRegistration,
+        registration: Xposed82HookRegistration,
         textViewClass: Class<*>,
         baseTypeface: Typeface?,
         packageName: String?
@@ -374,7 +374,7 @@ internal object LegacyTypefaceHooks {
     }
 
     private fun installTextViewDrawHook(
-        registration: LegacyHookRegistration,
+        registration: Xposed82HookRegistration,
         textViewClass: Class<*>,
         baseTypeface: Typeface?,
         packageName: String?

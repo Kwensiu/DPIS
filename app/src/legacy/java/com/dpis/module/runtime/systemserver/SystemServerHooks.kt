@@ -8,9 +8,9 @@ import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.config.PerAppDisplayConfigSource
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.runtime.hyperos.LegacyRustProcessHooks
-import com.dpis.module.runtime.legacy.LegacyConfigStoreFactory
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.hyperos.RustProcessHooks
+import com.dpis.module.runtime.legacy.XSharedPreferencesConfigStoreFactory
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.PerAppDisplayOverrideCalculator
@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-internal object LegacySystemHooks {
+internal object SystemServerHooks {
     private const val MAX_PACKAGE_RECURSION_DEPTH = 5
     private val PACKAGE_OBJECT_METHOD_NAMES = arrayOf(
         "getIntent", "getComponent", "getActivityInfo", "getApplicationInfo", "getRequest",
@@ -37,10 +37,10 @@ internal object LegacySystemHooks {
     private val RUST_PROCESS_INSTALLED = AtomicBoolean(false)
     private val LAST_MESSAGES = ConcurrentHashMap<String, String>()
 
-    fun install(registration: LegacyHookRegistration) {
+    fun install(registration: Xposed82HookRegistration) {
         val source = PerAppDisplayConfigSource.withLegacyRuntimePropertyFallback(
             PerAppDisplayConfigSource.RefreshingSnapshotProvider(
-                { ConfigSnapshotLoader.fromStore(LegacyConfigStoreFactory.createSystemServer()) },
+                { ConfigSnapshotLoader.fromStore(XSharedPreferencesConfigStoreFactory.createSystemServer()) },
                 ConfigRefreshTtl.SYSTEM_SERVER_TTL_MILLIS,
             ),
         )
@@ -53,7 +53,7 @@ internal object LegacySystemHooks {
         if (RUST_PROCESS_INSTALLED.compareAndSet(false, true)) {
             attempted = true
             try {
-                if (LegacyRustProcessHooks.install(registration, source)) {
+                if (RustProcessHooks.install(registration, source)) {
                     hookedCount++
                 } else {
                     RUST_PROCESS_INSTALLED.set(false)

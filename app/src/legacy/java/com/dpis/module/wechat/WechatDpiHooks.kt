@@ -12,17 +12,17 @@ import com.dpis.module.quirks.WechatDpiMethodLocator
 import com.dpis.module.quirks.WechatDpiPropertyBridge
 import com.dpis.module.quirks.WechatDpiRoutePolicy
 import com.dpis.module.quirks.WechatDpiRuntime
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.highcapable.yukihookapi.hook.param.PackageParam
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal object LegacyWechatDpiHooks {
+internal object WechatDpiHooks {
     private val hookInstalled = AtomicBoolean(false)
     private val callbackLogged = AtomicBoolean(false)
     private val mutationLogged = AtomicBoolean(false)
 
-    fun install(registration: LegacyHookRegistration, loadPackage: PackageParam): Boolean {
+    fun install(registration: Xposed82HookRegistration, loadPackage: PackageParam): Boolean {
         val classLoader = loadPackage.hostClassLoader
         if (classLoader == null) {
             RuntimeHotPathEvents.event(
@@ -43,14 +43,14 @@ internal object LegacyWechatDpiHooks {
     }
 
     private fun installRoute(
-        registration: LegacyHookRegistration,
+        registration: Xposed82HookRegistration,
         classLoader: ClassLoader,
         loadPackage: PackageParam
     ): Boolean {
         val dedicatedDpiConfigured =
             WechatDpiRoutePolicy.targetDpi(
                 loadPackage.packageName,
-                loadPackage.appInfo.uid?.div(100000) ?: 0,
+                loadPackage.appInfo.uid.div(100000) ?: 0,
             ) != null
         val viewportDensityOwner =
             WechatDpiRoutePolicy.viewportDensityOwner(loadPackage.packageName)
@@ -79,12 +79,12 @@ internal object LegacyWechatDpiHooks {
             registration,
             result,
             versionCode,
-            loadPackage.appInfo.uid?.div(100000) ?: 0
+            loadPackage.appInfo.uid.div(100000) ?: 0
         )
     }
 
     private fun installWechatDpiHook(
-        registration: LegacyHookRegistration,
+        registration: Xposed82HookRegistration,
         locatorResult: WechatDpiMethodLocator.Result,
         versionCode: Long,
         userId: Int,

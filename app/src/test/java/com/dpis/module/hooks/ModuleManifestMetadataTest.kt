@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
-class LegacyModuleManifestMetadataTest {
+class ModuleManifestMetadataTest {
     @Test
     @Throws(IOException::class)
     fun modernFlavorDeclaresSingleYukiEntryWithAutomaticReloadAndApi102Target() {
@@ -29,7 +29,7 @@ class LegacyModuleManifestMetadataTest {
             entry.contains("override fun onHook() = encase {") &&
                     entry.contains("loadZygote { runtime.onZygote() }")
         val oneRuntimeInstanceServesRegisteredEvents =
-            Regex("LegacyRuntime\\(\\)").findAll(entry).count() == 1 &&
+            Regex("Xposed82Runtime\\(\\)").findAll(entry).count() == 1 &&
                     Regex("runtime\\.").findAll(entry).count() >= 2
 
         assertEquals(1, Regex("@YukiHookXposed82Entry\\(").findAll(entry).count())

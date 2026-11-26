@@ -2,11 +2,11 @@ package com.dpis.module.runtime.lifecycle
 
 import com.dpis.module.BuildConfig
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import de.robv.android.xposed.XposedBridge
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal object LegacySelfActivation {
+internal object XposedSelfActivationInstaller {
     private const val APPLICATION_CLASS_NAME = "com.dpis.module.DpisApplication"
     private const val MARK_METHOD_NAME = "markXposedSelfLoaded"
     private const val LEGACY_CONSTRUCTOR_MARKER_FIELD_NAME =
@@ -17,7 +17,7 @@ internal object LegacySelfActivation {
         packageName: String?,
         classLoader: ClassLoader?,
         source: String?,
-        registration: () -> LegacyHookRegistration,
+        registration: () -> Xposed82HookRegistration,
     ) {
         if (BuildConfig.APPLICATION_ID != packageName || classLoader == null) return
         if (XposedSelfActivation.markIfSelfPackage(packageName, classLoader, source)) {
@@ -27,7 +27,7 @@ internal object LegacySelfActivation {
     }
 
     private fun installConstructorMarker(
-        registration: LegacyHookRegistration,
+        registration: Xposed82HookRegistration,
         classLoader: ClassLoader,
         source: String?
     ) {

@@ -10,7 +10,7 @@ import com.dpis.module.runtime.XSharedPreferencesAdapter
 import com.dpis.module.runtime.systemserver.PackageUidResolver
 
 /** Legacy-only owner of the classic Xposed preference compatibility boundary. */
-object LegacyConfigStoreFactory {
+object XSharedPreferencesConfigStoreFactory {
     fun createFontLibrary(): FontLibraryStore = FontLibraryStore(legacyPreferences(), null)
 
     fun create(): DpisConfigStore = DpisConfigStore(legacyPreferences(), currentUserId())

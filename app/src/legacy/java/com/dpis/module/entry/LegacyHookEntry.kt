@@ -9,7 +9,7 @@ import com.highcapable.yukihookapi.hook.xposed.YukiHookXposedModule
     generateModuleStatus = false,
 )
 object LegacyHookEntry : YukiHookXposedModule {
-    private val runtime by lazy { LegacyRuntime() }
+    private val runtime by lazy { Xposed82Runtime() }
 
     @Suppress("DEPRECATION")
     override fun onHook() = encase {

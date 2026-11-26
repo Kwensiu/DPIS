@@ -10,7 +10,7 @@ import java.lang.reflect.Member
  * Legacy once guards need a synchronous receipt so a failed zygote attempt can retry after fork.
  * Keep this native boundary until the public API reports registration success and failure.
  */
-internal class LegacyHookRegistration {
+internal class Xposed82HookRegistration {
     fun hook(
         member: Member?,
         before: ((MethodHookParam) -> Unit)? = null,

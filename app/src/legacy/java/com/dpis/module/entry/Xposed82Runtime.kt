@@ -9,39 +9,43 @@ import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.runtime.display.LegacyDisplayHooks
-import com.dpis.module.runtime.font.LegacyFieldRewriteHooks
-import com.dpis.module.runtime.font.LegacyTypefaceHooks
-import com.dpis.module.runtime.legacy.LegacyAppRoutes
-import com.dpis.module.runtime.legacy.LegacyConfigStoreFactory
-import com.dpis.module.runtime.legacy.LegacyHookLog.debug
-import com.dpis.module.runtime.legacy.LegacyHookLog.error
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
-import com.dpis.module.runtime.lifecycle.LegacySelfActivation
-import com.dpis.module.runtime.resources.LegacyResourceReadHooks
-import com.dpis.module.runtime.resources.LegacyResourceWriteHooks
+import com.dpis.module.runtime.display.DisplayHooks
+import com.dpis.module.runtime.font.FieldRewriteHooks
+import com.dpis.module.runtime.font.TypefaceHooks
+import com.dpis.module.runtime.legacy.WechatDpiRoute
+import com.dpis.module.runtime.legacy.XSharedPreferencesConfigStoreFactory
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
+import com.dpis.module.runtime.legacy.XposedHookLog.debug
+import com.dpis.module.runtime.legacy.XposedHookLog.error
+import com.dpis.module.runtime.lifecycle.XposedSelfActivationInstaller
+import com.dpis.module.runtime.resources.ResourceReadHooks
+import com.dpis.module.runtime.resources.ResourceWriteHooks
 import com.dpis.module.runtime.systemserver.HostProcess
-import com.dpis.module.runtime.systemserver.LegacySystemHooks
+import com.dpis.module.runtime.systemserver.SystemServerHooks
 import com.highcapable.yukihookapi.hook.param.PackageParam
 import de.robv.android.xposed.XposedBridge
 
-internal class LegacyRuntime {
+internal class Xposed82Runtime {
     fun onZygote() {
-        DpisLog.setLoggingEnabled(LegacyConfigStoreFactory.create().isGlobalLogEnabled())
+        DpisLog.setLoggingEnabled(
+            XSharedPreferencesConfigStoreFactory.create().isGlobalLogEnabled()
+        )
         debug("legacy initZygote")
-        installSystemHooks(LegacyHookRegistration())
+        installSystemHooks(Xposed82HookRegistration())
     }
 
     fun onPackageLoaded(param: PackageParam) {
-        val registration = LegacyHookRegistration()
+        val registration = Xposed82HookRegistration()
         val packageName: String = param.packageName
-        LegacySelfActivation.markIfSelfPackage(
+        XposedSelfActivationInstaller.markIfSelfPackage(
             packageName,
             param.hostClassLoader,
             "legacy-handle-load-package",
         ) { registration }
         if (HostProcess.isSystemServer(param.processName, packageName)) {
-            DpisLog.setLoggingEnabled(LegacyConfigStoreFactory.create().isGlobalLogEnabled())
+            DpisLog.setLoggingEnabled(
+                XSharedPreferencesConfigStoreFactory.create().isGlobalLogEnabled()
+            )
             debug(
                 ("legacy handleLoadPackage: package=" + packageName
                         + ", process=" + param.processName)
@@ -62,7 +66,7 @@ internal class LegacyRuntime {
             packageName,
             param.processName
         )
-        if (LegacyAppRoutes.handleLoadPackage(registration, param)) {
+        if (WechatDpiRoute.handleLoadPackage(registration, param)) {
             return
         }
         val snapshot: ConfigSnapshot = ConfigSnapshotLoader.fromStore(store)
@@ -116,13 +120,13 @@ internal class LegacyRuntime {
         val resourceHooksNeeded = plan.viewportEnabled
                 || (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))
         if (resourceHooksNeeded) {
-            LegacyResourceWriteHooks(registration).installResourcesImplHook(packageName, store)
-            LegacyResourceWriteHooks(registration).installResourcesManagerHook(
+            ResourceWriteHooks(registration).installResourcesImplHook(packageName, store)
+            ResourceWriteHooks(registration).installResourcesManagerHook(
                 packageName,
                 store
             )
             if (executionPlan.resourcesReadHooksEnabled) {
-                LegacyResourceReadHooks(registration).installResourcesReadHooks(
+                ResourceReadHooks(registration).installResourcesReadHooks(
                     packageName,
                     store,
                     executionPlan.resourcesReadPolicy,
@@ -138,11 +142,11 @@ internal class LegacyRuntime {
             )
         }
         if (plan.viewportEnabled) {
-            LegacyDisplayHooks(registration).installDisplayHooks(packageName, store)
-            LegacyDisplayHooks(registration).installWindowMetricsHook()
+            DisplayHooks(registration).installDisplayHooks(packageName, store)
+            DisplayHooks(registration).installWindowMetricsHook()
         }
         if (FontApplyMode.FIELD_REWRITE.equals(FontApplyMode.normalize(plan.targetFontMode))) {
-            LegacyFieldRewriteHooks(registration).installFontFieldRewriteHooks(
+            FieldRewriteHooks(registration).installFontFieldRewriteHooks(
                 packageName,
                 store
             )
@@ -151,9 +155,9 @@ internal class LegacyRuntime {
 
     private fun createLegacyStore(packageName: String?, processName: String?): DpisConfigStore {
         if (packageName != null && packageName.equals(processName)) {
-            return LegacyConfigStoreFactory.createMainProcess(packageName)
+            return XSharedPreferencesConfigStoreFactory.createMainProcess(packageName)
         }
-        return LegacyConfigStoreFactory.create(packageName)
+        return XSharedPreferencesConfigStoreFactory.create(packageName)
     }
 
     private fun shouldSuppressSecondaryProcessViewport(
@@ -163,9 +167,9 @@ internal class LegacyRuntime {
         return !(processName == null || processName.isBlank() || plan == null || plan.packageName == null || plan.packageName.isBlank()) && !processName.equals(plan.packageName) && !processName.startsWith(plan.packageName + ":") && plan.viewportEnabled
     }
 
-    private fun installSystemHooks(registration: LegacyHookRegistration) {
+    private fun installSystemHooks(registration: Xposed82HookRegistration) {
         try {
-            LegacySystemHooks.install(registration)
+            SystemServerHooks.install(registration)
             debug("legacy system_server hooks installed")
         } catch (throwable: Throwable) {
             error(
@@ -176,18 +180,18 @@ internal class LegacyRuntime {
     }
 
     private fun installTypefaceHooks(
-        registration: LegacyHookRegistration,
+        registration: Xposed82HookRegistration,
         packageName: String?,
         targetTypefaceId: String?,
         store: DpisConfigStore?
     ) {
         try {
-            LegacyTypefaceHooks.install(
+            TypefaceHooks.install(
                 registration,
                 packageName,
                 targetTypefaceId,
                 store,
-                LegacyConfigStoreFactory.createFontLibrary()
+                XSharedPreferencesConfigStoreFactory.createFontLibrary()
             )
         } catch (throwable: Throwable) {
             error(

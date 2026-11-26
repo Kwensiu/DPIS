@@ -2,14 +2,17 @@ package com.dpis.module.runtime.hyperos
 
 import com.dpis.module.config.PerAppDisplayConfigSource
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import java.lang.reflect.Modifier
 
-internal object LegacyRustProcessHooks {
+internal object RustProcessHooks {
     private const val RUST_PROCESS_IMPL = "android.os.RustProcessImpl"
     private const val START_RUST_PROCESS = "startRustProcess"
 
-    fun install(registration: LegacyHookRegistration, source: PerAppDisplayConfigSource?): Boolean {
+    fun install(
+        registration: Xposed82HookRegistration,
+        source: PerAppDisplayConfigSource?
+    ): Boolean {
         val clazz = resolveClass(RUST_PROCESS_IMPL)
         if (clazz == null) {
             DpisLog.i(

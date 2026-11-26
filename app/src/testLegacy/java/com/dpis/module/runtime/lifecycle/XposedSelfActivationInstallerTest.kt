@@ -7,12 +7,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class LegacySelfActivationTest {
+class XposedSelfActivationInstallerTest {
     @Test
     fun otherPackageDoesNotMarkCurrentAppProcessActivated() {
         DpisApplication.clearXposedSelfLoadedForTest()
 
-        LegacySelfActivation.markIfSelfPackage(
+        XposedSelfActivationInstaller.markIfSelfPackage(
             "com.example.target",
             javaClass.classLoader,
             "test",
@@ -24,7 +24,7 @@ class LegacySelfActivationTest {
     @Test
     fun selfPackageRouteKeepsConstructorHookWiring() {
         val source = SourceSmokeTestPaths.read(
-            "src/legacy/java/com/dpis/module/runtime/lifecycle/LegacySelfActivation.kt",
+            "src/legacy/java/com/dpis/module/runtime/lifecycle/XposedSelfActivationInstaller.kt",
         )
 
         // Reflection/Xposed constructor wiring cannot be executed by the JVM test harness.

@@ -7,14 +7,14 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.resources.hooks.ResourcesReadHooker
 import com.dpis.module.resources.projection.ResourceProjectionApplier
 import com.dpis.module.runtime.font.FontScaleOverride
-import com.dpis.module.runtime.legacy.LegacyHookLog.debug
-import com.dpis.module.runtime.legacy.LegacyHookLog.error
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
-import com.dpis.module.runtime.legacy.LegacyResourceHost
+import com.dpis.module.runtime.legacy.ResourceHost
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
+import com.dpis.module.runtime.legacy.XposedHookLog.debug
+import com.dpis.module.runtime.legacy.XposedHookLog.error
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal class LegacyResourceReadHooks(private val registration: LegacyHookRegistration) {
+internal class ResourceReadHooks(private val registration: Xposed82HookRegistration) {
     companion object {
         private val RESOURCES_READ_INSTALLED = AtomicBoolean(false)
         private val RESOURCES_READ_INTERNAL_UPDATE = ThreadLocal.withInitial { false }
@@ -46,11 +46,11 @@ internal class LegacyResourceReadHooks(private val registration: LegacyHookRegis
                     val result: Any? = param.result
                     if (result is Configuration) {
                         val activePackage: String? =
-                            LegacyResourceHost.resolvePackageName(
+                            ResourceHost.resolvePackageName(
                                 packageName
                             )
                         val activeStore: DpisConfigStore? =
-                            LegacyResourceHost.resolveStore(
+                            ResourceHost.resolveStore(
                                 activePackage,
                                 store
                             )
@@ -114,7 +114,7 @@ internal class LegacyResourceReadHooks(private val registration: LegacyHookRegis
                     try {
                         val config: Configuration? = thisObject.configuration
                         val activePackage: String? =
-                            LegacyResourceHost.resolvePackageName(
+                            ResourceHost.resolvePackageName(
                                 packageName
                             )
                         if (!policy.viewportHandlingEnabled) {
@@ -161,11 +161,11 @@ internal class LegacyResourceReadHooks(private val registration: LegacyHookRegis
                     try {
                         val config: Configuration? = result.configuration
                         val activePackage: String? =
-                            LegacyResourceHost.resolvePackageName(
+                            ResourceHost.resolvePackageName(
                                 packageName
                             )
                         val activeStore: DpisConfigStore? =
-                            LegacyResourceHost.resolveStore(
+                            ResourceHost.resolveStore(
                                 activePackage,
                                 store
                             )

@@ -4,13 +4,13 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.resources.hooks.ResourcesManagerHooker
-import com.dpis.module.runtime.legacy.LegacyHookLog.debug
-import com.dpis.module.runtime.legacy.LegacyHookLog.error
-import com.dpis.module.runtime.legacy.LegacyHookRegistration
+import com.dpis.module.runtime.legacy.Xposed82HookRegistration
+import com.dpis.module.runtime.legacy.XposedHookLog.debug
+import com.dpis.module.runtime.legacy.XposedHookLog.error
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal class LegacyResourceWriteHooks(private val registration: LegacyHookRegistration) {
+internal class ResourceWriteHooks(private val registration: Xposed82HookRegistration) {
     companion object {
         private val RESOURCES_IMPL_INSTALLED = AtomicBoolean(false)
         private val RESOURCES_MANAGER_INSTALLED = AtomicBoolean(false)

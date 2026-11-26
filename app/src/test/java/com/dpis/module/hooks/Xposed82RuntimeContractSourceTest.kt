@@ -4,11 +4,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Framework callbacks need wiring anchors; policy and projection behavior have callable tests. */
-class LegacyRuntimeContractSourceTest {
+class Xposed82RuntimeContractSourceTest {
     @Test
     fun resourcesImplCommitsStoredMetricsAfterFrameworkUpdate() {
         assertTrue(
-            read("runtime/resources/LegacyResourceWriteHooks.kt").contains(
+            read("runtime/resources/ResourceWriteHooks.kt").contains(
                 "ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(",
             )
         )
@@ -17,7 +17,7 @@ class LegacyRuntimeContractSourceTest {
     @Test
     fun resourcesReadFallbackUsesTheSharedProjectionPolicy() {
         assertTrue(
-            read("runtime/resources/LegacyResourceReadHooks.kt").contains(
+            read("runtime/resources/ResourceReadHooks.kt").contains(
                 "ResourcesReadHooker.applyConfigurationOverride(",
             )
         )
@@ -26,7 +26,7 @@ class LegacyRuntimeContractSourceTest {
     @Test
     fun displayCallbacksUseTheSharedDisplayMutation() {
         assertTrue(
-            read("runtime/display/LegacyDisplayHooks.kt").contains(
+            read("runtime/display/DisplayHooks.kt").contains(
                 "DisplayHookInstaller.applyDisplayMetrics(",
             )
         )
@@ -35,7 +35,7 @@ class LegacyRuntimeContractSourceTest {
     @Test
     fun fieldRewriteAvoidsDoubleScalingTextViewDelegation() {
         assertTrue(
-            read("runtime/font/LegacyFieldRewriteHooks.kt").contains(
+            read("runtime/font/FieldRewriteHooks.kt").contains(
                 "ForceTextSizeHookRuntime.isSpAlreadyCoveredByScaledDensity(",
             )
         )
@@ -44,7 +44,7 @@ class LegacyRuntimeContractSourceTest {
     @Test
     fun typefaceLoadingKeepsThePublishedFileFallback() {
         assertTrue(
-            read("runtime/font/LegacyTypefaceHooks.kt").contains(
+            read("runtime/font/TypefaceHooks.kt").contains(
                 "PublishedFontFileResolver.resolve(typefaceId)",
             )
         )
@@ -53,7 +53,7 @@ class LegacyRuntimeContractSourceTest {
     @Test
     fun rustProcessCallbacksUseTheSharedArgumentMutation() {
         assertTrue(
-            read("runtime/hyperos/LegacyRustProcessHooks.kt").contains(
+            read("runtime/hyperos/RustProcessHooks.kt").contains(
                 "HyperOsRustProcessHookInstaller.applyEnvironmentArgsForLegacy(",
             )
         )
@@ -62,7 +62,7 @@ class LegacyRuntimeContractSourceTest {
     @Test
     fun wechatRouteUsesTheSharedMethodLocator() {
         assertTrue(
-            read("wechat/LegacyWechatDpiHooks.kt").contains(
+            read("wechat/WechatDpiHooks.kt").contains(
                 "WechatDpiMethodLocator.locate(",
             )
         )
