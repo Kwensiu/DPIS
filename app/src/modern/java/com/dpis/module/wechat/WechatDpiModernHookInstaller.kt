@@ -14,8 +14,8 @@ import com.dpis.module.quirks.WechatDpiPropertyBridge
 import com.dpis.module.quirks.WechatDpiRoutePolicy
 import com.dpis.module.quirks.WechatDpiRoutes
 import com.dpis.module.quirks.WechatDpiRuntime
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
+import com.dpis.module.runtime.hooks.HookBackend
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -32,7 +32,7 @@ internal object WechatDpiModernHookInstaller {
 
     @JvmStatic
     fun install(
-        xposed: XposedInterface?,
+        xposed: HookBackend?,
         classLoader: ClassLoader?,
         applicationInfo: ApplicationInfo?,
         packageName: String?,
@@ -157,7 +157,7 @@ internal object WechatDpiModernHookInstaller {
     }
 
     private fun installDensityHooks(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         locator: WechatDpiMethodLocator.Result,
         versionCode: Long,
         phase: WechatDpiInstallPhase,
@@ -167,12 +167,12 @@ internal object WechatDpiModernHookInstaller {
         val classes = markUnhookedClasses(methods)
         if (classes.isEmpty()) return true
         return try {
-            val capabilities = ModernApiCapabilitiesResolver.fromXposed(xposed)
+            val capabilities = HookCapabilitiesResolver.fromBackend(xposed)
             var installed = 0
             methods.filter { it.declaringClass in classes }.forEach { method ->
                 method.isAccessible = true
                 capabilities.applyStableHookId(
-                    xposed.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    xposed.hook(method).setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                     "$HOOK_ID_DENSITY_PREFIX${method.declaringClass.name}_${method.name}",
                 ).intercept { chain ->
                     val result = chain.proceed()
@@ -262,7 +262,7 @@ internal object WechatDpiModernHookInstaller {
     }
 
     private fun logWechatDpiCallback(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         method: Method,
         result: Any?,
         phase: WechatDpiInstallPhase,
@@ -293,7 +293,7 @@ internal object WechatDpiModernHookInstaller {
     }
 
     private fun applyWechatDpi(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         metrics: DisplayMetrics,
         methodName: String,
         phase: WechatDpiInstallPhase,

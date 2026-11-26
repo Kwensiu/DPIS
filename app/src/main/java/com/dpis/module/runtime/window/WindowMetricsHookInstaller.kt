@@ -4,19 +4,18 @@ import android.graphics.Rect
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.ProcessScopedInstallGate
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
+import com.dpis.module.runtime.hooks.HookBackend.Hooker
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
 import com.dpis.module.viewport.ViewportConsistencyDiagnostics
 import com.dpis.module.viewport.ViewportSourceSnapshot
-import com.dpis.module.viewport.policy.ViewportProjectionDecision
 import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.policy.ViewportProjectionDecision
 import com.dpis.module.viewport.window.WindowBoundsState
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedInterface.HookBuilder
-import io.github.libxposed.api.XposedInterface.Hooker
 import java.lang.reflect.Method
 import kotlin.concurrent.Volatile
 
@@ -36,7 +35,7 @@ object WindowMetricsHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
-    fun install(xposed: XposedInterface, packageName: String?) {
+    fun install(xposed: HookBackend, packageName: String?) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return
         }
@@ -52,12 +51,12 @@ object WindowMetricsHookInstaller {
             )
             val getBoundsMethod: Method = windowMetricsClass.getDeclaredMethod("getBounds")
             // 102 can replace this hook in place; 101 just ignores the hint.
-            ModernApiCapabilitiesResolver.fromXposed(xposed).applyStableHookId<HookBuilder>(
+            HookCapabilitiesResolver.fromBackend(xposed).applyStableHookId<HookBuilder>(
                 xposed.hook(getBoundsMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 HOOK_ID_WINDOW_METRICS_GET_BOUNDS,
-            ).intercept(Hooker { chain: XposedInterface.Chain? ->
-                val result = chain!!.proceed()
+            ).intercept(Hooker { chain: HookBackend.Chain ->
+                val result = chain.proceed()
                 if (result !is Rect) {
                     return@Hooker result
                 }

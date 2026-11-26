@@ -53,7 +53,6 @@ and reuses it for the ownership gates. This reduces repeated marker parsing
 without caching a scope decision across configuration, window, inset, or
 fullscreen changes. Font-scale and metrics reuse rules remain separate.
 
-
 ### 2026-11-03 Display-scoped inset callback keeps one rectangle
 
 A device capture of a viewport-on QQ session showed the display at
@@ -88,7 +87,6 @@ classification and the mutation that followed it in one record.
 Status: JVM verified with `ResourcesImplRouteScenarioTest`; device A/B
 pending.
 
-
 ### 2026-11-03 Transient configuration needs two agreeing signals
 
 `ConfigurationTransientPolicy` (moved to `viewport/policy/`) replaces the
@@ -105,7 +103,6 @@ tablet therefore keep their route. The rule is JVM-tested per boundary in
 `ConfigurationTransientPolicyTest`, and `ResourcesImpl` now records
 `reason=transient_configuration` instead of returning silently.
 
-
 ### 2026-11-03 Inconclusive actual bounds do not veto the detector chain
 
 `WindowScopeResolver` used to return `UNKNOWN` when actual bounds proved
@@ -115,7 +112,6 @@ ROMs whose `ActivityWindowInfo` bounds were transient. Only conclusive
 actual-bounds evidence may short-circuit now; an inconclusive value falls
 through to the ordered vendor and configuration detectors. `RelativeViewport`
 no longer drops the environment on `UNKNOWN`.
-
 
 ### 2026-10-30 Window evidence follow-up
 
@@ -154,8 +150,6 @@ local marker, virtual-display, projection, resolver, and Resources font state.
 The direct Resources configuration path also validates cached viewport records
 against the current orientation before applying them.
 
-
-
 ### 2026-10-30 Unified process runtime snapshot
 
 Status: first migration wave implemented; full route performance A/B remains pending.
@@ -175,8 +169,6 @@ while system font configuration and app-process font metrics may have separate
 owners. This is an architectural migration only; existing marker checks remain
 at result boundaries until each consumer is migrated.
 
-
-
 ### 2026-10-30 Resources consumers read unified ownership snapshot
 
 Status: JVM verified; device performance A/B remains pending.
@@ -194,7 +186,6 @@ process route. This is the first Resources adapter migration; resolver and
 marker cleanup at `ResourcesImpl`, `ResourcesManager`, Display, and Window
 boundaries remains a later wave.
 
-
 ### 2026-10-30 Snapshot ownership cleanup
 
 Status: JVM verified; device performance A/B remains pending.
@@ -206,7 +197,6 @@ fallback without adding another cache. Configuration writes in Resources read,
 ResourcesImpl, and ResourcesManager use the same `appProcessOwnsViewport`
 adapter, so a backing-store change cannot disagree with an already-published
 process route.
-
 
 Status: JVM verified; device performance A/B remains pending.
 
@@ -225,7 +215,6 @@ marker-based fallback. The next migration should remove duplicate fallback
 checks only after runtime evidence confirms snapshot publication precedes every
 callback boundary.
 
-
 Status: JVM verified; the device is online and the optimized APK is installed;
 post-change channel-page performance comparison remains pending.
 
@@ -240,7 +229,6 @@ retaining the font route.
 The previous fixed QQ compat sample remains the evidence motivating this change:
 `394` Buffer Stuffing, `36` App Deadline Missed, and `48` late finishes in a
 30-second sample. A post-change device comparison has not yet been collected.
-
 
 ### 2026-10-29 App-process route snapshot for hot reads
 
@@ -266,7 +254,6 @@ so subsequent reads repeatedly re-entered the route. The fix now remembers the
 projected Configuration and DisplayMetrics for the same Resources scope. The
 optimized APK is installed; a post-fix channel-page trace is still pending.
 
-
 ### 2026-11-11 Viewport runtime audit and shadow evidence
 
 Status: JVM verified; device A/B remains pending.
@@ -274,7 +261,6 @@ Status: JVM verified; device A/B remains pending.
 `ViewportRuntimeAudit` now provides one semantic classifier for app-process projection and system-server marker publication. During an active diagnostic capture, app `Configuration`/`DisplayMetrics` writes and stable reuse decisions carry the route generation, owner, scope, source/input fingerprint, shadow target, actual result, and write flag. `RelativeViewport` reports the same evidence at the system marker boundary, including whether a result is display- or window-scoped. Stable repeated decisions remain aggregate counters, while only the first effective transition or first system-result consumption emits a `viewport_effect` event. That event includes start/end epoch time, `durationUs`, owner/actor, scope, source, shadow expected result, and actual result. Repeated identical writes stay aggregate-only so diagnostics do not create a new per-getter I/O path. Compounded projection, missing projection, shadow mismatch, app writes under confirmed system ownership, and window results publishing a display baseline are classified as audit violations. Confirmed `SYSTEM_SERVER` ownership now fails closed when no system result is available; unresolved ownership retains the existing fallback. No audit state is created outside an active capture.
 
 This is observability and semantic evidence only: it does not change system/compat route selection or claim a QQ performance fix. A device capture still needs to compare the audit evidence with system-server window/display snapshots and app Resources/WindowMetrics observations.
-
 
 ### 2026-10-30 Window/display consumer boundary
 
@@ -295,7 +281,6 @@ visual correctness, fullscreen transition stability, and QQ crash absence.
 Runtime transport events remain unavailable when `runtime-events.jsonl` is
 empty; that file must not be used as negative evidence.
 
-
 ### 2026-10-30 Generation-scoped resolution cache
 
 Diagnostic 25 showed that transient tiny configurations were observed but no
@@ -310,7 +295,6 @@ not create a new generation merely because a new result object was imported.
 
 Verification: full Modern/Legacy debug unit tests and both Debug APK builds
 passed. Device validation of startup latency remains pending.
-
 
 ### 2026-11-01 Resources metrics ownership before reuse
 
@@ -331,7 +315,6 @@ Verification: focused Modern Resources reuse tests passed. A new device run is
 still required to confirm that QQ no longer shows `650dpi`, `1080x2208`, or a
 visible white reload during the window/fullscreen transition.
 
-
 ### 2026-11-01 Stale launch marker rejection
 
 Diagnostic 20 showed a persisted system-server marker being treated as already
@@ -342,7 +325,6 @@ rejects a complete marker whose result dp and density cannot reproduce the
 callback pixels within a small rounding tolerance. That stale marker no longer
 gets copied into `LaunchActivityItem` and cannot trigger the first wrong
 configuration dispatch.
-
 
 ### 2026-11-01 Window return-transition ownership
 
@@ -360,7 +342,6 @@ configuration matching the real window shape remains window-scoped. The
 retained window is still kept for transition confirmation and is not cleared
 early. Focused Modern tests pass; device verification is still required.
 
-
 ### 2026-11-01 Window launch mutation disabled
 
 Diagnostic 1144 showed that the current Activity override-only launch policy
@@ -374,7 +355,6 @@ ownership remain unchanged. This is intended to avoid a DPIS-induced Activity
 Configuration dispatch during window entry/resize. Device validation is
 required because diagnostic 1144 has no explicit lifecycle or frame trace.
 
-
 ### 2026-11-03: system-property reflection handle reuse
 
 The viewport target-spec and runtime-marker readers now resolve the reflective
@@ -383,7 +363,6 @@ method for each read. Property values are not cached, so cross-process marker
 changes remain visible; this only removes repeated class/method lookup from the
 Resources slow path.
 
-
 ### 2026-11-03: system-owned display fast path
 
 When a Resources metrics callback already has a valid display-scoped
@@ -391,3 +370,17 @@ system_server marker, the app-process route reuses the published density and
 viewport result instead of resolving the target properties again. Window and
 inset-scoped callbacks continue through the local resolver because their
 geometry may differ from the display result.
+
+## 2026-11-24 COMPAT source-drift experiment boundary
+
+A structural candidate was tested against the existing ResourcesMetricsReadReuse cache. The cache
+already exposes allowSourceDrift, but the flag was unused; the candidate enabled it only for Modern
+COMPAT so the same confirmed scope/configuration could reuse the projection after QQ rewrote source
+Metrics back to 392/441. Focused cache tests passed, but device cold-mini did not expose a stable
+FlexibleTaskCaptionView with the candidate. The candidate and its test were reverted.
+
+After reverting, a fresh Modern APK build/install also failed the same cold-mini runner check, so
+this device sequence is currently path/state unstable and does not prove the candidate alone caused
+the failure. No source-drift optimization is retained. Modern remains unresolved; the next
+validation must first restore a stable repeated cold-mini baseline, then test any post-scope cache
+reuse against cold-mini, resize, and restore.

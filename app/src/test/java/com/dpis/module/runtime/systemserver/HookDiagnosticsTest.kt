@@ -3,8 +3,6 @@ package com.dpis.module.runtime.systemserver
 import android.content.res.Configuration
 import android.os.Binder
 import android.os.IBinder
-import com.dpis.module.runtime.systemserver.selection.ConfiguredPackage
-import com.dpis.module.runtime.systemserver.selection.PackageNames
 import com.dpis.module.runtime.webapk.WebApkCarrierResolver
 import org.junit.Assert.assertEquals
 import org.junit.Test

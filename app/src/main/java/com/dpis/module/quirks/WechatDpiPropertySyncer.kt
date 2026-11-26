@@ -3,7 +3,7 @@ package com.dpis.module.quirks
 import android.os.Process
 import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import com.dpis.module.runtime.transport.RootCommandRunner
 
 object WechatDpiPropertySyncer {

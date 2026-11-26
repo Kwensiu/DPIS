@@ -2,11 +2,21 @@ package com.dpis.module.viewport.runtime
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import com.dpis.module.resources.model.ConfigurationDensityPolicy
+import com.dpis.module.resources.model.MetricsDensityPolicy
+import com.dpis.module.resources.model.MetricsPixelPolicy
+import com.dpis.module.resources.model.ResourceProjectionDecision
+import com.dpis.module.resources.model.ResourceProjectionScope
+import com.dpis.module.resources.model.ResourceProjectionTarget
+import com.dpis.module.resources.model.ResourceSourceBaseline
+import com.dpis.module.resources.projection.ResourceProjectionApplier
+import com.dpis.module.resources.state.ResourceProjectionRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,7 +36,6 @@ class ResourceProjectionDecisionTest {
             metricsDensityDpi = 400,
             widthPx = 1080,
             heightPx = 2400,
-            scope = ResourceProjectionScope.DISPLAY,
         )
         val decision = ResourceProjectionDecision(
             generation = 3L,
@@ -52,11 +61,11 @@ class ResourceProjectionDecisionTest {
             density = 2.5f
         }
 
-        assertTrue(decision.applyConfiguration(configuration))
+        assertTrue(ResourceProjectionApplier.applyConfiguration(decision, configuration))
         assertEquals(428, configuration.screenWidthDp)
         assertEquals(875, configuration.screenHeightDp)
         assertEquals(480, configuration.densityDpi)
-        assertTrue(decision.applyMetrics(metrics, fontScale = 1.1f))
+        assertTrue(ResourceProjectionApplier.applyMetrics(decision, metrics, fontScale = 1.1f))
         assertEquals(404, metrics.densityDpi)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2208, metrics.heightPixels)
@@ -73,7 +82,6 @@ class ResourceProjectionDecisionTest {
             metricsDensityDpi = 436,
             widthPx = 1080,
             heightPx = 1920,
-            scope = ResourceProjectionScope.WINDOW,
         )
         val decision = ResourceProjectionDecision(
             generation = 4L,
@@ -94,41 +102,35 @@ class ResourceProjectionDecisionTest {
             scaledDensity = density
         }
 
-        assertTrue(decision.applyMetrics(metrics, fontScale = 1f))
+        assertTrue(ResourceProjectionApplier.applyMetrics(decision, metrics, fontScale = 1f))
         assertEquals(436, metrics.densityDpi)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(1920, metrics.heightPixels)
-        assertFalse(decision.applyMetrics(metrics, fontScale = 1f))
+        assertFalse(ResourceProjectionApplier.applyMetrics(decision, metrics, fontScale = 1f))
     }
 
     @Test
-    fun unknownBaselineUpgradesWhenTheResourceScopeBecomesKnown() {
+    fun repeatedBindingKeepsOriginalSourceWhenScopeBecomesKnown() {
         val identity = Any()
         val packageName = "com.example.app"
-        val configuration = configuration(360, 800, 480)
-        val metrics = metrics(1080, 2400, 480)
-
-        ResourceProjectionRegistry.bind(
-            identity,
-            packageName,
-            9L,
-            configuration,
-            metrics,
-            ResourceProjectionScope.UNKNOWN,
+        val baseline = ResourceProjectionRegistry.bind(
+            identity, packageName, 9L,
+            configuration(360, 800, 480), metrics(1080, 2400, 480),
         )
-        ResourceProjectionRegistry.bind(
-            identity,
-            packageName,
-            9L,
-            configuration,
-            metrics,
-            ResourceProjectionScope.WINDOW,
+        assertNotNull(baseline)
+
+        val transition = ResourceProjectionRegistry.observeScope(
+            identity, packageName, 9L, ResourceProjectionScope.WINDOW, confirmed = true,
+        )
+        assertTrue(transition.accepted)
+        val repeated = ResourceProjectionRegistry.bind(
+            identity, packageName, 9L,
+            configuration(400, 900, 480), metrics(1200, 2700, 480),
         )
 
-        assertEquals(
-            ResourceProjectionScope.WINDOW,
-            ResourceProjectionRegistry.baselineFor(identity, packageName, 9L)?.scope,
-        )
+        assertSame(baseline, repeated)
+        assertSame(baseline, ResourceProjectionRegistry.baselineFor(identity, packageName, 9L))
+        assertEquals(ResourceSourceBaseline(360, 800, 360, 480, 480, 1080, 2400), repeated)
     }
 
     @Test
@@ -142,7 +144,6 @@ class ResourceProjectionDecisionTest {
             9L,
             configuration(360, 800, 480),
             metrics(1080, 2400, 480),
-            ResourceProjectionScope.DISPLAY,
         )
         ResourceProjectionRegistry.bind(
             second,
@@ -150,7 +151,6 @@ class ResourceProjectionDecisionTest {
             9L,
             configuration(420, 900, 400),
             metrics(1260, 2700, 400),
-            ResourceProjectionScope.WINDOW,
         )
 
         assertEquals(360, ResourceProjectionRegistry.baselineFor(first, "com.example.app", 9L)?.widthDp)
@@ -167,13 +167,13 @@ class ResourceProjectionDecisionTest {
         assertNotNull(
             ResourceProjectionRegistry.bind(
                 first, "com.example.app", 9L, firstConfiguration,
-                metrics(1080, 2400, 400), ResourceProjectionScope.DISPLAY,
+                metrics(1080, 2400, 400),
             ),
         )
         assertNotNull(
             ResourceProjectionRegistry.bind(
                 second, "com.example.app", 9L, secondConfiguration,
-                metrics(1260, 2700, 400), ResourceProjectionScope.WINDOW,
+                metrics(1260, 2700, 400),
             ),
         )
         assertEquals(
@@ -216,7 +216,6 @@ class ResourceProjectionDecisionTest {
                 generation,
                 sourceConfiguration,
                 sourceMetrics,
-                ResourceProjectionScope.DISPLAY,
             ),
         )
         ResourceProjectionRegistry.observeScope(
@@ -240,7 +239,14 @@ class ResourceProjectionDecisionTest {
                 MetricsPixelPolicy.DISPLAY,
             ),
         )
-        assertNotNull(ResourceProjectionRegistry.decisionForResource(identity, packageName, generation))
+        assertNotNull(
+            ResourceProjectionRegistry.decisionForResource(
+                identity,
+                identity,
+                packageName,
+                generation
+            )
+        )
 
         val refused = ResourceProjectionRegistry.observeScope(
             identity,
@@ -259,7 +265,14 @@ class ResourceProjectionDecisionTest {
                 refused,
             ),
         )
-        assertNull(ResourceProjectionRegistry.decisionForResource(identity, packageName, generation))
+        assertNull(
+            ResourceProjectionRegistry.decisionForResource(
+                identity,
+                identity,
+                packageName,
+                generation
+            )
+        )
     }
 
     @Test
@@ -270,7 +283,6 @@ class ResourceProjectionDecisionTest {
             1L,
             configuration(4931, 10050, 480),
             metrics(1080, 2208, 480),
-            ResourceProjectionScope.DISPLAY,
         )
 
         assertNull(rejected)

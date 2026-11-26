@@ -2,6 +2,7 @@ package com.dpis.module.diagnostics
 
 import android.os.Process
 import android.os.Trace
+import com.dpis.module.diagnostics.DensityWriteTrace.reportGate
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -14,11 +15,11 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * Why this exists: the QQ 2026-11-09 captures show `metrics` holding 340 and 436 while the
  * override record's own target is 404, and a counter-only capture cannot say which writer put
- * them there. `applyScaledDensityIfChanged`, `ResourcesImplOverrideEngine`,
- * `DisplayHookInstaller`, `ResourcesMetricsRead.applyFontOnly` and the metrics reuse cache all
+ * them there. `applyScaledDensityIfChanged`, `ResourceProjectionCoordinator`,
+ * `DisplayHookInstaller`, `ResourcesReadFallback.applyFontOnly` and the metrics reuse cache all
  * touch the same field, and nothing in the trace distinguishes them.
  *
- * Cost discipline, copied from `ResourcesReadHookInstaller.beginPerfettoRouteSection`: emit
+ * Cost discipline, copied from `ResourcesReadHooker.beginPerfettoRouteSection`: emit
  * nothing unless a capture is running, stay off non-main threads, and sample by stride. The
  * slice label is built only after those checks pass, because an unsampled call must not
  * allocate.

@@ -8,14 +8,15 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
+import com.dpis.module.resources.hooks.ResourcesReadHooker
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.RelativeViewportOwnership
+import com.dpis.module.viewport.ResourcesConfigurationReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
-import com.dpis.module.viewport.ResourcesConfigurationReadReuse
 import com.dpis.module.viewport.ViewportModePolicy
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportResolvedTarget
@@ -60,7 +61,7 @@ internal object ResourcesConfigurationRead {
                 && FontScaleOverride.applyToConfiguration(config, fontScale)
         if (!viewportHandlingEnabled) {
             if (fontScaleApplied) {
-                ResourcesReadHookInstaller.logIfChanged(
+                ResourcesReadHooker.logIfChanged(
                     packageName + ":" + sourceTag + ":font-only",
                     ("DPIS_FONT " + sourceTag + " override: package=" + packageName
                             + ", fontScale "
@@ -89,7 +90,7 @@ internal object ResourcesConfigurationRead {
                 policy,
             )
         ) {
-            ResourcesReadHookInstaller.recordConfigurationSkip(
+            ResourcesReadHooker.recordConfigurationSkip(
                 packageName,
                 "stable_configuration_reused",
                 "source=" + sourceTag + ", reason=stable_configuration_reused",
@@ -105,7 +106,7 @@ internal object ResourcesConfigurationRead {
             )
             && RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, policy, config)
         ) {
-            ResourcesReadHookInstaller.retainPublishedDisplay(
+            ResourcesReadHooker.retainPublishedDisplay(
                 store,
                 packageName,
                 config,
@@ -113,13 +114,13 @@ internal object ResourcesConfigurationRead {
                 sourceTag,
                 "config",
             )
-            ResourcesReadHookInstaller.recordConfigurationSkip(
+            ResourcesReadHooker.recordConfigurationSkip(
                 packageName,
                 "system_server_owns_relative_viewport",
                 "source=" + sourceTag + ", reason=system_server_owns_relative_viewport",
             )
             if (fontScaleApplied) {
-                ResourcesReadHookInstaller.logIfChanged(
+                ResourcesReadHooker.logIfChanged(
                     packageName + ":" + sourceTag + ":font-only",
                     ("DPIS_FONT " + sourceTag + " override: package=" + packageName
                             + ", fontScale " + fontScale.original + " -> " + config.fontScale),
@@ -128,7 +129,7 @@ internal object ResourcesConfigurationRead {
             return
         }
         if (!ViewportConfigurationScope.isValidDisplayConfiguration(config)) {
-            ResourcesReadHookInstaller.logIfChanged(
+            ResourcesReadHooker.logIfChanged(
                 packageName + ":" + sourceTag + ":invalid-config",
                 ("DPIS_VIEWPORT " + sourceTag + " skip: invalid display configuration"
                         + ", widthDp=" + config.screenWidthDp
@@ -175,7 +176,10 @@ internal object ResourcesConfigurationRead {
         val targetViewportWidth = if (
             windowScoped && ViewportApplyMode.COMPAT == ViewportApplyMode.normalize(configurationMode)
         ) {
-            AppProcessDensityProjection.settledTargetFor(packageName, generation)?.smallestWidthDp
+            com.dpis.module.resources.state.SettledResourceState.settledTargetFor(
+                packageName,
+                generation
+            )?.smallestWidthDp
                 ?: resolvedTargetViewportWidth
         } else {
             resolvedTargetViewportWidth
@@ -206,7 +210,7 @@ internal object ResourcesConfigurationRead {
                 // only trustworthy window geometry; do not derive from a
                 // display target that may belong to another resource scope.
                 if (fontScaleApplied) {
-                    ResourcesReadHookInstaller.logIfChanged(
+                    ResourcesReadHooker.logIfChanged(
                         packageName + ":" + sourceTag + ":window-borrow-font-only",
                         ("DPIS_FONT " + sourceTag + " window borrow: package=" + packageName
                                 + ", fontScale "
@@ -238,7 +242,7 @@ internal object ResourcesConfigurationRead {
         }
         if (result == null) {
             if (fontScaleApplied) {
-                ResourcesReadHookInstaller.logIfChanged(
+                ResourcesReadHooker.logIfChanged(
                     packageName + ":" + sourceTag + ":font-only",
                     ("DPIS_FONT " + sourceTag + " override: package=" + packageName
                             + ", fontScale "
@@ -330,11 +334,11 @@ internal object ResourcesConfigurationRead {
                         + ", smallestWidthDp=" + config.smallestScreenWidthDp
                         + ", densityDpi=" + originalDensityDpi + "->" + config.densityDpi
                         + ", fontScale=" + fontScale.original + "->" + config.fontScale)
-                if (ResourcesReadHookInstaller.logIfChanged(
+                if (ResourcesReadHooker.logIfChanged(
                         packageName + ":" + sourceTag + ":stable-target",
                         ("DPIS_VIEWPORT " + sourceTag + " stable target: package=" + packageName
                                 + ", targetViewportWidthDp="
-                                + ResourcesReadHookInstaller.describeNullable(targetViewportWidth)
+                                + ResourcesReadHooker.describeNullable(targetViewportWidth)
                                 + ", widthDp="
                                 + config.screenWidthDp
                                 + ", heightDp=" + config.screenHeightDp
@@ -381,23 +385,23 @@ internal object ResourcesConfigurationRead {
                 + ", mode=" + (if (applyToConfiguration) "config" else "metrics")
                 + ", scope=" + (if (windowScoped) "window" else "display")
                 + ", targetViewportWidthDp="
-                + ResourcesReadHookInstaller.describeNullable(targetViewportWidth)
+                + ResourcesReadHooker.describeNullable(targetViewportWidth)
                 + ", widthDp=" + originalWidthDp + "->" + config.screenWidthDp
                 + ", heightDp=" + originalHeightDp + "->" + config.screenHeightDp
                 + ", smallestWidthDp=" + originalSmallestWidthDp + "->"
                 + config.smallestScreenWidthDp
                 + ", densityDpi=" + originalDensityDpi + "->" + config.densityDpi
                 + ", fontScale=" + fontScale.original + "->" + config.fontScale)
-        if (ResourcesReadHookInstaller.logIfChanged(
+        if (ResourcesReadHooker.logIfChanged(
                 packageName + ":" + sourceTag,
                 ("DPIS_VIEWPORT " + sourceTag + " override: package=" + packageName
                         + ", targetViewportWidthDp="
-                        + ResourcesReadHookInstaller.describeNullable(targetViewportWidth)
+                        + ResourcesReadHooker.describeNullable(targetViewportWidth)
                         + ", scope=" + (if (windowScoped) "window" else "display")
                         + ", mode="
                         + (if (applyToConfiguration) "config" else "metrics")
-                        + ", target=" + ResourcesReadHookInstaller.describeViewportResult(result)
-                        + ", actual=" + ResourcesReadHookInstaller.describeConfiguration(config)
+                        + ", target=" + ResourcesReadHooker.describeViewportResult(result)
+                        + ", actual=" + ResourcesReadHooker.describeConfiguration(config)
                         + ", widthDp " + originalWidthDp
                         + " -> " + config.screenWidthDp
                         + ", heightDp " + originalHeightDp + " -> " + config.screenHeightDp
@@ -475,7 +479,7 @@ internal object ResourcesConfigurationRead {
         ) {
             return
         }
-        ResourcesReadHookInstaller.logIfChanged(
+        ResourcesReadHooker.logIfChanged(
             packageName + ":" + sourceTag + ":legacy-auto-fallback",
             ("DPIS_VIEWPORT legacy auto fallback success: package=" + packageName
                     + ", source=" + sourceTag

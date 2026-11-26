@@ -55,7 +55,6 @@ The marker stream reader is injected through `ExportBuilder.MarkerStreamReader`
 like the existing log readers, so the rule is covered on the JVM without a
 device or an Android `Context`.
 
-
 ### Feedback Diagnostic Runtime Timeline
 
 Status: active first pass.
@@ -205,3 +204,14 @@ correlated. The collector now creates a session-specific event file, publishes
 the marker, and removes marker/property state only when they still belong to its
 session. This remains diagnostic tooling behavior; it does not change viewport
 ownership or mutation policy.
+
+## 2026-11-24 Debug automation component boundary
+
+After an OPPO PJZ110 reboot, the device PackageManager stopped resolving
+DiagnosticAutomationActivity even though the local Modern APK, pulled device base.apk, and merged
+binary manifest all contained the Activity and its class. The marker receiver remained resolvable.
+Full uninstall/reinstall, Modern/Legacy comparison, an explicit debug action intent-filter, and root
+component-enable attempts did not restore Activity launch; both flavors showed the same device-side
+failure. The device was left with the Modern APK installed. This is a
+diagnostic-entry/PackageManager blocker, not evidence about viewport behavior; no Modern performance
+conclusion is drawn from the failed post-reboot runs.

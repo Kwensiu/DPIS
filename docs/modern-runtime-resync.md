@@ -18,9 +18,90 @@
 
 ## 1. Current Architecture Baseline
 
+### API 102 Yuki entry migration (debug build and partial device evidence)
+
+ModernHookEntry requests min/target API102 and AUTO reload, registers official Yuki framework
+lifecycle callbacks in onInit, and delegates to ModernRuntime/RuntimeCoordinator. ModuleMain and
+API101 fallback are removed; shared installers consume framework-neutral
+HookBackend/HookCapabilities. ModernRuntime converts lifecycle events while shared runtime/planning
+owns configuration, pure install selection, execution and package-ready supplements;
+ModernReloadSession owns saved-state conversion and old-handle handoff.
+
+The synchronous HookBackend contract returns a handle only after framework registration succeeds.
+YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
+returned handle cannot satisfy installed/once/retry semantics, even after a real PackageParam
+exists. Therefore current handle-based Modern registrations use one minimal native API102 backend.
+Stable IDs, arbitrary numeric priority, early module/package installation without a real context and
+old-generation handle adoption are additional public gaps. Yuki owns generated entry, event dispatch
+and AUTO lifecycle; full registration ownership remains blocked by these upstream capabilities. No
+internal bridge, constructed PackageParam, cross-package context cache, delayed registration or
+second framework session is used. Remove this boundary only when public APIs preserve receipt,
+timing, identity, priority and replacement contracts.
+
+Reload must reconcile old system-server stable IDs before cleanup; only a completed install marks
+the coordinator installed. Yuki AUTO freezes previous managed callbacks but does not promise to
+unhook every unmatched native frame. Do not claim complete handle removal or complete Yuki
+registration ownership from AUTO alone. Resource calculations, stored mMetrics writes, route
+ownership and fallback gates remain the existing product contract. Final suite, APK and device
+evidence are recorded separately from source implementation.
+
+Device observation on 2026-11-26, Android 17 / LSPosed 2.2.1 API 102: the final local Modern APK
+(SHA-256 `bc8ede880fac58d49a6c11a2e8b959b3387a322d89a1b53b5a6430bc9bee0e1e`) matched the installed
+base APK. The final Legacy APK also matched its installed pull
+(`5312d947b1a5ddda45207536bbb604b4cff6a2ad7821c7d09ec58e4d696a9d60`). Both packaged flavors contain
+exactly one generated entry and no ModuleMain; Modern metadata is min/target 102, AUTO true, scope
+system. The complete debug suite passed 4,543 tests without failures or skips (2,268 Modern, 2,275
+Legacy), and both Debug APK builds plus metadata audit passed. A clean final Modern launch reached
+QQ `onPackageReady` and `package ready`; temporary QQ configuration was removed and semantic XML
+comparison found zero changed pre-run keys and zero remaining QQ keys.
+
+With a temporary QQ 110% COMPAT target, the new entry reached module/package lifecycle and installed
+ResourcesManager/ResourcesImpl/Resources read hooks. An actual ResourcesImpl callback projected
+360dp to 396dp, kept configuration density 480, and wrote target metrics density 436; subsequent
+DISPLAY generation-1 reads hit the recorded decision. Reinstalling the identical APK preserved QQ
+main PID 29612 and logged hot-reload begin, 19 old handles processed, replay and end for
+main/MSF/qzone. This proves observed reload completion, not absence of every unmatched frame or
+duplicate callback. Already-running hosts from the pre-Yuki entry reported an unsupported
+handoff-state schema; the first migration requires a host restart.
+
+The automated cold-mini runner timed out waiting for workload_started before executing its mini
+gesture, so there is no valid marker-backed scenario or performance result. A later isolated
+90-second session identified the dispatch boundary: ColorOS marked the diagnostic process
+DEFER_BY_OPLUS / FROZEN, including an URGENT foreground broadcast. Bringing the automation Activity
+back to the foreground immediately delivered the pending workload_started marker. The diagnostic
+coordinator had incorrectly tied foreground-service startup to successful optional Perfetto
+preparation; skipping Perfetto therefore also skipped process retention. The service request is now
+independent of Perfetto and the trace-unavailable failure exit stops it. The next rebuilt Modern
+candidate confirmed isForeground=true with Perfetto disabled and delivered
+workload_started/workload_ended/stop_accepted. It then exceeded the runner's 105-second packaging
+deadline. The eventual ZIP was hash-verified and workload-window evidence was retained, but its
+packaging-to-package_ready timestamps differ by about 179 seconds; the later foregrounding
+observation does not prove that export delay was entirely a freeze. Static review also found that
+Session.buildPackage released foreground retention on the export thread before main-thread result
+publication. Retention now lasts through that publication, with generation checks for cancellation,
+shutdown and reentrant new sessions. The final rebuilt-device export check and actual export
+duration remain pending. A longer timeout or a foreground broadcast flag alone is not a remedy.
+Separate manual observations after reload show a live QQ mini window resizing from
+(759,144,1020,608) to (585,144,1020,919), then fullscreen restore with no mini caption and QQ
+top-resumed, with the same PID throughout. This is geometry/rendering/process-survival evidence
+only. The temporary configuration was removed, QQ restarted, and semantic XML comparison found zero
+changed original keys, zero remaining QQ keys and zero added non-QQ keys. Evidence remains in
+ignored local .tmp/yuki-* artifacts, including installed-identity, active-logcat,
+hot-reload-modules-full and manual-window captures. No performance improvement or SYSTEM route
+validation is claimed.
+
+Latest controlled sample against the final Modern APK used the same process-cold launch, 1.5 s
+settle, 20 alternating 350 ms vertical swipes and 1 s settle: off rendered 1,479 frames with 7 janky
+(0.47%), p99 12 ms and 2 missed vsync; on rendered 1,291 with 22 janky (1.70%), p99 18 ms and 8
+missed vsync. Launch wall time was 1,918 ms off versus 1,760 ms on. This is one device sample, not a
+general regression verdict, but it does not prove a jank improvement; the broad performance claim
+remains open. The current cold-mini run produced the mini frame (759,144,1020,608) but timed out
+waiting for package_ready, and the subsequent resize attempt timed out waiting for
+host_backgrounded, so those runs are geometry/diagnostic-boundary evidence only.
+
 Stable or candidate route rules. Source status and verification limits remain inside each record.
 
-### 2026-11-12 Frozen owner, baseline, and scope contract
+### Frozen owner, baseline, and scope contract
 
 The Resources getter hooks now capture one immutable viewport route context at installation: package, process generation, owner, mode, and target. Established callbacks no longer resolve owner or compatibility mode from the store, probe system ownership, or switch writer after a callback. SYSTEM is system-server-owned and the app projection path fails closed; COMPAT is app-process-owned. A new process generation installs a new context.
 
@@ -28,13 +109,13 @@ Process-start display seeding registers an immutable source baseline bound to th
 
 `WindowScopeKind.UNKNOWN` is preserved through `ViewportSourceSnapshot`; system mutation gates allow DISPLAY configuration/DisplayInfo fields, WINDOW frame fields, and no viewport mutation for UNKNOWN. JVM transition tests cover target freezing, projected-output rejection, package isolation, and DISPLAY/WINDOW/UNKNOWN cache transitions. These tests establish state-machine invariants only; device A/B remains required for any performance claim.
 
-### 2026-11-11 Reuse the resolved Resources viewport route
+### Reuse the resolved Resources viewport route
 
 ResourcesMetricsRead already obtains the process viewport snapshot before checking a system-server relative-result marker. Marker-probe eligibility now comes from that same immutable route decision; only callbacks before snapshot publication resolve the route from the backing store. This removes a repeated store/mode lookup on established Resources reads while preserving SYSTEM and unresolved SYSTEM marker fallback and keeping COMPAT out of system-marker ownership.
 
 The marker still has to match target DPI and physical pixel dimensions before metrics are left untouched. ResourcesReadMetricsReuseTest continues to cover a system-owned window result winning over stale cached projection and an inset window rejecting display-scoped marker pixels. ProcessRuntimeSnapshotTest pins the SYSTEM/COMPAT/unresolved route eligibility matrix. This narrows one hot-path decision; it does not change viewport scaling semantics or establish a QQ performance improvement. Device A/B remains required.
 
-### 2026-11-10 Generated launch lifecycle state machine
+### Generated launch lifecycle state machine
 
 ViewportLifecycleStateMachineTest now drives 48 deterministic seeds with 36
 interleaved events per seed. Events switch Android user, relative target,
@@ -113,15 +194,45 @@ same callback again and requires zero additional effective work. This catches
 ordering bugs that a fixed input matrix cannot expose, while keeping the seed
 and operation trace reproducible.
 
-### 2026-11-11 App-process relative projection uses a stable source baseline
+### App-process relative projection uses a stable source baseline
 
-Status: Modern JVM behavior tests pass; device A/B remains pending.
+Status: Modern JVM behavior tests pass. Post-fix QQ device A/B is recorded below; it does not show a
+material scrolling regression or improvement.
 
 `AppProcessDensityProjection` records the source and result for Configuration and DisplayMetrics projections. When the same projected result is read again, the route returns without scaling it a second time. A changed Configuration geometry that still carries the prior projected density is converted back to the recorded source-density basis before calculating the new window result. DisplayMetrics uses the recorded source density with current physical pixel dimensions, so a changed pixel rectangle is recalculated while repeated reads remain at the same target density.
 
 System-owned metrics that match the published relative result continue to stop at the existing ownership check. The source records survive in-process hot reload because framework objects may still contain the old projection; a process restart naturally establishes a fresh baseline. This prevents the observed app-process `404 -> 340 -> 286` ladder for repeated inputs, but does not prove a QQ performance improvement or replace system-server source/marker validation.
 
-### 2026-10-20 Compat mode requires target app scope
+### 2026-11-26 QQ reflection-ANR recovery and jank boundary
+
+Status: the measured reflection hot path is fixed and the remaining broad jank question is open.
+
+Two pre-fix QQ API 102 captures recorded real 5-second input-dispatch ANRs while
+`ResourcesImplStoredMetrics` repeatedly resolved absent `mMetrics`/`mResourcesImpl` fields and
+constructed `NoSuchFieldException` objects. The fix adds bounded metadata-only field caches:
+successful fields and only fully confirmed missing fields are memoized; access/lookup failures
+retry; the current `ResourcesImpl` and metrics instances are still fetched on every read.
+`FieldLookupCacheTest` has 7/7 passing cases and `ResourcesImplStoredMetricsTest` has 2/2 passing
+cases in both Modern and Legacy test tasks.
+
+The rebuilt Modern APK (`897fbfc77917ED373CE9BD6ECF7850DEF4AEA42DE9F1BB5B566AB495AF2481EA`) was
+installed and byte-for-byte verified on `192.168.5.130:5555`. With QQ at 110% COMPAT, explicit
+`SplashActivity` cold launch completed in 1460 ms; the process remained alive for 15 seconds, the QQ
+channel feed was visible, and no new ANR appeared in `dumpsys activity exit-info`. A matched
+20-swipe sample then completed with the process alive.
+
+The matched post-fix control was QQ adjustment off versus on at 110% COMPAT, both using the same
+APK, explicit cold launch, 1.5 s settle, 20 alternating 350 ms vertical swipes, 1 s settle,
+foreground screenshot, `gfxinfo`, and Perfetto trace. Off: 1506 frames, 20 janky (1.33%), p95/p99
+17/17 ms, 4 missed vsync. On: 1447 frames, 19 janky (1.31%), p95/p99 17/17 ms, 3 missed vsync.
+FrameTimeline metrics were comparable but not identical (off 1393 process frames/8 missed app
+frames; on 1409/15). These are single controlled samples, so they establish ANR recovery and no
+obvious post-fix regression, not a general claim that QQ or DPIS is now smooth. A custom main-thread
+state query also showed a trace-edge 12.253 s runnable interval in the on trace with no waker,
+inconsistent with the 1460 ms launch timing; that evidence is treated as inconclusive rather than
+attributed to DPIS.
+
+### Compat mode requires target app scope
 
 Status: user-reported MultiApp behavior is consistent with the Modern
 app-process Compat route; target-process injection must be verified separately
@@ -181,53 +292,20 @@ proof that the current task is a small window. A future system_server adapter
 may supply task state and geometry through this contract without making common
 app-process code depend on vendor controller classes.
 
-### 102 Coexistence Plan
+### Modern API 102 baseline
 
-The Modern codebase stays single-track. API 102 does not get a separate business
-tree; it adds hook-management capabilities on top of the existing 101 runtime
-routes.
+The former API 101/102 coexistence plan is superseded by the user's API 102-only Modern baseline.
+The generated Modern entry declares min/target 102 and AUTO reload. API 101 is not a supported
+fallback, and shared business routes do not get separate version-specific copies.
 
-Artifact/runtime rule:
+Stable IDs, replacement, previous-generation handles and reload remain API 102 framework
+capabilities. They are used only where the real backend provides them; Legacy does not inherit them
+by implementing the shared Hook contract. YukiHook public API gaps remain confined to the Modern
+framework boundary, with actual callback and reload evidence required before declaring a route
+effective.
 
-- the shipped Modern artifact declares `minApiVersion=101` and
-  `targetApiVersion=102`;
-- the target declaration does not mean "102-only runtime behavior";
-- on a 101-capable LSPosed framework, DPIS still runs the same Modern route tree
-  and degrades to the 101 capability set;
-- on a 102-capable LSPosed framework, DPIS keeps the same route tree but also
-  enables stable hook ids and hot-reload callbacks where the framework exposes
-  them.
-
-Naming rule:
-
-- user-facing terminology stays `modern`;
-- internal capability boundaries may be named by concrete libxposed API
-  versions such as `101`, `102`, and later `103`/`104`;
-- shared routing, planner, and runtime semantics should not be renamed to
-  `modern101` / `modern102` because they still describe one Modern route tree.
-
-Planned shape:
-
-- keep the current shared app-process and system_server routing model;
-- declare `autoHotReload=true` in the single Modern artifact so API 102 hosts
-  can use the hot-reload lifecycle while API 101 hosts keep the normal
-  install-and-restart path;
-- treat hook ids as the preferred 102-level maintenance path for hooks that
-  already have stable identities;
-- keep 101-compatible install behavior as the default runtime path and fall back
-  to full reinstall when a hook is not yet id-stable;
-- avoid splitting installer logic into `101` and `102` copies unless a route
-  proves it needs different runtime behavior.
-
-API 102 capability notes:
-
-- when a hook can be given a stable id, assign it once at install time instead
-  of adding a second replacement path later;
-- use runtime capability detection before applying a hook id; API 101 must keep
-  the same install path and simply return the original builder;
-- API 102 hosts can use the hot-reload lifecycle. API 101 hosts keep the normal
-  install-and-restart path and must not depend on reload callbacks for
-  correctness.
+The libxposed service dependency version is a separate publication/configuration API and must not be
+mistaken for the minimum Hook framework API.
 
 ### Preference Boundary (LSPosed 2.3)
 
@@ -303,197 +381,6 @@ entry protocols and focused `hook`, `selection`, `mutation`, `viewport`, `diagno
 `reflection`, and `process` responsibilities. The HyperOS Rust-process installer lives under the
 existing `runtime.hyperos` package. Flavor entry points still use the same protocols; this is
 package classification only, not a route behavior change.
-
-### 2026-10-28 System result protection at a 2px display baseline boundary
-
-Status: fixed in shared ownership and projection policy; QQ device effectiveness
-requires a fresh in-scope diagnostic capture.
-
-The QQ comparison packages selected the same `relative_scale:80000` target but
-contained no QQ-process hook events: both reported `inScope=false`, and the
-LSPosed filtered window was empty. They therefore do not prove the route result
-by themselves. The runtime path did expose a real risk found while correlating
-the existing Chrome baseline: a system result such as `288x634@600dpi` can
-reconstruct to `1080x2378`, while an app `DisplayMetrics` callback may still
-report `1080x2376`. Exact pixel matching then misclassified the system result as
-app-owned and allowed the app-process projection to apply 80% a second time.
-
-`AppProcessDensityProjection` now refuses configurations and metrics already
-owned by a matching system-server marker. `RelativeViewportOwnership` accepts
-up to a 2px physical baseline difference when recognizing the published system
-metrics. This protects the system route from a second density projection while
-leaving compat and unconfirmed system fallback behavior unchanged.
-
-A new in-scope QQ capture must include `viewport_marker_app_consume`, a
-system-server mutation event, and the resulting `Configuration`/metrics values
-before visual system-versus-compat conclusions are treated as verified.
-
-The app-process viewport uses `AppProcessDensityProjection` as its projection
-boundary. It resolves the configured result from the frozen process generation and an
-immutable DISPLAY baseline, then projects Configuration and `ResourcesImpl.mMetrics`.
-
-Compat and system have distinct viewport owners:
-
-- `compat` is APP_PROCESS-owned in Modern and Legacy. ResourcesManager hooks remain
-  installed for font handling, lifecycle observation, resource creation and framework
-  compatibility, but the shared callback gate disables their independent viewport
-  Configuration projection. A resource-creation callback may still copy the current
-  Configuration density into a new ResourcesImpl.mMetrics; it does not resolve a new target.
-  ResourcesImpl is the primary projection boundary, while Resources read and default
-  Display consumers preserve the same published density. Display density synchronization
-  does not change physical pixel dimensions, and window geometry remains a separate scope.
-- `system` and effective `auto` remain system_server-owned. ResourcesManager and
-  ResourcesImpl app-process behavior are fallbacks subject to the frozen owner, marker,
-  scope and settled-result gates.
-- Planner flags decide which hook families are installed. The shared Manager owner gate
-  decides whether a callback may project Configuration; this is a route-level ownership
-  decision, not a global callback lock. Compat remains APP_PROCESS-owned and has one
-  configuration projection boundary; Manager font/lifecycle/resource-creation integration
-  stays installed.
-- Display density is consumed only from a generation-bound DISPLAY result. UNKNOWN
-  callbacks do not derive a viewport, and WINDOW callbacks do not inherit display density.
-
-The dated route matrix, package counters, and qualitative device reports are archived in
-[`history.md`](modern-runtime/history.md) and
-[`evidence-validation.md`](modern-runtime/evidence-validation.md). They support the current
-owner choice but do not establish a measured 119% ratio or a performance improvement.
-
-Status: instrumentation added; system_server effectiveness remains blocked by
-runtime service/scope state.
-
-The debug Modern build now records an app-process `viewport_marker_app_consume`
-event at the `ResourcesImpl` boundary. It includes the marker elapsed id,
-provenance, source/result signatures, current Configuration signature, and
-whether the incoming Configuration already matches the published result. This
-is diagnostic-only and does not change route selection or mutation.
-
-After installing the build and rebooting PJZ110, the Bilibili probe showed the
-following boundary:
-
-- the marker observed by Bilibili had `provenance=a`, not `provenance=s`;
-- `ResourcesImpl` first consumed `461x1014@375` with a matching app-process
-  marker, then later received `360x736@480` and applied
-  `app-process-borrow-target` metrics/configuration work;
-- no Bilibili `launch-activity-item` or system-server viewport mutation was
-  observed;
-- the Bilibili/WebView processes reported
-  `serviceAvailable=false, scopeSelected=false, effective=false`, while the
-  DPIS UI process itself reported `serviceAvailable=true, scopeSelected=true,
-  effective=true` after opening the UI.
-
-Conclusion: this capture does not exercise the system route. The next runtime
-probe must first keep the Modern Xposed service/scope effective for the target
-process and then require a `provenance=s` marker plus system-server mutation
-before evaluating resource feedback or changing system ownership. Do not use
-this capture as evidence for system-route performance.
-
-Follow-up on 2026-10-27: the debug package-config broadcast originally used
-an asynchronous property projection, so an explicit `system` request could
-leave the Bilibili runtime property at `compat`. The debug path now calls the
-existing synchronous `ViewportPropertySyncer.syncTarget` after saving. On
-PJZ110, an explicit receiver broadcast verified `saved=true`,
-`viewportMode=system`, and both volatile and persistent mode properties equal
-to `system`. The matrix runner now uses the explicit receiver and user 0.
-
-The system-route transaction was then optimized after resolving an app-process
-record priority bug. `TargetViewportWidthResolver` now checks a fresh
-system-server marker whose source signature matches before consulting an older
-`VirtualDisplayState` record. With Bilibili configured as
-`relative_scale:128000`, `mode=system`, the final Modern Debug build logged
-`resolution={reason=system-marker-source,target=461,record=yes}` and did not log
-`app-process-borrow-target` for the verified ResourcesImpl display callbacks.
-The remaining metrics write is the necessary first synchronization from the
-physical `360x792@480` input to the system result `461x1014@375`; it reuses the
-system record instead of deriving or publishing an app-owned target again.
-
-Status: observed and deferred; do not treat as fixed.
-
-Three same-day Bilibili captures provide the current comparison:
-
-- `auto`, scale `128%`: main-process `resources_read_display_metrics_override`
-  recorded `62,613` calls, `62,421` fast-path reuse hits, `192` slow-path
-  resolutions, and a sampled maximum of `1.897 ms`. The longest main-thread
-  input slice was about `220 ms`, with the main thread Running for about
-  `212 ms` inside that slice.
-- `auto`, scale `101%`: the same route recorded `77,617` calls, only `67,758`
-  fast-path reuse hits, and `9,859` slow-path resolutions. The sampled maximum
-  was `4.496 ms`. Logs showed physical metrics oscillating around
-  `2208/2376` input pixels and `2375/2378` output pixels. The longest input
-  slice was about `213 ms`, with about `207 ms` Running.
-- `compat`, scale `128%`: the same route recorded `91,098` calls,
-  `91,049` fast-path reuse hits, and only `49` slow-path resolutions. The
-  longest input slice was about `98 ms`, with about `83 ms` Running. This
-  capture was reported as comparatively fluent by the user.
-
-The 101% capture therefore exposes a near-100% rounding/state boundary rather
-than a simple visual-scale cost. A small visual change can still cause repeated
-Resources metrics invalidation and slow-path resolution. The evidence does not
-prove that DPIS directly consumes the full input duration: the main thread is
-mostly Running, and no direct DPIS slice accounts for the long input event.
-
-Decision: defer the near-100% metrics stabilization fix for now. Keep the
-capture as a regression and investigation reference. Do not claim that the
-101% auto route is fixed; revisit only with a targeted policy for stable pixel
-rounding and a fresh 101%/128%/compat A/B capture. The current fast-path and
-configuration-reuse optimizations remain in place.
-
-Status: diagnostic route and per-user viewport mutation are verified on device;
-remaining work is independent visual verification.
-
-The system_server diagnostic path now records, with existing low-frequency
-sampling and user-aware keys:
-
-- the actual Xposed interceptor dispatch before `HookCallback`, including the
-  matched hook method name; constructor dispatch for `launch-activity-item` is
-  logged separately because it bypasses `HookCallback`;
-- the exact selected method/constructor signatures at install time, sent directly
-  through the Modern LSPosed bridge;
-- the independent `display-manager-info` branch and hot-entry inspection skips;
-- package-associated UID evidence, including UID source type and derived user;
-- source lookup identity, snapshot owner/match, snapshot package hit, fallback
-  attempt/hit, result reason, and final viewport spec/mode;
-- policy filtering and mutation outcomes as `no_target`, `policy_skip`,
-  `changed`, or `unchanged`;
-- the separate `launch-activity-item` path, which does not pass through the
-  common `HookCallback` flow.
-
-The direct Xposed bridge was then added to low-frequency runtime dispatch and
-callback diagnostics. On PJZ110, build SHA-256
-`9c7ed9927c4663396fe22c26b4e1240e713b7c77b1bff4c01bf991899c622a43` produced the
-following two-user evidence:
-
-- `activity-start.execute`, `LaunchActivityItem` constructors,
-  `relayoutWindow`, `config-dispatch`, and `display-manager-info.getDisplayInfo`
-  all dispatch at runtime;
-- user 0 Chrome resolved UID `10488`, user `0`, and selected
-  `relative_scale:80000`. `launch-activity-item` changed configurations from
-  `360x792@480dpi` to `288x634@600dpi`; `display-manager-info` changed logical
-  density from `480` to `600`;
-- user 999 Chrome resolved UID `99910488`, user `999`, and selected
-  `relative_scale:160000`. `launch-activity-item` changed configurations from
-  `360x792@480dpi` to `576x1267@300dpi`; `display-manager-info` changed logical
-  density from `480` to `300`;
-- user 999's snapshot reported owner `0` and `ownerMatches=false`, but the
-  resulting lookup still selected the user 999 value `160000`, not user 0's
-  `80000`.
-
-The source contract is now explicit: `PerAppDisplayConfigSource.get` requires a
-target `userId`; matching snapshot owners can supply viewport config for any
-Android user, while that user's runtime property takes precedence. Invalid UID
-conversion fails closed. HyperOS Rust-process font setup requires UID evidence
-associated with the parsed package instead of using a default user lookup.
-
-This proves Modern system_server hook dispatch, target-user identity resolution,
-per-user selection, and actual configuration/display-info mutation on device.
-When `snapshotOwner=0` and `ownerMatches=false`, `snapshotPackageHit=true` only
-means the owner snapshot contains that package name; the snapshot config is not
-used. The observed `fallbackHit=true` selected the target user's `160000` value.
-
-Additional observed limitation: `activity-start`, `config-dispatch`, and
-`relayout-dispatch` sometimes report `uid_missing` for Chrome. The launch-item
-and display-manager-info routes independently resolve its package-associated UID
-and apply the correct per-user value. Legacy target-process
-`XSharedPreferences` readability remains a separate P4 investigation.
 
 ## 2. Route Map and Ownership Model
 
@@ -900,7 +787,7 @@ Scoped marker publication is also deduplicated by result rather than by source
 signature, and hot reload clears the process-local marker, virtual-display,
 projection, resolver, and Resources font state.
 
-### 2026-11-10 Environment write surface matrix
+### Environment write surface matrix
 
 `EnvironmentWriteSurfaceMatrixTest` exercises system-server effects beyond the top-level `Configuration`. It checks frame ownership for relayout and display-policy entries, DisplayInfo dimensions and density for display-content configuration, and propagation into direct and merged nested Configuration objects during config dispatch. Repeated calls must converge without another effective write. Android JVM tests initialize `Rect` fields explicitly because the platform stub does not implement its multi-argument constructor.
 
@@ -910,20 +797,35 @@ The launch-route oracle is now independently pinned by `ViewportResolverNumericO
 
 Marker-dependent lifecycle, workload, and generated operation tests preflight JVM marker publish/read with an explicit user. This proves only the in-process test harness, not cross-process SystemProperties. The operation model can replay a failing seed and greedily remove events while the failure persists; failure output includes the minimized sequence. A 200x400 window against a 1050x2310 display is checked against the generic geometry rule. The Android JVM Configuration stub cannot provide hidden windowConfiguration evidence, so the resolver remains UNKNOWN; a local launch result is allowed, but no display baseline marker may be published. `LaunchViewportMarkerToleranceTest` exercises the marker through publish and launch resolution: at 600x1320 dp and 280 dpi, reconstructed physical-pixel deltas of 4 px in width and 6 px in height are accepted, while N+1 forces recomputation. It also pins a real quantized result: 658x1448 dp at 262 dpi reconstructs to 1077x2371 px, 3/5 px from the original 1080x2376 px rectangle; this must reuse the marker rather than compound scaling. These cases protect the integer-rounding allowance without bypassing target, user, or configuration-signature checks. Real platform reflection, OEM detection, ResourcesImpl/ResourcesManager mutation, cross-process properties, and callback timing remain device-only evidence.
 
+### 2026-11-25 Hook and resource boundary migration
+
+ADR 0005 freezes the staged ownership migration for Hook infrastructure and resource projection.
+YukiHook is the sole framework boundary; DPIS retains planning, route ownership, generation, scope,
+projection, font semantics, mutation policy, and diagnostics. The target resource baseline is a
+physical source snapshot keyed by resource identity, package, and generation; scope remains
+episode/decision state. Existing behavior remains conservative until device evidence permits the
+semantic tightening.
+
+The migration keeps resource creation/update writes, stored ResourcesImpl.mMetrics ownership,
+Configuration/Metrics density separation, identity/generation checks, scope invalidation, COMPAT
+fallback, and diagnostics. It does not claim a QQ performance fix. The staged plan and ownership map
+are recorded in docs/superpowers/plans/2026-11-25-dpis-hook-resource-boundary-consolidation.md.
+
 ## 3. Active Investigation Index
 
 Detailed investigation records are split by technical problem so that each file can retain complete evidence without making the route entrypoint unwieldy. The linked files remain part of the Modern living route record.
 
-| Topic | Document | Primary evidence boundary |
-| --- | --- | --- |
-| QQ/window ownership | [qq-window-ownership.md](modern-runtime/qq-window-ownership.md) | QQ floating windows, missing WindowMetrics, display/window scope |
-| Resources/WindowMetrics | [resources-windowmetrics.md](modern-runtime/resources-windowmetrics.md) | snapshots, cache, generation, stale markers, configuration and metrics |
-| Density/Perfetto | [density-perfetto.md](modern-runtime/density-perfetto.md) | density writes, captures, slices, repeated-scaling interpretation |
-| Font route | [font-route-investigations.md](modern-runtime/font-route-investigations.md) | font ownership, font-only projection, scoped transport |
-| WeChat | [wechat-route.md](modern-runtime/wechat-route.md) | active, superseded, rejected WeChat records |
-| Diagnostic runtime | [diagnostic-runtime.md](modern-runtime/diagnostic-runtime.md) | workload markers, runtime timeline, raw/structured evidence |
-| Evidence and validation | [evidence-validation.md](modern-runtime/evidence-validation.md) | device, multi-user, JVM, system_server, and inconclusive validation |
-| Historical evidence | [history.md](modern-runtime/history.md) | experiments, failed attempts, superseded interpretations, Update Log |
+| Topic                        | Document                                                                                      | Primary evidence boundary                                                               |
+|------------------------------|-----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| QQ/window ownership          | [qq-window-ownership.md](modern-runtime/qq-window-ownership.md)                               | QQ floating windows, missing WindowMetrics, display/window scope                        |
+| Resources/WindowMetrics      | [resources-windowmetrics.md](modern-runtime/resources-windowmetrics.md)                       | snapshots, cache, generation, stale markers, configuration and metrics                  |
+| Density/Perfetto             | [density-perfetto.md](modern-runtime/density-perfetto.md)                                     | density writes, captures, slices, repeated-scaling interpretation                       |
+| Font route                   | [font-route-investigations.md](modern-runtime/font-route-investigations.md)                   | font ownership, font-only projection, scoped transport                                  |
+| WeChat                       | [wechat-route.md](modern-runtime/wechat-route.md)                                             | active, superseded, rejected WeChat records                                             |
+| Diagnostic runtime           | [diagnostic-runtime.md](modern-runtime/diagnostic-runtime.md)                                 | workload markers, runtime timeline, raw/structured evidence                             |
+| Evidence and validation      | [evidence-validation.md](modern-runtime/evidence-validation.md)                               | device, multi-user, JVM, system_server, and inconclusive validation                     |
+| Historical evidence          | [history.md](modern-runtime/history.md)                                                       | experiments, failed attempts, superseded interpretations, Update Log                    |
+| Resource projection refactor | [resource-projection-refactor-index.md](modern-runtime/resource-projection-refactor-index.md) | 2026-11-23 shared projection route, identity-first metrics decision, scope invalidation |
 
 Stable semantics that already have dedicated documents remain linked rather than duplicated:
 
@@ -935,7 +837,10 @@ Stable semantics that already have dedicated documents remain linked rather than
 
 ## 4. Evidence and Validation Index
 
-Detailed validation records are kept in [evidence-validation.md](modern-runtime/evidence-validation.md). It covers multi-user delivery, device checks, per-user gates, and the compat fixed-point input boundary.
+Detailed validation records are kept
+in [evidence-validation.md](modern-runtime/evidence-validation.md). It covers multi-user delivery,
+device checks, per-user gates, the compat fixed-point input boundary, the 2px display-baseline
+boundary (2026-10-28), and the 110% full-screen scroll package (2026-11-24).
 
 ## 5. Maintenance and Agent Rules
 
@@ -948,6 +853,8 @@ Living-document, safety, status transition, and shared Modern/Legacy review rule
   `app/src/main/java/com/dpis/module/`, also read
   `docs/legacy-runtime-resync.md`. See `docs/private/` for
   app-specific investigation notes (not committed).
+- Date-stamped findings go to the archive file for their topic, not below `Appendix A`;
+  this entrypoint keeps only semantics, route maps, and indexes.
 - Record every new route exploration, route detail adjustment, failed attempt,
   unused path, and important runtime finding here. Treat experiments as
   accumulated evidence, not disposable notes.
@@ -989,13 +896,13 @@ matching provenance=s marker? Until then, system-route effectiveness remains unv
 Dated scope and read-fallback findings are retained in
 [`resources-windowmetrics.md`](modern-runtime/resources-windowmetrics.md). Device route-mask
 comparisons and visual-report limits are in
-[`evidence-validation.md`](modern-runtime/evidence-validation.md). The ownership decision
-and superseded attempts are in [`history.md`](modern-runtime/history.md).
+[`evidence-validation.md`](modern-runtime/evidence-validation.md). The ownership decision,
+superseded attempts, and the COMPAT window-density and
+r1292 scroll-lag records are in [`history.md`](modern-runtime/history.md).
 
 Compat behavior is considered visually normal for the tested QQ path based on the user's
 qualitative comparison. The evidence does not establish an exact 119% result or a jank
 improvement.
-
 
 ### Drag-resize limitation
 

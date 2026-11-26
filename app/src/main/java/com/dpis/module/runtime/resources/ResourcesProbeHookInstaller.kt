@@ -7,13 +7,13 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.ProcessScopedInstallGate
+import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.probe.CallerTrace
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportModePolicy
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.VirtualDisplayOverride
-import io.github.libxposed.api.XposedInterface
 import java.util.concurrent.atomic.AtomicInteger
 
 object ResourcesProbeHookInstaller {
@@ -36,14 +36,14 @@ object ResourcesProbeHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
-    fun install(xposed: XposedInterface, packageName: String?, store: DpisConfigStore?) {
+    fun install(xposed: HookBackend, packageName: String?, store: DpisConfigStore?) {
         install(xposed, packageName, store, HookRuntimePolicy.fromStore(store))
     }
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?
@@ -61,7 +61,7 @@ object ResourcesProbeHookInstaller {
             )
             val getDisplayMetricsMethod = resourcesClass.getDeclaredMethod("getDisplayMetrics")
             xposed.hook(getDisplayMetricsMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     var result = chain.proceed()
                     if (result is DisplayMetrics) {
@@ -75,7 +75,7 @@ object ResourcesProbeHookInstaller {
                 }
             val getConfigurationMethod = resourcesClass.getDeclaredMethod("getConfiguration")
             xposed.hook(getConfigurationMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     var result = chain.proceed()
                     if (result is Configuration) {

@@ -1,0 +1,96 @@
+package com.dpis.module.runtime.display
+
+import android.os.Trace
+import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+internal object DisplayHookDiagnostics {
+    private val perfettoRouteSamples = AtomicInteger()
+    private const val PERFETTO_ROUTE_SAMPLE_STRIDE = 512
+    private const val PERFETTO_ROUTE_WARMUP_SAMPLES = 8
+    private val LAST_MESSAGES = ConcurrentHashMap<String, String>()
+    private val HOTPATH_SAMPLER = RuntimeHotPathEvidenceSampler()
+    fun beginPerfettoRouteSection(): Boolean {
+        if (!RuntimeTransport.isCaptureAdvertised()) {
+            return false
+        }
+        val sample = perfettoRouteSamples.incrementAndGet()
+        if (sample > PERFETTO_ROUTE_WARMUP_SAMPLES &&
+            sample % PERFETTO_ROUTE_SAMPLE_STRIDE != 0
+        ) {
+            return false
+        }
+        Trace.beginSection("DPIS.DisplayMetrics.slow")
+        return true
+    }
+
+    fun logIfChanged(key: String, message: String): Boolean {
+        val previous = LAST_MESSAGES.put(key, message)
+        if (message != previous) {
+            DpisLog.i(message)
+            return true
+        }
+        return false
+    }
+
+    fun resetHotPathSamplerForTest() {
+        HOTPATH_SAMPLER.resetForTest()
+    }
+
+    fun recordViewportProbeAtMostEvery(
+        targetPackageName: String?,
+        routeName: String?,
+        detail: String?,
+    ) {
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("probe", routeName ?: "", detail ?: ""),
+        ) { detail ?: "" }
+        if (sample.emit) {
+            val sampledDetail = sample.detail
+            DpisLog.i(
+                ("DPIS_VIEWPORT Display callback: package=" + safeValue(targetPackageName)
+                        + ", route=" + routeName
+                        + ", " + sampledDetail)
+            )
+            RuntimeHotPathEvents.probe(
+                targetPackageName,
+                "viewport",
+                routeName,
+                sampledDetail
+            )
+        }
+    }
+
+    fun recordViewportSkipAtMostEvery(
+        targetPackageName: String?,
+        routeName: String?,
+        detail: String?,
+    ) {
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("skip", routeName ?: "", detail ?: ""),
+        ) { detail ?: "" }
+        if (sample.emit) {
+            val sampledDetail = sample.detail
+            DpisLog.i(
+                ("DPIS_VIEWPORT Display skip: package=" + safeValue(targetPackageName)
+                        + ", route=" + routeName
+                        + ", " + sampledDetail)
+            )
+            RuntimeHotPathEvents.skipped(
+                targetPackageName,
+                "viewport",
+                routeName,
+                sampledDetail
+            )
+        }
+    }
+
+    fun safeValue(value: String?): String {
+        return if (value == null || value.isBlank()) "unknown" else value
+    }
+
+}

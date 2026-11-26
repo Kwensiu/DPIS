@@ -1,5 +1,7 @@
 package com.dpis.module.runtime.resources
 
+import com.dpis.module.resources.projection.ResourceProjectionCoordinator
+
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportTargetResolution
 import org.junit.Assert.assertFalse
@@ -16,13 +18,13 @@ class ResourcesImplSystemMarkerGateTest {
             "system-marker-result",
         ).forEach { reason ->
             assertTrue(
-                ResourcesImplOverrideEngine.shouldRejectSystemMarkerForMetricsForTest(
+                ResourceProjectionCoordinator.shouldRejectSystemMarkerForMetricsForTest(
                     reason, display, 1080, 2208, 1080, 2377,
                 )
             )
         }
         assertFalse(
-            ResourcesImplOverrideEngine.shouldRejectSystemMarkerForMetricsForTest(
+            ResourceProjectionCoordinator.shouldRejectSystemMarkerForMetricsForTest(
                 ViewportTargetResolution.REASON_SYSTEM_MARKER,
                 display,
                 1080,
@@ -37,7 +39,7 @@ class ResourcesImplSystemMarkerGateTest {
     fun markerPhysicalRectangleWinsOverDerivedResultPixels() {
         val derivedFromInset = ViewportOverride.Result(335, 685, 335, 516)
         assertTrue(
-            ResourcesImplOverrideEngine.shouldRejectSystemMarkerForMetricsForTest(
+            ResourceProjectionCoordinator.shouldRejectSystemMarkerForMetricsForTest(
                 ViewportTargetResolution.REASON_SYSTEM_MARKER,
                 derivedFromInset,
                 1080,
@@ -47,7 +49,7 @@ class ResourcesImplSystemMarkerGateTest {
             )
         )
         assertFalse(
-            ResourcesImplOverrideEngine.shouldRejectSystemMarkerForMetricsForTest(
+            ResourceProjectionCoordinator.shouldRejectSystemMarkerForMetricsForTest(
                 ViewportTargetResolution.REASON_SYSTEM_MARKER,
                 derivedFromInset,
                 1080,

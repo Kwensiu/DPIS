@@ -3,8 +3,8 @@ package com.dpis.module.runtime.window
 import android.graphics.Rect
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.runtime.ProcessScopedInstallGate
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedInterface.Hooker
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookBackend.Hooker
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -30,7 +30,7 @@ object WindowSessionProbeHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
-    fun install(xposed: XposedInterface) {
+    fun install(xposed: HookBackend) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return
         }
@@ -76,7 +76,7 @@ object WindowSessionProbeHookInstaller {
 
     @Throws(ReflectiveOperationException::class)
     private fun hookNamedMethods(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         targetClass: Class<*>,
         methodName: String,
     ) {
@@ -88,9 +88,9 @@ object WindowSessionProbeHookInstaller {
                 continue
             }
             xposed.hook(method)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     log(methodName, "before", -1, active.args)
                     val result = active.proceed()
                     log(

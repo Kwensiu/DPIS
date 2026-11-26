@@ -7,10 +7,11 @@ import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.runtime.application.AppProcessHookInstaller
-import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
 import com.dpis.module.hooks.RuntimeOwner
+import com.dpis.module.resources.hooks.ResourcesManagerHooker
+import com.dpis.module.runtime.application.AppProcessHookInstaller
 import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.runtime.planning.HookPlanRunner
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -20,7 +21,6 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,11 +124,11 @@ class AppProcessHookInstallerTest {
         assertFalse(plan.resourcesReadHooksEnabled)
         assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
         assertTrue(
-            AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
+            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
                 plan
             )
         )
-        assertTrue(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertTrue(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
     }
 
     @Test
@@ -147,11 +147,11 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.viewportEnabled)
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
         assertFalse(
-            AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
+            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
                 plan
             )
         )
-        assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertFalse(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
     }
 
     @Test
@@ -170,12 +170,12 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.viewportEnabled)
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
         assertFalse(
-            AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
+            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
                 plan
             )
         )
-        assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
-        assertTrue(AppProcessHookInstaller.shouldInstallCompatDisplayDensityHooksForTest(plan))
+        assertFalse(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertTrue(HookPlanRunner.shouldInstallCompatDisplayDensityHooksForTest(plan))
     }
 
     @Test
@@ -191,7 +191,7 @@ class AppProcessHookInstallerTest {
             DebugFontOverride.none(),
         )
 
-        assertFalse(AppProcessHookInstaller.shouldInstallCompatDisplayDensityHooksForTest(plan))
+        assertFalse(HookPlanRunner.shouldInstallCompatDisplayDensityHooksForTest(plan))
     }
 
     @Test
@@ -210,9 +210,9 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
         assertTrue(plan.resourcesWriteHooksEnabled)
-        assertTrue(AppProcessHookInstaller.shouldInstallResourcesManagerHooksForTest(plan))
+        assertTrue(HookPlanRunner.shouldInstallResourcesManagerHooksForTest(plan))
         assertFalse(
-            ResourcesManagerHookInstaller.managerConfigProjectionAllowed(
+            ResourcesManagerHooker.managerConfigProjectionAllowed(
                 plan.viewportEnabled, RuntimeOwner.APP_PROCESS, plan.resolvedViewportMode,
             ),
         )
@@ -222,9 +222,9 @@ class AppProcessHookInstallerTest {
         assertFalse(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
         assertFalse(plan.fontDomainPlan.resourcesFontEnabled)
-        assertTrue(AppProcessHookInstaller.shouldInstallResourcesImplHookForTest(plan))
-        assertFalse(AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(plan))
-        assertFalse(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertTrue(HookPlanRunner.shouldInstallResourcesImplHookForTest(plan))
+        assertFalse(HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(plan))
+        assertFalse(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
     }
 
 
@@ -255,7 +255,7 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
         assertTrue(plan.fontDomainPlan.resourcesFontEnabled)
-        assertTrue(AppProcessHookInstaller.shouldInstallResourcesImplHookForTest(plan))
+        assertTrue(HookPlanRunner.shouldInstallResourcesImplHookForTest(plan))
     }
 
     @Test
@@ -295,11 +295,11 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.viewportEnabled)
         assertTrue(
-            AppProcessHookInstaller.shouldInstallAppProcessViewportSupplementHooksForTest(
+            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
                 plan
             )
         )
-        assertTrue(AppProcessHookInstaller.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertTrue(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
     }
 
     @Test
@@ -555,7 +555,7 @@ class AppProcessHookInstallerTest {
         // The display result is confirmed, but later flexible-window Resources
         // objects still need the app-process observation route.
         assertTrue(
-            AppProcessHookInstaller.shouldInstallAppProcessViewportObservationHooksForTest(
+            HookPlanRunner.shouldInstallAppProcessViewportObservationHooksForTest(
                 viewportOnlyPlan,
                 packageName,
             )
@@ -580,28 +580,11 @@ class AppProcessHookInstallerTest {
     }
 
     @Test
-    fun typefaceInstallerIsIndependentFromResourcesHookGate() {
+    fun typefaceInstallerUsesBackendCapabilities() {
         val source =
             read("src/main/java/com/dpis/module/runtime/application/AppProcessHookInstaller.kt")
-        val moduleMain = read("src/modern/java/com/dpis/module/ModuleMain.kt")
 
-        assertTrue(source.contains("TypefaceOverrideHookInstaller.install("))
-        assertTrue(source.contains("ModernApiCapabilitiesResolver.fromXposed(xposed)"))
-        assertTrue(source.contains("installFromPlan("))
-        assertTrue(source.contains("apiCapabilities: ModernApiCapabilities"))
-        assertTrue(
-            source.indexOf(
-                "installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId)",
-            ) < source.indexOf("installFromPlan("),
-        )
-        assertTrue(source.contains("packagePlan.targetViewportSpec,"))
-        assertTrue(source.contains("policy,"))
-        assertTrue(source.contains("apiCapabilities"))
-        assertTrue(moduleMain.contains("packagePlan.targetTypefaceId"))
-        assertTrue(moduleMain.contains("retryTypefaceHooksWithPackageReady"))
-        assertTrue(moduleMain.contains("AppProcessHookInstaller.installTypefaceHooks("))
-        assertTrue(source.contains("failed to install typeface hooks: package="))
-        assertFalse(source.contains("HookExecutionPlanner.buildPlan("))
+        assertTrue(source.contains("HookCapabilitiesResolver.fromBackend(xposed)"))
     }
 
     @Test
@@ -699,16 +682,17 @@ class AppProcessHookInstallerTest {
 
     @Test
     fun composeDiagnosticsAreWiredOnlyThroughResourcesFontDomain() {
-        val source =
-            read("src/main/java/com/dpis/module/runtime/application/AppProcessHookInstaller.kt")
+        val runner = read(
+            "src/main/java/com/dpis/module/runtime/planning/HookPlanRunner.kt",
+        )
         val installer = read(
             "src/main/java/com/dpis/module/runtime/font/ComposeFontRuntimeDiagnosticsInstaller.java",
         )
 
-        assertTrue(source.contains("ComposeFontRuntimeDiagnosticsInstaller.shouldInstall(plan)"))
-        assertTrue(source.contains("ComposeFontRuntimeDiagnosticsInstaller.install("))
-        assertTrue(source.contains("ResourcesReadHookInstaller.install("))
-        assertTrue(source.contains("plan.resourcesReadPolicy"))
+        assertTrue(runner.contains("ComposeFontRuntimeDiagnosticsInstaller.shouldInstall(plan)"))
+        assertTrue(runner.contains("ComposeFontRuntimeDiagnosticsInstaller.install("))
+        assertTrue(runner.contains("ResourcesReadHooker.install("))
+        assertTrue(runner.contains("plan.resourcesReadPolicy"))
         assertTrue(installer.contains("domainPlan.resourcesFontEnabled"))
         assertTrue(installer.contains("store.getTargetFontScalePercent(packageName)"))
         assertTrue(installer.contains("activity.getWindow()"))

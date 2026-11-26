@@ -7,7 +7,7 @@ import com.dpis.module.fonts.hookdomain.FontHookDomainPropertyBridge
 import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
 import com.dpis.module.runtime.delivery.RuntimeDebugPropertyBridge
 import com.dpis.module.runtime.font.HyperOsFlutterFontBridge
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportPropertyBridge
 import com.dpis.module.viewport.ViewportTargetSpec

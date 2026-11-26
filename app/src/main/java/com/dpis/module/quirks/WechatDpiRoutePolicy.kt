@@ -2,7 +2,7 @@ package com.dpis.module.quirks
 
 import android.os.Process
 import com.dpis.module.appconfig.WechatDpiConfig
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportPropertyBridge
 
@@ -30,7 +30,7 @@ object WechatDpiRoutePolicy {
 
     fun shouldInstallDedicatedRoute(packageName: String?): Boolean {
         if (!WechatDpiConfig.appliesTo(packageName)) return false
-        val userId = currentUserId() ?: return false
+        val userId = currentUserId()
         return shouldInstallDedicatedRoute(
             packageName,
             WechatDpiConfig.normalize(WechatDpiPropertyBridge.readDpi(packageName, userId)) != null,
@@ -40,7 +40,7 @@ object WechatDpiRoutePolicy {
 
     fun viewportDensityOwner(packageName: String?): Boolean {
         if (!WechatDpiConfig.appliesTo(packageName)) return false
-        val userId = currentUserId() ?: return false
+        val userId = currentUserId()
         return viewportDensityOwner(packageName, userId)
     }
 

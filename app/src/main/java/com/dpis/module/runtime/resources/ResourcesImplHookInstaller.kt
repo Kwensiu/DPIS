@@ -7,17 +7,17 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.resources.projection.ResourceProjectionCoordinator
+import com.dpis.module.resources.state.ResourceProjectionRegistry
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.font.FontScaleOverride
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
+import com.dpis.module.runtime.hooks.HookBackend.Hooker
+import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportModePolicy
-import com.dpis.module.viewport.runtime.ResourceProjectionRegistry
-import com.dpis.module.viewport.runtime.ResourceProjectionScope
 import com.dpis.module.viewport.ViewportTargetResolution
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedInterface.HookBuilder
-import io.github.libxposed.api.XposedInterface.Hooker
 import kotlin.concurrent.Volatile
 
 object ResourcesImplHookInstaller {
@@ -33,11 +33,11 @@ object ResourcesImplHookInstaller {
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
-        apiCapabilities: ModernApiCapabilities,
+        apiCapabilities: HookCapabilities,
         viewportHandlingEnabled: Boolean = true,
     ) {
         if (hookInstalled) {
@@ -60,11 +60,11 @@ object ResourcesImplHookInstaller {
             )
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(method)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 "resources_impl_update_configuration",
             )
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val config = chain!!.getArg(0) as Configuration?
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val config = chain.getArg(0) as Configuration?
                     val metrics = chain.getArg(1) as DisplayMetrics?
                     recordConfigurationReplay(packageName, config)
                     recordReplayMetricsProbe(packageName, config, metrics, chain.thisObject)
@@ -74,7 +74,6 @@ object ResourcesImplHookInstaller {
                         ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L,
                         config,
                         ResourcesImplStoredMetrics.snapshot(chain.thisObject),
-                        ResourceProjectionScope.UNKNOWN,
                     )
                     if (viewportHandlingEnabled && identityBaseline == null) {
                         RuntimeHotPathEvents.countRouteOnce(
@@ -85,7 +84,7 @@ object ResourcesImplHookInstaller {
                         )
                     }
                     ResourcesMetricsReadReuse.invalidateConfigurationReads()
-                    ResourcesImplOverrideEngine.applyProduction(
+                    ResourceProjectionCoordinator.applyProduction(
                         packageName,
                         config,
                         metrics,
@@ -115,7 +114,7 @@ object ResourcesImplHookInstaller {
                      * instance during `updateConfiguration`, the pre-call write is enough and
                      * this block becomes a no-op that can be deleted.
                      */
-                    ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+                    applyStoredMetricsAfterUpdate(
                         chain.thisObject,
                         packageName,
                         config,
@@ -205,7 +204,6 @@ object ResourcesImplHookInstaller {
             generation,
             config,
             ResourcesImplStoredMetrics.snapshot(resourceScope),
-            ResourceProjectionScope.UNKNOWN,
         )
         val compatRoute = viewportHandlingEnabled &&
             ViewportModePolicy.resolve(policy, store, packageName) == ViewportApplyMode.COMPAT
@@ -218,7 +216,7 @@ object ResourcesImplHookInstaller {
                 "package=" + packageName + ", shared source baseline unavailable",
             )
         }
-        ResourcesImplOverrideEngine.apply(
+        ResourceProjectionCoordinator.apply(
             packageName,
             config,
             metrics,
@@ -242,6 +240,7 @@ object ResourcesImplHookInstaller {
         val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
         val decision = ResourceProjectionRegistry.decisionForResource(
             resourceScope,
+            resourceScope,
             packageName,
             generation,
         )
@@ -250,11 +249,7 @@ object ResourcesImplHookInstaller {
         }
         val compatRoute = viewportHandlingEnabled &&
             ViewportModePolicy.resolve(policy, store, packageName) == ViewportApplyMode.COMPAT
-        return if (compatRoute) {
-            false
-        } else {
-            ResourcesImplStoredMetrics.apply(resourceScope, config.densityDpi, config.fontScale)
-        }
+        return !compatRoute && ResourcesImplStoredMetrics.apply(resourceScope, config.densityDpi, config.fontScale)
     }
 
     @JvmStatic
@@ -274,11 +269,10 @@ object ResourcesImplHookInstaller {
             generation,
             config,
             ResourcesImplStoredMetrics.snapshot(resourceScope),
-            if (windowScoped) ResourceProjectionScope.WINDOW else ResourceProjectionScope.DISPLAY,
         )
         val compatRoute = viewportHandlingEnabled &&
             ViewportModePolicy.resolve(null, store, packageName) == ViewportApplyMode.COMPAT
-        ResourcesImplOverrideEngine.applyForTest(
+        ResourceProjectionCoordinator.applyForTest(
             packageName,
             config,
             metrics,
@@ -294,7 +288,7 @@ object ResourcesImplHookInstaller {
         packageName: String?,
         resolution: ViewportTargetResolution?,
         needsViewportUpdate: Boolean,
-    ): Boolean = ResourcesImplOverrideEngine.shouldPublishResourcesImplResultForTest(
+    ): Boolean = ResourceProjectionCoordinator.shouldPublishResourcesImplResultForTest(
         packageName, resolution, needsViewportUpdate,
     )
 

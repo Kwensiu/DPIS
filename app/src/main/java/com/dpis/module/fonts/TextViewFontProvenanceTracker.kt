@@ -11,6 +11,13 @@ object TextViewFontProvenanceTracker {
     private val entries = Collections.synchronizedMap(WeakHashMap<Any, Entry>())
 
     @JvmStatic
+    fun resetForHotReload() {
+        synchronized(entries) {
+            entries.clear()
+        }
+    }
+
+    @JvmStatic
     fun recordResourcesHandled(textView: Any?, currentPx: Float, factor: Float) {
         if (textView != null && currentPx > 0f && isScaleFactorActive(factor)) record(
             textView,

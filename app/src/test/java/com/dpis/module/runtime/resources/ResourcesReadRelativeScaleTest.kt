@@ -6,12 +6,13 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.resources.hooks.ResourcesReadHooker
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -34,7 +35,7 @@ class ResourcesReadRelativeScaleTest {
     @Before
     fun setUp() {
         ProcessRuntimeSnapshotRegistry.clearForTest()
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
     }
 
     @After
@@ -42,7 +43,7 @@ class ResourcesReadRelativeScaleTest {
         ProcessRuntimeSnapshotRegistry.clearForTest()
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
         VirtualDisplayState.set(null)
@@ -86,13 +87,13 @@ class ResourcesReadRelativeScaleTest {
             fontScale = 1.0f
         }
 
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             physical,
             PACKAGE_NAME,
             store,
             "ResourcesRead(getConfiguration)",
         )
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             scaled,
             PACKAGE_NAME,
             store,
@@ -138,7 +139,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             config,
             PACKAGE_NAME,
             store,
@@ -176,7 +177,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             config,
             PACKAGE_NAME,
             store,
@@ -263,7 +264,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             null,
             windowConfig,
             PACKAGE_NAME,
@@ -315,7 +316,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             null,
             windowConfig,
             PACKAGE_NAME,
@@ -367,7 +368,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             null,
             windowConfig,
             PACKAGE_NAME,
@@ -400,7 +401,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             null,
             metrics,
             config,
@@ -438,7 +439,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             null,
             metrics,
             config,
@@ -499,7 +500,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             null,
             metrics,
             config,
@@ -550,7 +551,7 @@ class ResourcesReadRelativeScaleTest {
             heightPixels = 2376
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             null,
             metrics,
             config,
@@ -604,7 +605,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             null,
             metrics,
             config,

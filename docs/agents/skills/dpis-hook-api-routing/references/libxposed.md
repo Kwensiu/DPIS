@@ -49,6 +49,13 @@ The same official API references are indexed in Context7 as `/libxposed/api`
 and `/libxposed/service`. Check Maven metadata and versioned Javadocs again
 before changing these version claims.
 
+## Current production baseline
+
+Modern uses min/target API102. The former API101 compatibility policy is superseded; references to
+older APIs explain historical capability evolution only. Do not retain or add a Modern101 fallback.
+YukiHook public-API gaps may retain a narrowly documented native102 boundary, with identical
+installation timing and reload identity.
+
 ## Intent
 
 Treat libxposed as one evolving family with explicit capability selection
@@ -66,7 +73,7 @@ inside that family.
 2. Identify the minimum libxposed feature set required.
 3. Identify whether the target app classes require the attached application
    context or process classloader.
-4. Determine whether the behavior is expressible on API 101.
+4. Determine whether the behavior is expressible on the supported API102 baseline.
 5. If the behavior benefits from a newer capability, define the exact gated
    delta.
 6. Implement capability detection before higher-capability calls.

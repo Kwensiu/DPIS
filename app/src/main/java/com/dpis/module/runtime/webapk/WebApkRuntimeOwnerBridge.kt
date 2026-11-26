@@ -7,11 +7,11 @@ import android.os.Process
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.RuntimePropertyConfigPreferences
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
+import com.dpis.module.resources.hooks.ResourcesManagerHooker
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller
-import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
@@ -96,9 +96,9 @@ class WebApkRuntimeOwnerBridge private constructor() {
 
         @JvmStatic
         fun installLifecycleHooks(
-            xposed: XposedInterface?,
+            xposed: HookBackend?,
             carrierPackage: String?,
-            apiCapabilities: ModernApiCapabilities,
+            apiCapabilities: HookCapabilities,
         ) {
             if (WebApkCarrierResolver.isWebApkOwnerPackage(carrierPackage)) return
             if (CHROME_PACKAGE != carrierPackage || xposed == null || lifecycleHooksInstalled) return
@@ -109,7 +109,7 @@ class WebApkRuntimeOwnerBridge private constructor() {
                         Activity::class.java.getDeclaredMethod("onCreate", Bundle::class.java)
                     apiCapabilities.applyStableHookId(
                         xposed.hook(onCreate)
-                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                            .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                         HOOK_ID_ACTIVITY_ON_CREATE,
                     ).intercept { chain ->
                         observeActivity(chain.thisObject, null, "onCreate")
@@ -118,7 +118,7 @@ class WebApkRuntimeOwnerBridge private constructor() {
                     val onResume = Activity::class.java.getDeclaredMethod("onResume")
                     apiCapabilities.applyStableHookId(
                         xposed.hook(onResume)
-                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                            .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                         HOOK_ID_ACTIVITY_ON_RESUME,
                     ).intercept { chain ->
                         observeActivity(chain.thisObject, null, "onResume")
@@ -128,7 +128,7 @@ class WebApkRuntimeOwnerBridge private constructor() {
                         Activity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
                     apiCapabilities.applyStableHookId(
                         xposed.hook(onNewIntent)
-                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                            .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                         HOOK_ID_ACTIVITY_ON_NEW_INTENT,
                     ).intercept { chain ->
                         observeActivity(chain.thisObject, chain.getArg(0), "onNewIntent")
@@ -223,8 +223,8 @@ class WebApkRuntimeOwnerBridge private constructor() {
         }
 
         private fun installActivityThreadLaunchHooks(
-            xposed: XposedInterface,
-            apiCapabilities: ModernApiCapabilities,
+            xposed: HookBackend,
+            apiCapabilities: HookCapabilities,
         ) {
             val activityThreadClass = Class.forName(ACTIVITY_THREAD_CLASS)
             for (method in activityThreadClass.declaredMethods) {
@@ -232,7 +232,7 @@ class WebApkRuntimeOwnerBridge private constructor() {
                 if (methodName != "performLaunchActivity" && methodName != "handleLaunchActivity") continue
                 apiCapabilities.applyStableHookId(
                     xposed.hook(method)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                        .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                     "$HOOK_ID_ACTIVITY_THREAD_LAUNCH_PREFIX#${method.toGenericString()}",
                 ).intercept { chain ->
                     observeLaunchArgs(methodName, chain.args)
@@ -293,7 +293,7 @@ class WebApkRuntimeOwnerBridge private constructor() {
                 val resources = activity.resources ?: return
                 val ownerStore = ownerStore(owner!!, null)
                 val config = resources.configuration
-                ResourcesManagerHookInstaller.applyResourceOverrides(
+                ResourcesManagerHooker.applyResourceOverrides(
                     config, ownerStore, owner, "WebApkOwnerBridge($sourceTag)",
                 )
                 val metrics = resources.displayMetrics

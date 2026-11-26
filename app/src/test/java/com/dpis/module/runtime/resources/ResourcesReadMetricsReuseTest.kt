@@ -1,5 +1,9 @@
 package com.dpis.module.runtime.resources
 
+import com.dpis.module.resources.hooks.ResourcesReadHooker
+
+import com.dpis.module.resources.fallback.ResourcesReadFallback
+
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
@@ -16,7 +20,7 @@ import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableConfig
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableMetrics
 import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -38,7 +42,7 @@ import org.junit.Test
 class ResourcesReadMetricsReuseTest {
     @Before
     fun setUp() {
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
     }
 
     @After
@@ -46,7 +50,7 @@ class ResourcesReadMetricsReuseTest {
         RuntimeTransport.cancel { _ -> ShellResult(0, "") }
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
         VirtualDisplayState.set(null)
@@ -185,7 +189,7 @@ class ResourcesReadMetricsReuseTest {
     @Test
     fun reusedDisplayMetricsSkipWaitsForTheSampleStride() {
         for (call in 0 until RuntimeHotPathEvents.BODY_SAMPLE_STRIDE) {
-            ResourcesReadHookInstaller.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
+            ResourcesReadHooker.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
         }
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
 
@@ -195,11 +199,11 @@ class ResourcesReadMetricsReuseTest {
         )
         RuntimeEvents.start(PACKAGE_NAME, request())
         for (call in 1 until RuntimeHotPathEvents.BODY_SAMPLE_STRIDE) {
-            ResourcesReadHookInstaller.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
+            ResourcesReadHooker.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
         }
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
 
-        ResourcesReadHookInstaller.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
+        ResourcesReadHooker.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
         val events = RuntimeEvents.stopSnapshot()
         assertTrue(
             events.toString(),
@@ -231,7 +235,7 @@ class ResourcesReadMetricsReuseTest {
             densityDpi = 436
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             Any(),
             metrics,
             config,
@@ -294,8 +298,8 @@ class ResourcesReadMetricsReuseTest {
         val config = stableConfig()
         val metrics = stableMetrics()
 
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesReadHooker.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesReadHooker.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
 
         val events = RuntimeEvents.stopSnapshot()
         assertTrue(
@@ -316,7 +320,7 @@ class ResourcesReadMetricsReuseTest {
         val config = stableConfig()
         val metrics = stableMetrics()
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -326,7 +330,7 @@ class ResourcesReadMetricsReuseTest {
             true,
             true,
         )
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -337,7 +341,7 @@ class ResourcesReadMetricsReuseTest {
             true,
         )
         store.setTargetFontScalePercent(PACKAGE_NAME, 94)
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -405,7 +409,7 @@ class ResourcesReadMetricsReuseTest {
         // These metrics already carry the published system_server result. Ownership has
         // to win over the cached projection, otherwise the stale 650dpi replaces it.
         val metrics = metrics(1080, 2377, 578, 1.0f)
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             scope,
             metrics,
             windowConfig,
@@ -446,7 +450,7 @@ class ResourcesReadMetricsReuseTest {
 
         val config = configuration(360, 736, 360, 578)
         val metrics = metrics(1080, 2208, 554, 1.0f)
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             Any(), metrics, config, packageName, false, store, true, true,
         )
 
@@ -466,19 +470,19 @@ class ResourcesReadMetricsReuseTest {
             VirtualDisplayOverride.Result(360, 736, 360, 320, 720, 1472),
         )
 
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             resources, metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
         assertEquals(320, metrics.densityDpi)
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             resources, metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
         VirtualDisplayState.set(
             VirtualDisplayOverride.Result(360, 736, 360, 280, 630, 1288),
         )
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             resources, metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )

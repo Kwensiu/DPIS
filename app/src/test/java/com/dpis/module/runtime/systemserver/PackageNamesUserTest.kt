@@ -2,7 +2,6 @@ package com.dpis.module.runtime.systemserver
 
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
-import com.dpis.module.runtime.systemserver.selection.PackageNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

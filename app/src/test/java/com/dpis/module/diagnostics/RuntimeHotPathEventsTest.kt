@@ -6,21 +6,28 @@ import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuntimeHotPathEventsTest {
+    @Before
+    fun setUp() = resetDiagnosticSession()
+
     @After
-    fun tearDown() {
-        RuntimeBridgeEvents.flushForTest()
+    fun tearDown() = resetDiagnosticSession()
+
+    private fun resetDiagnosticSession() {
         RuntimeEvents.cancel()
-        RuntimeHotPathEvents.resetForTest()
+        RuntimeTransport.cancel { _ -> ShellResult(0, "") }
         RuntimeBridgeEvents.setBridgeSink(null)
-        RuntimeTransport.cancel { _ ->
-            ShellResult(0, "")
-        }
+        // A closing transport writer can still emit diagnostics directly to the sink.
+        RuntimeTransport.flushForTest()
+        // Delivery resolves the sink on the dispatcher, so drain before a new test owns it.
+        RuntimeBridgeEvents.flushForTest()
+        RuntimeHotPathEvents.resetForTest()
     }
 
     @Test
@@ -292,7 +299,7 @@ class RuntimeHotPathEventsTest {
             bridgeLines.add(line)
         }
         RuntimeBridgeEvents.flushForTest()
-        assertTrue(bridgeLines.isEmpty())
+        assertTrue("Unexpected bridge delivery before capture: $bridgeLines", bridgeLines.isEmpty())
         assertEquals(
             1L,
             RuntimeHotPathEvents.performanceSnapshotForTest()["display_metrics_override"]!!.applied,

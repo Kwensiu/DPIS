@@ -10,18 +10,10 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.ProcessScopedInstallGate
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.hyperos.HyperOsRustProcessHookInstaller
-import com.dpis.module.runtime.systemserver.diagnostics.HookLog
-import com.dpis.module.runtime.systemserver.hook.HookCallback
-import com.dpis.module.runtime.systemserver.hook.HookCatalog
-import com.dpis.module.runtime.systemserver.hook.HookSpec
-import com.dpis.module.runtime.systemserver.mutation.LaunchActivityItemApply
-import com.dpis.module.runtime.systemserver.selection.ConfigRefreshTtl
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
-import com.dpis.module.runtime.systemserver.viewport.LaunchActivityItemViewport
 import com.dpis.module.viewport.PerAppDisplayEnvironment
-import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -46,7 +38,7 @@ class HookInstaller private constructor() {
          * handle is unhooked or its hooker is replaced, so dropping these handles would leave the
          * previous generation's callback reachable from system_server after a hot reload.
          */
-        private val installedHandles = LinkedHashSet<XposedInterface.HookHandle>()
+        private val installedHandles = LinkedHashSet<HookBackend.HookHandle>()
 
         fun resetForHotReload() {
             // A framework replay may not expose the previous generation's handles. Clean up
@@ -98,16 +90,16 @@ class HookInstaller private constructor() {
          */
         @JvmStatic
         fun replaceOldGenerationHooks(
-            xposed: XposedInterface,
+            xposed: HookBackend,
             store: DpisConfigStore,
-            apiCapabilities: ModernApiCapabilities,
+            apiCapabilities: HookCapabilities,
             oldHandles: Iterable<Any?>,
         ): Int {
             if (!apiCapabilities.supportsHotReloadCallbacks()) return 0
             val source = createSource(xposed)
             var replaced = 0
             for (rawHandle in oldHandles) {
-                val handle = rawHandle as? XposedInterface.HookHandle
+                val handle = rawHandle as? HookBackend.HookHandle
                 if (handle == null) continue
                 val id = apiCapabilities.readHookId(handle)
                 val spec = id?.let(HookCatalog::findByHookId)
@@ -117,11 +109,11 @@ class HookInstaller private constructor() {
                 }
                 val entryName = spec.entryName
                 val hooker = if (entryName == HookCatalog.LAUNCH_ACTIVITY_ITEM.entryName) {
-                    XposedInterface.Hooker { chain ->
+                    HookBackend.Hooker { chain ->
                         LaunchActivityItemApply.handleConstructor(source, chain)
                     }
                 } else {
-                    XposedInterface.Hooker { chain ->
+                    HookBackend.Hooker { chain ->
                         HookCallback.handle(chain, source, entryName)
                     }
                 }
@@ -141,13 +133,13 @@ class HookInstaller private constructor() {
             return replaced
         }
 
-        private fun rememberHandle(handle: XposedInterface.HookHandle) {
+        private fun rememberHandle(handle: HookBackend.HookHandle) {
             synchronized(HookInstaller::class.java) {
                 installedHandles.add(handle)
             }
         }
 
-        private fun createSource(xposed: XposedInterface): PerAppDisplayConfigSource =
+        private fun createSource(xposed: HookBackend): PerAppDisplayConfigSource =
             PerAppDisplayConfigSource.withLegacyRuntimePropertyFallback(
                 PerAppDisplayConfigSource.RefreshingSnapshotProvider(
                     {
@@ -160,15 +152,15 @@ class HookInstaller private constructor() {
             )
 
         fun install(
-            xposed: XposedInterface,
+            xposed: HookBackend,
             store: DpisConfigStore?,
-            apiCapabilities: ModernApiCapabilities,
+            apiCapabilities: HookCapabilities,
         ): InstallResult = install(xposed, store, apiCapabilities, null)
 
         fun install(
-            xposed: XposedInterface,
+            xposed: HookBackend,
             store: DpisConfigStore?,
-            apiCapabilities: ModernApiCapabilities,
+            apiCapabilities: HookCapabilities,
             systemServerClassLoader: ClassLoader?,
         ): InstallResult {
             if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
@@ -345,10 +337,10 @@ class HookInstaller private constructor() {
         }
 
         private fun installTargetHooks(
-            xposed: XposedInterface,
+            xposed: HookBackend,
             source: PerAppDisplayConfigSource,
             hookSpec: HookSpec,
-            apiCapabilities: ModernApiCapabilities,
+            apiCapabilities: HookCapabilities,
             systemServerClassLoader: ClassLoader?,
         ): Boolean {
             var hooked = false
@@ -363,7 +355,7 @@ class HookInstaller private constructor() {
                         }
                         val handle = apiCapabilities.applyStableHookId(
                             xposed.hook(method)
-                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                             hookSpec.hookIdFor(method),
                         ).intercept { chain ->
                             HookLog.logHookDispatch(hookSpec.entryName, method.name)
@@ -421,10 +413,10 @@ class HookInstaller private constructor() {
         }
 
         private fun installLaunchActivityItemHook(
-            xposed: XposedInterface,
+            xposed: HookBackend,
             source: PerAppDisplayConfigSource,
             hookSpec: HookSpec,
-            apiCapabilities: ModernApiCapabilities,
+            apiCapabilities: HookCapabilities,
         ): Boolean {
             val clazz = resolveClass(hookSpec.classNames[0], null)
             if (clazz == null) {
@@ -437,7 +429,7 @@ class HookInstaller private constructor() {
             for (constructor in clazz.declaredConstructors) {
                 val handle = apiCapabilities.applyStableHookId(
                     xposed.hook(constructor)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                        .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                     hookSpec.hookIdFor(constructor),
                 ).intercept { chain ->
                     HookLog.logHookConstructorDispatch(

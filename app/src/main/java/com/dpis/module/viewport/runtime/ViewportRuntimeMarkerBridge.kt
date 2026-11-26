@@ -3,6 +3,7 @@ package com.dpis.module.viewport
 import android.os.Process
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.probe.RuntimeClock
 import java.lang.reflect.Method
 import java.nio.charset.StandardCharsets
@@ -377,17 +378,17 @@ object ViewportRuntimeMarkerBridge {
             now,
         ) ?: return false
         val existing = read(packageName, targetResolution.spec.fingerprint(), now)
-        if (existing.hit && existing.record != null
-            // Different ResourcesImpl instances can report different source
-            // configurations while converging on the same shared result. The
-            // marker protects the result, so republishing for each source
-            // signature only adds property and logging work.
-            && existing.record.resultSignature == record.resultSignature
-            && existing.record.effectiveSmallestWidthDp == record.effectiveSmallestWidthDp
-        ) {
-            return false
-        }
-        return publish(packageName, record)
+        return !(existing.hit && existing.record != null
+                // Different ResourcesImpl instances can report different source
+                // configurations while converging on the same shared result. The
+                // marker protects the result, so republishing for each source
+                // signature only adds property and logging work.
+                && existing.record.resultSignature == record.resultSignature
+                && existing.record.effectiveSmallestWidthDp == record.effectiveSmallestWidthDp) && publish(packageName, record)
+        // Different ResourcesImpl instances can report different source
+        // configurations while converging on the same shared result. The
+        // marker protects the result, so republishing for each source
+        // signature only adds property and logging work.
     }
 
     @JvmStatic

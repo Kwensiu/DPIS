@@ -11,7 +11,6 @@ import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
-import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeRecord
@@ -128,7 +127,10 @@ class ResourcesImplRouteScenarioTest {
         val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
         assertEquals(
             428,
-            AppProcessDensityProjection.settledTargetFor(packageName, generation)?.smallestWidthDp,
+            com.dpis.module.resources.state.SettledResourceState.settledTargetFor(
+                packageName,
+                generation
+            )?.smallestWidthDp,
         )
 
         ResourcesConfigurationRead.apply(
@@ -259,12 +261,12 @@ class ResourcesImplRouteScenarioTest {
         applyDensityOverride(packageName, config, metrics, store)
 
 
-        org.junit.Assert.assertEquals(
+        assertEquals(
             "configuration height must stay at the resolved display height",
             942,
             config.screenHeightDp,
         )
-        org.junit.Assert.assertEquals(428, config.screenWidthDp)
+        assertEquals(428, config.screenWidthDp)
         org.junit.Assert.assertNotNull(
             "window bounds must be recorded so the callback is window-scoped",
             WindowBoundsState.currentWindowBounds(packageName),
@@ -274,7 +276,7 @@ class ResourcesImplRouteScenarioTest {
     /**
      * A window projection must not depend on what a previous projection wrote.
      *
-     * `ResourcesImplOverrideEngine` writes density, densityDpi and pixel size back into the
+     * `ResourceProjectionCoordinator` writes density, densityDpi and pixel size back into the
      * caller's metrics object. If one identity is projected twice, the second pass sees the
      * first pass's output and derives from it, which is the "works on the second attempt"
      * behavior seen on device.
@@ -308,7 +310,7 @@ class ResourcesImplRouteScenarioTest {
             packageName, secondConfig, secondMetrics, store,
         )
 
-        org.junit.Assert.assertEquals(
+        assertEquals(
             "the same input must project to the same density regardless of history",
             firstDensity,
             secondConfig.densityDpi,
@@ -344,12 +346,12 @@ class ResourcesImplRouteScenarioTest {
             packageName, displayConfig, displayMetrics, store,
         )
 
-        org.junit.Assert.assertEquals(
+        assertEquals(
             "a display callback must not rewrite the configuration while a window is active",
             792,
             displayConfig.screenHeightDp,
         )
-        org.junit.Assert.assertEquals(480, displayConfig.densityDpi)
+        assertEquals(480, displayConfig.densityDpi)
     }
 
     private fun applyDensityOverride(

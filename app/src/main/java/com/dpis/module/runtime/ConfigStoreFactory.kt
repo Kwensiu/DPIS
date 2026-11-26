@@ -8,8 +8,8 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.FontLibraryConfigStore
 import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import io.github.libxposed.service.XposedService
 import java.io.File
 
@@ -64,7 +64,7 @@ object ConfigStoreFactory {
         if (service == null) return null
         return try {
             val userId = PackageUidResolver.userIdFromUid(Process.myUid()) ?: return null
-            service.getRemotePreferences(DpisConfigStore.GROUP)?.let {
+            service.getRemotePreferences(DpisConfigStore.GROUP).let {
                 DpisConfigStore(it, userId)
             }
         } catch (_: Throwable) {
@@ -113,7 +113,7 @@ object ConfigStoreFactory {
                     packageName: String?,
                     typefaceId: String?
                 ): Boolean =
-                    if (packageName == null) false else store.setTargetTypefaceId(
+                    packageName != null && store.setTargetTypefaceId(
                         packageName,
                         typefaceId
                     )
@@ -122,7 +122,7 @@ object ConfigStoreFactory {
     }
 
     @JvmStatic
-    fun createForXposedHost(xposed: XposedInterface?): DpisConfigStore {
+    fun createForXposedHost(xposed: HookBackend?): DpisConfigStore {
         val remotePreferences = try {
             xposed?.getRemotePreferences(DpisConfigStore.GROUP)
         } catch (_: Throwable) {
@@ -138,7 +138,7 @@ object ConfigStoreFactory {
     }
 
     @JvmStatic
-    fun createFontLibraryForXposedHost(xposed: XposedInterface?): FontLibraryStore {
+    fun createFontLibraryForXposedHost(xposed: HookBackend?): FontLibraryStore {
         val remotePreferences = try {
             xposed?.getRemotePreferences(DpisConfigStore.GROUP)
         } catch (_: Throwable) {

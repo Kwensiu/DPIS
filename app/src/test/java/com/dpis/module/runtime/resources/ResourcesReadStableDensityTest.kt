@@ -6,20 +6,22 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.resources.fallback.ResourcesReadFallback
+import com.dpis.module.resources.hooks.ResourcesReadHooker
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.putCompatViewport
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
-import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.viewport.DensityOverride
+import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportConfigurationScope
+import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
-import com.dpis.module.viewport.ViewportOverride
-import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
-import com.dpis.module.viewport.TargetViewportWidthResolver
-import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
@@ -34,7 +36,7 @@ import org.junit.Test
 class ResourcesReadStableDensityTest {
     @Before
     fun setUp() {
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
     }
 
     @After
@@ -42,7 +44,7 @@ class ResourcesReadStableDensityTest {
         DensityOverride.resetProcessBitmapDensityForTest()
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
         VirtualDisplayState.set(null)
@@ -69,7 +71,7 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 2376
 
-        ResourcesReadHookInstaller.applyMetricsOverride(metrics, config, PACKAGE_NAME)
+        ResourcesReadHooker.applyMetricsOverride(metrics, config, PACKAGE_NAME)
 
         assertEquals(540, DensityOverride.processBitmapDensityDpi())
     }
@@ -97,12 +99,12 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
 
-        AppProcessDensityProjection.recordSettledTarget(
+        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(320, 704, 320, 540),
         )
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
@@ -132,7 +134,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2208
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -173,7 +175,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2208
         }
 
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(),
             displayMetrics,
             displayConfig,
@@ -187,7 +189,13 @@ class ResourcesReadStableDensityTest {
 
         assertEquals(404, displayMetrics.densityDpi)
         assertEquals(2.525f, displayMetrics.density, 0f)
-        assertEquals(404, AppProcessDensityProjection.settledDisplayDensityFor(PACKAGE_NAME, 0L))
+        assertEquals(
+            404,
+            com.dpis.module.resources.state.SettledResourceState.settledDisplayDensityFor(
+                PACKAGE_NAME,
+                0L
+            )
+        )
 
         val windowMetrics = DisplayMetrics().apply {
             densityDpi = 436
@@ -196,7 +204,7 @@ class ResourcesReadStableDensityTest {
             widthPixels = 540
             heightPixels = 1104
         }
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(),
             windowMetrics,
             displayConfig,
@@ -229,22 +237,50 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2208
         }
 
-        assertTrue(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+        assertTrue(
+            ResourcesReadHooker.canSkipSettledDisplayMetricsRead(
+                metrics,
+                config,
+                target,
+                display
+            )
+        )
 
         metrics.densityDpi = 436
         metrics.density = 436f / DisplayMetrics.DENSITY_DEFAULT
         metrics.scaledDensity = metrics.density
-        assertFalse(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+        assertFalse(
+            ResourcesReadHooker.canSkipSettledDisplayMetricsRead(
+                metrics,
+                config,
+                target,
+                display
+            )
+        )
 
         metrics.densityDpi = 404
         metrics.density = 404f / DisplayMetrics.DENSITY_DEFAULT
         metrics.scaledDensity = metrics.density
         metrics.heightPixels = 1104
-        assertFalse(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+        assertFalse(
+            ResourcesReadHooker.canSkipSettledDisplayMetricsRead(
+                metrics,
+                config,
+                target,
+                display
+            )
+        )
 
         metrics.heightPixels = 2208
         config.screenHeightDp = 760
-        assertFalse(ResourcesReadHookInstaller.canSkipSettledDisplayMetricsRead(metrics, config, target, display))
+        assertFalse(
+            ResourcesReadHooker.canSkipSettledDisplayMetricsRead(
+                metrics,
+                config,
+                target,
+                display
+            )
+        )
     }
 
     @Test
@@ -253,7 +289,7 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        AppProcessDensityProjection.recordSettledTarget(
+        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(320, 704, 320, 540),
@@ -273,7 +309,7 @@ class ResourcesReadStableDensityTest {
             widthPixels = 1080
             heightPixels = 2376
         }
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(), viewportDisabledMetrics, config, PACKAGE_NAME, false, store,
             viewportHandlingEnabled = false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
@@ -287,7 +323,7 @@ class ResourcesReadStableDensityTest {
             widthPixels = 1080
             heightPixels = 2376
         }
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(), storelessMetrics, config, PACKAGE_NAME, false, null,
             viewportHandlingEnabled = true,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
@@ -315,12 +351,12 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
         VirtualDisplayState.set(VirtualDisplayOverride.Result(320, 704, 320, 540, 1080, 2376))
-        AppProcessDensityProjection.recordSettledTarget(
+        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(320, 704, 320, 540),
         )
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
@@ -352,7 +388,7 @@ class ResourcesReadStableDensityTest {
         putCompatViewport(prefs, 800)
         val store = DpisConfigStore(prefs)
 
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             config,
             PACKAGE_NAME,
             store,
@@ -385,12 +421,12 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(800))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        AppProcessDensityProjection.recordSettledTarget(
+        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(800, 1636, 800, 216),
         )
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
@@ -428,12 +464,12 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(500))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        AppProcessDensityProjection.recordSettledTarget(
+        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
             ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
             ViewportOverride.Result(500, 1022, 500, 346),
         )
-        ResourcesMetricsRead.apply(
+        ResourcesReadFallback.apply(
             Any(), metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
@@ -464,7 +500,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2208
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             null,
             metrics,
             config,
@@ -494,7 +530,7 @@ class ResourcesReadStableDensityTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 1920
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             null,
             metrics,
             config,
@@ -534,7 +570,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 1079
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             null,
             metrics,
             config,
@@ -567,7 +603,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2376
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             null,
             metrics,
             config,
@@ -600,7 +636,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2376
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             null,
             metrics,
             config,
@@ -631,7 +667,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2376
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             null,
             metrics,
             config,
@@ -659,7 +695,7 @@ class ResourcesReadStableDensityTest {
             heightPixels = 2208
         }
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             null,
             metrics,
             config,
@@ -683,7 +719,7 @@ class ResourcesReadStableDensityTest {
         putCompatViewport(prefs, 411)
         val store = DpisConfigStore(prefs)
 
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             config,
             PACKAGE_NAME,
             store,
@@ -709,7 +745,7 @@ class ResourcesReadStableDensityTest {
         putCompatViewport(prefs, 360)
         val store = DpisConfigStore(prefs)
 
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             config,
             PACKAGE_NAME,
             store,

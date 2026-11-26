@@ -6,15 +6,14 @@ import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.viewport.LaunchConfigurationFieldPolicy
-import com.dpis.module.runtime.systemserver.selection.ConfigSelection
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.window.WindowScopeDecision
 import com.dpis.module.viewport.window.WindowScopeDetector
-import com.dpis.module.viewport.window.WindowScopeKind
 import com.dpis.module.viewport.window.WindowScopeInput
+import com.dpis.module.viewport.window.WindowScopeKind
 import com.dpis.module.viewport.window.WindowScopeResolver
 import org.junit.After
 import org.junit.Assert.assertEquals

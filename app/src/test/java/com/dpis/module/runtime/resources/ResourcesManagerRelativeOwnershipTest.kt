@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.resources.hooks.ResourcesManagerHooker
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.TargetViewportWidthResolver
@@ -25,7 +26,7 @@ class ResourcesManagerRelativeOwnershipTest {
     fun createdCompatMetricsUseSettledTargetRegardlessOfResourceScope() {
         val packageName = "com.example.created.window"
         val generation = 7L
-        AppProcessDensityProjection.recordSettledTarget(
+        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
             packageName,
             generation,
             ViewportOverride.Result(428, 760, 428, 404),
@@ -33,13 +34,13 @@ class ResourcesManagerRelativeOwnershipTest {
 
         assertEquals(
             404,
-            ResourcesManagerHookInstaller.metricsDensityAfterCreation(
+            ResourcesManagerHooker.metricsDensityAfterCreation(
                 packageName, 480, ViewportApplyMode.COMPAT, generation,
             ),
         )
         assertEquals(
             480,
-            ResourcesManagerHookInstaller.metricsDensityAfterCreation(
+            ResourcesManagerHooker.metricsDensityAfterCreation(
                 packageName, 480, ViewportApplyMode.SYSTEM, generation,
             ),
         )
@@ -65,7 +66,7 @@ class ResourcesManagerRelativeOwnershipTest {
             .putBoolean("system_server.hooks_enabled", true)
             .commit()
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             packageName,
@@ -77,7 +78,7 @@ class ResourcesManagerRelativeOwnershipTest {
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(480, config.densityDpi)
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             packageName,
@@ -119,7 +120,7 @@ class ResourcesManagerRelativeOwnershipTest {
             fontScale = 1.0f
         }
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             packageName,
@@ -165,7 +166,7 @@ class ResourcesManagerRelativeOwnershipTest {
         )
         val activity = Configuration()
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             activity,
             store,
             packageName,
@@ -206,7 +207,7 @@ class ResourcesManagerRelativeOwnershipTest {
             fontScale = 1.0f
         }
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             packageName,
@@ -259,7 +260,7 @@ class ResourcesManagerRelativeOwnershipTest {
             fontScale = 1.0f
         }
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             window,
             store,
             packageName,

@@ -1,7 +1,7 @@
 package com.dpis.module.runtime.transport
 
 import android.os.Process
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 
 /** Only for app-process callers; system_server must pass the target user explicitly. */
 object ProcessUser {

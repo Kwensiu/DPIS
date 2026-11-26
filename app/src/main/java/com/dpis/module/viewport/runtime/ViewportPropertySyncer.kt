@@ -2,7 +2,7 @@ package com.dpis.module.viewport
 
 import android.os.Process
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import com.dpis.module.runtime.transport.RootCommandRunner
 
 object ViewportPropertySyncer {
@@ -17,7 +17,7 @@ object ViewportPropertySyncer {
     @JvmStatic
     fun publishTargetAsync(packageName: String?, targetSpec: ViewportTargetSpec?, mode: String?) {
         if (packageName.isNullOrBlank() || targetSpec == null || !targetSpec.isEnabled()) return
-        val userId = currentUserId() ?: return
+        val userId = currentUserId()
         Thread(
             { runRootCommand(buildCompatConfigCommand(packageName, targetSpec, mode, userId)) },
             "DPIS-viewport-property-publisher"
@@ -27,7 +27,7 @@ object ViewportPropertySyncer {
     @JvmStatic
     fun clearTargetAsync(packageName: String?) {
         if (packageName.isNullOrBlank()) return
-        val userId = currentUserId() ?: return
+        val userId = currentUserId()
         Thread(
             { runRootCommand(buildClearCommand(packageName, userId)) },
             "DPIS-viewport-property-cleaner"
@@ -51,7 +51,7 @@ object ViewportPropertySyncer {
     @JvmStatic
     fun syncTarget(packageName: String?, store: DpisConfigStore?) {
         if (packageName.isNullOrBlank() || store == null) return
-        val userId = currentUserId() ?: return
+        val userId = currentUserId()
         runRootCommand(
             buildCompatConfigCommand(
                 packageName,
@@ -79,7 +79,7 @@ object ViewportPropertySyncer {
 
 
     private fun buildCompatConfigCommand(packageName: String, widthDp: Int, mode: String): String {
-        val userId = currentUserId() ?: return ""
+        val userId = currentUserId()
         return buildCompatConfigCommand(
             packageName,
             ViewportTargetSpec.absoluteDp(widthDp),
@@ -136,7 +136,7 @@ object ViewportPropertySyncer {
     }
 
     private fun buildConfiguredTargetsCommand(store: DpisConfigStore): String {
-        val userId = currentUserId() ?: return ""
+        val userId = currentUserId()
         return store.getConfiguredPackages().joinToString("; ") { packageName ->
             val name = packageName ?: ""
             buildCompatConfigCommand(

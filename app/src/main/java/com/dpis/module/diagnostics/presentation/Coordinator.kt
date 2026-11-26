@@ -7,8 +7,8 @@ import com.dpis.module.appconfig.AppConfigInput
 import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.diagnostics.device.ForegroundAppReader
 import com.dpis.module.diagnostics.device.DiagnosticForegroundService
+import com.dpis.module.diagnostics.device.ForegroundAppReader
 import com.dpis.module.diagnostics.device.PerfettoTrace
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.diagnostics.device.TransportSelfTest
@@ -138,21 +138,21 @@ class Coordinator private constructor(
                 val actualItem = requireNotNull(item)
                 val useDraft = draft != null
                 return Request(
-                    if (useDraft && !valueOrEmpty(draft!!.packageName).isBlank()) {
+                    if (useDraft && !valueOrEmpty(draft.packageName).isBlank()) {
                         draft.packageName
                     } else actualItem.packageName,
                     actualItem.label,
                     versionName,
                     actualItem.scopeKnown,
-                    if (useDraft) draft!!.scopeSelected else actualItem.inScope,
-                    if (useDraft) draft!!.dpisEnabled else actualItem.dpisEnabled,
+                    if (useDraft) draft.scopeSelected else actualItem.inScope,
+                    if (useDraft) draft.dpisEnabled else actualItem.dpisEnabled,
                     actualItem.previewFromGlobalPrefill,
                     actualItem.viewportTargetSpec,
-                    if (useDraft) draft!!.viewportApplyMode else actualItem.viewportMode,
+                    if (useDraft) draft.viewportApplyMode else actualItem.viewportMode,
                     actualItem.fontScalePercent,
                     actualItem.fontMode,
-                    if (useDraft) draft!!.selectedTypefaceId else actualItem.typefaceId,
-                    if (useDraft) draft!!.draftFontHookDomainsRaw else actualItem.effectiveFontHookDomainsRaw(),
+                    if (useDraft) draft.selectedTypefaceId else actualItem.typefaceId,
+                    if (useDraft) draft.draftFontHookDomainsRaw else actualItem.effectiveFontHookDomainsRaw(),
                     actualItem.wechatDpi
                 )
             }
@@ -292,6 +292,7 @@ class Coordinator private constructor(
     /**
      * Starts a diagnostic session, optionally skipping Perfetto when duration is non-positive.
      */
+    @Synchronized
     fun start(request: Request?, perfettoDurationMs: Long): Boolean {
         if (running || request == null || !request.isValid()) return false
         running = true
@@ -313,6 +314,18 @@ class Coordinator private constructor(
                 return@execute
             }
             recordTimelineEvent(if (transportStatus.available) "runtime transport prepared" else transportStatus.message)
+            // Keep the session runnable behind the target even when Perfetto is disabled.
+            // Serialize the request check and service start with cancel(), which stops it.
+            synchronized(this@Coordinator) {
+                if (!isActiveRequest(request)) return@execute
+                val serviceFailure =
+                    host.startFeedbackDiagnosticForegroundService(perfettoDurationMs)
+                if (serviceFailure == null) {
+                    recordTimelineEvent("diagnostic foreground service start requested")
+                } else {
+                    recordTimelineEvent("diagnostic foreground service start failed: ${serviceFailure.message ?: serviceFailure::class.java.simpleName}")
+                }
+            }
             if (perfettoDurationMs <= 0L) {
                 recordTimelineEvent("perfetto not requested")
             } else {
@@ -321,14 +334,6 @@ class Coordinator private constructor(
                 requestedPerfettoDurationMs = perfettoDurationMs
                 traceStartedElapsedMs = SystemClock.elapsedRealtime()
                 RuntimeHotPathEvents.armCounterWindow(perfettoDurationMs)
-                if (perfettoStart.available && perfettoStart.trace != null) {
-                    val serviceFailure = host.startFeedbackDiagnosticForegroundService(perfettoDurationMs)
-                    if (serviceFailure == null) {
-                        recordTimelineEvent("diagnostic foreground service start requested")
-                    } else {
-                        recordTimelineEvent("diagnostic foreground service start failed: ${serviceFailure.message ?: serviceFailure::class.java.simpleName}")
-                    }
-                }
                 if (!isActiveRequest(request)) {
                     host.stopFeedbackDiagnosticForegroundService()
                     runningPerfettoTrace = null
@@ -338,6 +343,7 @@ class Coordinator private constructor(
                 }
                 recordTimelineEvent(if (perfettoStart.available) "perfetto trace prepared" else "perfetto unavailable: ${perfettoStart.note}")
                 if (!perfettoStart.available || perfettoStart.trace == null) {
+                    host.stopFeedbackDiagnosticForegroundService()
                     RuntimeTransport.cancel(null)
                     clearRunningState()
                     activeHandler.post { host.onFeedbackDiagnosticUnavailable() }
@@ -345,8 +351,10 @@ class Coordinator private constructor(
                 }
                 startPerfettoLivenessPoller(perfettoStart.trace)
             }
+            if (!isActiveRequest(request)) return@execute
             val selfTest = TransportSelfTest.runUiTransportSelfTest(request.packageName, null)
             recordTimelineEvent(if (selfTest.uiWriteReadOk) "runtime transport self-test ok" else "runtime transport self-test failed: ${selfTest.message}")
+            if (!isActiveRequest(request)) return@execute
             recordTimelineEvent("root force-stop/start requested")
             val launched = host.restartTargetAppForDiagnostic(request.packageName)
             recordTimelineEvent(if (launched) "root force-stop/start succeeded" else "root force-stop/start failed")
@@ -364,6 +372,7 @@ class Coordinator private constructor(
         return true
     }
 
+    @Synchronized
     fun cancel() {
         cancelPendingFinish()
         stopPerfettoLivenessPoller()

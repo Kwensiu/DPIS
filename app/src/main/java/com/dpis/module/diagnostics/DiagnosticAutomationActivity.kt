@@ -87,7 +87,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
             admission.request,
             durationEnabled = true,
             durationSeconds = admission.durationSeconds,
-            perfettoEnabled = true,
+            perfettoEnabled = admission.perfettoEnabled,
         )
         if (!started) {
             writeStatus("start_unavailable", mapOf("reason" to "Session.start returned false"))
@@ -196,6 +196,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
             request,
             rawIntent.getStringExtra(EXTRA_EXPERIMENT_LABEL).orEmpty(),
             durationSeconds,
+            rawIntent.getBooleanExtra(EXTRA_PERFETTO_ENABLED, true),
         )
     }
 
@@ -368,6 +369,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
         val request: Coordinator.Request,
         val experimentLabel: String,
         val durationSeconds: Int,
+        val perfettoEnabled: Boolean,
     )
 
     companion object {
@@ -376,6 +378,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
         const val ACTION_STOP = "com.dpis.module.action.AUTOMATION_DIAGNOSTIC_STOP"
         const val EXTRA_TARGET_PACKAGE = "targetPackage"
         const val EXTRA_DURATION_MS = "durationMs"
+        const val EXTRA_PERFETTO_ENABLED = "perfettoEnabled"
         const val EXTRA_EXPERIMENT_LABEL = "experimentLabel"
         const val EXTRA_SESSION_ID = "automationSessionId"
         const val EXTRA_TOKEN = "automationToken"

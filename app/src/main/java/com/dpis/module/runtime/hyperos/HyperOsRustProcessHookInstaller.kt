@@ -4,9 +4,9 @@ import com.dpis.module.config.PerAppDisplayConfigSource
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.hyperos.HyperOsRustProcessArgPolicy
 import com.dpis.module.runtime.font.HyperOsFlutterFontBridge
-import com.dpis.module.runtime.systemserver.selection.PackageNames
-import com.dpis.module.runtime.systemserver.selection.PackageUidResolver
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.systemserver.PackageNames
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import java.io.File
 import java.lang.reflect.Modifier
 
@@ -18,7 +18,7 @@ class HyperOsRustProcessHookInstaller private constructor() {
 
         @JvmStatic
         fun install(
-            xposed: XposedInterface,
+            xposed: HookBackend,
             source: PerAppDisplayConfigSource?,
         ): Boolean {
             val clazz = resolveClass(RUST_PROCESS_IMPL)
@@ -32,19 +32,21 @@ class HyperOsRustProcessHookInstaller private constructor() {
                     continue
                 }
                 xposed.hook(method)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
-                        try {
+                        val updatedArgs = try {
                             val args = chain.args
                             logTargetArgumentProbe(args)
-                            val updatedArgs = applyEnvironmentArgs(source, args)
-                            if (updatedArgs != null) {
-                                return@intercept chain.proceed(updatedArgs)
-                            }
+                            applyEnvironmentArgs(source, args)
                         } catch (throwable: Throwable) {
                             DpisLog.e("DPIS_FONT HyperOS Rust process env hook failed", throwable)
+                            null
                         }
-                        chain.proceed()
+                        if (updatedArgs != null) {
+                            chain.proceed(updatedArgs)
+                        } else {
+                            chain.proceed()
+                        }
                     }
                 hooked = true
             }

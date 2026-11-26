@@ -1,10 +1,11 @@
 package com.dpis.module.viewport
 
-import org.junit.After
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import android.util.DisplayMetrics
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResourcesMetricsReadReuseTest {

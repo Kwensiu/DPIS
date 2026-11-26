@@ -1,6 +1,7 @@
 package com.dpis.module.viewport
 
 import android.graphics.Rect
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.probe.RuntimeClock
 
 object VirtualDisplayState {

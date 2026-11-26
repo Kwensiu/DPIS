@@ -6,11 +6,12 @@ import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.resources.hooks.ResourcesReadHooker
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableConfig
 import com.dpis.module.viewport.ResourcesConfigurationReadReuse
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.After
@@ -48,7 +49,7 @@ class ResourcesConfigurationReadReuseTest {
         val resources = Any()
         val config = stableConfig()
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources,
             config,
             PACKAGE_NAME,
@@ -56,7 +57,7 @@ class ResourcesConfigurationReadReuseTest {
             "ResourcesRead(getConfiguration)",
             false,
         )
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources,
             config,
             PACKAGE_NAME,
@@ -78,11 +79,11 @@ class ResourcesConfigurationReadReuseTest {
         val resources = Any()
         val config = stableConfig()
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources, config, PACKAGE_NAME, store, "ResourcesRead(getConfiguration)", false,
         )
         ResourcesMetricsReadReuse.bump()
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources, config, PACKAGE_NAME, store, "ResourcesRead(getConfiguration)", false,
         )
 
@@ -107,7 +108,7 @@ class ResourcesConfigurationReadReuseTest {
             false,
         )
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources, config, PACKAGE_NAME, store, "ResourcesRead(getConfiguration)", false,
         )
         ProcessRuntimeSnapshotRegistry.installLegacy(
@@ -119,7 +120,7 @@ class ResourcesConfigurationReadReuseTest {
             true,
             false,
         )
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources, config, PACKAGE_NAME, store, "ResourcesRead(getConfiguration)", false,
         )
 
@@ -135,10 +136,10 @@ class ResourcesConfigurationReadReuseTest {
         val first = stableConfig()
         val second = stableConfig()
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             Any(), first, PACKAGE_NAME, store, "ResourcesRead(getConfiguration)", false,
         )
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             Any(), second, PACKAGE_NAME, store, "ResourcesRead(getConfiguration)", false,
         )
 

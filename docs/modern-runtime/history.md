@@ -47,16 +47,16 @@ not prove a measured 119.0% scale or a jank improvement.
 
 #### Previous projection attempts retained as route history
 
-| Attempt | Result/status |
-|---|---|
-| Let the display projection win by keeping the configuration height when the style is already the stable target | Broke the shorter-window height contract in six tests; rejected |
-| Keep system density in the window scope instead of projecting it | Regressed to content drawn past the window edge; rejected |
-| Register the source baseline at hook install time | Read `Resources.getSystem().configuration` before initialization (width 0, density 640); rejected |
-| Reuse a per-identity `WindowMetrics` rectangle as the display baseline | A 1081x2379 vs 1080x2376 round trip prevented exact matching; rejected |
-| Treat a `windowScoped` callback as a display mismatch and veto the write | Compat legitimately keeps display pixels; contract tests failed; rejected |
-| Open the system read route and let app process apply the marker | Reintroduced QQ jank; superseded by writing `ResourcesImpl.mMetrics` |
-| Remove `system_owner_no_app_write` alone | Did not reach a reader; only worked with the stored mMetrics write |
-| Write into the `DisplayMetrics` argument to `updateConfiguration` | The argument is scratch state; stored `mMetrics` remained unchanged |
+| Attempt                                                                                                        | Result/status                                                                                     |
+|----------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| Let the display projection win by keeping the configuration height when the style is already the stable target | Broke the shorter-window height contract in six tests; rejected                                   |
+| Keep system density in the window scope instead of projecting it                                               | Regressed to content drawn past the window edge; rejected                                         |
+| Register the source baseline at hook install time                                                              | Read `Resources.getSystem().configuration` before initialization (width 0, density 640); rejected |
+| Reuse a per-identity `WindowMetrics` rectangle as the display baseline                                         | A 1081x2379 vs 1080x2376 round trip prevented exact matching; rejected                            |
+| Treat a `windowScoped` callback as a display mismatch and veto the write                                       | Compat legitimately keeps display pixels; contract tests failed; rejected                         |
+| Open the system read route and let app process apply the marker                                                | Reintroduced QQ jank; superseded by writing `ResourcesImpl.mMetrics`                              |
+| Remove `system_owner_no_app_write` alone                                                                       | Did not reach a reader; only worked with the stored mMetrics write                                |
+| Write into the `DisplayMetrics` argument to `updateConfiguration`                                              | The argument is scratch state; stored `mMetrics` remained unchanged                               |
 
 ### 2026-11-01 Launch configuration ownership repair
 
@@ -69,7 +69,6 @@ longer written to either LaunchActivityItem Configuration. Full-display launch
 mutation remains unchanged. The app-process Resources metrics route remains the
 owner of a window-local density projection and must not publish it as a display
 marker. Device validation of this revised boundary remains pending.
-
 
 ### 2026-10-28 Compat ownership rejects stale system evidence
 
@@ -91,7 +90,6 @@ restarting the target process so process-scoped display/window hooks are install
 for the new route. Resource callbacks independently re-check mode-aware marker
 ownership before consuming a system result when the resource route is enabled.
 
-
 ### 2026-10-28 Compat mode ignores prior system relative marker
 
 Status: implemented and device-verified for the mode boundary; compat scrolling
@@ -110,7 +108,6 @@ main-thread Running in a `29.96s` trace, `0` App Deadline Missed, and `26`
 dropped frames. This is better than the earlier mixed compat/system sample but
 is not an old-commit comparison.
 
-
 ### 2026-10-28 Confirmed system ownership removes redundant app-process hooks
 
 Status: implemented; device verification requires installing the new build.
@@ -122,7 +119,6 @@ app-process viewport Resources and Display supplement hooks entirely. This
 removes repeated hook-entry work instead of relying only on a fast path inside
 the hooks. Compat mode, font-enabled routes, and system routes without a
 confirmed marker still install the app-process fallback hooks.
-
 
 ### 2026-10-28 QQ system startup hook-entry overhead
 
@@ -146,7 +142,6 @@ paths retain the existing processing.
 
 The package contains a Perfetto trace, but this environment has no
 `trace_processor_shell`; the trace is retained for device-side slice analysis.
-
 
 ### Experiment Ledger
 
@@ -226,8 +221,6 @@ while the page preview sat inside the card and the fullscreen page. Width mode
 does not do this, because the app process keeps one absolute width. The animation
 never changes Configuration or WindowMetrics, so the shared viewport hooks cannot
 see those frames. A Chrome-only snapshot route was not added.
-
-
 
 ## Appendix A. Change Log
 
@@ -850,3 +843,52 @@ not change route selection, mutation policy, or evidence semantics.
   not establish the final app-visible font size. Do not claim complete
   per-user font isolation until the font property writer, reader, and native
   consumers migrate together.
+
+### 2026-11-19 COMPAT window density compatibility (historical trial, superseded)
+
+The QQ capture and separate LogFox log recorded two app-process self exits with signal 9 shortly
+after small-window transitions. Before each exit, a window Configuration was projected from
+360x640@480 to 428x760@404. The capture has no QQ kill stack, so this matched the known
+GlobalDisplayMetricsManager density-check failure but did not prove that exact call site.
+
+The initial trial limited Configuration source-density preservation to COMPAT + WINDOW. That
+package/scope exception is superseded by the shared all-scope COMPAT contract recorded in the
+2026-11-23 refactor section below. The historical crash evidence remains; the trial's scope
+limitation is not current behavior.
+
+The r1292 and r1300 captures remain historical performance evidence. Current captures have no
+Perfetto/workload markers, so they do not establish a quantitative performance result.
+
+### 2026-11-19 r1292 scroll-lag follow-up
+
+The user reports severe scroll lag with the r1292 capture. Perfetto was not requested and workload
+markers are unavailable. In the primary QQ process, the Resources.getDisplayMetrics probe advanced
+in 2,048-call steps to 186,368 over about 37 seconds (about 5,000 hook entries/s); this is entry
+volume, not resolver executions or CPU time. The aggregate route had 10 calls, all skipped, with no
+timing samples. Audit snapshots also showed +103,319 configuration_source_changed, +880,120
+STABLE_REUSE, and +778,341 APPLIED; these are decision/audit counts, not writes.
+
+Configuration source-change rejects are memoized as primitive
+width/height/smallest-width/density/scope fields inside the existing per-resource projection entry.
+Matching occurs before diagnostic signature construction; changed input, a baseline, route change,
+or recovered output still follows normal resolution. Capture-active JVM tests cover repeated
+Configuration and Metrics rejection counters.
+
+The r1300 ZIP was built with SHA-256
+0f747795601eb04101755ab17eba1a0a73d8eb20238568bcb49defb91c88fe73, matching the local APK before the
+route-wide Metrics memo follow-up. It records configuration_source_changed delta 3 but
+metrics_source_changed delta 7,971. The follow-up now memoizes an exact foreign density across
+Resources identities only after each identity is confirmed to have no baseline and the density is
+neither its source nor an exact output geometry. Pixel extent jitter therefore does not defeat the
+fast reject; a different density, route, generation, scope, valid baseline, or source/output case
+still follows normal logic. A focused counter test covers two identities with differing pixel
+extents and changed-density retry. Full flavor verification and device performance after this
+revision remain pending.
+
+The r1300 ZIP includes observed small-window callbacks. One ResourcesRead snapshot reports active
+physical bounds 1080x1441, Configuration 428x570/sw428@480, and DisplayMetrics 1080x1441@404; resize
+callbacks report about 428x571dp at 1080x1441 and 428x761dp at 1081x1922. These values are
+consistent with the 404dpi target while retaining Configuration density. The user reports the small
+window is usable but cannot visually judge scaling. Perfetto/workload markers are absent and
+window/display callbacks remain interleaved, so rendered scale and scroll performance are not proven
+by this capture.

@@ -15,7 +15,7 @@ import org.junit.Test
  * These tests also cover a failure that is not obvious from the source: `Process.myTid` and
  * `Process.myPid` are not mocked by the JVM harness, so calling them unguarded throws
  * `RuntimeException` and takes down every caller on a runtime route. `instantIsSafeWhenNoCaptureIsActive`
- * reaches the same guard chain as `ResourcesImplOverrideEngine.applyDensityOverride`, which is
+ * reaches the same guard chain as `ResourceProjectionCoordinator.applyDensityOverride`, which is
  * how that regression surfaced.
  */
 class DensityWriteTraceTest {

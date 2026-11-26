@@ -5,20 +5,19 @@ import android.graphics.Rect
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
-import com.dpis.module.runtime.systemserver.mutation.EnvironmentWrite
-import com.dpis.module.viewport.policy.ConfigurationTransientPolicy
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportTargetSpec
+import com.dpis.module.viewport.policy.ConfigurationTransientPolicy
 import com.dpis.module.viewport.window.GenericWindowScopeDetector
 import com.dpis.module.viewport.window.WindowScopeKind
 import com.dpis.module.viewport.window.WindowScopeResolver
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewportResolverNumericOracleTest {

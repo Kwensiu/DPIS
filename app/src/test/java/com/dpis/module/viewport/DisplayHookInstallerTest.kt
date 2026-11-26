@@ -2,6 +2,7 @@ package com.dpis.module
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.runtime.display.DisplayHookInstaller
+import com.dpis.module.runtime.display.DisplayViewportFallback
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
@@ -185,13 +186,13 @@ class DisplayHookInstallerTest {
                 DisplayHookInstallerTest::class.java.getDeclaredMethod("testCurrentPackageName")
             method.isAccessible = true
             val resolverField =
-                DisplayHookInstaller::class.java.getDeclaredField("currentPackageNameMethod")
+                DisplayViewportFallback::class.java.getDeclaredField("currentPackageNameMethod")
             resolverField.isAccessible = true
-            resolverField.set(DisplayHookInstaller, method)
+            resolverField.set(DisplayViewportFallback, method)
             val unavailableField =
-                DisplayHookInstaller::class.java.getDeclaredField("currentPackageNameUnavailable")
+                DisplayViewportFallback::class.java.getDeclaredField("currentPackageNameUnavailable")
             unavailableField.isAccessible = true
-            unavailableField.setBoolean(DisplayHookInstaller, false)
+            unavailableField.setBoolean(DisplayViewportFallback, false)
         } catch (e: ReflectiveOperationException) {
             throw AssertionError(e)
         }
@@ -200,13 +201,13 @@ class DisplayHookInstallerTest {
     private fun clearCurrentPackageResolver() {
         try {
             val resolverField =
-                DisplayHookInstaller::class.java.getDeclaredField("currentPackageNameMethod")
+                DisplayViewportFallback::class.java.getDeclaredField("currentPackageNameMethod")
             resolverField.isAccessible = true
-            resolverField.set(DisplayHookInstaller, null)
+            resolverField.set(DisplayViewportFallback, null)
             val unavailableField =
-                DisplayHookInstaller::class.java.getDeclaredField("currentPackageNameUnavailable")
+                DisplayViewportFallback::class.java.getDeclaredField("currentPackageNameUnavailable")
             unavailableField.isAccessible = true
-            unavailableField.setBoolean(DisplayHookInstaller, false)
+            unavailableField.setBoolean(DisplayViewportFallback, false)
         } catch (e: ReflectiveOperationException) {
             throw AssertionError(e)
         }

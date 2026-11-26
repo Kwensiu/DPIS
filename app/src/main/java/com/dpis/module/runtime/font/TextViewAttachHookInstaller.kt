@@ -6,10 +6,10 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontDebugStatsReporter
 import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedInterface.HookBuilder
-import io.github.libxposed.api.XposedInterface.Hooker
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
+import com.dpis.module.runtime.hooks.HookBackend.Hooker
+import com.dpis.module.runtime.hooks.HookCapabilities
 import java.lang.reflect.Method
 
 internal object TextViewAttachHookInstaller {
@@ -17,23 +17,23 @@ internal object TextViewAttachHookInstaller {
     private const val HOOK_ID_TEXTVIEW_ATTACH = "textview_on_attached_to_window"
 
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         textViewClass: Class<*>,
         factor: Float,
         targetPercent: Int?,
         packageName: String?,
         domainPlan: FontDomainPlan?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
 try {
             val onAttachedToWindowMethod = findOnAttachedToWindowMethod(textViewClass)
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(onAttachedToWindowMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 HOOK_ID_TEXTVIEW_ATTACH
             )
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val result = chain!!.proceed()
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val result = chain.proceed()
                     if (!TextSizePolicy.isTargetPercentActive(targetPercent)) {
                         return@Hooker result
                     }
@@ -41,8 +41,12 @@ try {
                     if (thisObject !is TextView) {
                         return@Hooker result
                     }
-                    if (ForceTextSizeHookRuntime.shouldKeepCurrentTextViewFallback(thisObject, factor)) {
-                        ForceTextSizeHookRuntime.recordCurrentPxKeptHotPath(
+                    if (ForceTextSizeTargets.shouldKeepCurrentTextViewFallback(
+                            thisObject,
+                            factor
+                        )
+                    ) {
+                        ForceTextSizeDiagnostics.recordCurrentPxKeptHotPath(
                             packageName,
                             thisObject,
                             factor,
@@ -51,10 +55,10 @@ try {
                         return@Hooker result
                     }
                     val incomingPx = thisObject.textSize
-                    val detail = ForceTextSizeHookRuntime.currentPxFallbackDetail(
+                    val detail = ForceTextSizeDiagnostics.currentPxFallbackDetail(
                         thisObject.javaClass.name,
                         incomingPx,
-                        ForceTextSizeHookRuntime.expectedCurrentPxFallback(
+                        ForceTextSizeTargets.expectedCurrentPxFallback(
                             thisObject,
                             factor
                         ),
@@ -66,21 +70,26 @@ try {
                         "textview_current_px_fallback",
                         detail
                     )
-                    if (ForceTextSizeHookRuntime.applyTextViewSizeOverride(thisObject, factor, domainPlan)) {
+                    if (ForceTextSizeTargets.applyTextViewSizeOverride(
+                            thisObject,
+                            factor,
+                            domainPlan
+                        )
+                    ) {
                         RuntimeHotPathEvents.applied(
                             packageName,
                             "textview_current_px_fallback",
                             detail
                         )
-                        ForceTextSizeHookRuntime.bridgeMutationAppliedIfChanged(
+                        ForceTextSizeDiagnostics.bridgeMutationAppliedIfChanged(
                             xposed,
                             packageName,
                             HOOK_ID_TEXTVIEW_ATTACH,
                             "TextView attach fallback applied"
                         )
-                        if (ForceTextSizeHookRuntime.verboseFontLogsEnabled && DpisLog.isLoggingEnabled()) {
-                            ForceTextSizeHookRuntime.logSampled(
-                                ForceTextSizeHookRuntime.buildHotFontLogKey(
+                        if (ForceTextSizeDiagnostics.verboseFontLogsEnabled && DpisLog.isLoggingEnabled()) {
+                            ForceTextSizeDiagnostics.logSampled(
+                                ForceTextSizeDiagnostics.buildHotFontLogKey(
                                     packageName,
                                     "textview-attach-" + thisObject.javaClass.name
                                 ),
@@ -107,13 +116,13 @@ try {
                     )
                     result
                 })
-            ForceTextSizeHookRuntime.logIfChanged(
-                ForceTextSizeHookRuntime.buildFontLogKey(packageName, "textview-attach-hook"),
+    ForceTextSizeDiagnostics.logIfChanged(
+        ForceTextSizeDiagnostics.buildFontLogKey(packageName, "textview-attach-hook"),
                 "DPIS_FONT TextView attach hook ready"
             )
         } catch (t: Throwable) {
-            ForceTextSizeHookRuntime.logIfChanged(
-                ForceTextSizeHookRuntime.buildFontLogKey(packageName, "textview-attach-hook-skip"),
+    ForceTextSizeDiagnostics.logIfChanged(
+        ForceTextSizeDiagnostics.buildFontLogKey(packageName, "textview-attach-hook-skip"),
                 "DPIS_FONT TextView attach hook skipped: "
                         + t.javaClass.simpleName
             )

@@ -1,8 +1,6 @@
 package com.dpis.module.runtime.systemserver
 
 import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.runtime.systemserver.hook.EntryRoute
-import com.dpis.module.runtime.systemserver.mutation.MutationField
 
 object MutationPolicy {
     @JvmStatic
@@ -11,8 +9,9 @@ object MutationPolicy {
 
     @JvmStatic
     fun shouldApplyMutationField(entryName: String?, field: MutationField?): Boolean {
-        if (field == null) {
-            return false
+        return field != null && when (field) {
+            MutationField.VIEWPORT -> true
+            MutationField.FONT_SCALE -> EntryRoute.isLaunchOnlyMutationEntry(entryName)
         }
         // Keep this package-neutral. Hook domains express user intent; this
         // field policy decides where a requested mutation can safely write.
@@ -27,10 +26,6 @@ object MutationPolicy {
         // values consistent should use compat mode (it unifies them on the
         // app-process read path without going through config-dispatch). See
         // docs/font-routing.md "Why FONT_SCALE is launch-only".
-        return when (field) {
-            MutationField.VIEWPORT -> true
-            MutationField.FONT_SCALE -> EntryRoute.isLaunchOnlyMutationEntry(entryName)
-        }
     }
 
     @JvmStatic
@@ -39,11 +34,8 @@ object MutationPolicy {
 
     @JvmStatic
     fun shouldInstallTarget(entryName: String?, safeModeEnabled: Boolean): Boolean {
-        if (safeModeEnabled) {
-            // Safe mode keeps only the lowest-risk system_server entry.
-            return EntryRoute.isLowRiskSystemServerEntry(entryName)
-        }
-        return true
+        return !safeModeEnabled || EntryRoute.isLowRiskSystemServerEntry(entryName)
+        // Safe mode keeps only the lowest-risk system_server entry.
     }
 
     @JvmStatic
@@ -52,9 +44,6 @@ object MutationPolicy {
         packageName: String?,
         policy: HookRuntimePolicy?,
     ): Boolean {
-        if (!HostProcess.isSystemServer(processName, packageName)) {
-            return false
-        }
-        return policy == null || policy.systemServerHooksEnabled
+        return HostProcess.isSystemServer(processName, packageName) && (policy == null || policy.systemServerHooksEnabled)
     }
 }

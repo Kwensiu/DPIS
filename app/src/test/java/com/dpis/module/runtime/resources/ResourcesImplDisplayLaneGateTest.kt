@@ -1,5 +1,7 @@
 package com.dpis.module.runtime.resources
 
+import com.dpis.module.resources.projection.ResourceProjectionCoordinator
+
 import com.dpis.module.viewport.ViewportOverride
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,12 +18,12 @@ class ResourcesImplDisplayLaneGateTest {
     @Test
     fun systemMarkerDisplayResultCannotLandOnInsetMetrics() {
         assertFalse(
-            ResourcesImplOverrideEngine.shouldAcceptDisplayResultForMetricsForTest(
+            ResourceProjectionCoordinator.shouldAcceptDisplayResultForMetricsForTest(
                 fullscreen, 1080, 2208,
             )
         )
         assertTrue(
-            ResourcesImplOverrideEngine.shouldAcceptDisplayResultForMetricsForTest(
+            ResourceProjectionCoordinator.shouldAcceptDisplayResultForMetricsForTest(
                 fullscreen, 1080, 2377,
             )
         )
@@ -30,7 +32,7 @@ class ResourcesImplDisplayLaneGateTest {
     @Test
     fun appProcessBorrowDisplayResultUsesTheSamePhysicalGate() {
         assertFalse(
-            ResourcesImplOverrideEngine.shouldAcceptDisplayResultForMetricsForTest(
+            ResourceProjectionCoordinator.shouldAcceptDisplayResultForMetricsForTest(
                 fullscreen, 1080, 2208,
             )
         )

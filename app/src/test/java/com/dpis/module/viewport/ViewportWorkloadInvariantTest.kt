@@ -4,15 +4,15 @@ import android.content.res.Configuration
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
+import com.dpis.module.runtime.systemserver.EnvironmentWrite
 import com.dpis.module.runtime.systemserver.HookInstaller
 import com.dpis.module.runtime.systemserver.JvmMarkerHarnessPreflight
-import com.dpis.module.runtime.systemserver.mutation.EnvironmentWrite
 import org.junit.After
-import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import kotlin.math.min
 import kotlin.math.roundToInt

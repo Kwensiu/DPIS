@@ -1,37 +1,34 @@
 package com.dpis.module.runtime.font;
 
-import com.dpis.module.config.DpisConfigStore;
-
-import com.dpis.module.fonts.FontApplyMode;
-import com.dpis.module.fonts.PublishedFontFileResolver;
-
-import com.dpis.module.BuildConfig;
-import com.dpis.module.diagnostics.DpisLog;
-
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.content.res.AssetManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
-import android.app.Activity;
 import android.view.Choreographer;
 import android.view.View;
 
-import java.io.File;
+import com.dpis.module.BuildConfig;
+import com.dpis.module.config.DpisConfigStore;
+import com.dpis.module.diagnostics.DpisLog;
+import com.dpis.module.fonts.FontApplyMode;
+import com.dpis.module.fonts.PublishedFontFileResolver;
+import com.dpis.module.runtime.hooks.HookBackend;
+
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-
-import io.github.libxposed.api.XposedInterface;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class HyperOsFlutterFontHookInstaller {
     private static volatile boolean TYPEFACE_ASSET_REPLACEMENT_READY;
@@ -68,7 +65,7 @@ public final class HyperOsFlutterFontHookInstaller {
     private HyperOsFlutterFontHookInstaller() {
     }
 
-    public static void install(XposedInterface xposed, String packageName, DpisConfigStore store) {
+    public static void install(HookBackend xposed, String packageName, DpisConfigStore store) {
         if (store == null) {
             return;
         }
@@ -89,7 +86,7 @@ public final class HyperOsFlutterFontHookInstaller {
      * the generic Flutter engine route can be reached for a typeface-only configuration.
      */
     public static void installTypefaceProbe(
-            XposedInterface xposed,
+            HookBackend xposed,
             String packageName,
             DpisConfigStore store
     ) {
@@ -128,7 +125,7 @@ public final class HyperOsFlutterFontHookInstaller {
     }
 
     private static void installConfigured(
-            XposedInterface xposed,
+            HookBackend xposed,
             String packageName,
             int targetFontScalePercent,
             boolean enableFontScale,
@@ -158,7 +155,7 @@ public final class HyperOsFlutterFontHookInstaller {
         }
     }
 
-    private static void installDebugOnlyProbes(XposedInterface xposed, String packageName) {
+    private static void installDebugOnlyProbes(HookBackend xposed, String packageName) {
         if (!probesEnabled()) {
             return;
         }
@@ -173,7 +170,7 @@ public final class HyperOsFlutterFontHookInstaller {
     }
 
     private static void installAssetManagerProbe(
-            XposedInterface xposed,
+            HookBackend xposed,
             String packageName
     ) {
         if (xposed == null || !ASSET_MANAGER_PROBE_INSTALLED.compareAndSet(false, true)) {
@@ -211,13 +208,13 @@ public final class HyperOsFlutterFontHookInstaller {
     }
 
     private static void hookAssetManagerMethod(
-            XposedInterface xposed,
+            HookBackend xposed,
             Method method,
             String packageName,
             String methodName
     ) {
         xposed.hook(method)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                 .intercept(chain -> {
                     Object result = chain.proceed();
                     java.util.List<Object> args = chain.getArgs();
@@ -241,14 +238,14 @@ public final class HyperOsFlutterFontHookInstaller {
         return lower.endsWith(".ttf") || lower.endsWith(".otf") || lower.endsWith(".ttc");
     }
 
-    private static void installHandlerDispatchProbe(XposedInterface xposed, String packageName) {
+    private static void installHandlerDispatchProbe(HookBackend xposed, String packageName) {
         if (xposed == null || !HANDLER_PROBE_INSTALLED.compareAndSet(false, true)) {
             return;
         }
         try {
             Method method = Handler.class.getDeclaredMethod("dispatchMessage", Message.class);
             xposed.hook(method)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         int remaining = HANDLER_PROBE_BUDGET.getAndDecrement();
@@ -266,7 +263,7 @@ public final class HyperOsFlutterFontHookInstaller {
     }
 
     @SuppressLint("SoonBlockedPrivateApi")
-    private static void installViewRootTraversalProbe(XposedInterface xposed, String packageName) {
+    private static void installViewRootTraversalProbe(HookBackend xposed, String packageName) {
         if (xposed == null || !VIEW_ROOT_PROBE_INSTALLED.compareAndSet(false, true)) {
             return;
         }
@@ -275,7 +272,7 @@ public final class HyperOsFlutterFontHookInstaller {
                     ClassLoader.getSystemClassLoader());
             Method method = viewRootImplClass.getDeclaredMethod("performTraversals");
             xposed.hook(method)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         int remaining = VIEW_ROOT_PROBE_BUDGET.getAndDecrement();
@@ -292,7 +289,7 @@ public final class HyperOsFlutterFontHookInstaller {
         }
     }
 
-    private static void installFrameProbe(XposedInterface xposed, String packageName) {
+    private static void installFrameProbe(HookBackend xposed, String packageName) {
         if (xposed == null) {
             return;
         }
@@ -302,7 +299,7 @@ public final class HyperOsFlutterFontHookInstaller {
             }
             try {
                 xposed.hook(method)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                         .intercept(chain -> {
                             Object result = chain.proceed();
                             int remaining = FRAME_PROBE_BUDGET.getAndDecrement();
@@ -329,14 +326,14 @@ public final class HyperOsFlutterFontHookInstaller {
         return parameterTypes.length >= 1 && parameterTypes[0] == long.class;
     }
 
-    private static void installActivityResumeProbe(XposedInterface xposed, String packageName) {
+    private static void installActivityResumeProbe(HookBackend xposed, String packageName) {
         if (xposed == null) {
             return;
         }
         try {
             Method method = Activity.class.getDeclaredMethod("onResume");
             xposed.hook(method)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         logGenericFlutterProbe(packageName, "activity-resume");
@@ -349,14 +346,14 @@ public final class HyperOsFlutterFontHookInstaller {
         }
     }
 
-    private static void installFlutterViewAttachProbe(XposedInterface xposed, String packageName) {
+    private static void installFlutterViewAttachProbe(HookBackend xposed, String packageName) {
         if (xposed == null) {
             return;
         }
         try {
             Method method = View.class.getDeclaredMethod("onAttachedToWindow");
             xposed.hook(method)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object view = chain.getThisObject();
@@ -389,7 +386,6 @@ public final class HyperOsFlutterFontHookInstaller {
     private static void loadNativeLibrary() {
         try {
             System.loadLibrary("dpis_native");
-            return;
         } catch (UnsatisfiedLinkError firstError) {
             String path = resolveExtractedNativeLibraryPath();
             if (path == null) {
@@ -465,7 +461,7 @@ public final class HyperOsFlutterFontHookInstaller {
         return new String[] {abi};
     }
 
-    private static void installRuntimeLibraryProbe(XposedInterface xposed, String packageName) {
+    private static void installRuntimeLibraryProbe(HookBackend xposed, String packageName) {
         if (xposed == null) {
             return;
         }
@@ -475,7 +471,7 @@ public final class HyperOsFlutterFontHookInstaller {
             }
             try {
                 xposed.hook(method)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                         .intercept(chain -> {
                             Object result = chain.proceed();
                             String loadedName = findLoadedLibraryName(chain.getArgs());

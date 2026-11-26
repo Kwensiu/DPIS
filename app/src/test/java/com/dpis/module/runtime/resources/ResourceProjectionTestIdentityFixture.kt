@@ -3,8 +3,7 @@ package com.dpis.module.runtime.resources
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.viewport.runtime.ResourceProjectionRegistry
-import com.dpis.module.viewport.runtime.ResourceProjectionScope
+import com.dpis.module.resources.state.ResourceProjectionRegistry
 import java.util.IdentityHashMap
 
 internal class ResourceProjectionTestIdentityFixture {
@@ -14,7 +13,6 @@ internal class ResourceProjectionTestIdentityFixture {
         packageName: String?,
         configuration: Configuration?,
         metrics: DisplayMetrics?,
-        scope: ResourceProjectionScope = ResourceProjectionScope.UNKNOWN,
     ): Any? {
         if (configuration == null || metrics == null || packageName.isNullOrBlank()) return null
         val identitiesForPackage = byMetrics.getOrPut(metrics) { mutableMapOf() }
@@ -28,7 +26,6 @@ internal class ResourceProjectionTestIdentityFixture {
             generation,
             configuration,
             metrics,
-            scope,
         )
         return identity
     }

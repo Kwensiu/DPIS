@@ -1,6 +1,5 @@
 package com.dpis.module.runtime.systemserver
 
-import com.dpis.module.runtime.systemserver.diagnostics.RelayoutMutationEvidencePolicy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

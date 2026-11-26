@@ -4,125 +4,7 @@
 
 > Original working title: `App-process density projection baseline`.
 
-## 2026-11-12 Frozen route and scope ownership
-
-Legacy app-process Resources hooks use the same generation-bound route context as Modern: SYSTEM remains system-server-owned, COMPAT remains app-process-owned, and getter callbacks do not reread route policy or hand ownership across writers. Display source baselines are captured at process start and are immutable for the generation; projected output is accepted only as an exact expected result, never as a new source.
-
-DISPLAY, WINDOW, and UNKNOWN are explicit scope states. UNKNOWN is fail-closed, metrics cache entries require matching scope and source, and package-aware display reads cannot fall back to another package's current state. The route behavior is covered by JVM transition tests; this does not substitute for device A/B evidence.
-
-## 2026-11-13 System-server owner identity evidence
-
-The shared system-server package resolver now follows `info`, `mInfo`,
-`mActivityRecord`, and `activityRecord` links when collecting UID evidence.
-The change remains fail-closed: the discovered `ApplicationInfo` or
-`ActivityInfo` must match the requested package and carry a positive UID.
-Device capture `533c25ed-7449-4303-b536-6e91010afe07` confirmed that QQ
-`config-dispatch` and `relayout-dispatch` callbacks then resolved `userId=0`
-and reached `mutation_attempt`/`mutation_result`; no user-0 guessing or
-relayout text fallback was added. One activity-start callback remained
-unresolved, so the capture proves the observed identity chain rather than a
-general runtime or performance fix.
-
-## 2026-11-10 Generated launch lifecycle state machine
-
-ViewportLifecycleStateMachineTest now drives 48 deterministic seeds with 36
-interleaved events per seed. Events switch Android user, relative target,
-orientation, and repeat the launch resolution/write sequence against the shared
-system-server resolver. The test keeps one runtime Configuration per user and
-orientation, so a target change is evaluated from an already scaled result
-rather than from a fresh physical baseline. A failure reports the seed and the
-full event trace for replay.
-
-The first generated run exposed a real marker-reuse boundary: integer result dp
-and density values can reconstruct callback pixels more than two pixels away
-from the exact physical dimensions, especially at larger scales. The launch
-marker guard now derives a bounded tolerance from the stored result dimensions
-and density instead of rejecting these valid results. The guard remains a
-consistency check; it does not accept an arbitrary stale marker. This JVM test
-covers resolver convergence and does not replace device evidence for actual
-hook callback loops.
-
-ViewportWorkloadInvariantTest adds the observable workload contracts: 100
-replays of one stable target produce one effective Configuration write, a
-write aligns all four viewport fields, fontScale is untouched, and a marker
-for a different target fingerprint is rejected even when its result dimensions
-are identical. These assertions cover effective work, not hidden computation or
-system-property read counts.
-
-ViewportRectangleModeTest covers the route ownership matrix without device state:
-SYSTEM and AUTO select the system-server viewport route, while COMPAT and OFF
-stay out of it. A smaller actual rectangle is window-local and must not replace
-launch configuration fields; an unknown or invalid rectangle cannot claim
-DISPLAY ownership. A fullscreen return is modeled by removing actualWindowBounds
-while retaining the physical display pixels, after which the display-owned
-result converges across repeated launches. This is the JVM model of rectangle
-ownership; it does not prove framework callback frequency or platform bounds
-quality on a real device.
-
-CrossFeatureRouteMatrixTest covers the independent feature matrix. Viewport
-SYSTEM/AUTO and font SYSTEM_EMULATION are system_server-owned fields; viewport
-COMPAT and font FIELD_REWRITE remain app-process-owned. The matrix includes
-viewport-only, font-only, both system-owned, both compat-owned, and mixed
-system/compat cases. Selecting a system config because one field is system-owned
-must not promote the other field: each field is checked against its own route
-owner.
-
-CrossFeatureLifecycleStateMachineTest escalates this from a static matrix to
-64 deterministic seeds with 72 interleaved events each. Every sequence visits
-all 12 viewport/font mode combinations while independently changing target
-scale, font percent, Android user, orientation, window evidence, and the
-system_server entry (launch-activity-item versus config-dispatch). Each event
-resolves and applies twice. The assertions require viewport changes only from
-a system-owned viewport, fontScale changes only for a system-owned font on
-launch, config-dispatch to remain font-stable, and the second apply to report no
-new effective write. Failures retain the complete event trace.
-
-CrossFeatureOperationModelTest adds operation-level differential coverage. It
-can change the active configuration without dispatching it, switch user and
-orientation, clear runtime markers, replay a historical configuration snapshot,
-or re-enter the same callback. For every callback it compares the callable
-runtime result with an independent field-ownership model, then invokes the
-same callback again and requires zero additional effective work. This catches
-ordering bugs that a fixed input matrix cannot expose, while keeping the seed
-and operation trace reproducible.
-
-## 2026-11-03 Shared app-process route corrections
-
-The Legacy flavor shares the app-process Resources and window-classification
-code, so four corrections from the same review apply here unchanged.
-
-1. A display-scoped inset callback keeps one rectangle. `ResourcesImpl` derives
-   from the observed pixels when `ViewportOverride.isInsetContentPixels`
-   matches, and `ResourcesImplResultSelector` now ranks that result above
-   `PUBLISHED_RECORD` and `TRUSTED_DISPLAY`. Previously a published record or a
-   trusted display target won, so the configuration height came from max
-   bounds (`2376px`) while the metrics stayed at the content height
-   (`2208px`).
-2. `ResourcesReadHookPolicy.metricsTargetFontOverrideEnabled` is independent of
-   the viewport route again. A font-only configuration must still write
-   `scaledDensity`; the viewport resolver stays gated by
-   `viewportHandlingEnabled`.
-3. `ConfigurationTransientPolicy` requires an implausible density **and** an
-   implausible dp rectangle before a configuration is skipped. Independent
-   ranges previously rejected real devices, and a configuration without
-   dimensions was rejected outright.
-4. `WindowScopeResolver` only short-circuits on conclusive actual bounds. An
-   inconclusive bounds value falls through to the ordered vendor and
-   configuration detectors, and `RelativeViewport` no longer drops the launch.
-
-Legacy reaches these rules through the same shared classes; no Legacy-specific
-hook entry changed. Both flavors build, and the JVM suite covers each rule.
-Device validation remains pending for the Legacy flavor.
-
-## 2026-11-11 Unified viewport audit and shadow evidence
-
-Status: JVM verified; device A/B remains pending.
-
-Shared Legacy/Modern viewport code now records one capture-gated audit model at the app-process projection, system-server marker, and `EnvironmentWrite` boundaries. Events carry the resolved owner, source/input fingerprint, shadow expected result, actual result, scope, and whether a mutation occurred. Aggregate counters remain for stable reuse/rewrite, while the first effective transition or first system-result consumption emits a `viewport_effect` event with start/end epoch time and `durationUs`. Repeated identical writes stay aggregate-only. Confirmed `SYSTEM_SERVER` ownership fails closed when its result is unavailable; unresolved ownership retains fallback. System display scope and window scope are reported separately; an unknown scope is retained when no reliable window identity is available.
-
-This evidence does not change `system`/`compat` route selection and does not establish a performance fix. Device A/B still needs to correlate these events with system-server display/window state and app Resources/WindowMetrics.
-
-## Living Document Rules
+## 0. Scope and Status Contract
 
 - Read this document before adding, changing, or removing any Legacy
   viewport/runtime route. If the change touches shared runtime code under
@@ -131,6 +13,11 @@ This evidence does not change `system`/`compat` route selection and does not est
 - For WeChat-specific investigation notes and the native target-field route,
   see `docs/private/` (not committed).
 - For LSPosed log diagnostics, see `docs/lsposed-diagnostics.md`.
+- Date-stamped findings go to the archive file for their topic, not below `Appendix A`;
+  this entrypoint keeps only semantics, route maps, and indexes. The archive files are
+  `history.md`, `system-route-evidence.md`, `resources-windowmetrics.md`,
+  `density-perfetto.md`, `font-route-investigations.md`, `qq-window-ownership.md`, and
+  `diagnostic-runtime.md` under `docs/legacy-runtime/`.
 - Record every new route exploration, route detail adjustment, failed attempt,
   unused path, and important runtime finding here. Treat experiments as
   accumulated evidence, not disposable notes.
@@ -141,11 +28,35 @@ This evidence does not change `system`/`compat` route selection and does not est
 - Keep the tree and ledger aligned: when a route moves between active and
   inactive use, update both the route tree and the experiment ledger.
 
-## Route Map
+## 1. Current Architecture Baseline
 
-Status: pending-confirmation; the source entry contained no body.
+### Generated Xposed82 entry registration
 
-## Window Semantics
+LegacyHookEntry uses the real encase loadZygote/loadSystem/loadApp dispatch and one LegacyRuntime.
+loadZygote is publicly available but deprecated: it is retained because ZYGOTE dispatch occurs
+synchronously inside Xposed82Entry.initZygote before fork and before the raw init callback;
+loadSystem excludes ZYGOTE and is not timing-equivalent. No deprecated no-op event DSL or
+constructed PackageParam is used.
+
+LegacyModuleHook and old aggregate installers are removed. Focused owners handle resources
+creation/read, Display, field rewrite, Typeface, system-server, Rust, self activation and WeChat.
+One minimal LegacyHookRegistration keeps native classic before/after registration and its
+synchronous Unhook receipt. A public Yuki classic migration was evaluated and rejected:
+YukiHook1.5.1 swallows registration failures, so once-submitted guards could be inherited across
+fork and block required loadSystem retries. Native callback protection also preserves outcome
+recovery and other modules' callback order without invoking the original through a private chain.
+Native API use is confined to this flavor registration boundary, preference transport and framework
+logging.
+
+Status: source implementation, static review, final dual-flavor unit suite (2,275 Legacy tests; zero
+failures/skips) and APK metadata audit are complete. A clean post-reboot Legacy install matched the
+local APK and QQ launched cold, but the captured LSPosed interval did not contain a DPIS QQ callback
+record; it did contain the Legacy self-activation registration boundary. Flavor switching also
+produced stale Modern AUTO-restore resource errors before reboot, so those entries are excluded from
+Legacy behavior conclusions. Full registration ownership cannot be claimed until a public Yuki API
+preserves synchronous failure/retry and callback contracts.
+
+### Window Semantics
 
 The shared `viewport/window` layer keeps four meanings separate:
 
@@ -192,7 +103,7 @@ Font mode
     -> custom hook-chain UI controls this mode only
 ```
 
-## Preference Boundary (LSPosed 2.3)
+### Preference Boundary (LSPosed 2.3)
 
 Status: active compatibility boundary.
 
@@ -204,7 +115,19 @@ classic Xposed metadata for hosts that still expose that API. Do not move this
 adapter back into shared code or add it to Modern fallback paths: LSPosed 2.3
 may remove the class and Modern must remain remote-preferences-only.
 
-## Full Tree
+### 2026-11-25 Hook and resource boundary migration
+
+ADR 0005 and the staged plan freeze the shared Hook/resource ownership boundary. Legacy remains a
+distinct Xposed 82 contract; it is not a Modern fallback. The migration may introduce a thin Legacy
+entry and framework adapter, but it must preserve Legacy callback timing, exception handling,
+ResourcesImpl ownership, disabled ResourcesManager create/key policy, generation reset, and
+diagnostics. No Legacy route or device behavior is declared changed by the architecture plan alone.
+
+## 2. Route Map and Ownership Model
+
+Route tree, resolved decisions, and the safety rules that constrain them.
+
+### Full Tree
 
 ```text
 DPIS viewport target package
@@ -297,7 +220,7 @@ DPIS viewport target package
                     +-- EffectiveModeResolver => compat
 ```
 
-## Current Route Decision
+### Current Route Decision
 
 The legacy absolute-width viewport route is this coverage model when the
 resolved route is `system` or `compat`:
@@ -330,7 +253,7 @@ Per-app guards (splash startup filter, Display/WindowMetrics disable,
 Flutter activity scope) are configured independently per target package.
 See `docs/private/` for app-specific investigation notes.
 
-## System Font Route Decision
+### System Font Route Decision
 
 ```text
 legacy system font mode
@@ -358,7 +281,7 @@ entry protocols and focused `hook`, `selection`, `mutation`, `viewport`, `diagno
 existing `runtime.hyperos` package. Flavor entry points still use the same protocols; this is
 package classification only, not a route behavior change.
 
-## Safety Rules
+### Safety Rules
 
 - Changes under `app/src/modern/java/` should not be described as legacy
   behavior.
@@ -396,11 +319,33 @@ Stable semantics that already have dedicated documents remain linked rather than
 - [MultiApp User Investigation](multiapp-user-investigation.md)
 - [Dedicated Density Write Ownership](density-write-ownership.md)
 
-## 4. Open Questions
+## 4. Shared COMPAT density contract
 
-- Legacy device/module effectiveness remains unverified where the source records say so.
-- The empty QQ/WindowMetrics records remain pending confirmation.
-- The Legacy/Modern shared route evidence must not be interpreted as Legacy-specific device proof.
+The 2026-11-19 COMPAT + WINDOW-only trial was superseded. The current shared rule preserves
+Configuration density for every COMPAT resource identity and scope, while storing the settled target
+density in ResourcesImpl.mMetrics. SYSTEM and other non-COMPAT projections write their selected
+target Configuration density. ResourcesImpl post-update callbacks reapply the same stored identity
+Decision after Android replaces mMetrics.
+
+Prior Final r1424 Modern and Legacy device captures both recorded Configuration density 480 -> 480
+and target Metrics density 404 across DISPLAY and WINDOW writes; neither capture showed a QQ process
+death. Legacy getter evidence showed early identity misses becoming DISPLAY Decision hits after
+ResourcesImpl projection. The source baseline is now read from stored mMetrics, not the scratch
+update argument. Legacy ResourcesManager create/key hooks remain disabled by the Legacy
+navigation-stability policy.
+
+The QQ-private metrics_base_width runtime hook and QQ density branch have been removed; the existing
+captures had kept the calibration disabled, and the shared decision now owns the density split.
+Source geometry is rejected when its dp extents cannot fit the same identity's pixel baseline. A
+dedicated stale cross-scope device rejection remains unverified. Captures have no screenshots,
+Perfetto, or workload markers, so visual scale and quantitative performance are not claimed.
+
+## 5. Open Questions
+
+- A dedicated stale cross-scope ResourcesImpl write rejection still needs an isolated device
+  callback result.
+- Device captures verify source/target density fields and process stability, but not rendered-scale
+  correctness or quantitative jank/performance.
 
 ## Appendix A. Migration Invariants
 

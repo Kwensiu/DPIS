@@ -1,11 +1,11 @@
 package com.dpis.module
 
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayState
 import org.junit.After

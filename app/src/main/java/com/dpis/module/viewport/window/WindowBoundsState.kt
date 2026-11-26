@@ -2,9 +2,11 @@ package com.dpis.module.viewport.window
 
 import android.content.res.Configuration
 import android.graphics.Rect
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.window.WindowBoundsState.DISPLAY_PIXEL_TOLERANCE
+import com.dpis.module.viewport.window.WindowBoundsState.matchesDisplay
 import java.util.IdentityHashMap
 import kotlin.math.abs
 import kotlin.math.round
@@ -345,18 +347,14 @@ object WindowBoundsState {
         val display = VirtualDisplayState.getForPackage(packageName) ?: return false
         val width = bounds.right - bounds.left
         val height = bounds.bottom - bounds.top
-        if (display.widthPx <= 0 || display.heightPx <= 0 || width <= 0 || height <= 0) {
-            return false
-        }
-        return width > display.widthPx || height > display.heightPx
+        return !(display.widthPx <= 0 || display.heightPx <= 0 || width <= 0 || height <= 0) && (width > display.widthPx || height > display.heightPx)
     }
 
     /** True when these pixels match the package's known display baseline. */
     fun matchesDisplayPixels(packageName: String?, width: Int, height: Int): Boolean {
         if (width <= 0 || height <= 0) return false
         val baseline = synchronized(this) { states[packageName]?.displayBaseline }
-        if (baseline != null && matchesDisplay(width, height, baseline)) return true
-        return matchesDisplayPixelsForPackage(packageName, width, height)
+        return baseline != null && matchesDisplay(width, height, baseline) || matchesDisplayPixelsForPackage(packageName, width, height)
     }
 
     /**
@@ -367,12 +365,8 @@ object WindowBoundsState {
     fun matchesWindowMetrics(packageName: String?, width: Int, height: Int): Boolean {
         if (width <= 0 || height <= 0) return false
         val window = currentWindowBounds(packageName) ?: return false
-        if (abs(width - window.width) > DISPLAY_PIXEL_TOLERANCE ||
-            abs(height - window.height) > DISPLAY_PIXEL_TOLERANCE
-        ) {
-            return false
-        }
-        return !matchesDisplayPixels(packageName, width, height)
+        return !(abs(width - window.width) > DISPLAY_PIXEL_TOLERANCE ||
+                abs(height - window.height) > DISPLAY_PIXEL_TOLERANCE) && !matchesDisplayPixels(packageName, width, height)
     }
 
     private fun matchesDisplayPixelsForPackage(packageName: String?, width: Int, height: Int): Boolean {

@@ -1,5 +1,6 @@
 package com.dpis.module
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,61 +9,31 @@ import java.io.IOException
 class LegacyModuleManifestMetadataTest {
     @Test
     @Throws(IOException::class)
-    fun legacyManifestAndScopeDeclareClassicXposedContract() {
-        val manifest = read("src/legacy/AndroidManifest.xml")
-        val scope = read("src/main/res/values/arrays.xml")
-        assertTrue(manifest.contains("android:name=\"xposedmodule\""))
-        assertTrue(manifest.contains("android:name=\"xposeddescription\""))
-        assertTrue(manifest.contains("android:name=\"xposedminversion\""))
-        assertTrue(manifest.contains("android:name=\"xposedsharedprefs\""))
-        assertTrue(manifest.contains("android:name=\"xposedscope\""))
-        assertTrue(scope.contains("<item>android</item>"))
-        assertFalse(scope.contains("<item>system</item>"))
+    fun modernFlavorDeclaresSingleYukiEntryWithAutomaticReloadAndApi102Target() {
+        val entry = read("src/modern/java/com/dpis/module/entry/ModernHookEntry.kt")
+
+        assertEquals(1, Regex("@YukiHookLibXposedEntry\\(").findAll(entry).count())
+        assertTrue(entry.contains("minApiVersion = 102"))
+        assertTrue(entry.contains("targetApiVersion = 102"))
+        assertTrue(entry.contains("scope = [\"system\"]"))
+        assertTrue(entry.contains("staticScope = false"))
+        assertTrue(entry.contains("hotReload = YukiHookLibXposedEntry.HotReload.AUTO"))
+        assertFalse(entry.contains("javaEntries"))
     }
 
     @Test
     @Throws(IOException::class)
-    fun modernFlavorOwnsLibxposedMetadata() {
-        val manifest = read("src/main/AndroidManifest.xml")
-        val moduleProp = read("src/modern/resources/META-INF/xposed/module.prop")
-        val init = read("src/modern/resources/META-INF/xposed/java_init.list")
-        val scopeList = read("src/modern/resources/META-INF/xposed/scope.list")
-        assertFalse(manifest.contains("android:name=\"xposedminversion\""))
-        assertFalse(manifest.contains("android:name=\"xposedsharedprefs\""))
-        assertTrue(moduleProp.contains("minApiVersion=101"))
-        assertTrue(moduleProp.contains("targetApiVersion=102"))
-        assertTrue(init.contains("com.dpis.module.ModuleMain"))
-        assertTrue(scopeList.contains("system"))
-    }
+    fun legacyFrameworkLifecycleRegistersEarlyAndReusesOneRuntime() {
+        val entry = read("src/legacy/java/com/dpis/module/entry/LegacyHookEntry.kt")
+        val lifecycleIsRegisteredFromInit =
+            entry.contains("override fun onHook() = encase {") &&
+                    entry.contains("loadZygote { runtime.onZygote() }")
+        val oneRuntimeInstanceServesRegisteredEvents =
+            Regex("LegacyRuntime\\(\\)").findAll(entry).count() == 1 &&
+                    Regex("runtime\\.").findAll(entry).count() >= 2
 
-    @Test
-    @Throws(IOException::class)
-    fun legacyFlavorUsesClassicEntryPointAndNativeProxyAsset() {
-        val init = read("src/legacy/assets/xposed_init")
-        val nativeInit = read("src/legacy/assets/native_init")
-        assertTrue(init.contains("com.dpis.module.LegacyModuleHook"))
-        assertTrue(nativeInit.contains("libdpis_native.so"))
-        assertFalse(SourceSmokeTestPaths.exists("src", "main", "assets", "native_init"))
-        assertFalse(
-            SourceSmokeTestPaths.exists(
-                "src",
-                "modern",
-                "resources",
-                "META-INF",
-                "xposed",
-                "native_init.list"
-            )
-        )
-        assertFalse(
-            SourceSmokeTestPaths.exists(
-                "src",
-                "legacy",
-                "resources",
-                "META-INF",
-                "xposed",
-                "module.prop"
-            )
-        )
+        assertEquals(1, Regex("@YukiHookXposed82Entry\\(").findAll(entry).count())
+        assertTrue(lifecycleIsRegisteredFromInit && oneRuntimeInstanceServesRegisteredEvents)
     }
 
     @Test

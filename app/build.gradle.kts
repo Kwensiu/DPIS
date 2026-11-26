@@ -3,6 +3,7 @@ import java.time.Instant
 plugins {
     alias(libs.plugins.agp.app)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
     alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.androidx.baselineprofile)
     jacoco
@@ -251,7 +252,8 @@ android {
             useLegacyPackaging = true
         }
         resources {
-            merges += "META-INF/xposed/*"
+            // KSP emits both flavors' entry metadata as Java resources.
+            merges += listOf("META-INF/xposed/*", "assets/xposed_init")
             excludes += "**"
         }
     }
@@ -414,6 +416,15 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.profileinstaller)
+    platform(libs.yukihook.bom).apply {
+        implementation(this)
+        ksp(this)
+    }
+    implementation(libs.yukihook.core)
+    ksp(libs.yukihook.compiler)
+    "modernImplementation"(libs.yukihook.runtime.libxposed)
+    "legacyImplementation"(libs.yukihook.runtime.xposed82)
+
     compileOnly(libs.libxposed.api)
     compileOnly(libs.legacy.xposed.api)
     implementation(libs.libxposed.service)
@@ -440,6 +451,8 @@ dependencies {
     // for normal JSONObject mutations used by the backup codec.
     testImplementation("org.json:json:20250517")
     testRuntimeOnly(libs.legacy.xposed.api)
+    "testModernCompileOnly"(libs.libxposed.api)
+    "testModernRuntimeOnly"(libs.libxposed.api)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)

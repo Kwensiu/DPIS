@@ -3,20 +3,17 @@ package com.dpis.module
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.resources.ResourceProjectionTestIdentityFixture
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverride as applyDensityOverrideWithIdentity
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverrideForTest as applyDensityOverrideForTestWithIdentity
 import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.shouldPublishResourcesImplResultForTest
-import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
-import com.dpis.module.viewport.runtime.ResourceProjectionScope
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
@@ -29,6 +26,8 @@ import org.junit.After
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
+import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverride as applyDensityOverrideWithIdentity
+import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverrideForTest as applyDensityOverrideForTestWithIdentity
 
 class ResourcesImplHookInstallerTest {
     private val resourceIdentityFixture = ResourceProjectionTestIdentityFixture()
@@ -1407,11 +1406,6 @@ class ResourcesImplHookInstallerTest {
             packageName,
             config,
             metrics,
-            if (windowScoped) {
-                com.dpis.module.viewport.runtime.ResourceProjectionScope.WINDOW
-            } else {
-                com.dpis.module.viewport.runtime.ResourceProjectionScope.DISPLAY
-            },
         )
         applyDensityOverrideForTestWithIdentity(
             packageName,

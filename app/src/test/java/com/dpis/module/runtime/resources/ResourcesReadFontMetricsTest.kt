@@ -9,12 +9,16 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.fonts.hookdomain.FontHookArbitration
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.resources.fallback.ResourcesReadFallback
+import com.dpis.module.resources.hooks.ResourcesReadHooker
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
+import com.dpis.module.resources.state.SettledResourceState
 import com.dpis.module.runtime.font.ComposeResourcesFontEvidence
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.putCompatViewport
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -34,21 +38,113 @@ import org.junit.Test
 
 class ResourcesReadFontMetricsTest {
     @Test
+    fun storedMetricsNormalizeDensityWithoutReplacingTheirOwnerPixels() {
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs)
+        putCompatViewport(prefs, 800)
+        val config = Configuration().apply {
+            densityDpi = 404
+            fontScale = 1f
+        }
+        val stored = DisplayMetrics().apply {
+            densityDpi = 404
+            density = 2.73375f
+            scaledDensity = 2.73375f
+            widthPixels = 720
+            heightPixels = 1400
+        }
+        val resources = StoredResources(StoredImplementation(stored))
+        assertEquals(720, ResourcesImplStoredMetrics.snapshot(resources)?.widthPixels)
+        recordStoredTarget()
+        val result = DisplayMetrics()
+
+        ResourcesReadFallback.apply(
+            resources, result, config, PACKAGE_NAME, true, store,
+            viewportScope = ViewportSourceSnapshot.SCOPE_WINDOW,
+        )
+
+        assertEquals(404, result.densityDpi)
+        assertEquals(404f / 160f, result.density, 0.0001f)
+        assertEquals(404f / 160f, result.scaledDensity, 0.0001f)
+        assertEquals(720, result.widthPixels)
+        assertEquals(1400, result.heightPixels)
+    }
+
+    @Test
+    fun storedMetricsHonorFontTargetAndCurrentOwnerSuppressionOnRepeatedReads() {
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs)
+        putCompatViewport(prefs, 800)
+        store.setTargetFontScalePercent(PACKAGE_NAME, 150)
+        store.setTargetFontApplyMode(PACKAGE_NAME, FontApplyMode.FIELD_REWRITE)
+        val config = Configuration().apply {
+            densityDpi = 404
+            fontScale = 1.5f
+        }
+        val stored = DisplayMetrics().apply {
+            densityDpi = 404
+            density = 404f / 160f
+            scaledDensity = density * 1.25f
+            widthPixels = 720
+            heightPixels = 1400
+        }
+        val resources = StoredResources(StoredImplementation(stored))
+        assertEquals(720, ResourcesImplStoredMetrics.snapshot(resources)?.widthPixels)
+        val evidence = ComposeResourcesFontEvidence.summarize(
+            FontHookArbitration.resolveDomainPlan(true, false),
+            1.5f, 3f, 4.5f, 1.5f, true,
+        )
+        ResourcesFontScheduler.observe(
+            PACKAGE_NAME, "stored-owner", resources, evidence, 1.5f, 1.5f,
+            System.currentTimeMillis(),
+        )
+        recordStoredTarget()
+        val result = DisplayMetrics()
+
+        ResourcesReadFallback.apply(
+            resources, result, config, PACKAGE_NAME, true, store,
+            metricsTargetFontOverrideEnabled = true,
+        )
+        assertEquals(404f / 160f * 1.5f, result.scaledDensity, 0.0001f)
+
+        repeat(2) {
+            ResourcesReadFallback.apply(resources, result, config, PACKAGE_NAME, true, store)
+            assertEquals(404, result.densityDpi)
+            assertEquals(404f / 160f, result.density, 0.0001f)
+            assertEquals(404f / 160f, result.scaledDensity, 0.0001f)
+            assertEquals(720, result.widthPixels)
+            assertEquals(1400, result.heightPixels)
+        }
+    }
+
+    private fun recordStoredTarget() {
+        SettledResourceState.recordSettledTarget(
+            PACKAGE_NAME,
+            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportOverride.Result(428, 874, 428, 404),
+        )
+    }
+
+    private class StoredResources(val mResourcesImpl: StoredImplementation)
+
+    private class StoredImplementation(val mMetrics: DisplayMetrics)
+
+    @Test
     fun fontOnlySystemEmulationPathDoesNotReenterViewportDecision() {
         assertTrue(
-            ResourcesReadHookInstaller.shouldUseFontOnlyMetricsPath(
+            ResourcesReadHooker.shouldUseFontOnlyMetricsPath(
                 viewportReadHandlingEnabled = false,
                 metricsTargetFontOverrideEnabled = true,
             ),
         )
         assertFalse(
-            ResourcesReadHookInstaller.shouldUseFontOnlyMetricsPath(
+            ResourcesReadHooker.shouldUseFontOnlyMetricsPath(
                 viewportReadHandlingEnabled = true,
                 metricsTargetFontOverrideEnabled = true,
             ),
         )
         assertFalse(
-            ResourcesReadHookInstaller.shouldUseFontOnlyMetricsPath(
+            ResourcesReadHooker.shouldUseFontOnlyMetricsPath(
                 viewportReadHandlingEnabled = false,
                 metricsTargetFontOverrideEnabled = false,
             ),
@@ -57,19 +153,21 @@ class ResourcesReadFontMetricsTest {
 
     @Before
     fun setUp() {
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
     }
 
     @After
     fun tearDown() {
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
         VirtualDisplayState.set(null)
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
+        SettledResourceState.clearForTest()
+        ResourcesImplStoredMetrics.resetForTest()
     }
 
     @Test
@@ -105,7 +203,7 @@ class ResourcesReadFontMetricsTest {
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
         )
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             null,
             config,
             WebApkRuntimeOwnerBridge.CHROME_PACKAGE,
@@ -152,7 +250,7 @@ class ResourcesReadFontMetricsTest {
             System.currentTimeMillis(),
         )
 
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             resources,
             config,
             PACKAGE_NAME,
@@ -192,7 +290,7 @@ class ResourcesReadFontMetricsTest {
         metrics.density = 3.0f
         metrics.scaledDensity = 4.5f
 
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesReadHooker.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
 
         assertEquals(3.0f, metrics.scaledDensity, 0.0001f)
     }
@@ -218,14 +316,14 @@ class ResourcesReadFontMetricsTest {
         targetMetrics.density = 3.0f
         targetMetrics.scaledDensity = 4.2f
 
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             resources,
             baseMetrics,
             baseConfig,
             PACKAGE_NAME,
             store,
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             resources,
             targetMetrics,
             targetConfig,
@@ -249,7 +347,7 @@ class ResourcesReadFontMetricsTest {
 
         ResourcesFontScheduler.observeResourcesFontScale(resources, PACKAGE_NAME, 1.0f, 1.4f)
         ResourcesFontScheduler.observeResourcesFontScale(resources, PACKAGE_NAME, 1.4f, 1.4f)
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             resources,
             config,
             PACKAGE_NAME,
@@ -270,7 +368,7 @@ class ResourcesReadFontMetricsTest {
         config.densityDpi = 480
         config.fontScale = 1.3f
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources,
             config,
             PACKAGE_NAME,
@@ -299,7 +397,7 @@ class ResourcesReadFontMetricsTest {
         metrics.density = 3.0f
         metrics.scaledDensity = 4.2f
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -332,14 +430,14 @@ class ResourcesReadFontMetricsTest {
 
         ResourcesFontScheduler.observeResourcesFontScale(resources, PACKAGE_NAME, 1.0f, 1.4f)
         ResourcesFontScheduler.observeResourcesFontScale(resources, PACKAGE_NAME, 1.4f, 1.4f)
-        ResourcesReadHookInstaller.applyConfigurationOverride(
+        ResourcesReadHooker.applyConfigurationOverride(
             resources,
             config,
             PACKAGE_NAME,
             store,
             "ResourcesRead(getConfiguration)",
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(
+        ResourcesReadHooker.applyMetricsOverride(
             resources,
             metrics,
             config,
@@ -366,7 +464,7 @@ class ResourcesReadFontMetricsTest {
         config.smallestScreenWidthDp = 360
         config.fontScale = 1.0f
 
-        ResourcesReadHookInstaller.applyConfigurationOverrideForTest(
+        ResourcesReadHooker.applyConfigurationOverrideForTest(
             resources,
             config,
             PACKAGE_NAME,
@@ -406,7 +504,7 @@ class ResourcesReadFontMetricsTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,

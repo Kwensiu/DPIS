@@ -9,8 +9,8 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.quirks.WechatDpiPropertyBridge
 import com.dpis.module.quirks.WechatDpiRuntime
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
+import com.dpis.module.runtime.hooks.HookBackend
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -30,7 +30,7 @@ object WechatDpiModernBottomTabHookInstaller {
 
     @JvmStatic
     fun install(
-        xposed: XposedInterface?,
+        xposed: HookBackend?,
         classLoader: ClassLoader?,
         phase: WechatDpiInstallPhase,
         scaleCompensationEnabled: Boolean,
@@ -63,10 +63,10 @@ object WechatDpiModernBottomTabHookInstaller {
         try {
             initMethod.isAccessible = true
             scaleField?.isAccessible = true
-            ModernApiCapabilitiesResolver.fromXposed(xposed)
+            HookCapabilitiesResolver.fromBackend(xposed)
                 .applyStableHookId(
                     xposed.hook(initMethod)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                        .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                     HOOK_ID,
                 )
                 .intercept { chain ->

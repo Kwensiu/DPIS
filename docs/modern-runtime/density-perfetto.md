@@ -27,7 +27,6 @@ remains observation-only; no viewport ownership decision or density write order
 changes. This improves attribution evidence but does not by itself claim to
 resolve QQ jank or the anomalous density ladder.
 
-
 ### 2026-11-09: what the QQ scroll captures actually ruled out
 
 Three separate captures on QQ 9.3.25 (Android 17, 139% font) produced a set of
@@ -77,7 +76,6 @@ taking, because the redundancy is provable without a performance claim. It
 must not be reported as a jank fix. Nothing above establishes that any DPIS
 write causes the frame gaps; the two configurations differ by the viewport
 route being live, and that route was not isolated.
-
 
 ### 2026-11-09: the density values in the Perfetto-off capture
 
@@ -165,7 +163,6 @@ first rung. Answering that needs the `Resources` identity in the counter key,
 which `recordMetricsProbe` already includes but this capture's counters only
 expose as aggregate `A->B` totals.
 
-
 ### 2026-11-09: the second capture, with the trace on, corrects the ladder reading
 
 A second QQ capture (`2.3.3-debug.r401-806559f2`, same 119% + 139% config, 31670ms)
@@ -219,7 +216,6 @@ only `metrics.densityDpi` write on that path, so the 340 has to come from anothe
 route (`DisplayHookInstaller`, `ResourcesMetricsRead.applyFontOnly`, or the reuse
 cache). The trace has no DPIS-authored slices, so it cannot attribute it.
 
-
 ### 2026-11-09: density writes now carry a slice
 
 `DensityWriteTrace` emits a Perfetto slice on every `densityDpi` write, named
@@ -252,7 +248,6 @@ What this does not do: it does not change any write, decision, or ordering. It i
 observation only. The attribution still needs one capture taken with these points
 present; nothing in this entry claims the 340 source has been found.
 
-
 ### 2026-11-10: the trace points were invisible, and the gate reading was wrong
 
 The first capture taken with `DensityWriteTrace` installed still had zero
@@ -284,7 +279,6 @@ every record here, so the reject branch at `:426` is never entered and execution
 continues to the `metrics.densityDpi` assignment at `:703`. The `detail` string is
 built afterwards at `:733`, so the `metricsDensityDpi` field reports the value
 that was actually written — 340 and 436 are real writes, not stale reads.
-
 
 ### 2026-11-10: `sched` was not the reason the slices were missing
 
@@ -322,3 +316,110 @@ one.
 The earlier `sched` entry's reasoning about *why* the slices were missing should
 be read as superseded: the category was worth adding, but the diagnosis was a
 guess that the next capture disproved.
+
+## 2026-11-24 Modern COMPAT rolling-jank boundary
+
+A valid Modern cold-mini package and a separate full-screen feed-scroll attempt were analyzed on
+OPPO PJZ110. The cold-mini trace (viewport mode COMPAT, 110%) had 23 frames with 20 jank, maximum
+frame 1458ms, maximum UI time 1420ms, and QQ main-thread traversal/layout slices up to 3304ms. Its
+jank overlapped QQ font loading, layout/inflate and GC; WindowScopeResolver monitor contention was
+observed up to 23.7ms but is not large enough to explain the seconds-long frames.
+
+The full-screen feed-scroll screenshots show the QQ feed moved through 12 explicit scroll gestures.
+Its trace-wide QQ profile was 3198 frames with 3195 jank, 72 big-jank, 7 huge-jank, maximum frame
+3174ms, and 170 GC events totaling about 20.6s. This package reports automation-workload
+state=unavailable/reason=no_marker_stream because its large Perfetto package finished asynchronously
+after the runner timeout; it is useful as a trace-wide scroll observation, not a strict
+marker-bounded causal window. DPIS aggregate cost was sampled at microseconds (font snapshot/resolve
+p95 1us/12us), while viewport audit counters were very high: about 1.3M APPLIED, 1.8M STABLE_REUSE
+and 1067 metrics_source_changed events.
+
+Two reversible A/B attempts define the current ownership boundary. Disabling Modern QQ ResourcesRead
+made QQ remain in fullscreen and fail to expose a stable FlexibleTaskCaptionView, so the COMPAT read
+route still carries required mini-window scope/configuration semantics. A first applySettledMetrics
+early-return optimization also failed cold-mini twice because it returned before the scope/baseline
+state was fully advanced; that experiment was fully reverted, and the device was rebuilt/restored
+with the known-good source. No unverified Modern fast path is retained.
+
+Current conclusion: Modern still has an unresolved performance issue. The direct seconds-long work
+is QQ main-thread layout/media initialization plus GC; DPIS COMPAT ResourcesRead is a high-frequency
+amplification candidate, but the correct structural fix must preserve scope/baseline advancement and
+only suppress duplicate work after that decision is complete. Legacy's verified fix must not be
+reported as a Modern fix.
+
+## 2026-11-24 r1451 device regression and cold-start Perfetto
+
+The device returned online. Legacy Debug and then Modern Debug were installed; the final installed
+package was Modern 2.3.3-debug.r1451. DiagnosticAutomationActivity and
+DiagnosticAutomationMarkerReceiver resolved again after reinstall. A cold-mini run produced a valid
+marker-backed package .tmp/qq-modern-r1451-cold-mini-2/diagnostic.zip, SHA-256 98D73F..., with
+workload-window.txt state=available and perfetto-trace.pftrace. The first runner attempt reported a
+status-file race; the session later reached package_ready, and the exported archive was verified
+against the device-reported hash.
+
+The cold-start/first-mini workload window is 259.452 seconds and contains 718 QQ actual frames, 42
+jank frames, maximum frame duration 35.987ms, and average frame duration 8.668ms. The QQ main thread
+(utid 383, tid 16317) overlaps the window for about 35.181s Sleeping, 5.387s Running, 0.394s
+Runnable, 0.011s uninterruptible I/O wait, and 1.66s of named GC slices is visible in the window.
+Named traversal slices total about 5.155s; named layout slices total about 0.192s, while
+Choreographer#doFrame includes several 20-93ms startup frames. DPIS-related
+ResourcesImpl#updateConfiguration slices total about 5.9ms. The trace also contains startup JIT
+compilation for DPIS methods (largest single compile about 40.9ms) and QQ/Android
+ResourcesManager/theme work. This separates the observed cold-start cost primarily into QQ/UI/GC and
+startup scheduling; it does not identify DPIS resource projection as the seconds-scale cause.
+
+The cold package's last QQ aggregate reports 178 ResourcesRead display-metrics callbacks, 125
+applied decisions and 178 skipped observations, with no measured callback duration; font resource
+snapshot/resolve p95 samples are 1us/12us. These counts are diagnostic route observations, not frame
+time. No source change is justified to bypass COMPAT corrections from this run.
+
+The same installed Modern build passed the no-touch resize behavior check: mini
+frame [759,144-1020,608] changed to [584,144-1021,920] after gesture (759,608)->(450,950), with
+before/after screenshots and WindowManager dumps in .tmp/qq-modern-r1451-resize. Its raw Perfetto
+trace was saved as .tmp/qq-modern-r1451-resize/perfetto-trace.pftrace (SHA-256 DF35A18E...); the
+device stayed in packaging and did not produce a ZIP before cleanup, so the resize trace lacks the
+diagnostic text bundle.
+
+The restore run recorded mini frame [759,144-1020,608]; after the restore swipe, WindowManager
+showed fullscreen bounds and no FlexibleTaskCaptionView. The saved evidence is
+.tmp/qq-modern-r1451-restore-manual/full-after-restore-window.txt,
+.tmp/qq-modern-r1451-restore-manual/full-after-restore-activities.txt, and
+.tmp/qq-modern-r1451-restore-manual/full-after-restore.png. QQ was still on SplashActivity and was
+later competing with another foreground app, so outer-window restore is verified but content
+continuity/full QQ post-login restore is not fully verified in this run.
+
+The device had no debug.dpis.viewport.* isolation properties changed by this regression; no property
+restoration was required. A separate full-screen scroll Perfetto workload is still needed to make a
+current-build claim about scrolling, although the user reports later scrolling is acceptable and the
+earlier valid/trace-wide evidence points to QQ's own layout/GC rather than DPIS callback time. A
+follow-up manual r1451 capture at `.tmp/qq-modern-r1451-manual-scroll` ran the explicit launcher and
+Perfetto for 90 seconds, but QQ remained on `SplashActivity` during all snapshots and the
+runtime-events file was empty; its trace is therefore retained as a launch-state diagnostic, not
+treated as a channel-scroll workload.
+
+## 2026-11-24 r1451 loaded-channel scroll trace boundary
+
+After clearing the package stopped state and explicitly starting QQ, the Activity task remained
+named `SplashActivity`, but the process view tree contained `MainFragment`, `MVPFeedsRefreshLayout`,
+and `DiscoveryNestScrollView`; this was the loaded channel feed. A no-restart manual capture at
+`.tmp/qq-modern-r1451-manual-scroll-loaded` ran for 90 seconds with Perfetto and ten vertical swipe
+inputs. The runtime event file was empty because the `/data/local/tmp` append transport was denied,
+and the Perfetto buffer reported `traced_buf_patches_failed=2628`; therefore this is a
+whole-capture, unbounded trace rather than exact gesture-window attribution.
+
+The full 67.784s trace contains 3,971 actual frames, 179 jank frames, maximum frame 31.271ms, and
+average frame 11.197ms. QQ main thread tid 25867 was Running 24.668s, Runnable 0.782s, Sleeping
+42.224s, and uninterruptible-wait 0.050s. The dominant named work is QQ-owned color extraction:
+`Fetching RGB` occurred 235 times for 67.561s total, with a 349.164ms maximum; `getRGBValue`
+occurred 235 times for 7.907s total, maximum 65.482ms; `calcPixelsRGB` was only 0.103s total. No
+DPIS, ResourcesImpl, ResourcesRead, AppProcessDensityProjection, or ResourceProjection named slices
+appeared in this interval. This is whole-capture evidence, not a strict marker-bounded claim, but it
+independently confirms that the observed scroll-window long work is in QQ's media/color path rather
+than DPIS resource projection.
+
+DPIS cannot structurally eliminate QQ's `Fetching RGB` implementation. The remaining runtime changes
+protect scope decision identity and audit input correctness; they do not attempt to bypass COMPAT
+corrections or alter mini semantics. The current build has cold-mini Perfetto evidence, stable mini
+resize bounds, outer fullscreen restore evidence, and dual-flavor build/install. Full QQ
+content-continuity restore and marker-backed scroll attribution remain unverified because QQ
+startup/task state and the diagnostic append transport are device-side limitations.

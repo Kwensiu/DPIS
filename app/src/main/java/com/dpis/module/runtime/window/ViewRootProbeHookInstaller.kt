@@ -6,9 +6,9 @@ import android.view.View
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.ProcessScopedInstallGate
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookBackend.Hooker
 import com.dpis.module.viewport.VirtualDisplayState
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedInterface.Hooker
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.Volatile
@@ -63,7 +63,7 @@ object ViewRootProbeHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
-    fun install(xposed: XposedInterface, packageName: String?) {
+    fun install(xposed: HookBackend, packageName: String?) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return
         }
@@ -84,9 +84,9 @@ object ViewRootProbeHookInstaller {
             hookNamedMethods(xposed, viewRootImplClass, "relayoutWindow", true)
             hookNamedMethods(xposed, viewRootImplClass, "handleResized", false)
             xposed.hook(performTraversalsMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     val thisObject = active.thisObject
                     if (LOG_COUNT.incrementAndGet() <= MAX_LOGS) {
                         DpisLog.i(buildPerformTraversalsLog(installedPackageName, thisObject))
@@ -100,9 +100,9 @@ object ViewRootProbeHookInstaller {
                     result
                 })
             xposed.hook(performMeasureMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     if (MEASURE_LOG_COUNT.incrementAndGet() <= MAX_LOGS) {
                         val args = active.args
                         if (args.size >= 2) {
@@ -130,9 +130,9 @@ object ViewRootProbeHookInstaller {
                     active.proceed()
                 })
             xposed.hook(setFrameMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     if (FRAME_LOG_COUNT.incrementAndGet() <= MAX_LOGS) {
                         val args = active.args
                         if (args.isNotEmpty()) {
@@ -404,7 +404,7 @@ object ViewRootProbeHookInstaller {
 
     @Throws(ReflectiveOperationException::class)
     private fun hookNamedMethods(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         targetClass: Class<*>,
         methodName: String,
         logAfter: Boolean,
@@ -414,9 +414,9 @@ object ViewRootProbeHookInstaller {
                 continue
             }
             xposed.hook(method)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     if (logAfter) {
                         val result = active.proceed()
                         logRelayoutWindow(active.thisObject, result)

@@ -6,12 +6,11 @@ import com.dpis.module.diagnostics.Coordinator
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.runtime.font.ResourcesFontScheduler
-import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
-import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.resources.hooks.ResourcesManagerHooker
+import com.dpis.module.runtime.font.ResourcesFontScheduler
+import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -27,7 +26,6 @@ import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,10 +34,10 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 
-class ResourcesManagerHookInstallerTest {
+class ResourcesManagerHookerTest {
     @Before
     fun setUp() {
-        ResourcesManagerHookInstaller.resetHotPathSamplerForTest()
+        ResourcesManagerHooker.resetHotPathSamplerForTest()
         WindowBoundsState.clearForTest()
     }
 
@@ -59,21 +57,21 @@ class ResourcesManagerHookInstallerTest {
     @Test
     fun resourcesManagerViewportWriterFollowsFrozenOwner() {
         assertFalse(
-            ResourcesManagerHookInstaller.managerConfigProjectionAllowed(
+            ResourcesManagerHooker.managerConfigProjectionAllowed(
                 true,
                 RuntimeOwner.APP_PROCESS,
                 ViewportApplyMode.COMPAT,
             ),
         )
         assertTrue(
-            ResourcesManagerHookInstaller.managerConfigProjectionAllowed(
+            ResourcesManagerHooker.managerConfigProjectionAllowed(
                 true,
                 RuntimeOwner.APP_PROCESS,
                 ViewportApplyMode.SYSTEM,
             ),
         )
         assertFalse(
-            ResourcesManagerHookInstaller.managerConfigProjectionAllowed(
+            ResourcesManagerHooker.managerConfigProjectionAllowed(
                 false,
                 RuntimeOwner.SYSTEM_SERVER,
                 ViewportApplyMode.SYSTEM,
@@ -91,7 +89,7 @@ class ResourcesManagerHookInstallerTest {
         }
         val config = baseConfiguration(360, 736, 360, 480)
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             PACKAGE_NAME,
@@ -107,7 +105,7 @@ class ResourcesManagerHookInstallerTest {
 
         val key = FakeResourcesKey()
         key.mOverrideConfiguration.fontScale = 0.5f
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
+        ResourcesManagerHooker.maybeApplyKeyOverride(
             FakeResourcesManager(config),
             key,
             store,
@@ -136,7 +134,7 @@ class ResourcesManagerHookInstallerTest {
         config.smallestScreenWidthDp = 600
         config.fontScale = 1.0f
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             packageName,
@@ -165,7 +163,7 @@ class ResourcesManagerHookInstallerTest {
         config.smallestScreenWidthDp = 600
         config.fontScale = 1.0f
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             packageName,
@@ -185,18 +183,18 @@ class ResourcesManagerHookInstallerTest {
             ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
             ViewportOverride.Result(540, 1188, 540, 320),
             VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376),
-            com.dpis.module.viewport.ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
         )
         val activity = Configuration()
         val other = Configuration()
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             activity,
             null,
             packageName,
             "ResourcesManagerCreate(createResourcesForActivity)",
         )
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             other,
             null,
             packageName,
@@ -231,7 +229,7 @@ class ResourcesManagerHookInstallerTest {
         VirtualDisplayState.set(null)
         val activity = Configuration()
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             activity,
             store,
             packageName,
@@ -247,7 +245,7 @@ class ResourcesManagerHookInstallerTest {
     fun nullConfigurationRecordsFeedbackDiagnosticSkip() {
         RuntimeEvents.start(PACKAGE_NAME, request())
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             null,
             DpisConfigStore(FakePrefs()),
             PACKAGE_NAME,
@@ -301,7 +299,7 @@ class ResourcesManagerHookInstallerTest {
         copied.densityDpi = 400
         copied.fontScale = 1.0f
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             copied,
             store,
             packageName,
@@ -328,7 +326,7 @@ class ResourcesManagerHookInstallerTest {
         key.mOverrideConfiguration.smallestScreenWidthDp = 500
         key.mOverrideConfiguration.densityDpi = 320
 
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
+        ResourcesManagerHooker.maybeApplyKeyOverride(
             FakeResourcesManager(globalConfig),
             key,
             store,
@@ -377,7 +375,7 @@ class ResourcesManagerHookInstallerTest {
         key.mOverrideConfiguration.smallestScreenWidthDp = 540
         key.mOverrideConfiguration.densityDpi = 320
 
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
+        ResourcesManagerHooker.maybeApplyKeyOverride(
             FakeResourcesManager(windowConfig),
             key,
             store,
@@ -395,7 +393,7 @@ class ResourcesManagerHookInstallerTest {
     fun debugResourcesManagerKeyDisablePropertyIsPackageScoped() {
         val source = String(
             Files.readAllBytes(
-                Path.of("src/main/java/com/dpis/module/runtime/resources/ResourcesManagerHookInstaller.kt"),
+                Path.of("src/main/java/com/dpis/module/resources/hooks/ResourcesKeyOverrides.kt"),
             ),
             StandardCharsets.UTF_8,
         )
@@ -416,7 +414,7 @@ class ResourcesManagerHookInstallerTest {
         putCompatViewport(prefs, 411)
         val store = DpisConfigStore(prefs)
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             PACKAGE_NAME,
@@ -437,7 +435,7 @@ class ResourcesManagerHookInstallerTest {
         putCompatViewport(prefs, 360)
         val store = DpisConfigStore(prefs)
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             PACKAGE_NAME,

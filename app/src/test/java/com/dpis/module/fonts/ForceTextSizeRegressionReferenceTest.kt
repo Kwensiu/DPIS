@@ -171,6 +171,7 @@ class ForceTextSizeRegressionReferenceTest {
     fun replacementHookKeepsCurrentPxFallbackBehindDomainPlan() {
         val source =
             read("src/main/java/com/dpis/module/runtime/font/ForceTextSizeHookRuntime.kt") +
+                    read("src/main/java/com/dpis/module/runtime/font/ForceTextSizeTargets.kt") +
                     read("src/main/java/com/dpis/module/runtime/font/TextViewSetTextHookInstaller.kt") +
                     read("src/main/java/com/dpis/module/runtime/font/TextViewAttachHookInstaller.kt") +
                     read("src/main/java/com/dpis/module/runtime/font/PaintTextSizeHookInstaller.kt") +
@@ -189,12 +190,12 @@ class ForceTextSizeRegressionReferenceTest {
         assertTrue(source.contains("TextViewFontProvenanceTracker.recordResourcesHandled"))
         assertTrue(source.contains("TextViewFontProvenanceTracker.Source.TEXTVIEW_CURRENT_PX_FALLBACK"))
         assertTrue(source.contains("TextSizePolicy.shouldInstallCurrentPxTextViewFallbacks(domainPlan)"))
-        assertTrue(source.contains("ForceTextSizeHookRuntime.applyTextViewSizeOverride(thisObject, factor, domainPlan)"))
+        assertTrue(source.contains("ForceTextSizeTargets.applyTextViewSizeOverride(thisObject, factor, domainPlan)"))
         assertFalse(source.contains("ExpressionTextView"))
         assertFalse(source.contains("expressionBaseTextSizes"))
         assertTrue(source.contains("hasStrongerProvenanceForCurrentPxFallback"))
         assertTrue(source.contains("FontMutationScheduler.decide("))
-        assertTrue(source.contains("chain.proceed(arrayOf<Any>(decision.targetPx()))"))
+        assertTrue(source.contains("chain.proceed(arrayOf<Any?>(decision.targetPx()))"))
         assertTrue(source.contains("summarizePaintFallbackStack("))
         assertFalse(source.contains("paint.setTextSize(adjusted)"))
         assertFalse(source.contains("textPaint.setTextSize(adjusted)"))
@@ -211,7 +212,7 @@ class ForceTextSizeRegressionReferenceTest {
         val source =
             read("src/main/java/com/dpis/module/runtime/font/PaintTextSizeHookInstaller.kt")
 
-        assertTrue(source.contains("chain.proceed(arrayOf<Any>(decision.targetPx()))"))
+        assertTrue(source.contains("chain.proceed(arrayOf<Any?>(decision.targetPx()))"))
         assertTrue(source.contains("installPaintTextSizeHook("))
         assertTrue(source.contains("FontMutationScheduler.Action.PASS_THROUGH"))
         assertTrue(source.contains("reason=transaction_target"))

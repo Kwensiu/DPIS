@@ -8,6 +8,8 @@ import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.runtime.display.DisplayHookInstaller
+import com.dpis.module.runtime.display.DisplayViewportFallback
+import com.dpis.module.runtime.display.DisplayViewportProjection
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -23,7 +25,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.lang.reflect.Field
 import java.lang.reflect.Method
 
 class VirtualDisplayOverrideTest {
@@ -455,14 +456,7 @@ class VirtualDisplayOverrideTest {
     }
 
     private fun setTargetPackageName(packageName: String?) {
-        try {
-            val field: Field =
-                DisplayHookInstaller::class.java.getDeclaredField("targetPackageName")
-            field.isAccessible = true
-            field.set(null, packageName)
-        } catch (exception: ReflectiveOperationException) {
-            throw AssertionError(exception)
-        }
+        DisplayViewportProjection.setTargetPackageName(packageName)
     }
 
     private fun setCurrentPackageResolver() {
@@ -471,12 +465,12 @@ class VirtualDisplayOverrideTest {
                 "testCurrentPackageName",
             )
             method.isAccessible = true
-            val resolverField = DisplayHookInstaller::class.java.getDeclaredField(
+            val resolverField = DisplayViewportFallback::class.java.getDeclaredField(
                 "currentPackageNameMethod",
             )
             resolverField.isAccessible = true
             resolverField.set(null, method)
-            val unavailableField = DisplayHookInstaller::class.java.getDeclaredField(
+            val unavailableField = DisplayViewportFallback::class.java.getDeclaredField(
                 "currentPackageNameUnavailable",
             )
             unavailableField.isAccessible = true
@@ -488,12 +482,12 @@ class VirtualDisplayOverrideTest {
 
     private fun clearCurrentPackageResolver() {
         try {
-            val resolverField = DisplayHookInstaller::class.java.getDeclaredField(
+            val resolverField = DisplayViewportFallback::class.java.getDeclaredField(
                 "currentPackageNameMethod",
             )
             resolverField.isAccessible = true
             resolverField.set(null, null)
-            val unavailableField = DisplayHookInstaller::class.java.getDeclaredField(
+            val unavailableField = DisplayViewportFallback::class.java.getDeclaredField(
                 "currentPackageNameUnavailable",
             )
             unavailableField.isAccessible = true

@@ -120,3 +120,39 @@ window that already has the target width keeps that width instead of falling
 back to the physical `379dp`. A shorter window keeps its existing density. A full-screen launch
 configuration classified as a window still receives the relative result, so
 the process starts at the target width. A smaller window does not.
+
+## 2026-11-13 System-server owner identity evidence
+
+The shared system-server package resolver now follows `info`, `mInfo`,
+`mActivityRecord`, and `activityRecord` links when collecting UID evidence.
+The change remains fail-closed: the discovered `ApplicationInfo` or
+`ActivityInfo` must match the requested package and carry a positive UID.
+Device capture `533c25ed-7449-4303-b536-6e91010afe07` confirmed that QQ
+`config-dispatch` and `relayout-dispatch` callbacks then resolved `userId=0`
+and reached `mutation_attempt`/`mutation_result`; no user-0 guessing or
+relayout text fallback was added. One activity-start callback remained
+unresolved, so the capture proves the observed identity chain rather than a
+general runtime or performance fix.
+
+## 2026-11-23 QQ PJZ110 r1428 validation boundary
+
+The shared Modern/Legacy route remains covered by current JVM/build evidence. Modern r1428 and the
+installed Legacy Debug APK were both exercised on OPPO PJZ110 (Android 17, ColorOS V17.0.0) with the
+no-touch runner. The runner records screenshots, Oplus FlexibleTaskCaptionView bounds, marker-backed
+diagnostic ZIPs, and distinguishes resized, moved, and unchanged without comparing mini/full aspect
+or visible row counts. Modern and Legacy cold-mini both entered QQ mini at [759,144 - 1020,608] with
+workloadAvailable=true. Modern and Legacy mini-to-full restore both reported qqTopResumed=true,
+mWindowingMode=fullscreen, miniCaptionAbsent=true, and workloadAvailable=true. The Modern
+user-specified left-bottom resize path is now visually verified: [759,144 - 1020,608] became
+stable [580,144 - 1020,926] after the longer drag, with three delayed samples agreeing. Legacy
+resize was not separately rerun after the successful Modern gesture. Do not infer rendered scale
+from route/density logs alone.
+
+The Legacy resource-read churn fix is now device-verified. Legacy uses
+HookExecutionPlan.resourcesReadPolicy: SYSTEM viewport stays on creation-time
+ResourcesImpl/ResourcesManager projection and no longer installs viewport getter replay; COMPAT and
+font-only paths retain their required read hooks. On the same PJZ110, fixed Legacy cold-mini reduced
+the trace-wide QQ frame/jank profile from the supplied pre-fix 167/166 jank frames and 4889ms max
+frame to 67/10 jank frames and 19.6ms max frame; GC fell from 56 events/9910ms to 23 events/3048ms.
+Fixed Legacy mini resize and restore both passed. Legacy resize is evidenced by
+.tmp/qq-fix-legacy-resize/manifest.json; restore by .tmp/qq-fix-legacy-restore/manifest.json.

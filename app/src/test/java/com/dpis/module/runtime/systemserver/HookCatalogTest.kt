@@ -1,6 +1,5 @@
 package com.dpis.module.runtime.systemserver
 
-import com.dpis.module.runtime.systemserver.hook.HookCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

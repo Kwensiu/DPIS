@@ -13,9 +13,9 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -222,6 +222,7 @@ class Session(context: Context) {
     }
 
     fun shutdown() {
+        sessionGeneration++
         detachHost()
         coordinator.shutdown()
         completedPackage?.deleteZipFile()
@@ -239,27 +240,43 @@ class Session(context: Context) {
         } catch (error: RuntimeException) {
             DpisLog.e("diagnostic package build failed (runtime)", error)
             null
-        } finally {
-            // Keep the foreground service alive through trace transfer and ZIP construction.
-            // Stopping it earlier lets Android freeze this background process before the
-            // packaging callback can publish the result.
-            runCatching { DiagnosticForegroundService.stop(applicationContext) }
+        } catch (error: Throwable) {
+            mainHandler.post {
+                if (generation == sessionGeneration) {
+                    runCatching { DiagnosticForegroundService.stop(applicationContext) }
+                }
+            }
+            throw error
         }
         if (generation != sessionGeneration) {
             built?.deleteZipFile()
             return
         }
-        if (built == null) {
-            if (Thread.currentThread().isInterrupted || generation != sessionGeneration) return
-            currentPhase = DiagnosticPhase.FAILED
-            appendPhaseEvent(result, "PACKAGING -> FAILED")
-            notifyHost { it.onPackagingFailed() }
-            return
+        if (built == null && Thread.currentThread().isInterrupted) return
+        mainHandler.post {
+            if (generation != sessionGeneration) {
+                built?.deleteZipFile()
+                return@post
+            }
+            try {
+                if (built == null) {
+                    currentPhase = DiagnosticPhase.FAILED
+                    appendPhaseEvent(result, "PACKAGING -> FAILED")
+                    host?.onPackagingFailed()
+                } else {
+                    completedPackage = built
+                    currentPhase = DiagnosticPhase.READY
+                    appendPhaseEvent(result, "PACKAGING -> READY (size=${built.zipSizeBytes})")
+                    host?.onPackageReady(built)
+                }
+            } finally {
+                // Publish completion while foreground retention still protects this process.
+                // A host callback can start a new session before returning.
+                if (generation == sessionGeneration) {
+                    runCatching { DiagnosticForegroundService.stop(applicationContext) }
+                }
+            }
         }
-        completedPackage = built
-        currentPhase = DiagnosticPhase.READY
-        appendPhaseEvent(result, "PACKAGING -> READY (size=${built.zipSizeBytes})")
-        notifyHost { it.onPackageReady(built) }
     }
 
     private fun replayCurrentState(host: Host) {

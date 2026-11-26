@@ -1,37 +1,18 @@
 package com.dpis.module.runtime.resources
 
 import android.util.DisplayMetrics
+import com.dpis.module.resources.model.ResourceProjectionDecision
+import com.dpis.module.resources.projection.ResourceProjectionApplier
 import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.viewport.runtime.ResourceProjectionDecision
-import java.util.concurrent.ConcurrentHashMap
 
 /** Writes the resolved projection into the DisplayMetrics applications read. */
 internal object ResourcesImplStoredMetrics {
-    private const val FIELD_NAME = "mMetrics"
     private const val RESOURCES_IMPL_CLASS_NAME = "android.content.res.ResourcesImpl"
-    private val fieldByClass = ConcurrentHashMap<Class<*>, java.lang.reflect.Field>()
+    private val metricsFields = FieldLookupCache("mMetrics")
+    private val implementationFields = FieldLookupCache("mResourcesImpl")
 
-    private fun findDeclaredFieldAcrossSuperclasses(
-        type: Class<*>,
-        name: String,
-    ): java.lang.reflect.Field? {
-        var current: Class<*>? = type
-        while (current != null) {
-            val field = runCatching { current.getDeclaredField(name) }.getOrNull()
-            if (field != null) {
-                return runCatching { field.apply { isAccessible = true } }.getOrNull()
-            }
-            current = current.superclass
-        }
-        return null
-    }
-
-    private fun metricsField(resourcesImplClass: Class<*>): java.lang.reflect.Field? {
-        fieldByClass[resourcesImplClass]?.let { return it }
-        return findDeclaredFieldAcrossSuperclasses(resourcesImplClass, FIELD_NAME)?.also {
-            fieldByClass[resourcesImplClass] = it
-        }
-    }
+    private fun metricsField(resourcesImplClass: Class<*>): java.lang.reflect.Field? =
+        metricsFields.get(resourcesImplClass)
 
     /** Copies the authoritative stored Metrics, not updateConfiguration's scratch argument. */
     @JvmStatic
@@ -88,8 +69,12 @@ internal object ResourcesImplStoredMetrics {
         val field = metricsField(resourcesImpl.javaClass) ?: return false
         val stored = runCatching { field.get(resourcesImpl) as? DisplayMetrics }.getOrNull()
             ?: return false
-        return decision.applyMetrics(stored, fontScale)
+        return ResourceProjectionApplier.applyMetrics(decision, stored, fontScale)
     }
+
+    /** Returns the ResourcesImpl identity for a Resources wrapper at the platform boundary. */
+    @JvmStatic
+    fun implementationOf(resources: Any?): Any? = resources?.let(::resourcesImplOf)
 
     /** Seeds stored metrics before application code reads a newly created resource. */
     @JvmStatic
@@ -100,24 +85,24 @@ internal object ResourcesImplStoredMetrics {
         widthPx: Int? = null,
         heightPx: Int? = null,
     ): Boolean {
-        if (resources == null || densityDpi <= 0) return false
-        return apply(resourcesImplOf(resources), densityDpi, fontScale, widthPx, heightPx)
+        return !(resources == null || densityDpi <= 0) && apply(resourcesImplOf(resources), densityDpi, fontScale, widthPx, heightPx)
     }
 
-    /** Resolves mResourcesImpl before reflection because only it declares mMetrics. */
+    /** Cache fields only: a Resources wrapper can switch its implementation after an update. */
     private fun resourcesImplOf(resources: Any): Any? {
         if (RESOURCES_IMPL_CLASS_NAME == resources.javaClass.name ||
             metricsField(resources.javaClass) != null
         ) {
             return resources
         }
-        val field = findDeclaredFieldAcrossSuperclasses(resources.javaClass, "mResourcesImpl")
+        val field = implementationFields.get(resources.javaClass)
             ?: return null
         return runCatching { field.get(resources) }.getOrNull()
     }
 
     @JvmStatic
     fun resetForTest() {
-        fieldByClass.clear()
+        metricsFields.clear()
+        implementationFields.clear()
     }
 }

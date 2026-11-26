@@ -20,6 +20,10 @@ class HotReloadInstallerResetSourceTest {
             "src/main/java/com/dpis/module/runtime/display/DisplayHookInstaller.kt",
             "fun resetForHotReload()",
             "installedPid = -1",
+        )
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/display/DisplayViewportFallback.kt",
+            "fun resetForHotReload()",
             "currentPackageNameUnavailable = false",
             "currentPackageNameMethod = null",
         )
@@ -31,7 +35,35 @@ class HotReloadInstallerResetSourceTest {
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/font/ForceTextSizeHookRuntime.kt",
             "fun resetForHotReload()",
+            "ForceTextSizeTargets.resetForHotReload()",
+            "ForceTextSizeDiagnostics.resetForHotReload()",
             "FontMutationScheduler.resetForHotReload()",
+        )
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java",
+            "public static void resetForHotReload()",
+            "FlutterClassLoaderHooks.resetForHotReload()",
+            "FlutterSemanticHooks.resetForHotReload()",
+        )
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/font/FlutterClassLoaderHooks.java",
+            "resetForHotReload()",
+            "CLASS_LOADER_HOOK_INSTALLED.set(false)",
+        )
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/font/FlutterSemanticHooks.java",
+            "resetForHotReload()",
+            "HOOKED_CLASSES.clear()",
+        )
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/font/FlutterViewDiscovery.java",
+            "resetForHotReload()",
+            "ACTIVE_ACTIVITY_SCAN_THREAD_STARTED.set(false)",
+        )
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/font/FlutterTypefaceOverlay.java",
+            "resetForHotReload()",
+            "TYPEFACE_OVERLAY_PATHS.clear()",
         )
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/font/PaintTextSizeFallbackHookInstaller.kt",
@@ -89,11 +121,12 @@ class HotReloadInstallerResetSourceTest {
             "ChromiumViewportProbeHookInstaller.resetForHotReload()",
             "DisplayHookInstaller.resetForHotReload()",
             "ForceTextSizeHookInstaller.resetForHotReload()",
+            "FlutterSettingsFontHookInstaller.resetForHotReload()",
             "PaintTextSizeFallbackHookInstaller.resetForHotReload()",
             "ResourcesProbeHookInstaller.resetForHotReload()",
-            "ResourcesManagerHookInstaller.resetForHotReload()",
+            "ResourcesManagerHooker.resetForHotReload()",
             "ResourcesImplHookInstaller.resetForHotReload()",
-            "ResourcesReadHookInstaller.resetForHotReload()",
+            "ResourcesReadHooker.resetForHotReload()",
             "TypefaceOverrideHookInstaller.resetForHotReload()",
             "ViewRootProbeHookInstaller.resetForHotReload()",
             "WebViewFontHookInstaller.resetForHotReload()",
@@ -113,12 +146,12 @@ class HotReloadInstallerResetSourceTest {
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/resources/ResourcesManagerHookInstaller.kt",
+            "src/main/java/com/dpis/module/resources/hooks/ResourcesManagerHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/resources/ResourcesReadHookInstaller.kt",
+            "src/main/java/com/dpis/module/resources/hooks/ResourcesReadHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )

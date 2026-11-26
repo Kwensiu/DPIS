@@ -2,6 +2,7 @@ package com.dpis.module.viewport
 
 import android.content.res.Configuration
 import android.graphics.Rect
+import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertFalse

@@ -71,7 +71,6 @@ Interpretation:
   target-process read. `serviceAvailable` must not yet be treated as complete
   configuration readiness.
 
-
 ### 2026-10-19 P1 local-authority device verification
 
 Status: partial runtime verification; configuration publication is verified,
@@ -115,7 +114,6 @@ launcher Activity to capture application logs.
 
 No device configuration was edited and no APK was installed during this probe.
 
-
 ### 2026-10-20 P1 remote snapshot source and value verification
 
 Status: Modern remote preference reads and app-process resource mutations are
@@ -158,7 +156,6 @@ remote value. This does not establish system_server effectiveness or provide a
 pixel-diff screenshot of the rendered page.
 
 This is the living tracker for the Modern viewport/runtime investigation.
-
 
 ### 2026-10-20 User 999 Chrome without app-process entry
 
@@ -206,7 +203,6 @@ configuration or persistent properties were edited.
 
 This is the living tracker for the Modern viewport/runtime investigation.
 
-
 ### 2026-10-20 Modern system_server per-user gate feasibility experiment
 
 Status: historical probe only. The temporary gate implementation and its
@@ -248,7 +244,6 @@ not a cross-user UI implementation plan. A primary-space editor for another
 user's archive is out of the current product scope; reconsider it only through
 a separate product decision and a verified LSPosed scope/persistence design.
 
-
 ### 2026-11-12 compat fixed-point input gate
 
 The shared app-process viewport read path now treats non-positive metrics geometry as invalid viewport input. A `DisplayMetrics` value with `widthPixels <= 0` or `heightPixels <= 0`, or non-positive/non-finite density values, is passed through without viewport projection, cache insertion, or baseline replacement. Font-only handling remains separate. This prevents an uninitialized `0x0` metrics object from becoming a compat source and causing later source-change resolution.
@@ -271,17 +266,17 @@ same QQ page and reported the result for each route mask. No screenshot ruler or
 measurement was collected, so “normal”/“about 140%” remains a visual report, not a measured
 scale. These runs do not establish performance.
 
-| Run | Disabled compat viewport routes | User observation |
-|---|---|---|
-| 1 | ResourcesManager Configuration + ResourcesImpl projection groups | Appeared normal |
-| 2 | ResourcesManager Configuration projection group only | Normal |
-| 3 | ResourcesImpl writer group only | About 140%, abnormal |
-| 4 | ResourcesKey source only | About 140%, abnormal |
-| 5 | Broad ResourcesManager config callback group | Normal, about 119% |
-| 6 | ResourcesManager global source only | About 140%, abnormal |
-| 7 | ResourcesManagerCreate source only | About 140%, abnormal |
-| 8 | ResourcesManagerActivity source only | About 140%, abnormal |
-| Final default | r1218 compat owner policy; no probe masks | User said it seemed normal, with limited side-by-side comparison |
+| Run           | Disabled compat viewport routes                                  | User observation                                                 |
+|---------------|------------------------------------------------------------------|------------------------------------------------------------------|
+| 1             | ResourcesManager Configuration + ResourcesImpl projection groups | Appeared normal                                                  |
+| 2             | ResourcesManager Configuration projection group only             | Normal                                                           |
+| 3             | ResourcesImpl writer group only                                  | About 140%, abnormal                                             |
+| 4             | ResourcesKey source only                                         | About 140%, abnormal                                             |
+| 5             | Broad ResourcesManager config callback group                     | Normal, about 119%                                               |
+| 6             | ResourcesManager global source only                              | About 140%, abnormal                                             |
+| 7             | ResourcesManagerCreate source only                               | About 140%, abnormal                                             |
+| 8             | ResourcesManagerActivity source only                             | About 140%, abnormal                                             |
+| Final default | r1218 compat owner policy; no probe masks                        | User said it seemed normal, with limited side-by-side comparison |
 
 The route-mask counters confirmed each requested experiment. The package measurements
 also showed the same calculated target (428dp@404dpi) and no repeated @340/@285 ladder in
@@ -291,3 +286,277 @@ projection was allowed. The production policy now disables that projection for c
 while keeping Manager hooks installed for font, lifecycle, resource creation and framework
 integration. Creation may still copy its current Configuration density into mMetrics. See
 `history.md` for the decision history and `resources-windowmetrics.md` for scope details.
+
+## 2026-11-23 QQ PJZ110 r1428 visual and workload-verified regression
+
+Device: OPPO PJZ110, Android 17, ColorOS V17.0.0, QQ 9.3.80, DPIS Modern 2.3.3-debug.r1428
+(49dd4c02), ADB 192.168.5.130:5555. The no-touch runner is scripts/run_qq_viewport_regression.py;
+parser tests are in scripts/test_qq_viewport_regression.py. Each scenario uses a unique Activity
+label, matching marker label, screenshots, WindowManager dumps, run-as ZIP export, and ZIP
+size/SHA-256 verification.
+
+- Cold launch to first mini passed visually and in WindowManager evidence. The screenshot
+  .tmp/qq-runner-cold-mini-2/mini-after-cold-launch.png shows QQ in the Oplus mini window;
+  Embedded{FlexibleTaskCaptionView} is [759,144 - 1020,608] (261x464). The marker-backed ZIP is
+  valid; manifest: .tmp/qq-runner-cold-mini-2/manifest.json.
+- Mini to fullscreen restore passed independently. The mini screenshot
+  .tmp/qq-runner-restore-2/mini-before-restore.png and fullscreen screenshot
+  .tmp/qq-runner-restore-2/full-after-restore.png show content continuity. The bottom bar returns to
+  the bottom because mini and fullscreen have different window aspect/visible regions; this is not
+  evidence of content rescaling or a requirement that outer frames match. WindowManager reported
+  qqTopResumed=true, mWindowingMode=fullscreen, and no FlexibleTaskCaptionView; manifest:
+  .tmp/qq-runner-restore-2/manifest.json.
+- Mini resize is now visually and geometrically verified. Using the user-specified left-bottom
+  gesture, a longer drag from (759,608) to (450,950) changed the stable Oplus frame
+  from [759,144 - 1020,608] (261x464) to [580,144 - 1020,926] (440x782); three delayed WindowManager
+  samples agreed on the enlarged frame, and the before/after screenshots are
+  .tmp/qq-r1428-resize-left-bottom-more/before.png and
+  .tmp/qq-r1428-resize-left-bottom-more/after-0.png. The marker-backed session was
+  `9ede621a-bf97-4cb6-b030-7a64ddf3ee5f`. Earlier shorter gestures were insufficient or hit
+  transition paths; they are retained as rejected attempts, not contradictory results. This is
+  visual/bounds evidence, not a route-log or density-only claim.
+- Same-mini-frame visual A/B remains the scale evidence: r1424 physical and 110% screenshots use the
+  same Oplus mini bounds and show different content density; .tmp/qq-channel-mini-physical-r1424.png
+  and .tmp/qq-channel-mini-110-r1424.png. Mini/full row counts are not compared because their
+  visible window aspect/region differs.
+- Marker-backed Perfetto analysis found the QQ cold-start first Choreographer frame at +1.776s after
+  process start. A 1.832s frame had about 1.495s main-thread Running, 278ms Sleeping, 29ms runnable,
+  and 25ms uninterruptible I/O-wait overlap; its named slice was Choreographer#doFrame ->
+  traversal -> layout, with 32.9ms Resources theme monitor contention. The mini-to-full workload
+  contained 266 frames and 10 deadline misses/jank frames, maximum overrun 16.7ms; its main thread
+  was about 3.74s Sleeping, 1.01s Running, and 178ms Runnable. This identifies startup/UI scheduling
+  cost and a short restore transition gap, but not a proven DPIS root cause.
+
+Status: Modern cold-mini, user-specified mini resize, and restore are visually and marker verified.
+Legacy cold-mini and restore are also device-verified; the shared runner/build path is covered.
+Perfetto identifies startup/main-thread and restore transition costs but does not prove a DPIS root
+cause, so no additional shared viewport code change is justified by these captures alone.
+
+## 2026-11-24 QQ 110% COMPAT full-screen scroll package
+
+The user supplied `dpis-diagnostic-com.tencent.mobileqq-20261124-1116.zip`, an explicit Modern 110%
+COMPAT cold-start/full-screen channel-scroll capture. The archive contains `diagnostic.txt`,
+`timeline.tsv`, `module-effects.tsv`, `dpis-log.txt`, and `lsposed-log.txt`, but no Perfetto trace.
+Its `[automation-workload]` section says `state=unavailable`, `reason=no_marker_stream`; the
+app-process transport log shows `AccessDeniedException` on its first attempt to append
+`/data/local/tmp/dpis-feedback-diagnostic/<session>-runtime-events.jsonl`. Although early
+process-entry telemetry saw the marker/property, the runtime event stream could not be written, so
+the later aggregate is not strict marker-bounded evidence.
+
+The package reports QQ main-process font resource snapshot/resolve calls at 127 each; only two calls
+per font route were timed, with sampled p95 of 2us and 7us and resolve max 224us.
+`resources_read_display_metrics_override` reports 15 calls, all skipped, with no measured call
+duration. The audit counters include 25,711 `viewport.read_assert/from=441_to=436`, 503
+`metrics_source_changed`, 39 `INVALID_SOURCE`, and 3 `rejected_geometry`; target projection settles
+from the initial invalid 0x0 configuration to the 110% display result (436 dpi). These counts
+identify repeated QQ source-Metrics changes and startup geometry that DPIS rejects, but do not give
+per-frame CPU time or prove a scroll-jank cause. No FATAL, ANR, OOM, or target-process death entry
+was found in the supplied logs.
+
+The user reports that initialization is somewhat slow but later full-screen scrolling is acceptable.
+No code change is justified from this package alone: keep COMPAT scope/baseline behavior intact, and
+do not treat `APPLIED` or high audit counters as elapsed time. A useful next optimization test is to
+isolate whether the repeated 441-to-436 correction occurs on QQ's main thread during cold
+initialization, then compare COMPAT with the already-supported SYSTEM resource-creation route while
+checking cold-mini, resize, and restore. First repair the diagnostic transport write permission so
+the next package has an available marker stream and include the Perfetto trace; without those, no
+causal performance comparison is available.
+
+Source review explains why the writability report can disagree with the actual append:
+`RuntimeTransport.isWritableEventPath` accepts `File.isFile && File.canWrite()` and caches the
+result for one second, while the writer later performs `Files.write(..., APPEND)` and only then sees
+`AccessDeniedException`. The session setup creates the file as root with mode 0666, so this is
+consistent with a mandatory-access-control denial, but device SELinux labels/status were not
+available to prove that. Do not replace the preflight with a filesystem write on each hook callback;
+any diagnostic transport change must keep probing off the QQ callback and be validated on-device.
+
+### 2026-10-28 System result protection at a 2px display baseline boundary
+
+Status: fixed in shared ownership and projection policy; QQ device effectiveness
+requires a fresh in-scope diagnostic capture.
+
+The QQ comparison packages selected the same `relative_scale:80000` target but
+contained no QQ-process hook events: both reported `inScope=false`, and the
+LSPosed filtered window was empty. They therefore do not prove the route result
+by themselves. The runtime path did expose a real risk found while correlating
+the existing Chrome baseline: a system result such as `288x634@600dpi` can
+reconstruct to `1080x2378`, while an app `DisplayMetrics` callback may still
+report `1080x2376`. Exact pixel matching then misclassified the system result as
+app-owned and allowed the app-process projection to apply 80% a second time.
+
+`AppProcessDensityProjection` now refuses configurations and metrics already
+owned by a matching system-server marker. `RelativeViewportOwnership` accepts
+up to a 2px physical baseline difference when recognizing the published system
+metrics. This protects the system route from a second density projection while
+leaving compat and unconfirmed system fallback behavior unchanged.
+
+A new in-scope QQ capture must include `viewport_marker_app_consume`, a
+system-server mutation event, and the resulting `Configuration`/metrics values
+before visual system-versus-compat conclusions are treated as verified.
+
+The app-process viewport uses `AppProcessDensityProjection` as its projection
+boundary. It resolves the configured result from the frozen process generation and an
+immutable DISPLAY baseline, then projects Configuration and `ResourcesImpl.mMetrics`.
+
+Compat and system have distinct viewport owners:
+
+- `compat` is APP_PROCESS-owned in Modern and Legacy. ResourcesManager hooks remain
+  installed for font handling, lifecycle observation, resource creation and framework
+  compatibility, but the shared callback gate disables their independent viewport
+  Configuration projection. A resource-creation callback may still copy the current
+  Configuration density into a new ResourcesImpl.mMetrics; it does not resolve a new target.
+  ResourcesImpl is the primary projection boundary, while Resources read and default
+  Display consumers preserve the same published density. Display density synchronization
+  does not change physical pixel dimensions, and window geometry remains a separate scope.
+- `system` and effective `auto` remain system_server-owned. ResourcesManager and
+  ResourcesImpl app-process behavior are fallbacks subject to the frozen owner, marker,
+  scope and settled-result gates.
+- Planner flags decide which hook families are installed. The shared Manager owner gate
+  decides whether a callback may project Configuration; this is a route-level ownership
+  decision, not a global callback lock. Compat remains APP_PROCESS-owned and has one
+  configuration projection boundary; Manager font/lifecycle/resource-creation integration
+  stays installed.
+- Display density is consumed only from a generation-bound DISPLAY result. UNKNOWN
+  callbacks do not derive a viewport, and WINDOW callbacks do not inherit display density.
+
+The dated route matrix, package counters, and qualitative device reports are archived in
+[`history.md`](modern-runtime/history.md) and
+[`evidence-validation.md`](modern-runtime/evidence-validation.md). They support the current
+owner choice but do not establish a measured 119% ratio or a performance improvement.
+
+Status: instrumentation added; system_server effectiveness remains blocked by
+runtime service/scope state.
+
+The debug Modern build now records an app-process `viewport_marker_app_consume`
+event at the `ResourcesImpl` boundary. It includes the marker elapsed id,
+provenance, source/result signatures, current Configuration signature, and
+whether the incoming Configuration already matches the published result. This
+is diagnostic-only and does not change route selection or mutation.
+
+After installing the build and rebooting PJZ110, the Bilibili probe showed the
+following boundary:
+
+- the marker observed by Bilibili had `provenance=a`, not `provenance=s`;
+- `ResourcesImpl` first consumed `461x1014@375` with a matching app-process
+  marker, then later received `360x736@480` and applied
+  `app-process-borrow-target` metrics/configuration work;
+- no Bilibili `launch-activity-item` or system-server viewport mutation was
+  observed;
+- the Bilibili/WebView processes reported
+  `serviceAvailable=false, scopeSelected=false, effective=false`, while the
+  DPIS UI process itself reported `serviceAvailable=true, scopeSelected=true,
+  effective=true` after opening the UI.
+
+Conclusion: this capture does not exercise the system route. The next runtime
+probe must first keep the Modern Xposed service/scope effective for the target
+process and then require a `provenance=s` marker plus system-server mutation
+before evaluating resource feedback or changing system ownership. Do not use
+this capture as evidence for system-route performance.
+
+Follow-up on 2026-10-27: the debug package-config broadcast originally used
+an asynchronous property projection, so an explicit `system` request could
+leave the Bilibili runtime property at `compat`. The debug path now calls the
+existing synchronous `ViewportPropertySyncer.syncTarget` after saving. On
+PJZ110, an explicit receiver broadcast verified `saved=true`,
+`viewportMode=system`, and both volatile and persistent mode properties equal
+to `system`. The matrix runner now uses the explicit receiver and user 0.
+
+The system-route transaction was then optimized after resolving an app-process
+record priority bug. `TargetViewportWidthResolver` now checks a fresh
+system-server marker whose source signature matches before consulting an older
+`VirtualDisplayState` record. With Bilibili configured as
+`relative_scale:128000`, `mode=system`, the final Modern Debug build logged
+`resolution={reason=system-marker-source,target=461,record=yes}` and did not log
+`app-process-borrow-target` for the verified ResourcesImpl display callbacks.
+The remaining metrics write is the necessary first synchronization from the
+physical `360x792@480` input to the system result `461x1014@375`; it reuses the
+system record instead of deriving or publishing an app-owned target again.
+
+Status: observed and deferred; do not treat as fixed.
+
+Three same-day Bilibili captures provide the current comparison:
+
+- `auto`, scale `128%`: main-process `resources_read_display_metrics_override`
+  recorded `62,613` calls, `62,421` fast-path reuse hits, `192` slow-path
+  resolutions, and a sampled maximum of `1.897 ms`. The longest main-thread
+  input slice was about `220 ms`, with the main thread Running for about
+  `212 ms` inside that slice.
+- `auto`, scale `101%`: the same route recorded `77,617` calls, only `67,758`
+  fast-path reuse hits, and `9,859` slow-path resolutions. The sampled maximum
+  was `4.496 ms`. Logs showed physical metrics oscillating around
+  `2208/2376` input pixels and `2375/2378` output pixels. The longest input
+  slice was about `213 ms`, with about `207 ms` Running.
+- `compat`, scale `128%`: the same route recorded `91,098` calls,
+  `91,049` fast-path reuse hits, and only `49` slow-path resolutions. The
+  longest input slice was about `98 ms`, with about `83 ms` Running. This
+  capture was reported as comparatively fluent by the user.
+
+The 101% capture therefore exposes a near-100% rounding/state boundary rather
+than a simple visual-scale cost. A small visual change can still cause repeated
+Resources metrics invalidation and slow-path resolution. The evidence does not
+prove that DPIS directly consumes the full input duration: the main thread is
+mostly Running, and no direct DPIS slice accounts for the long input event.
+
+Decision: defer the near-100% metrics stabilization fix for now. Keep the
+capture as a regression and investigation reference. Do not claim that the
+101% auto route is fixed; revisit only with a targeted policy for stable pixel
+rounding and a fresh 101%/128%/compat A/B capture. The current fast-path and
+configuration-reuse optimizations remain in place.
+
+Status: diagnostic route and per-user viewport mutation are verified on device;
+remaining work is independent visual verification.
+
+The system_server diagnostic path now records, with existing low-frequency
+sampling and user-aware keys:
+
+- the actual Xposed interceptor dispatch before `HookCallback`, including the
+  matched hook method name; constructor dispatch for `launch-activity-item` is
+  logged separately because it bypasses `HookCallback`;
+- the exact selected method/constructor signatures at install time, sent directly
+  through the Modern LSPosed bridge;
+- the independent `display-manager-info` branch and hot-entry inspection skips;
+- package-associated UID evidence, including UID source type and derived user;
+- source lookup identity, snapshot owner/match, snapshot package hit, fallback
+  attempt/hit, result reason, and final viewport spec/mode;
+- policy filtering and mutation outcomes as `no_target`, `policy_skip`,
+  `changed`, or `unchanged`;
+- the separate `launch-activity-item` path, which does not pass through the
+  common `HookCallback` flow.
+
+The direct Xposed bridge was then added to low-frequency runtime dispatch and
+callback diagnostics. On PJZ110, build SHA-256
+`9c7ed9927c4663396fe22c26b4e1240e713b7c77b1bff4c01bf991899c622a43` produced the
+following two-user evidence:
+
+- `activity-start.execute`, `LaunchActivityItem` constructors,
+  `relayoutWindow`, `config-dispatch`, and `display-manager-info.getDisplayInfo`
+  all dispatch at runtime;
+- user 0 Chrome resolved UID `10488`, user `0`, and selected
+  `relative_scale:80000`. `launch-activity-item` changed configurations from
+  `360x792@480dpi` to `288x634@600dpi`; `display-manager-info` changed logical
+  density from `480` to `600`;
+- user 999 Chrome resolved UID `99910488`, user `999`, and selected
+  `relative_scale:160000`. `launch-activity-item` changed configurations from
+  `360x792@480dpi` to `576x1267@300dpi`; `display-manager-info` changed logical
+  density from `480` to `300`;
+- user 999's snapshot reported owner `0` and `ownerMatches=false`, but the
+  resulting lookup still selected the user 999 value `160000`, not user 0's
+  `80000`.
+
+The source contract is now explicit: `PerAppDisplayConfigSource.get` requires a
+target `userId`; matching snapshot owners can supply viewport config for any
+Android user, while that user's runtime property takes precedence. Invalid UID
+conversion fails closed. HyperOS Rust-process font setup requires UID evidence
+associated with the parsed package instead of using a default user lookup.
+
+This proves Modern system_server hook dispatch, target-user identity resolution,
+per-user selection, and actual configuration/display-info mutation on device.
+When `snapshotOwner=0` and `ownerMatches=false`, `snapshotPackageHit=true` only
+means the owner snapshot contains that package name; the snapshot config is not
+used. The observed `fallbackHit=true` selected the target user's `160000` value.
+
+Additional observed limitation: `activity-start`, `config-dispatch`, and
+`relayout-dispatch` sometimes report `uid_missing` for Chrome. The launch-item
+and display-manager-info routes independently resolve its package-associated UID
+and apply the correct per-user value. Legacy target-process
+`XSharedPreferences` readability remains a separate P4 investigation.
