@@ -196,6 +196,32 @@ class AppConfigEditorSessionTest {
     }
 
     @Test
+    fun resettingAutomaticHookDomainsDoesNotMakeCompatModeUnsaved() {
+        val baseline = AppConfigEditorSession.open(app(), true, PREFILL).draft
+            .withViewportInput(ViewportTargetType.RELATIVE_SCALE, "110")
+            .withAdvancedConfig(null, null, ViewportApplyMode.COMPAT, false, false)
+        val resetDraft = baseline.withAdvancedConfig(
+            null,
+            "",
+            ViewportApplyMode.COMPAT,
+            true,
+            false,
+        )
+        val session = AppConfigEditorSession(baseline, null, resetDraft, false)
+        val customEmpty = baseline.withAdvancedConfig(
+            null,
+            "",
+            ViewportApplyMode.COMPAT,
+            false,
+            false,
+        )
+
+        assertTrue(baseline.hasSamePersistedConfig(resetDraft))
+        assertFalse(baseline.hasSamePersistedConfig(customEmpty))
+        assertEquals(AppConfigEditorChip.NONE, session.chip)
+    }
+
+    @Test
     fun persistableIdentityIgnoresResetFlagsAndRejectsFieldMismatches() {
         val baseline = AppConfigEditorSession.open(app(), false, SCALE_ONLY_PREFILL).draft
         val resetOnly = baseline.withAdvancedConfig(
