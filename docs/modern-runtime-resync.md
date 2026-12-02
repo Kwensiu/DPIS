@@ -136,7 +136,11 @@ QQ viewport `ResourcesRead` hook.
 
 ### Reuse the resolved Resources viewport route
 
-ResourcesMetricsRead already obtains the process viewport snapshot before checking a system-server relative-result marker. Marker-probe eligibility now comes from that same immutable route decision; only callbacks before snapshot publication resolve the route from the backing store. This removes a repeated store/mode lookup on established Resources reads while preserving SYSTEM and unresolved SYSTEM marker fallback and keeping COMPAT out of system-marker ownership.
+ResourcesMetricsRead already obtains the process viewport snapshot before checking a system-server
+relative-result marker. Marker-probe eligibility now comes from that same immutable route decision;
+only callbacks before snapshot publication resolve the route from the backing store. This removes a
+repeated store/mode lookup on established Resources reads while preserving SYSTEM ownership, the
+guarded AUTO unresolved fallback, and keeping COMPAT out of system-marker ownership.
 
 The marker still has to match target DPI and physical pixel dimensions before metrics are left untouched. ResourcesReadMetricsReuseTest continues to cover a system-owned window result winning over stale cached projection and an inset window rejecting display-scoped marker pixels. ProcessRuntimeSnapshotTest pins the SYSTEM/COMPAT/unresolved route eligibility matrix. This narrows one hot-path decision; it does not change viewport scaling semantics or establish a QQ performance improvement. Device A/B remains required.
 
@@ -305,10 +309,10 @@ shared
   |
   +-- runtime.application.AppProcessHookInstaller
   +-- HookExecutionPlanner
-  +-- runtime.resources.ResourcesManagerHookInstaller
-  +-- runtime.resources.ResourcesImplHookInstaller
-  +-- runtime.resources.ResourcesReadHookInstaller
-  +-- runtime.display.DisplayHookInstaller / runtime.window.WindowMetricsHookInstaller
+  +-- viewport.platform.resources.manager.ResourcesManagerHooker
+  +-- viewport.platform.resources.impl.ResourcesImplHookInstaller
+  +-- viewport.platform.resources.read.ResourcesReadHooker
+  +-- viewport.platform.display.DisplayHookInstaller / runtime.window.WindowMetricsHookInstaller
   +-- ViewportModePolicy / EffectiveModeResolver
 ```
 
@@ -327,8 +331,10 @@ Route trees, mode maps, hook boundaries, and cross-route matrices.
 ```text
 Viewport mode
   auto
-    -> system hooks enabled  => system
-    -> system hooks unavailable or ineffective => compat
+    -> system hooks enabled  => system-first candidate plus guarded compat fallback
+    -> system hooks unavailable or ineffective => compat candidate owns the app result
+    -> a matching system marker keeps system_server ownership; an unresolved route may
+       project through the app process without publishing a system marker
 
   system
     -> libxposed system_server route
@@ -362,7 +368,7 @@ installed and gated separately, so a change that opens one does not open the oth
 
 ```text
 1. Configuration and stored-metrics writer
-   ResourcesImplOverrideEngine.applyDensityOverride
+   viewport.platform.resources.impl.ResourcesImplHookInstaller.applyDensityOverride
      entry   ResourcesImpl.updateConfiguration callback
      writes  Configuration.screenWidthDp / screenHeightDp / smallestScreenWidthDp
              / densityDpi
@@ -375,14 +381,14 @@ installed and gated separately, so a change that opens one does not open the oth
              Resources.getDisplayMetrics() returns
 
 2. Resource-manager writer
-   ResourcesManagerHookInstaller
+   viewport.platform.resources.manager.ResourcesManagerHooker
      entry   ResourcesManager creation callbacks, plus ActivityThread seeding
      writes  Configuration, then mMetrics on the created Resources
      gate    HookExecutionPlanner: resourcesWrite = emulationEnabled || viewportEnabledBase
      note    this is what keeps one process from holding two densities
 
 3. Metrics reader
-   ResourcesMetricsRead.apply
+   viewport.platform.resources.read.ResourcesReadCallbacks.metrics
      entry   Resources.getDisplayMetrics callback
      writes  DisplayMetrics.densityDpi / density / scaledDensity / widthPixels
              / heightPixels
@@ -394,6 +400,10 @@ installed and gated separately, so a change that opens one does not open the oth
 ```
 
 #### Entry points are not interchangeable
+
+The following paragraphs preserve historical probe names from before the viewport migration. The
+current owners are `ResourcesImplHookInstaller`, `ResourcesManagerHooker`, and
+`ResourcesReadCallbacks`.
 
 `ResourcesImplOverrideEngine` exposes four entry functions. Only one of them is
 the installed hook:
@@ -593,21 +603,21 @@ DPIS modern target package
         +-- installer:
               runtime.application.AppProcessHookInstaller.install
                 |
-                +-- runtime.resources.ResourcesManagerHookInstaller
+                +-- viewport.platform.resources.manager.ResourcesManagerHooker
                 |     ResourcesManager.applyConfigurationToResources
                 |     ResourcesManager.updateResourcesForActivity
                 |     ResourcesManager create/get resource methods
                 |     ResourcesKey override fill
                 |
-                +-- runtime.resources.ResourcesImplHookInstaller
+                +-- viewport.platform.resources.impl.ResourcesImplHookInstaller
                 |     ResourcesImpl.updateConfiguration
                 |
-                +-- runtime.resources.ResourcesReadHookInstaller
+                +-- viewport.platform.resources.read.ResourcesReadHooker
                 |     Resources.getConfiguration -> ResourcesConfigurationRead
                 |     Resources.getDisplayMetrics -> ResourcesMetricsRead
                 |     Resources.getSystem
                 |
-                +-- runtime.display.DisplayHookInstaller
+                +-- viewport.platform.display.DisplayHookInstaller
                 |     Display.getMetrics
                 |     Display.getRealMetrics
                 |     Display.getSize
@@ -620,9 +630,9 @@ DPIS modern target package
                 +-- system-font semantic supplements
                 |     ActivityThreadFontHookInstaller
                 |       ActivityThread.handleBindApplication
-                |     runtime.resources.ResourcesManagerHookInstaller
-                |     runtime.resources.ResourcesImplHookInstaller
-                |     runtime.resources.ResourcesReadHookInstaller
+                |     viewport.platform.resources.manager.ResourcesManagerHooker
+                |     viewport.platform.resources.impl.ResourcesImplHookInstaller
+                |     viewport.platform.resources.read.ResourcesReadHooker
                 |     WebViewFontHookInstaller
                 |
                 +-- compat-font field-rewrite routes
@@ -761,9 +771,10 @@ Living-document, safety, status transition, and shared Modern/Legacy review rule
 
 - Changes under `app/src/main/java/` are shared and must be reviewed for both
   100 and 101.
-- Any change to `runtime.resources.ResourcesManagerHookInstaller`,
-  `runtime.resources.ResourcesImplHookInstaller`,
-  `runtime.resources.ResourcesReadHookInstaller`, `runtime.display.DisplayHookInstaller`,
+- Any change to `viewport.platform.resources.manager.ResourcesManagerHooker`,
+  `viewport.platform.resources.impl.ResourcesImplHookInstaller`,
+  `viewport.platform.resources.read.ResourcesReadHooker`,
+  `viewport.platform.display.DisplayHookInstaller`,
   `runtime.window.WindowMetricsHookInstaller`, `HookExecutionPlanner`, or
   `ViewportModePolicy` is a 101-impacting change.
 - For 101 system route, require system_server install evidence plus
@@ -778,6 +789,12 @@ Living-document, safety, status transition, and shared Modern/Legacy review rule
 Questions and unresolved interpretations that must not be promoted to baseline.
 
 ### Current Question
+
+AUTO fallback is intentionally evidence-gated rather than scope-gated. Module scope and
+libxposed API 102 prove entry/capability boundaries, not that a system_server hook installed
+or produced a viewport mutation. The shared route therefore keeps system first, retains a
+compat candidate for an unresolved AUTO owner, and treats a matching system marker as the
+only display-owner proof. Explicit SYSTEM remains fail-closed.
 
 How can a target app keep the Modern Xposed service and scope effective long enough
 to capture system_server hook installation, callback/mutation evidence, and a

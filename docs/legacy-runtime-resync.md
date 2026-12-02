@@ -139,10 +139,10 @@ DPIS viewport target package
   |     |     |     runtime.systemserver.HookInstaller
   |     |     +-- app-process route:
   |     |           runtime.application.AppProcessHookInstaller
-  |     |           runtime.resources.ResourcesManagerHookInstaller
-  |     |           runtime.resources.ResourcesImplHookInstaller
-  |     |           runtime.resources.ResourcesReadHookInstaller
-  |     |           runtime.display.DisplayHookInstaller / runtime.window.WindowMetricsHookInstaller
+  |     |           viewport.platform.resources.manager.ResourcesManagerHooker
+  |     |           viewport.platform.resources.impl.ResourcesImplHookInstaller
+  |     |           viewport.platform.resources.read.ResourcesReadHooker
+  |     |           viewport.platform.display.DisplayHookInstaller / runtime.window.WindowMetricsHookInstaller
   |     |
   |     +-- legacy
   |           |
@@ -173,8 +173,8 @@ DPIS viewport target package
   |                 |
   |                 +-- Resources.getConfiguration / getDisplayMetrics / getSystem
   |                 |     read-time compensation
-  |                 |     configuration: ResourcesConfigurationRead
-  |                 |     display metrics: ResourcesMetricsRead
+  |                 |     configuration: viewport.platform.resources.read.ResourcesConfigurationRead
+  |                 |     display metrics: viewport.platform.resources.read.ResourcesReadCallbacks.metrics
   |                 |
   |                 +-- Display.getMetrics / getRealMetrics / getSize / getRealSize / getDisplayInfo
   |                 |     app-process display supplement
@@ -253,8 +253,10 @@ legacy auto/system absolute viewport
 ```
 
 Legacy main-process auto treats any enabled viewport target as an app-process
-compat projection route. This keeps relative-scale targets from falling back to
-off when system hooks are unavailable.
+compat projection candidate. The shared route still preserves AUTO as system-first when a
+system result is published, but Legacy's Xposed82 entry and narrow system_server route do not
+use Modern API 102 capability as proof of installation. This keeps relative-scale targets
+from falling back to off when system hooks are unavailable.
 
 legacy does not currently install the shared modern
 `runtime.systemserver.HookInstaller`, so `config-dispatch` and
@@ -353,7 +355,7 @@ Source geometry is rejected when its dp extents cannot fit the same identity's p
 dedicated stale cross-scope device rejection remains unverified. Captures have no screenshots,
 Perfetto, or workload markers, so visual scale and quantitative performance are not claimed.
 
-## 5. Open Questions
+## 6. Open Questions
 
 - A dedicated stale cross-scope ResourcesImpl write rejection still needs an isolated device
   callback result.
