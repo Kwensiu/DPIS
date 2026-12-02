@@ -73,7 +73,8 @@ internal class QuickConfigComposeEditor(
 
     fun open(resolvedItem: AppListItem) {
         val store = activity.hookConfigStore
-        val resolved = resolveForEditor(activity, resolvedItem, store) ?: resolvedItem
+        val refreshedItem = store?.let(resolvedItem::withPersistedConfig) ?: resolvedItem
+        val resolved = resolveForEditor(activity, refreshedItem, store) ?: refreshedItem
         item = resolved
         val hasSaved = PackageConfigRepository(store).hasRealPackageConfig(resolvedItem.packageName)
         val prefill = if (hasSaved) {

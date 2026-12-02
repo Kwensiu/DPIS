@@ -1,6 +1,7 @@
 package com.dpis.module.applist
 
 import android.graphics.drawable.Drawable
+import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.templates.TemplateConfigValue
 import com.dpis.module.templates.TemplateConfigValueAdapters
@@ -188,6 +189,25 @@ class AppListItem private constructor(
     /** Refreshes the persisted enable switch without rebuilding the catalog snapshot. */
     fun withDpisEnabled(enabled: Boolean): AppListItem =
         if (dpisEnabled == enabled) this else copyWith(dpisEnabled = enabled)
+
+    /** Re-decodes package fields when an editor opens after a config-store reload. */
+    fun withPersistedConfig(store: DpisConfigStore): AppListItem = copyWith(
+        viewportWidthDp = store.getTargetViewportWidthDp(packageName),
+        viewportScaleMilliPercent = store.getTargetViewportScaleMilliPercent(packageName),
+        viewportMode = store.getTargetViewportApplyMode(packageName),
+        viewportTargetType = store.getTargetViewportType(packageName),
+        viewportTargetSpec = store.getTargetViewportSpec(packageName),
+        fontScalePercent = store.getTargetFontScalePercent(packageName),
+        fontMode = store.getTargetFontApplyMode(packageName),
+        typefaceId = store.getTargetTypefaceId(packageName),
+        appSpecificConfigActive = store.hasTargetAppSpecificConfig(packageName),
+        wechatDpi = store.getWechatDpi(packageName),
+        dpisEnabled = store.isTargetDpisEnabled(packageName),
+        configured = store.hasUserVisiblePackageConfig(packageName),
+        fontHookDomainsRaw = store.getPackageFontHookDomainsRaw(packageName),
+        previewFromGlobalPrefill = false,
+        previewFontHookDomainsRaw = null,
+    )
 
     /** Returns this snapshot with only its asynchronously loaded icon replaced. */
     fun withIcon(updatedIcon: Drawable?): AppListItem =

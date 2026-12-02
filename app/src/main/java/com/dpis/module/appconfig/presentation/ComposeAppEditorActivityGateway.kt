@@ -4,8 +4,9 @@ import android.content.Context
 import com.dpis.module.MainActivity
 import com.dpis.module.appconfig.AppConfigPrefillPreview
 import com.dpis.module.appconfig.AppConfigProcessAction
-import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.appconfig.EditorSessionResolver
+import com.dpis.module.appconfig.editor.ComposeAppEditorController
+import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigRepository
@@ -17,7 +18,6 @@ import com.dpis.module.quirks.WechatDpiEditor
 import com.dpis.module.quirks.presentation.WechatDpiHelp
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.templates.TemplateConfigValue
-import com.dpis.module.appconfig.editor.ComposeAppEditorController
 
 /**
  * Compose editor capabilities for the primary workspace.
@@ -33,7 +33,7 @@ class ComposeAppEditorActivityGateway(
             packageName,
         ) ?: return null
         val store = activity.hookConfigStore
-        if (store != null) item = item.withDpisEnabled(store.isTargetDpisEnabled(packageName))
+        if (store != null) item = item.withPersistedConfig(store)
         return AppConfigPrefillPreview.resolveForEditor(activity, item, store)
     }
 
@@ -43,7 +43,7 @@ class ComposeAppEditorActivityGateway(
             repository.hasConfiguredPackage(packageName)
     }
 
-    override fun resolveGlobalPrefill(): TemplateConfigValue? = GlobalPrefillStore(
+    override fun resolveGlobalPrefill(): TemplateConfigValue = GlobalPrefillStore(
         activity.getSharedPreferences(DpisConfigStore.GROUP, Context.MODE_PRIVATE),
     ).read()
 
