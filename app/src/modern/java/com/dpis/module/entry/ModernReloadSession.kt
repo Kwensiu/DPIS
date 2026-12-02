@@ -248,6 +248,7 @@ internal class ModernReloadSession(
             applicationInfo,
             currentProcessName,
         )
+        supplements.bindQqManagerMetricsOwner(packageName, classLoader)
         supplements.retryTypefaceHooksWithPackageReady(store, snapshot, packageName)
         supplements.installChromiumViewportProbe(packageName, classLoader)
         supplements.retryFlutterHooksWithAppClassLoader(store, snapshot, classLoader, packageName)

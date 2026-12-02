@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.resources.hooks.ResourcesManagerHooker
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.TargetViewportWidthResolver
@@ -15,18 +14,56 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ResourcesManagerRelativeOwnershipTest {
+    /**
+     * Installs the frozen route a real process would have before its first Resources callback.
+     *
+     * WHY. Projection, publication and lookup are generation bound; a test that skips the
+     * install observes rejected callbacks instead of the behavior it asserts on.
+     */
+    private fun installRoute(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        requestedMode: String,
+        systemHooksEnabled: Boolean,
+    ) {
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            targetSpec,
+            requestedMode,
+            null,
+            null,
+            viewportEnabled = true,
+            systemHooksEnabled = systemHooksEnabled,
+        )
+    }
+
+    private fun currentRouteGeneration(packageName: String): Long =
+        requireNotNull(ProcessRuntimeSnapshotRegistry.forPackage(packageName)) {
+            "install a process route for $packageName before publishing viewport state"
+        }.generation
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? = VirtualDisplayState.getForTarget(
+        packageName,
+        targetSpec,
+        null,
+        currentRouteGeneration(packageName),
+    )
     @Test
     fun createdCompatMetricsUseSettledTargetRegardlessOfResourceScope() {
         val packageName = "com.example.created.window"
         val generation = 7L
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             packageName,
             generation,
             ViewportOverride.Result(428, 760, 428, 404),
@@ -45,6 +82,44 @@ class ResourcesManagerRelativeOwnershipTest {
             ),
         )
         AppProcessDensityProjection.resetForTest()
+    }
+
+    @Test
+    fun compatManagerConfigUsesSettledTargetWithoutResourceIdentity() {
+        val packageName = "com.example.compat.manager"
+        val targetSpec = ViewportTargetSpec.relativeScale(110000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, targetSpec)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setSystemServerHooksEnabled(false)
+        }
+        installRoute(packageName, targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
+        val generation = currentRouteGeneration(packageName)
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
+            packageName,
+            generation,
+            ViewportOverride.Result(396, 810, 396, 436),
+        )
+        val config = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 736
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+            fontScale = 1.0f
+        }
+
+        ResourcesManagerHooker.applyResourceOverrides(
+            config,
+            store,
+            packageName,
+            "ResourcesManagerCreate(getResources)",
+            managerGeneration = generation,
+        )
+
+        assertEquals(396, config.screenWidthDp)
+        assertEquals(810, config.screenHeightDp)
+        assertEquals(396, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
     }
 
     @Test
@@ -100,6 +175,9 @@ class ResourcesManagerRelativeOwnershipTest {
             it.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
             it.setSystemServerHooksEnabled(true)
         }
+        // Explicit SYSTEM request: the app process does not claim ownership, so the
+        // published system marker remains the projection source (one scaling pass).
+        installRoute(packageName, targetSpec, ViewportApplyMode.SYSTEM, systemHooksEnabled = true)
         ViewportRuntimeMarkerBridge.publish(
             packageName,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -131,6 +209,12 @@ class ResourcesManagerRelativeOwnershipTest {
         assertEquals(950, config.screenHeightDp)
         assertEquals(432, config.smallestScreenWidthDp)
         assertEquals(400, config.densityDpi)
+        val marker = ViewportRuntimeMarkerBridge.read(
+            packageName,
+            targetSpec.fingerprint(),
+            RuntimeClock.crossProcessMarkerMillis(),
+        )
+        assertEquals(ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER, marker.record?.provenance)
     }
 
     @Test
@@ -187,6 +271,9 @@ class ResourcesManagerRelativeOwnershipTest {
             it.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
             it.setSystemServerHooksEnabled(true)
         }
+        // Frozen SYSTEM route: the published system marker owns the result, so this
+        // callback only tops up the density and must not republish app-owned state.
+        installRoute(packageName, targetSpec, ViewportApplyMode.SYSTEM, systemHooksEnabled = true)
         ViewportRuntimeMarkerBridge.publish(
             packageName,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -217,9 +304,9 @@ class ResourcesManagerRelativeOwnershipTest {
         assertEquals(540, config.screenWidthDp)
         assertEquals(1188, config.screenHeightDp)
         assertEquals(320, config.densityDpi)
-        assertEquals(320, VirtualDisplayState.get()!!.densityDpi)
-        assertEquals(1080, VirtualDisplayState.get()!!.widthPx)
-        assertEquals(2376, VirtualDisplayState.get()!!.heightPx)
+        assertEquals(320, stateFor(packageName, targetSpec)!!.densityDpi)
+        assertEquals(1080, stateFor(packageName, targetSpec)!!.widthPx)
+        assertEquals(2376, stateFor(packageName, targetSpec)!!.heightPx)
     }
 
     @Test
@@ -231,6 +318,9 @@ class ResourcesManagerRelativeOwnershipTest {
             it.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
             it.setSystemServerHooksEnabled(true)
         }
+        // AUTO with no frozen system marker keeps the app-process fallback open, so this
+        // window callback resolves and derives from the published display record.
+        installRoute(packageName, targetSpec, ViewportApplyMode.AUTO, systemHooksEnabled = true)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
@@ -238,6 +328,7 @@ class ResourcesManagerRelativeOwnershipTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -275,9 +366,11 @@ class ResourcesManagerRelativeOwnershipTest {
 
     @After
     fun tearDown() {
-        VirtualDisplayState.set(null)
+        com.dpis.module.viewport.state.SettledResourceState.clearForTest()
+        VirtualDisplayState.resetForHotReload()
         WindowBoundsState.clearForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 }

@@ -17,12 +17,12 @@ class HotReloadInstallerResetSourceTest {
             "installedPid = -1",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/display/DisplayHookInstaller.kt",
+            "src/main/java/com/dpis/module/viewport/platform/display/DisplayHookInstaller.kt",
             "fun resetForHotReload()",
             "installedPid = -1",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/display/DisplayViewportFallback.kt",
+            "src/main/java/com/dpis/module/viewport/platform/display/DisplayViewportFallback.kt",
             "fun resetForHotReload()",
             "currentPackageNameUnavailable = false",
             "currentPackageNameMethod = null",
@@ -71,9 +71,10 @@ class HotReloadInstallerResetSourceTest {
             "installedPid = -1",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/resources/ResourcesProbeHookInstaller.kt",
+            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt",
             "fun resetForHotReload()",
-            "installedPid = -1",
+            "clearCapturedContextLocked()",
+            "clearQqManagerMetricsHooksLocked()",
         )
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/systemserver/HookInstaller.kt",
@@ -141,17 +142,17 @@ class HotReloadInstallerResetSourceTest {
     @Test
     fun sharedHookInstallersClearInstalledFlagsForHotReload() {
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/resources/ResourcesImplHookInstaller.kt",
+            "src/main/java/com/dpis/module/viewport/platform/resources/impl/ResourcesImplHookInstaller.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/resources/hooks/ResourcesManagerHooker.kt",
+            "src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesManagerHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/resources/hooks/ResourcesReadHooker.kt",
+            "src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )

@@ -1,13 +1,14 @@
 package com.dpis.module.viewport
 
 import android.content.res.Configuration
-import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.webapk.WebApkCarrierResolver
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import kotlin.math.round
 
@@ -68,11 +69,9 @@ object RelativeViewportOwnership {
         heightPixels: Int,
     ): Boolean {
         val record = context.record ?: return false
-        if (densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0 ||
-            record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
-            record.resultDensityDpi != densityDpi
-        ) return false
-        return pixelsMatchPublishedResult(
+        return !(densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0 ||
+                record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
+                record.resultDensityDpi != densityDpi) && pixelsMatchPublishedResult(
             pixelsFor(record.resultWidthDp, record.resultDensityDpi), widthPixels,
         ) && pixelsMatchPublishedResult(
             pixelsFor(record.resultHeightDp, record.resultDensityDpi), heightPixels,
@@ -190,8 +189,14 @@ object RelativeViewportOwnership {
             resolvedConfig.densityDpi = record.resultDensityDpi
             changed = true
         }
-        if (VirtualDisplayState.get() != null) return changed
-
+        val snapshot =
+            ProcessRuntimeSnapshotRegistry.forPackage(resolvedPackageName) ?: return changed
+        val spec = snapshot.viewport.targetSpec
+        val generation = snapshot.generation
+        if (VirtualDisplayState.findDisplayRecordForTarget(
+                resolvedPackageName, spec, true, generation,
+            ) != null
+        ) return changed
         val display = publishedDisplay(record) ?: return changed
         val source = ViewportSourceSnapshot.systemDisplayInfo(
             record.resultWidthDp,
@@ -298,8 +303,7 @@ object RelativeViewportOwnership {
     ): Boolean {
         if (config == null || ViewportConfigurationScope.isWindowScoped(config)) return false
         val record = relativeResult(store, packageName) ?: return false
-        if (record.scope != ViewportSourceSnapshot.SCOPE_DISPLAY) return false
-        return !matchesPublishedResultDimensions(record, config)
+        return record.scope == ViewportSourceSnapshot.SCOPE_DISPLAY && !matchesPublishedResultDimensions(record, config)
     }
 
     fun metricsCarryRelativeResult(
@@ -312,12 +316,8 @@ object RelativeViewportOwnership {
     ): Boolean {
         if (densityDpi <= 0 || widthPixels <= 0 || heightPixels <= 0) return false
         val record = relativeResult(store, packageName, policy) ?: return false
-        if (record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
-            record.resultDensityDpi != densityDpi
-        ) {
-            return false
-        }
-        return pixelsMatchPublishedResult(
+        return !(record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
+                record.resultDensityDpi != densityDpi) && pixelsMatchPublishedResult(
             pixelsFor(record.resultWidthDp, record.resultDensityDpi),
             widthPixels,
         ) && pixelsMatchPublishedResult(
@@ -418,11 +418,11 @@ object RelativeViewportOwnership {
         record: ViewportRuntimeMarkerBridge.MarkerRecord,
         config: Configuration?,
     ): Boolean {
-        if (config == null || record.resultWidthDp <= 0 || record.resultHeightDp <= 0 ||
-            record.resultDensityDpi <= 0
-        ) {
-            return false
-        }
+        return !(config == null || record.resultWidthDp <= 0 || record.resultHeightDp <= 0 ||
+                record.resultDensityDpi <= 0) && config.screenWidthDp == record.resultWidthDp &&
+                config.screenHeightDp == record.resultHeightDp &&
+                (config.smallestScreenWidthDp <= 0 ||
+                        config.smallestScreenWidthDp == record.resultSmallestWidthDp)
         /**
          * Whether this configuration already carries the published dp geometry.
          *
@@ -443,10 +443,6 @@ object RelativeViewportOwnership {
          * non-published density, the transition state disappears and the density may join
          * the comparison.
          */
-        return config.screenWidthDp == record.resultWidthDp &&
-            config.screenHeightDp == record.resultHeightDp &&
-            (config.smallestScreenWidthDp <= 0 ||
-                config.smallestScreenWidthDp == record.resultSmallestWidthDp)
     }
 
     private fun publishedDisplay(

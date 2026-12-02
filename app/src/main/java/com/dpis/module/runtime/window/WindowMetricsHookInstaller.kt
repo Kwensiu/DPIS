@@ -1,5 +1,6 @@
 package com.dpis.module.runtime.window
 
+
 import android.graphics.Rect
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
@@ -13,8 +14,8 @@ import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
 import com.dpis.module.viewport.ViewportConsistencyDiagnostics
 import com.dpis.module.viewport.ViewportSourceSnapshot
-import com.dpis.module.viewport.VirtualDisplayState
 import com.dpis.module.viewport.policy.ViewportProjectionDecision
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import java.lang.reflect.Method
 import kotlin.concurrent.Volatile
@@ -66,8 +67,14 @@ object WindowMetricsHookInstaller {
                     result,
                     chain.thisObject,
                 )
-                val invalidatedState = if (mayInvalidateDisplay) {
-                    VirtualDisplayState.invalidateIfFullscreenBoundsConflict(result)
+                val invalidatedState =
+                    if (mayInvalidateDisplay && packageName != null && snapshot != null) {
+                        VirtualDisplayState.invalidateIfFullscreenBoundsConflict(
+                            packageName,
+                            snapshot.viewport.targetSpec,
+                            snapshot.generation,
+                            result,
+                        )
                 } else {
                     null
                 }
@@ -112,7 +119,14 @@ object WindowMetricsHookInstaller {
                     )
                     return@Hooker result
                 }
-                val override = VirtualDisplayState.getForPackage(packageName)
+                val override = snapshot?.let {
+                    VirtualDisplayState.findDisplayRecordForTarget(
+                        packageName,
+                        it.viewport.targetSpec,
+                        true,
+                        it.generation,
+                    )?.virtualDisplayResult
+                }
                 if (override == null) {
                     recordSkipAtMostEvery(
                         packageName,
@@ -130,7 +144,7 @@ object WindowMetricsHookInstaller {
                 val sample = HOTPATH_SAMPLER.sample(
                     RuntimeHotPathEvidenceSampler.Key(
                         "applied",
-                        packageName ?: "",
+                        packageName,
                         "${result.width()}x${result.height()}" +
                             "->${newRect.width()}x${newRect.height()}",
                     ),

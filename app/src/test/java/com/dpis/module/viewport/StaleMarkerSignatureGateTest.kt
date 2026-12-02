@@ -3,8 +3,8 @@ package com.dpis.module.viewport
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.viewport.state.VirtualDisplayState
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -34,9 +34,8 @@ class StaleMarkerSignatureGateTest {
     @Before
     fun setUp() {
         ViewportRuntimeMarkerBridge.clearForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         TargetViewportWidthResolver.resetResolveCacheForTest()
-
         store = DpisConfigStore(FakePrefs())
         store.setSystemServerHooksEnabled(true)
         store.setTargetViewportSpec(
@@ -49,7 +48,7 @@ class StaleMarkerSignatureGateTest {
     @After
     fun tearDown() {
         ViewportRuntimeMarkerBridge.clearForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         TargetViewportWidthResolver.resetResolveCacheForTest()
     }
 

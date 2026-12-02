@@ -7,9 +7,7 @@ import com.dpis.module.diagnostics.Coordinator
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.runtime.display.DisplayHookInstaller
-import com.dpis.module.runtime.display.DisplayViewportFallback
-import com.dpis.module.runtime.display.DisplayViewportProjection
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -19,7 +17,10 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayPlan
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.display.DisplayHookInstaller
+import com.dpis.module.viewport.platform.display.DisplayViewportFallback
+import com.dpis.module.viewport.platform.display.DisplayViewportProjection
+import com.dpis.module.viewport.state.VirtualDisplayState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,6 +29,8 @@ import org.junit.Test
 import java.lang.reflect.Method
 
 class VirtualDisplayOverrideTest {
+    private var routeGeneration = 0L
+
     @Before
     fun setUp() {
         setTargetPackageName("com.max.xiaoheihe")
@@ -39,7 +42,9 @@ class VirtualDisplayOverrideTest {
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
         DisplayHookInstaller.resetHotPathSamplerForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
+        routeGeneration = 0L
         setTargetPackageName(null)
         DisplayHookInstaller.setTargetStoreForLegacy(null)
         clearCurrentPackageResolver()
@@ -80,6 +85,8 @@ class VirtualDisplayOverrideTest {
         store.setTargetViewportSpec("com.max.xiaoheihe", ViewportTargetSpec.relativeScale(120000))
         store.setSystemServerHooksEnabled(true)
         DisplayHookInstaller.setTargetStoreForLegacy(store)
+        // The Display fallback keys its derivation by the frozen route generation.
+        installRoute(store, "com.max.xiaoheihe", ViewportApplyMode.SYSTEM)
         val metrics = DisplayMetrics()
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
@@ -102,6 +109,9 @@ class VirtualDisplayOverrideTest {
         store.setTargetViewportSpec(packageName, targetSpec)
         store.setSystemServerHooksEnabled(true)
         DisplayHookInstaller.setTargetStoreForLegacy(store)
+        // An unresolved explicit SYSTEM route is the only one where the app-process
+        // Display fallback still acts; it must exist before the marker is read.
+        installRoute(store, packageName, ViewportApplyMode.SYSTEM)
         ViewportRuntimeMarkerBridge.publish(
             packageName,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -503,7 +513,16 @@ class VirtualDisplayOverrideTest {
         store.setTargetViewportSpec("com.max.xiaoheihe", targetSpec)
         store.setSystemServerHooksEnabled(true)
         DisplayHookInstaller.setTargetStoreForLegacy(store)
-        VirtualDisplayState.set(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
+        installRoute(store, "com.max.xiaoheihe")
+        VirtualDisplayState.publish(
+            "com.max.xiaoheihe",
+            targetSpec,
+            ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+            ViewportOverride.Result(432, 950, 432, 400),
+            VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            routeGeneration,
+        )
         ViewportRuntimeMarkerBridge.publish(
             "com.max.xiaoheihe",
             ViewportRuntimeMarkerBridge.createRecord(
@@ -517,7 +536,6 @@ class VirtualDisplayOverrideTest {
             ),
         )
     }
-
     private fun publishTargetRecord(
         applyMode: String? = null,
         systemHooksEnabled: Boolean = true,
@@ -530,6 +548,12 @@ class VirtualDisplayOverrideTest {
             store.setTargetViewportApplyMode("com.max.xiaoheihe", applyMode)
         }
         DisplayHookInstaller.setTargetStoreForLegacy(store)
+        installRoute(
+            store,
+            "com.max.xiaoheihe",
+            applyMode ?: store.getTargetViewportApplyMode("com.max.xiaoheihe")
+            ?: ViewportApplyMode.SYSTEM,
+        )
         VirtualDisplayState.publish(
             "com.max.xiaoheihe",
             targetSpec,
@@ -537,6 +561,7 @@ class VirtualDisplayOverrideTest {
             ViewportOverride.Result(300, 613, 300, 576),
             VirtualDisplayOverride.Result(300, 613, 300, 576, 1080, 2208),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            routeGeneration,
         )
     }
 
@@ -570,6 +595,35 @@ class VirtualDisplayOverrideTest {
         var appWidth: Int = 1080
         @JvmField
         var appHeight: Int = 2208
+    }
+
+    /**
+     * Freezes the process route the Display hooks read before publishing a record.
+     *
+     * `VirtualDisplayReuse`, `DisplayViewportFallback` and `DisplayViewportProjection`
+     * all key their record lookups by the installed route's generation and target spec,
+     * so publishing under a different generation is a no-op for them.
+     *
+     * These tests drive the legacy app-process Display path directly, which only runs
+     * for an explicit SYSTEM route that is still waiting for system ownership. A COMPAT
+     * or AUTO-fallback route owns the callback earlier and never reaches it.
+     */
+    private fun installRoute(
+        store: DpisConfigStore,
+        packageName: String,
+        requestedViewportMode: String = ViewportApplyMode.SYSTEM,
+    ) {
+        routeGeneration = requireNotNull(
+            ProcessRuntimeSnapshotRegistry.installLegacy(
+                packageName,
+                store.getTargetViewportSpec(packageName),
+                requestedViewportMode,
+                store.getTargetFontScalePercent(packageName),
+                store.getTargetFontApplyMode(packageName),
+                viewportEnabled = true,
+                systemHooksEnabled = store.isSystemServerHooksEnabled(),
+            ),
+        ).generation
     }
 
     companion object {

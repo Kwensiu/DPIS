@@ -38,6 +38,45 @@ class RuntimeCoordinatorTest {
     }
 
     @Test
+    fun packageReadyDoesNotRetryAfterCompletedInstallWithoutClassLoader() {
+        val coordinator = RuntimeCoordinator()
+
+        val early = coordinator.handle(
+            RuntimeLifecycleEvent(
+                phase = RuntimePhase.MODULE_LOADED,
+                host = RuntimeHost.APP_PROCESS,
+                processName = "com.example",
+                packageName = "com.example",
+            ),
+        )
+        assertTrue(early.decisions.any { it is RuntimeDecision.InstallAppProcess })
+        coordinator.reportInstallOutcome(RuntimeHost.APP_PROCESS, RuntimeInstallOutcome.COMPLETE)
+
+        val loader = RuntimeClassLoaderRef(Any())
+        val ready = coordinator.handle(
+            RuntimeLifecycleEvent(
+                phase = RuntimePhase.PACKAGE_READY,
+                host = RuntimeHost.APP_PROCESS,
+                processName = "com.example",
+                packageName = "com.example",
+                classLoader = loader,
+            ),
+        )
+        assertFalse(ready.decisions.any { it is RuntimeDecision.InstallAppProcess })
+
+        val duplicate = coordinator.handle(
+            RuntimeLifecycleEvent(
+                phase = RuntimePhase.PACKAGE_READY,
+                host = RuntimeHost.APP_PROCESS,
+                processName = "com.example",
+                packageName = "com.example",
+                classLoader = loader,
+            ),
+        )
+        assertFalse(duplicate.decisions.any { it is RuntimeDecision.InstallAppProcess })
+    }
+
+    @Test
     fun api101CleansOldHandlesBeforeReinstallAndRetainsSystemServerLoader() {
         val coordinator = RuntimeCoordinator()
         val loader = RuntimeClassLoaderRef(Any())
@@ -196,5 +235,101 @@ class RuntimeCoordinatorTest {
             result.decisions.filterIsInstance<RuntimeDecision.InstallAppProcess>().single()
         assertEquals("com.example", install.request.packageName)
         assertTrue(result.replayState.appProcessInstallAttempted)
+    }
+
+    @Test
+    fun differentPackageInSameProcessInvalidatesPriorAppProcessAttempt() {
+        val coordinator = RuntimeCoordinator()
+        coordinator.handle(
+            RuntimeLifecycleEvent(
+                RuntimePhase.PACKAGE_LOADED,
+                RuntimeHost.APP_PROCESS,
+                "com.example:remote",
+                "com.example",
+            ),
+        )
+        coordinator.reportInstallOutcome(RuntimeHost.APP_PROCESS, RuntimeInstallOutcome.COMPLETE)
+        assertTrue(coordinator.snapshot().appProcessInstallAttempted)
+
+        val nextPackage = coordinator.handle(
+            RuntimeLifecycleEvent(
+                RuntimePhase.PACKAGE_READY,
+                RuntimeHost.APP_PROCESS,
+                "com.example:remote",
+                "com.other",
+                classLoader = RuntimeClassLoaderRef(Any()),
+            ),
+        )
+
+        val install =
+            nextPackage.decisions.filterIsInstance<RuntimeDecision.InstallAppProcess>().single()
+        assertEquals("com.other", install.request.packageName)
+        assertEquals("com.other", coordinator.snapshot().packageName)
+    }
+
+    @Test
+    fun samePackageWithDifferentClassLoaderInvalidatesPriorAppProcessAttempt() {
+        val coordinator = RuntimeCoordinator()
+        val firstLoader = RuntimeClassLoaderRef(Any())
+        coordinator.handle(
+            RuntimeLifecycleEvent(
+                phase = RuntimePhase.PACKAGE_READY,
+                host = RuntimeHost.APP_PROCESS,
+                processName = "com.example",
+                packageName = "com.example",
+                classLoader = firstLoader,
+            ),
+        )
+        coordinator.reportInstallOutcome(RuntimeHost.APP_PROCESS, RuntimeInstallOutcome.COMPLETE)
+
+        val secondLoader = RuntimeClassLoaderRef(Any())
+        val replaced = coordinator.handle(
+            RuntimeLifecycleEvent(
+                phase = RuntimePhase.PACKAGE_READY,
+                host = RuntimeHost.APP_PROCESS,
+                processName = "com.example",
+                packageName = "com.example",
+                classLoader = secondLoader,
+            ),
+        )
+
+        val install =
+            replaced.decisions.filterIsInstance<RuntimeDecision.InstallAppProcess>().single()
+        assertEquals("com.example", install.request.packageName)
+        assertEquals(secondLoader, coordinator.snapshot().packageClassLoader)
+        assertTrue(replaced.decisions.any { it is RuntimeDecision.PackageReadySupplements })
+    }
+
+    @Test
+    fun samePackageAndLoaderPackageReadyStaysSupplementOnly() {
+        val coordinator = RuntimeCoordinator()
+        val loader = RuntimeClassLoaderRef(Any())
+        coordinator.handle(
+            RuntimeLifecycleEvent(
+                phase = RuntimePhase.PACKAGE_READY,
+                host = RuntimeHost.APP_PROCESS,
+                processName = "com.example",
+                packageName = "com.example",
+                classLoader = loader,
+            ),
+        )
+        coordinator.reportInstallOutcome(RuntimeHost.APP_PROCESS, RuntimeInstallOutcome.COMPLETE)
+
+        val supplement = coordinator.handle(
+            RuntimeLifecycleEvent(
+                phase = RuntimePhase.PACKAGE_READY,
+                host = RuntimeHost.APP_PROCESS,
+                processName = "com.example",
+                packageName = "com.example",
+                classLoader = loader,
+            ),
+        )
+
+        assertFalse(supplement.decisions.any { it is RuntimeDecision.InstallAppProcess })
+        val request =
+            supplement.decisions.filterIsInstance<RuntimeDecision.PackageReadySupplements>()
+                .single().request
+        assertEquals(loader, request.classLoader)
+        assertEquals("com.example", request.packageName)
     }
 }

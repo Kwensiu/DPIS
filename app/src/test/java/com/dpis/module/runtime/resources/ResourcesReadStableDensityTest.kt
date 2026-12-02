@@ -7,9 +7,6 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.resources.fallback.ResourcesReadFallback
-import com.dpis.module.resources.hooks.ResourcesReadHooker
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.putCompatViewport
@@ -23,7 +20,10 @@ import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +34,80 @@ import org.junit.Before
 import org.junit.Test
 
 class ResourcesReadStableDensityTest {
+    /**
+     * Installs the frozen route a real process has before its first Resources callback.
+     *
+     * WHY. Publication, settled targets and lookup are generation bound; a test that skips
+     * the install observes rejected callbacks instead of the behavior it asserts on.
+     */
+    private fun installRoute(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        requestedMode: String = ViewportApplyMode.COMPAT,
+        systemHooksEnabled: Boolean = false,
+    ): Long = requireNotNull(
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            targetSpec,
+            requestedMode,
+            null,
+            null,
+            viewportEnabled = true,
+            systemHooksEnabled = systemHooksEnabled,
+        ),
+    ).generation
+
+    private fun installTestRoute(
+        targetSpec: ViewportTargetSpec,
+        requestedMode: String = ViewportApplyMode.COMPAT,
+        systemHooksEnabled: Boolean = false,
+    ): Long = installRoute(PACKAGE_NAME, targetSpec, requestedMode, systemHooksEnabled)
+
+    private fun currentRouteGeneration(packageName: String): Long =
+        requireNotNull(ProcessRuntimeSnapshotRegistry.forPackage(packageName)) {
+            "install a process route for $packageName before publishing viewport state"
+        }.generation
+
+    private fun publishState(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        result: VirtualDisplayOverride.Result,
+        provenance: String = com.dpis.module.viewport.ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+    ) {
+        VirtualDisplayState.publish(
+            packageName,
+            targetSpec,
+            ViewportSourceSnapshot.systemDisplayInfo(
+                result.widthDp,
+                result.heightDp,
+                result.smallestWidthDp,
+                result.densityDpi,
+                result.widthPx,
+                result.heightPx,
+            ),
+            ViewportOverride.Result(
+                result.widthDp,
+                result.heightDp,
+                result.smallestWidthDp,
+                result.densityDpi,
+            ),
+            result,
+            provenance,
+            currentRouteGeneration(packageName),
+        )
+    }
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? {
+        // Records are generation bound. With no installed route no record of this
+        // package can exist, so the honest answer is "no state" rather than
+        // generation 0 (which would also mask a rejected callback).
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
+            ?: return null
+        return VirtualDisplayState.getForTarget(packageName, targetSpec, null, generation)
+    }
     @Before
     fun setUp() {
         ResourcesReadHooker.resetHotPathSamplerForTest()
@@ -47,11 +121,12 @@ class ResourcesReadStableDensityTest {
         ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         WindowBoundsState.clearForTest()
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
         AppProcessDensityProjection.resetForTest()
+        com.dpis.module.viewport.state.SettledResourceState.clearForTest()
     }
 
     @Test
@@ -79,7 +154,11 @@ class ResourcesReadStableDensityTest {
     @Test
     fun resolvedViewportDensityBecomesTheProcessBitmapDensity() {
         DensityOverride.resetProcessBitmapDensityForTest()
-        VirtualDisplayState.set(
+        // Publication is generation bound: freeze the route before publishing.
+        val generation = installTestRoute(ViewportTargetSpec.absoluteDp(320))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(320),
             VirtualDisplayOverride.Result(320, 704, 320, 540, 1080, 2376),
         )
         val config = Configuration()
@@ -98,10 +177,10 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        // Settled targets are keyed by the frozen route generation.
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
-            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            generation,
             ViewportOverride.Result(320, 704, 320, 540),
         )
         ResourcesReadFallback.apply(
@@ -116,7 +195,10 @@ class ResourcesReadStableDensityTest {
     @Test
     fun compatReadFallbackRestoresThePublishedDensityAfterForeignReplacement() {
         val resources = Any()
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(428))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(428),
             VirtualDisplayOverride.Result(428, 874, 428, 404, 1080, 2208),
         )
         val config = Configuration().apply {
@@ -157,7 +239,18 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(119000))
         }
-        VirtualDisplayState.set(
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
+            PACKAGE_NAME,
+            ViewportTargetSpec.relativeScale(119000),
+            ViewportApplyMode.COMPAT,
+            null,
+            com.dpis.module.fonts.FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )!!.generation
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.relativeScale(119000),
             VirtualDisplayOverride.Result(428, 874, 428, 404, 1080, 2208),
         )
         val displayConfig = Configuration().apply {
@@ -191,9 +284,9 @@ class ResourcesReadStableDensityTest {
         assertEquals(2.525f, displayMetrics.density, 0f)
         assertEquals(
             404,
-            com.dpis.module.resources.state.SettledResourceState.settledDisplayDensityFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledDisplayDensityFor(
                 PACKAGE_NAME,
-                0L
+                generation,
             )
         )
 
@@ -289,9 +382,10 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        val generation = installTestRoute(ViewportTargetSpec.absoluteDp(320))
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
-            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            generation,
             ViewportOverride.Result(320, 704, 320, 540),
         )
 
@@ -350,10 +444,15 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(320))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        VirtualDisplayState.set(VirtualDisplayOverride.Result(320, 704, 320, 540, 1080, 2376))
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        val generation = installTestRoute(ViewportTargetSpec.absoluteDp(320))
+        publishState(
             PACKAGE_NAME,
-            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportTargetSpec.absoluteDp(320),
+            VirtualDisplayOverride.Result(320, 704, 320, 540, 1080, 2376),
+        )
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
+            PACKAGE_NAME,
+            generation,
             ViewportOverride.Result(320, 704, 320, 540),
         )
         ResourcesReadFallback.apply(
@@ -375,7 +474,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun restoresStableDensityWhenTargetConfigWasReDerivedFromStaleDensity() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(800))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(800),
             VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209),
         )
         val config = Configuration()
@@ -396,12 +498,15 @@ class ResourcesReadStableDensityTest {
         )
 
         assertEquals(456, config.densityDpi)
-        assertEquals(216, VirtualDisplayState.get()!!.densityDpi)
+        assertEquals(216, stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(800))!!.densityDpi)
     }
 
     @Test
     fun metricsUseStableDensityAfterConfigurationRestoration() {
-        VirtualDisplayState.set(
+        val generation = installTestRoute(ViewportTargetSpec.absoluteDp(800))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(800),
             VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209),
         )
         val config = Configuration()
@@ -421,9 +526,9 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(800))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
-            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            generation,
             ViewportOverride.Result(800, 1636, 800, 216),
         )
         ResourcesReadFallback.apply(
@@ -444,7 +549,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun metricsIgnoreStaleVirtualDisplayStateForDifferentTarget() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(360))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
             VirtualDisplayOverride.Result(360, 736, 360, 480, 1080, 2208),
         )
         val config = Configuration()
@@ -464,9 +572,18 @@ class ResourcesReadStableDensityTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(500))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
             PACKAGE_NAME,
-            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            ViewportTargetSpec.absoluteDp(500),
+            ViewportApplyMode.COMPAT,
+            null,
+            com.dpis.module.fonts.FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )!!.generation
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
+            PACKAGE_NAME,
+            generation,
             ViewportOverride.Result(500, 1022, 500, 346),
         )
         ResourcesReadFallback.apply(
@@ -482,7 +599,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun displayConfigurationDoesNotReplaceUnscopedShortWindowMetrics() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(720))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(720),
             VirtualDisplayOverride.Result(720, 1584, 720, 240, 1080, 2376),
         )
         val config = Configuration().apply {
@@ -514,7 +634,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun windowScopedMetricsDoNotReuseDisplayVirtualPixels() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(540))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(540),
             VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376),
         )
         val config = Configuration()
@@ -551,7 +674,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun wideSplitBoundsPreventDisplayPixelReuseWhenConfigurationLooksDisplayLike() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(432))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(432),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
         )
         WindowBoundsState.record(PACKAGE_NAME, 278, 144, 2196, 1223)
@@ -584,7 +710,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun displaySizedMetricsStayFullWhileAWindowIsActive() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(432))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(432),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
         )
         WindowBoundsState.record(PACKAGE_NAME, 0, 0, 1079, 1439)
@@ -617,7 +746,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun reportedDisplayHeightStaysWhileASmallerWindowIsActive() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(288))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(288),
             VirtualDisplayOverride.Result(288, 589, 288, 600, 1080, 2208),
         )
         WindowBoundsState.record(PACKAGE_NAME, 0, 0, 1079, 2200)
@@ -649,7 +781,10 @@ class ResourcesReadStableDensityTest {
 
     @Test
     fun reportedDisplayHeightStaysBeforeAWindowIsKnown() {
-        VirtualDisplayState.set(
+        installTestRoute(ViewportTargetSpec.absoluteDp(288))
+        publishState(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(288),
             VirtualDisplayOverride.Result(288, 589, 288, 600, 1080, 2208),
         )
         val config = Configuration().apply {
@@ -730,7 +865,7 @@ class ResourcesReadStableDensityTest {
         assertEquals(970, config.screenHeightDp)
         assertEquals(411, config.smallestScreenWidthDp)
         assertEquals(420, config.densityDpi)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(411)))
     }
 
     @Test
@@ -756,6 +891,6 @@ class ResourcesReadStableDensityTest {
         assertEquals(736, config.screenHeightDp)
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(0, config.densityDpi)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(360)))
     }
 }

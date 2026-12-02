@@ -5,15 +5,17 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.RuntimeOwner
-import com.dpis.module.resources.state.ResourceProjectionState
-import com.dpis.module.resources.state.ResourceProjectionState.BaselineKey
-import com.dpis.module.resources.state.ResourceProjectionState.ConfigurationSource
-import com.dpis.module.resources.state.ResourceProjectionState.ProjectionKey
-import com.dpis.module.resources.state.ResourceProjectionState.RejectedConfigurationInput
-import com.dpis.module.resources.state.ResourceProjectionState.RouteSnapshot
 import com.dpis.module.viewport.diagnostics.ViewportAuditObservation
 import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
 import com.dpis.module.viewport.policy.ViewportProjectionDecision
+import com.dpis.module.viewport.state.ResourceProjectionState
+import com.dpis.module.viewport.state.ResourceProjectionState.BaselineKey
+import com.dpis.module.viewport.state.ResourceProjectionState.ConfigurationSource
+import com.dpis.module.viewport.state.ResourceProjectionState.ProjectionKey
+import com.dpis.module.viewport.state.ResourceProjectionState.RejectedConfigurationInput
+import com.dpis.module.viewport.state.ResourceProjectionState.RouteSnapshot
+import com.dpis.module.viewport.state.SettledResourceState
+import com.dpis.module.viewport.state.VirtualDisplayState
 
 internal object ConfigurationProjection {
     fun apply(
@@ -28,7 +30,11 @@ internal object ConfigurationProjection {
     ): Boolean {
         val writeConfigurationDensity =
             ViewportModePolicy.shouldWriteTargetConfigurationDensity(route.mode)
-        val decision = ViewportProjectionDecision.resolve(route.owner, scope)
+        val decision = ViewportProjectionDecision.resolve(
+            route.owner,
+            scope,
+            route.autoFallbackAllowed,
+        )
         if (!decision.allowsAppProcessResourceProjection) {
             ProjectionSources.recordProjectionInvariant(packageName, route, scope, decision.reason)
             return false
@@ -47,6 +53,13 @@ internal object ConfigurationProjection {
             ?.takeIf { it.generation == route.generation && it.targetSpec == route.targetSpec }
         val previous = ResourceProjectionState.configurationProjectionByScope[key]
             ?.takeIf { it.matchesRoute(route, scope) }
+        val settledTarget = SettledResourceState.settledTargetFor(packageName, route.generation)
+        if (previous == null && settledTargetMatchesConfiguration(settledTarget, config)) {
+            // A re-entrant ResourcesImpl callback can observe the result just written by
+            // this route before the projection state is recorded. Treat that result as
+            // settled input so COMPAT does not multiply the relative scale again.
+            return true
+        }
         if (baseline == null && previous?.lastRejectedSourceInput?.matches(config, scope) == true) {
             return false
         }
@@ -255,6 +268,14 @@ internal object ConfigurationProjection {
         return true
     }
 
+    private fun settledTargetMatchesConfiguration(
+        target: ViewportOverride.Result?,
+        config: Configuration,
+    ): Boolean = target != null &&
+            target.widthDp == config.screenWidthDp &&
+            target.heightDp == config.screenHeightDp &&
+            target.smallestWidthDp == config.smallestScreenWidthDp
+
     private fun observeStableConfiguration(
         packageName: String,
         route: RouteSnapshot,
@@ -310,7 +331,7 @@ internal object ConfigurationProjection {
         route: RouteSnapshot,
     ): Boolean {
         return !(route.mode == ViewportApplyMode.SYSTEM &&
-                route.targetSpec.isRelativeScale &&
+                route.targetSpec.isRelativeScale() &&
                 RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                     store,
                     packageName,

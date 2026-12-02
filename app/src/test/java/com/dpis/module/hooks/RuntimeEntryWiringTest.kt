@@ -25,6 +25,26 @@ class RuntimeEntryWiringTest {
     }
 
     @Test
+    fun packageReadyUpdatesResourcesProbeClassLoader() {
+        assertTrue(supplementsSource().contains("ResourcesProbeHookInstaller.updateClassLoader("))
+    }
+
+    @Test
+    fun packageReadyInstallsQqMetricsOwnerHooksWithTheAppClassLoader() {
+        assertTrue(supplementsSource().contains("ResourcesProbeHookInstaller.bindQqManagerMetricsOwner("))
+        assertTrue(runtimeSource().contains("supplements.bindQqManagerMetricsOwner("))
+    }
+
+    @Test
+    fun resourcesInstallAttemptsQqOwnerHooksBeforePackageReadyRetry() {
+        val source = SourceSmokeTestPaths.read(
+            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt"
+        )
+
+        assertTrue(source.contains("installQqManagerMetricsHooksLocked(xposed, packageName, classLoader)"))
+    }
+
+    @Test
     fun packageReadyCanRetryFlutterHooksWithTheApplicationClassLoader() {
         assertTrue(supplementsSource().contains("FlutterSettingsFontHookInstaller.retryWithAppClassLoader("))
     }

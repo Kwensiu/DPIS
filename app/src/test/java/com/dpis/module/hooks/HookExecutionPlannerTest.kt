@@ -9,7 +9,9 @@ import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.runtime.planning.HookPlanRunner
 import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -87,6 +89,32 @@ class HookExecutionPlannerTest {
         assertTrue(plan.resourcesHooksEnabled)
     }
 
+    @Test
+    fun qqOwnerMetricsIsolationDoesNotDependOnDiagnosticLogging() {
+        val packageName = QqCompatReadRoutePolicy.QQ_PACKAGE
+        val plan = build(
+            false,
+            false,
+            false,
+            packageName = packageName,
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.AUTO,
+        )
+
+        assertFalse(plan.resourcesProbeEnabled)
+        assertTrue(
+            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(plan, packageName),
+        )
+        assertFalse(
+            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(plan, "com.example.other"),
+        )
+
+        val disabledPlan = build(false, false, false, packageName = packageName)
+        assertFalse(
+            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(disabledPlan, packageName),
+        )
+    }
+
     /**
      * `system` keeps the system_server owner, but the projection is delivered by
      * ResourcesImpl. That route owns the resolved configuration object and caches
@@ -103,10 +131,11 @@ class HookExecutionPlannerTest {
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesImplHookEnabled)
         assertTrue(plan.resourcesHooksEnabled)
-        // ResourcesImpl owns the system projection. The read route stays closed there
-        // because DPIS work on getDisplayMetrics is called from QQ's async inflater and
-        // pushed its inflate passes onto the main thread.
-        assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
+        // AUTO keeps a guarded read candidate so an absent system route can fall back
+        // without changing explicit SYSTEM's fail-closed owner contract.
+        assertTrue(plan.requestedViewportMode == ViewportApplyMode.AUTO)
+        assertTrue(plan.viewportCompatFallbackEnabled)
+        assertTrue(plan.resourcesReadPolicy.viewportHandlingEnabled)
     }
 
     @Test
@@ -399,6 +428,46 @@ class HookExecutionPlannerTest {
             assertEquals("auto", plan.hookDomainSource)
             assertTrue(plan.domainPlan.hasSystemServerFont())
         }
+    }
+
+    @Test
+    fun diagnosticQqAutoPlanUsesEffectiveCompatScope() {
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetDpisEnabled("com.tencent.mobileqq", true)
+            it.setTargetViewportSpec(
+                "com.tencent.mobileqq",
+                com.dpis.module.viewport.ViewportTargetSpec.relativeScale(110000),
+            )
+            it.setTargetViewportApplyMode("com.tencent.mobileqq", ViewportApplyMode.AUTO)
+            it.setSystemServerHooksEnabled(true)
+        }
+
+        val plan =
+            com.dpis.module.diagnostics.DiagnosticHookPlanResolver.resolveForEffectiveSystemHooks(
+                store,
+                "com.tencent.mobileqq",
+                effectiveSystemHooksEnabled = false,
+            )
+
+        assertEquals(ViewportApplyMode.COMPAT, plan?.resolvedViewportMode)
+        assertFalse(plan?.resourcesReadHooksEnabled == true)
+        assertFalse(plan?.resourcesReadPolicy?.viewportHandlingEnabled == true)
+    }
+
+    @Test
+    fun qqCompatDoesNotInstallViewportReadRoute() {
+        val plan = build(
+            false,
+            false,
+            false,
+            packageName = "com.tencent.mobileqq",
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.AUTO,
+        )
+
+        assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
+        assertTrue(plan.resourcesImplHookEnabled)
+        assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
     }
 
     private fun build(

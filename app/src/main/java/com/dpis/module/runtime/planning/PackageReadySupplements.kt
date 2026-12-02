@@ -15,6 +15,7 @@ import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
 
 class PackageReadySupplements(
     private val backend: HookBackend,

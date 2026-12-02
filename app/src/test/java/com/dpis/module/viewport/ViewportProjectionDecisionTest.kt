@@ -45,6 +45,30 @@ class ViewportProjectionDecisionTest {
     }
 
     @Test
+    fun unresolvedAutoFallbackMayUseAppProcessDisplayProjection() {
+        val decision = ViewportProjectionDecision.resolve(
+            RuntimeOwner.UNRESOLVED,
+            ViewportSourceSnapshot.SCOPE_DISPLAY,
+            autoFallbackAllowed = true,
+        )
+
+        assertTrue(decision.allowsAppProcessResourceProjection)
+        assertTrue(decision.allowsDisplayWindowMetricsOverride)
+        assertFalse(decision.allowsDisplayMarkerPublication)
+    }
+
+    @Test
+    fun unresolvedExplicitSystemRemainsClosed() {
+        val decision = ViewportProjectionDecision.resolve(
+            RuntimeOwner.UNRESOLVED,
+            ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+
+        assertFalse(decision.allowsAppProcessResourceProjection)
+        assertFalse(decision.allowsDisplayWindowMetricsOverride)
+    }
+
+    @Test
     fun compatDisplayMayUseAppProcessDisplayProjection() {
         val decision = ViewportProjectionDecision.resolve(
             RuntimeOwner.APP_PROCESS,

@@ -10,10 +10,6 @@ import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.fonts.hookdomain.FontHookArbitration
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.resources.fallback.ResourcesReadFallback
-import com.dpis.module.resources.hooks.ResourcesReadHooker
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
-import com.dpis.module.resources.state.SettledResourceState
 import com.dpis.module.runtime.font.ComposeResourcesFontEvidence
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
@@ -27,7 +23,12 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplStoredMetrics
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.SettledResourceState
+import com.dpis.module.viewport.state.VirtualDisplayState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +38,18 @@ import org.junit.Before
 import org.junit.Test
 
 class ResourcesReadFontMetricsTest {
+    private fun currentRouteGeneration(packageName: String): Long =
+        ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? = VirtualDisplayState.getForTarget(
+        packageName,
+        targetSpec,
+        null,
+        currentRouteGeneration(packageName),
+    )
     @Test
     fun storedMetricsNormalizeDensityWithoutReplacingTheirOwnerPixels() {
         val prefs = FakePrefs()
@@ -98,7 +111,10 @@ class ResourcesReadFontMetricsTest {
             PACKAGE_NAME, "stored-owner", resources, evidence, 1.5f, 1.5f,
             System.currentTimeMillis(),
         )
-        recordStoredTarget()
+        recordStoredTarget(
+            targetFontPercent = 150,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+        )
         val result = DisplayMetrics()
 
         ResourcesReadFallback.apply(
@@ -117,10 +133,22 @@ class ResourcesReadFontMetricsTest {
         }
     }
 
-    private fun recordStoredTarget() {
+    private fun recordStoredTarget(
+        targetFontPercent: Int? = null,
+        fontMode: String = FontApplyMode.OFF,
+    ) {
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(800),
+            ViewportApplyMode.COMPAT,
+            targetFontPercent,
+            fontMode,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )!!.generation
         SettledResourceState.recordSettledTarget(
             PACKAGE_NAME,
-            ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME)?.generation ?: 0L,
+            generation,
             ViewportOverride.Result(428, 874, 428, 404),
         )
     }
@@ -163,7 +191,7 @@ class ResourcesReadFontMetricsTest {
         ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
         SettledResourceState.clearForTest()
@@ -186,6 +214,15 @@ class ResourcesReadFontMetricsTest {
             WebApkRuntimeOwnerBridge.CHROME_PACKAGE,
             ViewportApplyMode.COMPAT,
         )
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            WebApkRuntimeOwnerBridge.CHROME_PACKAGE,
+            targetSpec,
+            ViewportApplyMode.COMPAT,
+            null,
+            FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )
         val source = ViewportSourceSnapshot.systemDisplayInfo(
             1001,
             462,
@@ -201,6 +238,7 @@ class ResourcesReadFontMetricsTest {
             ViewportOverride.Result(2002, 924, 924, 187),
             VirtualDisplayOverride.Result(2002, 924, 924, 187, 2340, 1080),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(WebApkRuntimeOwnerBridge.CHROME_PACKAGE),
         )
 
         ResourcesReadHooker.applyConfigurationOverrideForTest(
@@ -479,14 +517,20 @@ class ResourcesReadFontMetricsTest {
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(480, config.densityDpi)
         assertEquals(1.4f, config.fontScale, 0.0001f)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(800)))
     }
 
     @Test
     fun fontOnlyMetricsReadDoesNotReuseVirtualDisplayState() {
         val resources = Any()
-        VirtualDisplayState.set(
+        VirtualDisplayState.publish(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(800),
+            ViewportSourceSnapshot.systemDisplayInfo(800, 1636, 800, 480, 1080, 2209),
+            ViewportOverride.Result(800, 1636, 800, 216),
             VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         val store = DpisConfigStore(FakePrefs())
         store.setTargetFontScalePercent(PACKAGE_NAME, 140)

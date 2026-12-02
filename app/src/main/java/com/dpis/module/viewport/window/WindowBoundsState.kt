@@ -2,10 +2,11 @@ package com.dpis.module.viewport.window
 
 import android.content.res.Configuration
 import android.graphics.Rect
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState.DISPLAY_PIXEL_TOLERANCE
 import com.dpis.module.viewport.window.WindowBoundsState.matchesDisplay
 import java.util.IdentityHashMap
@@ -348,7 +349,8 @@ object WindowBoundsState {
         val display = displayForPackage(packageName) ?: return false
         val width = bounds.right - bounds.left
         val height = bounds.bottom - bounds.top
-        return !(display.widthPx <= 0 || display.heightPx <= 0 || width <= 0 || height <= 0) && (width > display.widthPx || height > display.heightPx)
+        return !(display.widthPx <= 0 || display.heightPx <= 0 || width <= 0 || height <= 0) &&
+                (width > display.widthPx || height > display.heightPx)
     }
 
     /** True when these pixels match the package's known display baseline. */

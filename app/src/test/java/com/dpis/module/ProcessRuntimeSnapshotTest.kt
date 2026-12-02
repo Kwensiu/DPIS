@@ -12,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,7 +82,7 @@ class ProcessRuntimeSnapshotTest {
     }
 
     @Test
-    fun unresolvedSystemViewportAllowsFallbackWithoutClaimingOwnership() {
+    fun unresolvedExplicitSystemViewportKeepsFallbackClosedWithoutClaimingOwnership() {
         val plan = HookExecutionPlanner.buildPlan(
             HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
             "com.example.app",
@@ -104,8 +105,52 @@ class ProcessRuntimeSnapshotTest {
         )!!
 
         assertEquals(RuntimeOwner.UNRESOLVED, snapshot.viewport.owner)
-        assertTrue(snapshot.viewport.fallbackAllowed)
+        assertFalse(snapshot.viewport.fallbackAllowed)
+        assertFalse(snapshot.viewport.autoFallbackAllowed)
         assertEquals(RuntimeOwner.NONE, snapshot.font.configurationOwner)
+    }
+
+    @Test
+    fun autoSystemRouteRetainsCompatFallbackWithoutClaimingSystemOwnership() {
+        val plan = HookExecutionPlanner.buildPlan(
+            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            "com.example.auto-route",
+            true,
+            ViewportApplyMode.AUTO,
+            false,
+            FontApplyMode.OFF,
+            false,
+            false,
+            HookDomainOverride.automatic(),
+            com.dpis.module.runtime.font.DebugFontOverride.none(),
+        )
+        val snapshot = ProcessRuntimeSnapshotRegistry.install(
+            "com.example.auto-route",
+            ViewportTargetSpec.relativeScale(80000),
+            null,
+            plan,
+            systemViewportOwned = false,
+        )!!
+
+        assertEquals(RuntimeOwner.UNRESOLVED, snapshot.viewport.owner)
+        assertTrue(snapshot.viewport.autoFallbackAllowed)
+        assertTrue(snapshot.viewport.appProcessProjectionCandidate)
+        assertEquals(ViewportApplyMode.AUTO, snapshot.viewport.requestedMode)
+        assertTrue(
+            ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+                "com.example.auto-route",
+                fallback = true,
+            )
+        )
+    }
+
+    @Test
+    fun explicitSystemRouteRemainsClosedWhenOwnershipIsUnresolved() {
+        val decision = com.dpis.module.viewport.policy.ViewportProjectionDecision.resolve(
+            RuntimeOwner.UNRESOLVED,
+            com.dpis.module.viewport.ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+        assertFalse(decision.allowsAppProcessResourceProjection)
     }
 
     @Test
@@ -145,7 +190,7 @@ class ProcessRuntimeSnapshotTest {
     }
 
     @Test
-    fun unresolvedViewportAllowsConfigurationFallbackButDoesNotOwnViewport() {
+    fun unresolvedExplicitSystemViewportDeniesConfigurationFallbackButDoesNotOwnViewport() {
         val plan = HookExecutionPlanner.buildPlan(
             HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
             "com.example.app",
@@ -166,14 +211,22 @@ class ProcessRuntimeSnapshotTest {
             systemViewportOwned = false,
         )
 
-        assertTrue(ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+        assertFalse(
+            ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
             "com.example.app",
             fallback = true,
         ))
+        assertFalse(
+            ProcessRuntimeSnapshotRegistry.appProcessMayApplyConfiguration(
+                "com.example.other",
+                fallback = false,
+            )
+        )
         assertEquals(
             RuntimeOwner.UNRESOLVED,
             ProcessRuntimeSnapshotRegistry.forPackage("com.example.app")!!.viewport.owner,
         )
+        assertNull(ProcessRuntimeSnapshotRegistry.forPackage("com.example.other"))
     }
 
     @Test

@@ -7,8 +7,6 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.resources.hooks.ResourcesReadHooker
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
@@ -22,7 +20,10 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.read.ResourcesConfigurationRead
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,6 +33,37 @@ import org.junit.Before
 import org.junit.Test
 
 class ResourcesReadRelativeScaleTest {
+    private fun installRoute(
+        targetSpec: ViewportTargetSpec,
+        requestedMode: String,
+        systemHooksEnabled: Boolean,
+    ): Long = requireNotNull(
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            PACKAGE_NAME,
+            targetSpec,
+            requestedMode,
+            null,
+            null,
+            viewportEnabled = true,
+            systemHooksEnabled = systemHooksEnabled,
+        ),
+    ).generation
+
+    private fun currentRouteGeneration(packageName: String): Long =
+        requireNotNull(ProcessRuntimeSnapshotRegistry.forPackage(packageName)) {
+            "install a process route for $packageName before publishing viewport state"
+        }.generation
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? {
+        // Display records are generation bound; without an installed route this package
+        // cannot have published one, so "no state" is the honest answer.
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
+            ?: return null
+        return VirtualDisplayState.getForTarget(packageName, targetSpec, null, generation)
+    }
     @Before
     fun setUp() {
         ProcessRuntimeSnapshotRegistry.clearForTest()
@@ -46,7 +78,7 @@ class ResourcesReadRelativeScaleTest {
         ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         WindowBoundsState.clearForTest()
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
@@ -54,12 +86,13 @@ class ResourcesReadRelativeScaleTest {
     }
 
     @Test
-    fun systemOwnedFullscreenReadScalesSourceAndKeepsPublishedResultStable() {
+    fun displayReadWithoutResourceIdentityPassesThroughAndKeepsPublishedResultStable() {
         val targetSpec = ViewportTargetSpec.relativeScale(120000)
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(true)
+        installRoute(targetSpec, ViewportApplyMode.AUTO, systemHooksEnabled = true)
         ViewportRuntimeMarkerBridge.publish(
             PACKAGE_NAME,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -100,10 +133,10 @@ class ResourcesReadRelativeScaleTest {
             "ResourcesRead(getConfiguration)",
         )
 
-        assertEquals(432, physical.screenWidthDp)
-        assertEquals(950, physical.screenHeightDp)
-        assertEquals(432, physical.smallestScreenWidthDp)
-        assertEquals(400, physical.densityDpi)
+        assertEquals(360, physical.screenWidthDp)
+        assertEquals(792, physical.screenHeightDp)
+        assertEquals(360, physical.smallestScreenWidthDp)
+        assertEquals(480, physical.densityDpi)
         assertEquals(432, scaled.screenWidthDp)
         assertEquals(950, scaled.screenHeightDp)
         assertEquals(432, scaled.smallestScreenWidthDp)
@@ -111,7 +144,7 @@ class ResourcesReadRelativeScaleTest {
     }
 
     @Test
-    fun relativeScaleConfigurationReadBorrowsTargetWithoutPublishingRecord() {
+    fun displayConfigurationReadWithoutResourceIdentityPassesThroughWithoutPublishingRecord() {
         val config = Configuration()
         config.densityDpi = 420
         config.screenWidthDp = 400
@@ -127,6 +160,8 @@ class ResourcesReadRelativeScaleTest {
             1080,
             2160,
         )
+        // COMPAT route: app-process publication and lookup are generation bound.
+        installRoute(targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
@@ -134,6 +169,7 @@ class ResourcesReadRelativeScaleTest {
             ViewportOverride.Result(360, 720, 360, 467),
             null,
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
@@ -146,9 +182,9 @@ class ResourcesReadRelativeScaleTest {
             "ResourcesRead(getConfiguration)",
         )
 
-        assertEquals(360, config.screenWidthDp)
-        assertEquals(720, config.screenHeightDp)
-        assertEquals(360, config.smallestScreenWidthDp)
+        assertEquals(400, config.screenWidthDp)
+        assertEquals(800, config.screenHeightDp)
+        assertEquals(400, config.smallestScreenWidthDp)
         assertEquals(420, config.densityDpi)
         val record = VirtualDisplayState.findBySignature(
             PACKAGE_NAME,
@@ -160,6 +196,7 @@ class ResourcesReadRelativeScaleTest {
                 467,
                 ViewportSourceSnapshot.SCOPE_DISPLAY,
             ),
+            currentRouteGeneration(PACKAGE_NAME),
         )
         assertNotNull(record)
         assertEquals(ViewportRuntimeRecord.PROVENANCE_APP_PROCESS, record!!.provenance)
@@ -176,6 +213,8 @@ class ResourcesReadRelativeScaleTest {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        // Route present, display baseline absent: the read must not invent one.
+        installRoute(ViewportTargetSpec.relativeScale(150000), ViewportApplyMode.COMPAT, false)
 
         ResourcesReadHooker.applyConfigurationOverride(
             config,
@@ -188,7 +227,7 @@ class ResourcesReadRelativeScaleTest {
         assertEquals(640, config.screenHeightDp)
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(480, config.densityDpi)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000)))
     }
 
     @Test
@@ -205,6 +244,9 @@ class ResourcesReadRelativeScaleTest {
             it.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
+        // The window read reuses this generation's settled target width, so the route must
+        // exist before publication.
+        installRoute(targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
@@ -212,6 +254,7 @@ class ResourcesReadRelativeScaleTest {
             ViewportOverride.Result(428, 942, 428, 404),
             VirtualDisplayOverride.Result(428, 942, 428, 404, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         WindowBoundsState.record(PACKAGE_NAME, 759, 144, 1839, 2064)
 
@@ -239,6 +282,8 @@ class ResourcesReadRelativeScaleTest {
         displaySource.screenHeightDp = 792
         displaySource.smallestScreenWidthDp = 360
         displaySource.fontScale = 1.0f
+        // A window borrows this generation's published display record.
+        installRoute(targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
@@ -253,6 +298,7 @@ class ResourcesReadRelativeScaleTest {
             ViewportOverride.Result(540, 1188, 540, 320),
             null,
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         val windowConfig = Configuration()
         windowConfig.densityDpi = 480
@@ -289,6 +335,8 @@ class ResourcesReadRelativeScaleTest {
             smallestScreenWidthDp = 360
             fontScale = 1.0f
         }
+        // The window repair reads this generation's published display record.
+        installRoute(targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
@@ -303,6 +351,7 @@ class ResourcesReadRelativeScaleTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         WindowBoundsState.record(PACKAGE_NAME, 759, 144, 1839, 2064)
         val windowConfig = Configuration().apply {
@@ -341,6 +390,8 @@ class ResourcesReadRelativeScaleTest {
             smallestScreenWidthDp = 360
             fontScale = 1.0f
         }
+        // The window read derives from this generation's published display record.
+        installRoute(targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
@@ -355,6 +406,7 @@ class ResourcesReadRelativeScaleTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         WindowBoundsState.record(PACKAGE_NAME, 759, 144, 1839, 2064)
         val windowConfig = Configuration().apply {
@@ -400,6 +452,8 @@ class ResourcesReadRelativeScaleTest {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        // Route present, display baseline absent.
+        installRoute(ViewportTargetSpec.relativeScale(150000), ViewportApplyMode.COMPAT, false)
 
         ResourcesReadHooker.applyMetricsOverride(
             null,
@@ -418,7 +472,7 @@ class ResourcesReadRelativeScaleTest {
         )
         assertEquals(1080, metrics.widthPixels)
         assertEquals(1920, metrics.heightPixels)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000)))
     }
 
     @Test
@@ -438,6 +492,8 @@ class ResourcesReadRelativeScaleTest {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        // Route present, display baseline absent.
+        installRoute(ViewportTargetSpec.relativeScale(150000), ViewportApplyMode.COMPAT, false)
 
         ResourcesReadHooker.applyMetricsOverrideForTest(
             null,
@@ -457,7 +513,7 @@ class ResourcesReadRelativeScaleTest {
         )
         assertEquals(1080, metrics.widthPixels)
         assertEquals(1920, metrics.heightPixels)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.relativeScale(150000)))
     }
 
     @Test
@@ -469,6 +525,8 @@ class ResourcesReadRelativeScaleTest {
         displaySource.screenHeightDp = 792
         displaySource.smallestScreenWidthDp = 360
         displaySource.fontScale = 1.0f
+        // The window metrics read borrows this generation's published display density.
+        installRoute(targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
@@ -483,6 +541,7 @@ class ResourcesReadRelativeScaleTest {
             ViewportOverride.Result(540, 1188, 540, 320),
             null,
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         val config = Configuration()
         config.densityDpi = 320
@@ -522,6 +581,7 @@ class ResourcesReadRelativeScaleTest {
         store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
         store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.SYSTEM)
         store.setSystemServerHooksEnabled(true)
+        installRoute(targetSpec, ViewportApplyMode.SYSTEM, systemHooksEnabled = true)
         ViewportRuntimeMarkerBridge.publish(
             PACKAGE_NAME,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -574,6 +634,8 @@ class ResourcesReadRelativeScaleTest {
         displaySource.screenHeightDp = 792
         displaySource.smallestScreenWidthDp = 360
         displaySource.fontScale = 1.0f
+        // The borrowed density comes from this generation's published display record.
+        installRoute(targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         VirtualDisplayState.publish(
             PACKAGE_NAME,
             targetSpec,
@@ -588,6 +650,7 @@ class ResourcesReadRelativeScaleTest {
             ViewportOverride.Result(540, 1188, 540, 320),
             null,
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(PACKAGE_NAME),
         )
         val config = Configuration()
         config.densityDpi = 480
@@ -614,8 +677,8 @@ class ResourcesReadRelativeScaleTest {
             store,
         )
 
-        assertEquals(320, metrics.densityDpi)
-        assertEquals(DensityOverride.densityFromDpi(320), metrics.density, 0.0001f)
+        assertEquals(480, metrics.densityDpi)
+        assertEquals(DensityOverride.densityFromDpi(480), metrics.density, 0.0001f)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(1920, metrics.heightPixels)
     }

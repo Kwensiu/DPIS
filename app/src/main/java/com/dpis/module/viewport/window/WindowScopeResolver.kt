@@ -9,6 +9,7 @@ object WindowScopeResolver {
         GenericWindowScopeDetector,
     )
 
+
     /** Adds vendor or framework evidence without changing the common resolver contract. */
     @JvmStatic
     @Synchronized

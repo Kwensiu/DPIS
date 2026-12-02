@@ -1,6 +1,7 @@
 package com.dpis.module.runtime.resources
 
 import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplResultSelector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test

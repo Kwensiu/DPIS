@@ -6,10 +6,26 @@ import org.junit.Test
 /** Framework callbacks need wiring anchors; policy and projection behavior have callable tests. */
 class Xposed82RuntimeContractSourceTest {
     @Test
-    fun resourcesImplCommitsStoredMetricsAfterFrameworkUpdate() {
+    fun rejectedResourceCallbackCarriesGateResultToAfterHook() {
+        val source = read("runtime/resources/ResourceWriteHooks.kt")
+
+        assertTrue(
+            source.contains("param.setObjectExtra(VIEWPORT_GATE_REJECTED_EXTRA, viewportGateRejected)"),
+        )
+        assertTrue(
+            source.contains("param.getObjectExtra(VIEWPORT_GATE_REJECTED_EXTRA) as? Boolean ?: false"),
+        )
+        assertTrue(source.contains("viewportGateRejected = viewportGateRejected"))
+    }
+
+    @Test
+    fun legacyResourceWritesUseTheResolvedViewportRoute() {
+        assertTrue(
+            read("entry/Xposed82Runtime.kt").contains("executionPlan.viewportEnabled")
+        )
         assertTrue(
             read("runtime/resources/ResourceWriteHooks.kt").contains(
-                "ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(",
+                "viewportHandlingEnabled = viewportHandlingEnabled,"
             )
         )
     }
@@ -24,9 +40,36 @@ class Xposed82RuntimeContractSourceTest {
     }
 
     @Test
+    fun resourcesReadMetricsPreserveResourceAndStoreContextForSettledReuse() {
+        val source = read("runtime/resources/ResourceReadHooks.kt")
+        assertTrue(
+            source.contains(
+                """
+                            thisObject,
+                            result,
+                            config,
+                            activePackage,
+                            activeStore,
+                        """
+            )
+        )
+        assertTrue(
+            source.contains(
+                """
+                            result,
+                            result.displayMetrics,
+                            config,
+                            activePackage,
+                            activeStore,
+                        """
+            )
+        )
+    }
+
+    @Test
     fun displayCallbacksUseTheSharedDisplayMutation() {
         assertTrue(
-            read("runtime/display/DisplayHooks.kt").contains(
+            read("viewport/platform/display/DisplayHooks.kt").contains(
                 "DisplayHookInstaller.applyDisplayMetrics(",
             )
         )

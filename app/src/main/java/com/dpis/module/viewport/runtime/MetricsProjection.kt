@@ -5,14 +5,15 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DensityWriteTrace
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.RuntimeOwner
-import com.dpis.module.resources.state.ResourceProjectionState
-import com.dpis.module.resources.state.ResourceProjectionState.BaselineKey
-import com.dpis.module.resources.state.ResourceProjectionState.ProjectionKey
-import com.dpis.module.resources.state.ResourceProjectionState.RejectedMetricsRouteInput
-import com.dpis.module.resources.state.ResourceProjectionState.RejectedMetricsSourceInput
-import com.dpis.module.resources.state.ResourceProjectionState.RouteSnapshot
 import com.dpis.module.viewport.diagnostics.ViewportAuditObservation
 import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
+import com.dpis.module.viewport.state.ResourceProjectionState
+import com.dpis.module.viewport.state.ResourceProjectionState.BaselineKey
+import com.dpis.module.viewport.state.ResourceProjectionState.ProjectionKey
+import com.dpis.module.viewport.state.ResourceProjectionState.RejectedMetricsRouteInput
+import com.dpis.module.viewport.state.ResourceProjectionState.RejectedMetricsSourceInput
+import com.dpis.module.viewport.state.ResourceProjectionState.RouteSnapshot
+import com.dpis.module.viewport.state.VirtualDisplayState
 
 internal object MetricsProjection {
     fun apply(
@@ -130,6 +131,18 @@ internal object MetricsProjection {
             }
 
             previous == null -> {
+                if (baseline == null &&
+                    scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                    scopeIdentity == null
+                ) {
+                    ProjectionSources.recordProjectionInvariant(
+                        packageName,
+                        route,
+                        scope,
+                        "metrics_display_baseline_missing",
+                    )
+                    return false
+                }
                 /**
                  * A metrics object already at the published target is a result, not a source.
                  *

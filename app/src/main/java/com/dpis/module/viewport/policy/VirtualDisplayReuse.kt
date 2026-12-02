@@ -2,6 +2,7 @@ package com.dpis.module.viewport
 
 import android.content.res.Configuration
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import kotlin.math.abs
 

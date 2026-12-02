@@ -1,6 +1,7 @@
 package com.dpis.module.viewport
 
 import android.content.res.Configuration
+import com.dpis.module.viewport.state.VirtualDisplayState
 
 object ViewportResolvedTarget {
     @JvmStatic
@@ -76,11 +77,14 @@ object ViewportResolvedTarget {
         if (config == null || resolution == null || !resolution.isAppProcessBorrowTarget ||
             targetViewportWidth == null || targetViewportWidth <= 0
         ) return null
-        var densityDpi = stableDensityDpi(resolution, stableTarget)
-        if (densityDpi <= 0) {
-            densityDpi =
-                ViewportOverride.derive(config, targetViewportWidth, false, null)?.densityDpi ?: 0
-        }
+        // A borrowed window owns its configuration density; the published display density
+        // must not leak into its metrics while only the window geometry is projected.
+        val densityDpi = config.densityDpi.takeIf { it > 0 } ?: ViewportOverride.derive(
+            config,
+            targetViewportWidth,
+            false,
+            null
+        )?.densityDpi ?: 0
         if (densityDpi <= 0) return null
         return ViewportOverride.Result(
             config.screenWidthDp,

@@ -121,6 +121,7 @@ object AppProcessHookInstaller {
             policy,
             plan,
             apiCapabilities,
+            classLoader,
         )
         if (plan.probeHooksRequested) {
             DpisLog.i(

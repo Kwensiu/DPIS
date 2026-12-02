@@ -25,6 +25,7 @@ class AppProcessDensityProjectionTest {
     fun tearDown() {
         ProcessRuntimeSnapshotRegistry.clearForTest()
         AppProcessDensityProjection.resetForTest()
+        com.dpis.module.viewport.state.SettledResourceState.clearForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
         com.dpis.module.viewport.window.WindowBoundsState.clearForTest()
     }
@@ -72,7 +73,7 @@ class AppProcessDensityProjectionTest {
             AppProcessDensityProjection.targetSmallestWidthDpFor(packageName, 8L),
         )
 
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             packageName,
             7L,
             ViewportOverride.Result(420, 760, 420, 412),
@@ -111,28 +112,28 @@ class AppProcessDensityProjectionTest {
     fun settledDisplayDensityRequiresDisplayScopeAndMatchingGeneration() {
         val packageName = "com.example.display-density"
 
-        com.dpis.module.resources.state.SettledResourceState.recordSettledDisplayDensity(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledDisplayDensity(
             packageName, 1L, 404, ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
-        com.dpis.module.resources.state.SettledResourceState.recordSettledDisplayDensity(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledDisplayDensity(
             packageName, 1L, 380, ViewportSourceSnapshot.SCOPE_WINDOW,
         )
 
         assertEquals(
             404,
-            com.dpis.module.resources.state.SettledResourceState.settledDisplayDensityFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledDisplayDensityFor(
                 packageName,
                 1L
             )
         )
         org.junit.Assert.assertNull(
-            com.dpis.module.resources.state.SettledResourceState.settledDisplayDensityFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledDisplayDensityFor(
                 packageName,
                 2L
             ),
         )
         org.junit.Assert.assertNull(
-            com.dpis.module.resources.state.SettledResourceState.settledDisplayDensityFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledDisplayDensityFor(
                 "com.example.other",
                 1L
             ),
@@ -153,7 +154,7 @@ class AppProcessDensityProjectionTest {
         val packageName = "com.example.settled"
         val result = ViewportOverride.Result(428, 760, 428, 404)
 
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             packageName,
             1L,
             result
@@ -161,21 +162,21 @@ class AppProcessDensityProjectionTest {
 
         assertEquals(
             404,
-            com.dpis.module.resources.state.SettledResourceState.settledTargetFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledTargetFor(
                 packageName,
                 1L
             )?.densityDpi
         )
         assertEquals(
             760,
-            com.dpis.module.resources.state.SettledResourceState.settledTargetFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledTargetFor(
                 packageName,
                 1L
             )?.heightDp
         )
         org.junit.Assert.assertNull(
             "a new generation must not inherit the previous settled target",
-            com.dpis.module.resources.state.SettledResourceState.settledTargetFor(packageName, 2L),
+            com.dpis.module.viewport.state.SettledResourceState.settledTargetFor(packageName, 2L),
         )
     }
 
@@ -189,19 +190,19 @@ class AppProcessDensityProjectionTest {
     fun unusableSettledTargetIsNotRecorded() {
         val packageName = "com.example.settled.invalid"
 
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             packageName,
             1L,
             ViewportOverride.Result(0, 760, 0, 404),
         )
-        com.dpis.module.resources.state.SettledResourceState.recordSettledTarget(
+        com.dpis.module.viewport.state.SettledResourceState.recordSettledTarget(
             packageName,
             1L,
             ViewportOverride.Result(428, 760, 428, 0),
         )
 
         org.junit.Assert.assertNull(
-            com.dpis.module.resources.state.SettledResourceState.settledTargetFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledTargetFor(
                 packageName,
                 1L
             )

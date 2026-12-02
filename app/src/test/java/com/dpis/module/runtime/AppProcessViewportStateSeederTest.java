@@ -1,18 +1,21 @@
 package com.dpis.module;
 
-import com.dpis.module.viewport.AppProcessViewportStateSeeder;
-import com.dpis.module.viewport.ViewportRuntimeRecord;
-import com.dpis.module.viewport.ViewportApplyMode;
-import com.dpis.module.viewport.ViewportTargetSpec;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 import android.content.res.Configuration;
 import android.util.DisplayMetrics;
 
-import org.junit.Test;
+import com.dpis.module.viewport.AppProcessDensityProjection;
+import com.dpis.module.viewport.AppProcessViewportStateSeeder;
+import com.dpis.module.viewport.ViewportApplyMode;
+import com.dpis.module.viewport.ViewportRuntimeRecord;
+import com.dpis.module.viewport.ViewportTargetSpec;
+import com.dpis.module.viewport.state.VirtualDisplayState;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
+import org.junit.After;
+import org.junit.Test;
 
 public class AppProcessViewportStateSeederTest {
     private static final String PACKAGE_NAME = "com.example.app";
@@ -23,6 +26,7 @@ public class AppProcessViewportStateSeederTest {
         config.screenWidthDp = 360;
         config.screenHeightDp = 792;
         config.smallestScreenWidthDp = 360;
+        config.densityDpi = 480;
         DisplayMetrics metrics = new DisplayMetrics();
         metrics.widthPixels = 1080;
         metrics.heightPixels = 2376;
@@ -34,7 +38,8 @@ public class AppProcessViewportStateSeederTest {
                 ViewportApplyMode.SYSTEM,
                 true,
                 config,
-                metrics);
+                metrics,
+                1L);
 
         assertNotNull(record);
         assertEquals(300, record.viewportResult.widthDp);
@@ -50,6 +55,7 @@ public class AppProcessViewportStateSeederTest {
         config.screenWidthDp = 360;
         config.screenHeightDp = 792;
         config.smallestScreenWidthDp = 360;
+        config.densityDpi = 480;
         DisplayMetrics metrics = new DisplayMetrics();
         metrics.widthPixels = 1080;
         metrics.heightPixels = 2376;
@@ -61,7 +67,8 @@ public class AppProcessViewportStateSeederTest {
                 ViewportApplyMode.SYSTEM,
                 true,
                 config,
-                metrics);
+                metrics,
+                1L);
 
         assertNotNull(record);
         assertEquals(540, record.viewportResult.widthDp);
@@ -69,6 +76,40 @@ public class AppProcessViewportStateSeederTest {
         assertEquals(540, record.viewportResult.smallestWidthDp);
         assertEquals(320, record.viewportResult.densityDpi);
         assertEquals(ViewportRuntimeRecord.PROVENANCE_APP_PROCESS, record.provenance);
+    }
+
+    @Test
+    public void doesNotCompoundRelativeScaleWhenResourcesAlreadyCarryTarget() {
+        Configuration config = new Configuration();
+        config.screenWidthDp = 396;
+        config.screenHeightDp = 810;
+        config.smallestScreenWidthDp = 396;
+        config.densityDpi = 480;
+        DisplayMetrics metrics = new DisplayMetrics();
+        metrics.widthPixels = 1080;
+        metrics.heightPixels = 2208;
+        metrics.densityDpi = 436;
+
+        ViewportRuntimeRecord record = AppProcessViewportStateSeeder.seedDisplayBaseline(
+                "com.example.projected",
+                ViewportTargetSpec.relativeScale(110000),
+                ViewportApplyMode.COMPAT,
+                true,
+                config,
+                metrics,
+                1L);
+
+        assertNotNull(record);
+        assertEquals(396, record.viewportResult.widthDp);
+        assertEquals(810, record.viewportResult.heightDp);
+        assertEquals(396, record.viewportResult.smallestWidthDp);
+        assertEquals(436, record.viewportResult.densityDpi);
+    }
+
+    @After
+    public void tearDown() {
+        AppProcessDensityProjection.resetForTest();
+        VirtualDisplayState.resetForHotReload();
     }
 
     @Test
@@ -82,7 +123,8 @@ public class AppProcessViewportStateSeederTest {
                 ViewportApplyMode.SYSTEM,
                 true,
                 config,
-                metrics);
+                metrics,
+                1L);
 
         assertNull(record);
     }

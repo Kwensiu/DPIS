@@ -3,10 +3,10 @@ package com.dpis.module.viewport.window
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Rect
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import kotlin.concurrent.Volatile
-import kotlin.math.abs
 import kotlin.math.min
 
 /** Detects window scope using platform Configuration data available to app processes. */
@@ -73,10 +73,7 @@ object GenericWindowScopeDetector : WindowScopeDetector {
 
     @JvmStatic
     fun isWindowBounds(bounds: Rect?, maxBounds: Rect?): Boolean {
-        if (bounds == null || maxBounds == null || bounds.isEmpty || maxBounds.isEmpty) {
-            return false
-        }
-        return isWindowBounds(bounds.width(), bounds.height(), maxBounds.width(), maxBounds.height())
+        return !(bounds == null || maxBounds == null || bounds.isEmpty || maxBounds.isEmpty) && isWindowBounds(bounds.width(), bounds.height(), maxBounds.width(), maxBounds.height())
     }
 
     @JvmStatic
@@ -110,28 +107,65 @@ object GenericWindowScopeDetector : WindowScopeDetector {
     // the hidden Configuration.windowConfiguration.
     @SuppressLint("BlockedPrivateApi")
     private fun readWindowConfiguration(config: Configuration?): Any? {
-        if (config == null) return null
+        if (config == null) {
+            recordWindowConfigurationMiss("null_configuration", config)
+            return null
+        }
         var field = windowConfigurationField
         if (field == null) {
             field = try {
                 Configuration::class.java.getDeclaredField("windowConfiguration").also {
                     it.isAccessible = true
                 }
-            } catch (_: ReflectiveOperationException) {
+            } catch (exception: ReflectiveOperationException) {
+                recordWindowConfigurationMiss(
+                    "field_unavailable/" + exception.javaClass.simpleName,
+                    config
+                )
                 return null
-            } catch (_: RuntimeException) {
+            } catch (exception: RuntimeException) {
+                recordWindowConfigurationMiss(
+                    "field_inaccessible/" + exception.javaClass.simpleName,
+                    config
+                )
                 return null
             }
             windowConfigurationField = field
         }
-        return try {
-            field.get(config)
-        } catch (_: ReflectiveOperationException) {
-            null
-        } catch (_: RuntimeException) {
-            null
+        var value: Any? = null
+        try {
+            value = field.get(config)
+        } catch (exception: ReflectiveOperationException) {
+            recordWindowConfigurationMiss("read_failed/" + exception.javaClass.simpleName, config)
+            return null
+        } catch (exception: RuntimeException) {
+            recordWindowConfigurationMiss("read_failed/" + exception.javaClass.simpleName, config)
+            return null
         }
+        if (value == null) {
+            recordWindowConfigurationMiss("field_value_null", config)
+        }
+        return value
     }
+
+    /**
+     * Separates the three reasons window scope evidence disappears: the hidden field is
+     * absent, the read throws, or the field exists but a synthesized Configuration leaves
+     * it null. countRouteOnce keeps this off the hot path.
+     */
+    private fun recordWindowConfigurationMiss(reason: String, config: Configuration?) {
+        RuntimeHotPathEvents.countRouteOnce(
+            "viewport.window_scope",
+            reason,
+            "window_scope_miss",
+            "config=" + (config?.let { describeConfigurationForEvidence(it) } ?: "none"),
+        )
+    }
+
+    private fun describeConfigurationForEvidence(config: Configuration): String =
+        config.screenWidthDp.toString() + "x" + config.screenHeightDp +
+                "/sw" + config.smallestScreenWidthDp +
+                "@" + config.densityDpi + ",orientation=" + config.orientation
 
     private fun method(target: Any, name: String): Method? {
         val clazz = target.javaClass

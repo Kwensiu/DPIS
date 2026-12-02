@@ -9,7 +9,6 @@ import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.runtime.display.DisplayHooks
 import com.dpis.module.runtime.font.FieldRewriteHooks
 import com.dpis.module.runtime.font.TypefaceHooks
 import com.dpis.module.runtime.legacy.WechatDpiRoute
@@ -22,6 +21,7 @@ import com.dpis.module.runtime.resources.ResourceReadHooks
 import com.dpis.module.runtime.resources.ResourceWriteHooks
 import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.systemserver.SystemServerHooks
+import com.dpis.module.viewport.platform.display.DisplayHooks
 import com.highcapable.yukihookapi.hook.param.PackageParam
 import de.robv.android.xposed.XposedBridge
 
@@ -120,10 +120,15 @@ internal class Xposed82Runtime {
         val resourceHooksNeeded = plan.viewportEnabled
                 || (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))
         if (resourceHooksNeeded) {
-            ResourceWriteHooks(registration).installResourcesImplHook(packageName, store)
+            ResourceWriteHooks(registration).installResourcesImplHook(
+                packageName,
+                store,
+                executionPlan.viewportEnabled,
+            )
             ResourceWriteHooks(registration).installResourcesManagerHook(
                 packageName,
-                store
+                store,
+                executionPlan.viewportEnabled,
             )
             if (executionPlan.resourcesReadHooksEnabled) {
                 ResourceReadHooks(registration).installResourcesReadHooks(

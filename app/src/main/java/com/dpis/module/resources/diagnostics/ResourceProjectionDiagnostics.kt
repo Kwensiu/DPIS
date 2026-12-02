@@ -9,13 +9,13 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.hooks.RuntimeOwner
-import com.dpis.module.runtime.resources.ResourcesLifecycleEvidence
 import com.dpis.module.viewport.ViewportDebugReporter
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportRuntimeMarkerProbe
 import com.dpis.module.viewport.ViewportTargetResolution
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
+import com.dpis.module.viewport.platform.resources.ResourcesLifecycleEvidence
 import java.util.concurrent.ConcurrentHashMap
 
 /** Observes resolved projection values without owning route decisions or production state. */
@@ -126,7 +126,7 @@ internal object ResourceProjectionDiagnostics {
         )
     }
 
-    fun scopeTransitionRejected(packageName: String?, reason: String, episode: Long) {
+    fun scopeTransitionRejected(packageName: String?, reason: String, episode: Long?) {
         RuntimeHotPathEvents.countRouteOnce(
             "viewport_scope_episode",
             reason,

@@ -5,6 +5,7 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.window.WindowFrameOverride
+import com.dpis.module.viewport.state.VirtualDisplayState
 import java.util.concurrent.ConcurrentHashMap
 
 /** Low-frequency snapshots that correlate physical window bounds with virtual display state. */
@@ -22,8 +23,12 @@ object ViewportConsistencyDiagnostics {
         val resolvedBounds = bounds ?: return false
         if (resolvedBounds.isEmpty || !RuntimeTransport.isCaptureActive) return false
         val capturePath = RuntimeTransport.activeEventPath()
-        if (capturePath.isBlank()) return false
-        return recordSnapshot(packageName, bounds, invalidatedState, capturePath, true)
+        return capturePath.isNotBlank() && recordSnapshot(
+            packageName,
+            resolvedBounds,
+            invalidatedState,
+            capturePath,
+        )
     }
 
     private fun recordSnapshot(

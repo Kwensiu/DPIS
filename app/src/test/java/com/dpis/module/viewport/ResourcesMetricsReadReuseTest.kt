@@ -1,7 +1,7 @@
 package com.dpis.module.viewport
 
 import android.util.DisplayMetrics
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

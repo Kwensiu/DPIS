@@ -17,20 +17,38 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplStoredMetrics
+import com.dpis.module.viewport.platform.resources.read.ResourcesConfigurationRead
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 class ResourcesImplRouteScenarioTest {
     private val resourceIdentityFixture = ResourceProjectionTestIdentityFixture()
     private val packageName = "com.example.qq-route"
+    private fun currentRouteGeneration(packageName: String): Long =
+        requireNotNull(ProcessRuntimeSnapshotRegistry.forPackage(packageName)) {
+            "install a process route for $packageName before publishing viewport state"
+        }.generation
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? = VirtualDisplayState.getForTarget(
+        packageName,
+        targetSpec,
+        null,
+        currentRouteGeneration(packageName),
+    )
 
     @Before
     fun setUp() {
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         resourceIdentityFixture.clear()
         ViewportRuntimeMarkerBridge.clearForTest()
         WindowBoundsState.clearForTest()
@@ -41,7 +59,7 @@ class ResourcesImplRouteScenarioTest {
 
     @After
     fun tearDown() {
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         resourceIdentityFixture.clear()
         ViewportRuntimeMarkerBridge.clearForTest()
         WindowBoundsState.clearForTest()
@@ -94,6 +112,7 @@ class ResourcesImplRouteScenarioTest {
             displayResult,
             VirtualDisplayOverride.Result(428, 942, 428, 404, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -127,7 +146,7 @@ class ResourcesImplRouteScenarioTest {
         val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
         assertEquals(
             428,
-            com.dpis.module.resources.state.SettledResourceState.settledTargetFor(
+            com.dpis.module.viewport.state.SettledResourceState.settledTargetFor(
                 packageName,
                 generation
             )?.smallestWidthDp,
@@ -149,6 +168,54 @@ class ResourcesImplRouteScenarioTest {
         assertEquals(404, metrics.densityDpi)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(1920, metrics.heightPixels)
+    }
+
+    /** COMPAT must restore target density after framework replaces ResourcesImpl.mMetrics. */
+    @Test
+    fun compatReplayRestoresTargetMetricsAfterFrameworkReplacement() {
+        val target = ViewportTargetSpec.relativeScale(110000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        val config = configuration(360, 736, 360, 480, 1.0f)
+        val metrics = metrics(1080, 2208, 480, 1.0f)
+        installRouteIfMissing(packageName, store)
+        val resourceScope = requireNotNull(
+            resourceIdentityFixture.bind(packageName, config, metrics),
+        )
+
+        ResourcesImplHookInstaller.applyDensityOverride(
+            packageName,
+            config,
+            metrics,
+            store,
+            viewportHandlingEnabled = true,
+            resourceScope = resourceScope,
+        )
+
+        assertEquals(396, config.screenWidthDp)
+        assertEquals(810, config.screenHeightDp)
+        assertEquals(480, config.densityDpi)
+        assertEquals(436, requireNotNull(ResourcesImplStoredMetrics.peek(resourceScope)).densityDpi)
+
+        val frameworkMetrics = metrics(1080, 2208, 480, 1.0f)
+        resourceIdentityFixture.replaceStoredMetrics(resourceScope, frameworkMetrics)
+        assertEquals(480, requireNotNull(ResourcesImplStoredMetrics.peek(resourceScope)).densityDpi)
+
+        assertTrue(
+            ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+                resourceScope,
+                packageName,
+                config,
+                store,
+                null,
+                viewportHandlingEnabled = true,
+            ),
+        )
+
+        assertEquals(436, frameworkMetrics.densityDpi)
+        assertEquals(480, config.densityDpi)
     }
 
     @Test
@@ -250,6 +317,7 @@ class ResourcesImplRouteScenarioTest {
             ViewportOverride.Result(428, 942, 428, 404),
             VirtualDisplayOverride.Result(428, 942, 428, 404, 1081, 2379),
             ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            currentRouteGeneration(packageName),
         )
         // A real small window is recorded first: the probe showed the active window
         // stays registered while a fullscreen-sized content area is also observed.
@@ -352,7 +420,12 @@ class ResourcesImplRouteScenarioTest {
             displayConfig.screenHeightDp,
         )
         assertEquals(480, displayConfig.densityDpi)
+        assertEquals(480, displayMetrics.densityDpi)
+        assertEquals(1080, displayMetrics.widthPixels)
+        assertEquals(2376, displayMetrics.heightPixels)
+
     }
+
 
     private fun applyDensityOverride(
         packageName: String?,
@@ -362,6 +435,7 @@ class ResourcesImplRouteScenarioTest {
         policy: com.dpis.module.hooks.HookRuntimePolicy? = null,
         viewportHandlingEnabled: Boolean = true,
     ) {
+        installRouteIfMissing(packageName, store)
         val identity = resourceIdentityFixture.bind(packageName, config, metrics)
         ResourcesImplHookInstaller.applyDensityOverride(
             packageName,
@@ -382,6 +456,7 @@ class ResourcesImplRouteScenarioTest {
         windowScoped: Boolean,
         viewportHandlingEnabled: Boolean = true,
     ) {
+        installRouteIfMissing(packageName, store)
         val identity = resourceIdentityFixture.bind(packageName, config, metrics)
         ResourcesImplHookInstaller.applyDensityOverrideForTest(
             packageName,
@@ -396,11 +471,11 @@ class ResourcesImplRouteScenarioTest {
 
     private fun assertOneRectangle(config: Configuration, metrics: DisplayMetrics) {
         val (widthPx, heightPx) = configurationPixels(config)
-        org.junit.Assert.assertTrue(
+        assertTrue(
             "config width $widthPx does not match metrics width ${metrics.widthPixels}",
             kotlin.math.abs(widthPx - metrics.widthPixels) <= 2,
         )
-        org.junit.Assert.assertTrue(
+        assertTrue(
             "config height $heightPx does not match metrics height ${metrics.heightPixels}",
             kotlin.math.abs(heightPx - metrics.heightPixels) <= 2,
         )
@@ -426,11 +501,11 @@ class ResourcesImplRouteScenarioTest {
             packageName, target, ViewportApplyMode.SYSTEM, 110, FontApplyMode.SYSTEM_EMULATION, true, true,
         )
         assertEquals(
-            RuntimeOwner.SYSTEM_SERVER,
+            RuntimeOwner.UNRESOLVED,
             ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport?.owner,
         )
         publishSystemResult(packageName, target)
-        assertEquals(288, VirtualDisplayState.getForPackage(packageName)?.smallestWidthDp)
+        assertEquals(288, stateFor(packageName, target)?.smallestWidthDp)
         WindowBoundsState.record(packageName, 0, 0, 1080, 2376)
         WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
 
@@ -460,7 +535,7 @@ class ResourcesImplRouteScenarioTest {
             assertMetrics(windowMetrics, 1080, 1920, 600, 4.125f)
         }
 
-        val published = VirtualDisplayState.get()
+        val published = stateFor(packageName, target)
         assertEquals(1080, published?.widthPx)
         assertEquals(2376, published?.heightPx)
         assertEquals(600, published?.densityDpi)
@@ -487,7 +562,40 @@ class ResourcesImplRouteScenarioTest {
         assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
     }
 
+    /**
+     * Freezes the process route the projection reads.
+     *
+     * Production installs one route per package before the first Resources callback;
+     * every generation-bound lookup (identity baseline, published display, settled
+     * target) is keyed by it. Tests that publish before installing observe rejected
+     * callbacks instead of the projection they assert on.
+     */
+    private fun installRouteIfMissing(packageName: String?, store: DpisConfigStore?) {
+        if (packageName == null || store == null) return
+        if (ProcessRuntimeSnapshotRegistry.forPackage(packageName) != null) return
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            store.getTargetViewportSpec(packageName),
+            store.getTargetViewportApplyMode(packageName),
+            store.getTargetFontScalePercent(packageName),
+            store.getTargetFontApplyMode(packageName),
+            viewportEnabled = true,
+            systemHooksEnabled = store.isSystemServerHooksEnabled(),
+        )
+    }
+
     private fun publishSystemResult(packageName: String, target: ViewportTargetSpec) {
+        if (ProcessRuntimeSnapshotRegistry.forPackage(packageName) == null) {
+            ProcessRuntimeSnapshotRegistry.installLegacy(
+                packageName,
+                target,
+                ViewportApplyMode.AUTO,
+                null,
+                FontApplyMode.OFF,
+                viewportEnabled = true,
+                systemHooksEnabled = true,
+            )
+        }
         ViewportRuntimeMarkerBridge.publish(
             packageName,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -521,6 +629,7 @@ class ResourcesImplRouteScenarioTest {
             ViewportOverride.Result(288, 634, 288, 600),
             VirtualDisplayOverride.Result(288, 634, 288, 600, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            currentRouteGeneration(packageName),
         )
     }
 

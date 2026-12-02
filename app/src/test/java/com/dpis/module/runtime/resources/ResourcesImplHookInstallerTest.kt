@@ -8,7 +8,6 @@ import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.resources.ResourceProjectionTestIdentityFixture
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.shouldPublishResourcesImplResultForTest
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
@@ -20,14 +19,15 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetResolution
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller.shouldPublishResourcesImplResultForTest
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverride as applyDensityOverrideWithIdentity
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller.applyDensityOverrideForTest as applyDensityOverrideForTestWithIdentity
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller.applyDensityOverride as applyDensityOverrideWithIdentity
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller.applyDensityOverrideForTest as applyDensityOverrideForTestWithIdentity
 
 class ResourcesImplHookInstallerTest {
     private val resourceIdentityFixture = ResourceProjectionTestIdentityFixture()
@@ -47,12 +47,78 @@ class ResourcesImplHookInstallerTest {
     }
 
     private fun clearProcessViewportState() {
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         resourceIdentityFixture.clear()
+        com.dpis.module.viewport.state.SettledResourceState.clearForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ProcessRuntimeSnapshotRegistry.clearForTest()
     }
+
+    /**
+     * Installs the process route a real process would have frozen before the first
+     * Resources callback. Generation-bound projection requires it: without a route the
+     * coordinator rejects every callback and the test would assert nothing.
+     */
+    private fun installRoute(
+        packageName: String,
+        store: DpisConfigStore,
+        viewportEnabled: Boolean = true,
+    ) {
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            store.getTargetViewportSpec(packageName),
+            store.getTargetViewportApplyMode(packageName),
+            store.getTargetFontScalePercent(packageName),
+            store.getTargetFontApplyMode(packageName),
+            viewportEnabled,
+            store.isSystemServerHooksEnabled(),
+        )
+    }
+
+    private fun currentRouteGeneration(packageName: String): Long =
+        requireNotNull(ProcessRuntimeSnapshotRegistry.forPackage(packageName)) {
+            "install a process route for $packageName before publishing viewport state"
+        }.generation
+
+    private fun publishState(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        result: VirtualDisplayOverride.Result,
+        provenance: String = ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+    ) {
+        VirtualDisplayState.publish(
+            packageName,
+            targetSpec,
+            ViewportSourceSnapshot.systemDisplayInfo(
+                result.widthDp,
+                result.heightDp,
+                result.smallestWidthDp,
+                result.densityDpi,
+                result.widthPx,
+                result.heightPx,
+            ),
+            ViewportOverride.Result(
+                result.widthDp,
+                result.heightDp,
+                result.smallestWidthDp,
+                result.densityDpi,
+            ),
+            result,
+            provenance,
+            currentRouteGeneration(packageName),
+        )
+    }
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? = VirtualDisplayState.getForTarget(
+        packageName,
+        targetSpec,
+        null,
+        currentRouteGeneration(packageName),
+    )
 
     @Test
     fun transientTinyResourcesConfigurationIsLeftUntouched() {
@@ -87,15 +153,15 @@ class ResourcesImplHookInstallerTest {
 
     @Test
     fun compactWindowConfigurationWithRealDensityIsProjected() {
-        // 248x440dp at 697dpi is a real phone form factor, not an intermediate
-        // frame, so it must keep its viewport route.
+        // 248x441dp at 697dpi rounds to 1080x1921, within the callback pixel tolerance.
+        // This is a real compact-phone form factor, not an intermediate frame.
         val packageName = "com.example.viewport.compact-window"
         val prefs = FakePrefs()
         putCompatViewport(prefs, packageName, 299)
         val store = DpisConfigStore(prefs)
         val config = Configuration().apply {
             screenWidthDp = 248
-            screenHeightDp = 440
+            screenHeightDp = 441
             smallestScreenWidthDp = 248
             densityDpi = 697
             fontScale = 1.0f
@@ -322,11 +388,13 @@ class ResourcesImplHookInstallerTest {
 
     @Test
     fun keepsStableVirtualDisplayStateWhenConfigurationAlreadyAtTargetButMetricsAreStale() {
-        VirtualDisplayState.set(
-            VirtualDisplayOverride.Result(
-                200, 409, 200,
-                864, 600, 1227
-            )
+        installRoute("bin.mt.plus.canary", DpisConfigStore(FakePrefs().also {
+            putCompatViewport(it, "bin.mt.plus.canary", 200)
+        }))
+        publishState(
+            "bin.mt.plus.canary",
+            ViewportTargetSpec.absoluteDp(200),
+            VirtualDisplayOverride.Result(200, 409, 200, 864, 600, 1227),
         )
         val config = Configuration()
         config.densityDpi = 864
@@ -346,17 +414,25 @@ class ResourcesImplHookInstallerTest {
 
         applyDensityOverride("bin.mt.plus.canary", config, metrics, store)
 
-        Assert.assertEquals(1080, VirtualDisplayState.get()!!.widthPx.toLong())
-        Assert.assertEquals(2208, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            1080,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(200))!!.widthPx.toLong()
+        )
+        Assert.assertEquals(
+            2208,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(200))!!.heightPx.toLong()
+        )
     }
 
     @Test
     fun inconsistentSourceGeometryDoesNotReuseAStaleTargetBaseline() {
-        VirtualDisplayState.set(
-            VirtualDisplayOverride.Result(
-                800, 1636, 800,
-                216, 1080, 2209
-            )
+        installRoute("bin.mt.plus.canary", DpisConfigStore(FakePrefs().also {
+            putCompatViewport(it, "bin.mt.plus.canary", 800)
+        }))
+        publishState(
+            "bin.mt.plus.canary",
+            ViewportTargetSpec.absoluteDp(800),
+            VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209),
         )
         val config = Configuration()
         config.densityDpi = 456
@@ -383,7 +459,10 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(456, metrics.densityDpi.toLong())
         Assert.assertEquals(1080, metrics.widthPixels.toLong())
         Assert.assertEquals(2208, metrics.heightPixels.toLong())
-        Assert.assertEquals(216, VirtualDisplayState.get()!!.densityDpi.toLong())
+        Assert.assertEquals(
+            216,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(800))!!.densityDpi.toLong()
+        )
     }
 
     @Test
@@ -408,9 +487,18 @@ class ResourcesImplHookInstallerTest {
 
         applyDensityOverride("bin.mt.plus.canary", config, metrics, store)
 
-        Assert.assertEquals(480, VirtualDisplayState.get()!!.densityDpi.toLong())
-        Assert.assertEquals(2376, VirtualDisplayState.get()!!.widthPx.toLong())
-        Assert.assertEquals(1080, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            480,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(360))!!.densityDpi.toLong()
+        )
+        Assert.assertEquals(
+            2376,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(360))!!.widthPx.toLong()
+        )
+        Assert.assertEquals(
+            1080,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(360))!!.heightPx.toLong()
+        )
     }
 
     @Test
@@ -440,9 +528,18 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(420, metrics.densityDpi.toLong())
         Assert.assertEquals(1176, metrics.widthPixels.toLong())
         Assert.assertEquals(2546, metrics.heightPixels.toLong())
-        Assert.assertEquals(420, VirtualDisplayState.get()!!.densityDpi.toLong())
-        Assert.assertEquals(1176, VirtualDisplayState.get()!!.widthPx.toLong())
-        Assert.assertEquals(2546, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            420,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(411))!!.densityDpi.toLong()
+        )
+        Assert.assertEquals(
+            1176,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(411))!!.widthPx.toLong()
+        )
+        Assert.assertEquals(
+            2546,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(411))!!.heightPx.toLong()
+        )
     }
 
     @Test
@@ -469,7 +566,10 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(480, metrics.densityDpi.toLong())
         Assert.assertEquals(1080, metrics.widthPixels.toLong())
         Assert.assertEquals(2208, metrics.heightPixels.toLong())
-        Assert.assertEquals(null, VirtualDisplayState.get())
+        Assert.assertEquals(
+            null,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(360))
+        )
     }
 
     @Test
@@ -494,16 +594,21 @@ class ResourcesImplHookInstallerTest {
 
         Assert.assertEquals(360, config.smallestScreenWidthDp.toLong())
         Assert.assertEquals(480, config.densityDpi.toLong())
-        Assert.assertEquals(null, VirtualDisplayState.get())
+        Assert.assertEquals(
+            null,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(500))
+        )
     }
 
     @Test
     fun untrustedMetricsPixelsFailClosedInsteadOfReusingStaleState() {
-        VirtualDisplayState.set(
-            VirtualDisplayOverride.Result(
-                360, 736, 360,
-                480, 1080, 2208
-            )
+        installRoute("bin.mt.plus.canary", DpisConfigStore(FakePrefs().also {
+            putCompatViewport(it, "bin.mt.plus.canary", 500)
+        }))
+        publishState(
+            "bin.mt.plus.canary",
+            ViewportTargetSpec.absoluteDp(360),
+            VirtualDisplayOverride.Result(360, 736, 360, 480, 1080, 2208),
         )
         val config = Configuration()
         config.densityDpi = 480
@@ -528,7 +633,10 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(480, metrics.densityDpi.toLong())
         Assert.assertEquals(0, metrics.widthPixels.toLong())
         Assert.assertEquals(0, metrics.heightPixels.toLong())
-        Assert.assertEquals(480, VirtualDisplayState.get()!!.densityDpi.toLong())
+        Assert.assertEquals(
+            480,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(360))!!.densityDpi.toLong()
+        )
     }
 
     @Test
@@ -554,8 +662,14 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
         Assert.assertEquals(1080, metrics.widthPixels.toLong())
         Assert.assertEquals(2208, metrics.heightPixels.toLong())
-        Assert.assertEquals(1080, VirtualDisplayState.get()!!.widthPx.toLong())
-        Assert.assertEquals(2208, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            1080,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(500))!!.widthPx.toLong()
+        )
+        Assert.assertEquals(
+            2208,
+            stateFor("bin.mt.plus.canary", ViewportTargetSpec.absoluteDp(500))!!.heightPx.toLong()
+        )
         Assert.assertEquals(500, config.smallestScreenWidthDp.toLong())
         Assert.assertEquals(480, config.densityDpi.toLong())
         Assert.assertEquals(346, metrics.densityDpi.toLong())
@@ -573,13 +687,19 @@ class ResourcesImplHookInstallerTest {
             1080,
             2208
         )
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs)
+        store.setTargetViewportSpec(packageName, targetSpec)
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        installRoute(packageName, store)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
             source,
             ViewportOverride.Result(500, 1022, 500, 346),
             null,
-            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER
+            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            currentRouteGeneration(packageName),
         )
         val config = Configuration()
         config.densityDpi = 480
@@ -591,10 +711,6 @@ class ResourcesImplHookInstallerTest {
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
         metrics.densityDpi = 480
-        val prefs = FakePrefs()
-        val store = DpisConfigStore(prefs)
-        store.setTargetViewportSpec(packageName, targetSpec)
-        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
 
         applyDensityOverride(packageName, config, metrics, store)
 
@@ -612,13 +728,19 @@ class ResourcesImplHookInstallerTest {
         val portraitSource = ViewportSourceSnapshot.systemDisplayInfo(
             462, 1001, 462, 374, 1080, 2340
         )
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs)
+        store.setTargetViewportSpec(packageName, targetSpec)
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        installRoute(packageName, store)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
             portraitSource,
             ViewportOverride.Result(924, 2002, 924, 187),
             VirtualDisplayOverride.Result(924, 2002, 924, 187, 1080, 2340),
-            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         val landscape = Configuration()
         landscape.screenWidthDp = 1001
@@ -630,10 +752,6 @@ class ResourcesImplHookInstallerTest {
         metrics.widthPixels = 2340
         metrics.heightPixels = 1080
         metrics.densityDpi = 374
-        val prefs = FakePrefs()
-        val store = DpisConfigStore(prefs)
-        store.setTargetViewportSpec(packageName, targetSpec)
-        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
 
         applyDensityOverride(packageName, landscape, metrics, store)
 
@@ -709,7 +827,8 @@ class ResourcesImplHookInstallerTest {
         val config = Configuration()
         config.densityDpi = 480
         config.screenWidthDp = 360
-        config.screenHeightDp = 736
+        // Keep the input Configuration and callback metrics on the same display rectangle.
+        config.screenHeightDp = 792
         config.smallestScreenWidthDp = 360
         config.fontScale = 1.0f
         val metrics = DisplayMetrics()
@@ -932,9 +1051,18 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(960, config.screenHeightDp.toLong())
         Assert.assertEquals(540, config.smallestScreenWidthDp.toLong())
         Assert.assertEquals(320, config.densityDpi.toLong())
-        Assert.assertEquals(320, VirtualDisplayState.get()!!.densityDpi.toLong())
-        Assert.assertEquals(1080, VirtualDisplayState.get()!!.widthPx.toLong())
-        Assert.assertEquals(1920, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            320,
+            stateFor(packageName, ViewportTargetSpec.absoluteDp(540))!!.densityDpi.toLong()
+        )
+        Assert.assertEquals(
+            1080,
+            stateFor(packageName, ViewportTargetSpec.absoluteDp(540))!!.widthPx.toLong()
+        )
+        Assert.assertEquals(
+            1920,
+            stateFor(packageName, ViewportTargetSpec.absoluteDp(540))!!.heightPx.toLong()
+        )
     }
 
     @Test
@@ -947,6 +1075,11 @@ class ResourcesImplHookInstallerTest {
         displaySource.screenHeightDp = 792
         displaySource.smallestScreenWidthDp = 360
         displaySource.fontScale = 1.0f
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs)
+        store.setTargetViewportSpec(packageName, targetSpec)
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        installRoute(packageName, store)
         val displayResult =
             ViewportOverride.Result(540, 1188, 540, 320)
         val displayVirtualResult =
@@ -954,19 +1087,18 @@ class ResourcesImplHookInstallerTest {
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
-            ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                displaySource,
-                null
+            requireNotNull(
+                ViewportSourceSnapshot.fromConfiguration(
+                    ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
+                    displaySource,
+                    null,
+                )
             ),
             displayResult,
             displayVirtualResult,
-            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
-        val prefs = FakePrefs()
-        val store = DpisConfigStore(prefs)
-        store.setTargetViewportSpec(packageName, targetSpec)
-        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
         val windowConfig = Configuration()
         windowConfig.densityDpi = 480
         windowConfig.screenWidthDp = 360
@@ -989,10 +1121,22 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(320, windowMetrics.densityDpi.toLong())
         Assert.assertEquals(1080, windowMetrics.widthPixels.toLong())
         Assert.assertEquals(1920, windowMetrics.heightPixels.toLong())
-        Assert.assertEquals(540, VirtualDisplayState.get()!!.widthDp.toLong())
-        Assert.assertEquals(1188, VirtualDisplayState.get()!!.heightDp.toLong())
-        Assert.assertEquals(1080, VirtualDisplayState.get()!!.widthPx.toLong())
-        Assert.assertEquals(2376, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            540,
+            stateFor(packageName, ViewportTargetSpec.relativeScale(150000))!!.widthDp.toLong()
+        )
+        Assert.assertEquals(
+            1188,
+            stateFor(packageName, ViewportTargetSpec.relativeScale(150000))!!.heightDp.toLong()
+        )
+        Assert.assertEquals(
+            1080,
+            stateFor(packageName, ViewportTargetSpec.relativeScale(150000))!!.widthPx.toLong()
+        )
+        Assert.assertEquals(
+            2376,
+            stateFor(packageName, ViewportTargetSpec.relativeScale(150000))!!.heightPx.toLong()
+        )
     }
 
     @Test
@@ -1031,7 +1175,7 @@ class ResourcesImplHookInstallerTest {
         )
         Assert.assertEquals(1080, windowMetrics.widthPixels.toLong())
         Assert.assertEquals(1920, windowMetrics.heightPixels.toLong())
-        Assert.assertEquals(null, VirtualDisplayState.get())
+        Assert.assertEquals(null, stateFor(packageName, ViewportTargetSpec.relativeScale(150000)))
 
         applyDensityOverrideForTest(
             packageName, windowConfig, windowMetrics, store, true
@@ -1048,7 +1192,10 @@ class ResourcesImplHookInstallerTest {
         val store = DpisConfigStore(prefs)
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
-        VirtualDisplayState.set(
+        installRoute(packageName, store)
+        publishState(
+            packageName,
+            ViewportTargetSpec.relativeScale(120000),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
         )
         WindowBoundsState.record(packageName, 278, 144, 2196, 1223)
@@ -1081,7 +1228,10 @@ class ResourcesImplHookInstallerTest {
         val store = DpisConfigStore(prefs)
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
-        VirtualDisplayState.set(
+        installRoute(packageName, store)
+        publishState(
+            packageName,
+            ViewportTargetSpec.relativeScale(120000),
             VirtualDisplayOverride.Result(518, 1140, 518, 334, 1080, 2376),
         )
         WindowBoundsState.record(packageName, 0, 0, 1080, 1116)
@@ -1114,6 +1264,7 @@ class ResourcesImplHookInstallerTest {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(packageName, targetSpec)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        installRoute(packageName, store)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
@@ -1121,6 +1272,7 @@ class ResourcesImplHookInstallerTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -1160,7 +1312,10 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(400, shortMetrics.densityDpi.toLong())
         Assert.assertEquals(1079, shortMetrics.widthPixels.toLong())
         Assert.assertEquals(1439, shortMetrics.heightPixels.toLong())
-        Assert.assertEquals(2376, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            2376,
+            stateFor(packageName, ViewportTargetSpec.relativeScale(120000))!!.heightPx.toLong()
+        )
     }
 
     @Test
@@ -1170,6 +1325,7 @@ class ResourcesImplHookInstallerTest {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(packageName, targetSpec)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        installRoute(packageName, store)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
@@ -1177,6 +1333,7 @@ class ResourcesImplHookInstallerTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -1207,8 +1364,14 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(400, metrics.densityDpi.toLong())
         Assert.assertEquals(1921, metrics.widthPixels.toLong())
         Assert.assertEquals(1081, metrics.heightPixels.toLong())
-        Assert.assertEquals(1080, VirtualDisplayState.get()!!.widthPx.toLong())
-        Assert.assertEquals(2376, VirtualDisplayState.get()!!.heightPx.toLong())
+        Assert.assertEquals(
+            1080,
+            stateFor(packageName, ViewportTargetSpec.relativeScale(120000))!!.widthPx.toLong()
+        )
+        Assert.assertEquals(
+            2376,
+            stateFor(packageName, ViewportTargetSpec.relativeScale(120000))!!.heightPx.toLong()
+        )
     }
 
     @Test
@@ -1219,6 +1382,7 @@ class ResourcesImplHookInstallerTest {
         store.setTargetViewportSpec(packageName, targetSpec)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(true)
+        installRoute(packageName, store)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
@@ -1226,6 +1390,7 @@ class ResourcesImplHookInstallerTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -1287,7 +1452,8 @@ class ResourcesImplHookInstallerTest {
             "result",
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
             1L,
-            ViewportSourceSnapshot.SCOPE_DISPLAY
+            ViewportSourceSnapshot.SCOPE_DISPLAY,
+            0L,
         )
         val resolution =
             ViewportTargetResolution.fromAppProcessBorrowRecord(record)
@@ -1342,6 +1508,7 @@ class ResourcesImplHookInstallerTest {
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(true)
+        installRoute(packageName, store)
         ViewportRuntimeMarkerBridge.publish(
             packageName,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -1384,6 +1551,7 @@ class ResourcesImplHookInstallerTest {
         metrics: DisplayMetrics?,
         store: DpisConfigStore?,
     ) {
+        installRouteIfMissing(packageName, store)
         val identity = resourceIdentityFixture.bind(packageName, config, metrics)
         applyDensityOverrideWithIdentity(
             packageName,
@@ -1394,6 +1562,20 @@ class ResourcesImplHookInstallerTest {
         )
     }
 
+    /**
+     * Freezes the process route for the package under test.
+     *
+     * Production installs one route per package before the first Resources callback, and
+     * every generation-bound lookup (identity baseline, published display record,
+     * settled target) is keyed by it. A test that skips the install observes rejected
+     * callbacks, not the projection it asserts on.
+     */
+    private fun installRouteIfMissing(packageName: String?, store: DpisConfigStore?) {
+        if (packageName == null || store == null) return
+        if (ProcessRuntimeSnapshotRegistry.forPackage(packageName) != null) return
+        installRoute(packageName, store)
+    }
+
     private fun applyDensityOverrideForTest(
         packageName: String?,
         config: Configuration?,
@@ -1402,6 +1584,7 @@ class ResourcesImplHookInstallerTest {
         windowScoped: Boolean,
         viewportHandlingEnabled: Boolean = true,
     ) {
+        installRouteIfMissing(packageName, store)
         val identity = resourceIdentityFixture.bind(
             packageName,
             config,

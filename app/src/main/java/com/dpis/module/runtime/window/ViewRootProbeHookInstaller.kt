@@ -1,14 +1,16 @@
 package com.dpis.module.runtime.window
 
+
 import android.annotation.SuppressLint
 import android.graphics.Rect
 import android.view.View
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.Hooker
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.state.VirtualDisplayState
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.Volatile

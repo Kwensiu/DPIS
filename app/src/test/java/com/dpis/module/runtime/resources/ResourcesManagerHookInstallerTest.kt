@@ -8,7 +8,6 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
-import com.dpis.module.resources.hooks.ResourcesManagerHooker
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.TargetViewportWidthResolver
@@ -21,7 +20,8 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,6 +35,46 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class ResourcesManagerHookerTest {
+    /**
+     * Installs the frozen route a real process has before its first Resources callback.
+     *
+     * WHY. Projection, publication and lookup are generation bound; a test that skips the
+     * install observes rejected callbacks instead of the behavior it asserts on.
+     */
+    private fun installRoute(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        requestedMode: String,
+        systemHooksEnabled: Boolean,
+        fontScalePercent: Int? = null,
+        fontMode: String? = null,
+    ) {
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            targetSpec,
+            requestedMode,
+            fontScalePercent,
+            fontMode,
+            viewportEnabled = true,
+            systemHooksEnabled = systemHooksEnabled,
+        )
+    }
+
+    private fun currentRouteGeneration(packageName: String): Long =
+        requireNotNull(ProcessRuntimeSnapshotRegistry.forPackage(packageName)) {
+            "install a process route for $packageName before publishing viewport state"
+        }.generation
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? {
+        // Display records are generation bound. With no installed route no record of this
+        // package can exist, so the honest answer is "no state" rather than generation 0.
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
+            ?: return null
+        return VirtualDisplayState.getForTarget(packageName, targetSpec, null, generation)
+    }
     @Before
     fun setUp() {
         ResourcesManagerHooker.resetHotPathSamplerForTest()
@@ -48,7 +88,7 @@ class ResourcesManagerHookerTest {
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         ProcessRuntimeSnapshotRegistry.clearForTest()
         WindowBoundsState.clearForTest()
         ResourcesFontScheduler.clearForTest()
@@ -177,13 +217,18 @@ class ResourcesManagerHookerTest {
     @Test
     fun emptyActivityConfigurationReceivesThePublishedViewport() {
         val packageName = "com.example.activity"
+        val spec = ViewportTargetSpec.absoluteDp(540)
+        // The activity seed only reads a published record when the frozen route is not an
+        // app-process projection candidate; an explicit SYSTEM route is that state.
+        installRoute(packageName, spec, ViewportApplyMode.SYSTEM, systemHooksEnabled = true)
         VirtualDisplayState.publish(
             packageName,
-            ViewportTargetSpec.absoluteDp(540),
+            spec,
             ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
             ViewportOverride.Result(540, 1188, 540, 320),
             VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         val activity = Configuration()
         val other = Configuration()
@@ -214,6 +259,9 @@ class ResourcesManagerHookerTest {
         val spec = ViewportTargetSpec.relativeScale(150000)
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(packageName, spec)
+        // SYSTEM route without a frozen system marker: the app process still seeds the empty
+        // activity configuration from the cross-process marker.
+        installRoute(packageName, spec, ViewportApplyMode.SYSTEM, systemHooksEnabled = true)
         ViewportRuntimeMarkerBridge.publish(
             packageName,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -226,7 +274,7 @@ class ResourcesManagerHookerTest {
                 RuntimeClock.crossProcessMarkerMillis(),
             ),
         )
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         val activity = Configuration()
 
         ResourcesManagerHooker.applyResourceOverrides(
@@ -271,6 +319,9 @@ class ResourcesManagerHookerTest {
         store.setTargetViewportSpec(packageName, targetSpec)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(true)
+        // AUTO with an app-published display record keeps the compat fallback open; the
+        // frozen route is what lets the callback resolve and re-derive the window height.
+        installRoute(packageName, targetSpec, ViewportApplyMode.AUTO, systemHooksEnabled = true)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
@@ -278,6 +329,7 @@ class ResourcesManagerHookerTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -310,8 +362,8 @@ class ResourcesManagerHookerTest {
         assertEquals(768, copied.screenHeightDp)
         assertEquals(432, copied.smallestScreenWidthDp)
         assertEquals(400, copied.densityDpi)
-        assertEquals(1080, VirtualDisplayState.get()!!.widthPx)
-        assertEquals(2376, VirtualDisplayState.get()!!.heightPx)
+        assertEquals(1080, stateFor(packageName, targetSpec)!!.widthPx)
+        assertEquals(2376, stateFor(packageName, targetSpec)!!.heightPx)
     }
 
     @Test
@@ -350,6 +402,9 @@ class ResourcesManagerHookerTest {
             .putString("viewport.$PACKAGE_NAME.mode", ViewportApplyMode.COMPAT)
             .commit()
         val store = DpisConfigStore(prefs)
+        // COMPAT route: the app process owns the projection, so the imported marker record
+        // belongs to a generation this callback can look up.
+        installRoute(PACKAGE_NAME, targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         val marker = ViewportRuntimeMarkerBridge.MarkerRecord(
             PACKAGE_NAME,
             targetSpec.fingerprint(),
@@ -367,6 +422,7 @@ class ResourcesManagerHookerTest {
             PACKAGE_NAME,
             targetSpec,
             ViewportRuntimeMarkerBridge.ParseResult.hit(marker, 0L),
+            currentRouteGeneration(PACKAGE_NAME),
         )
         val windowConfig = baseConfiguration(540, 960, 540, 320)
         val key = FakeResourcesKey()
@@ -393,7 +449,7 @@ class ResourcesManagerHookerTest {
     fun debugResourcesManagerKeyDisablePropertyIsPackageScoped() {
         val source = String(
             Files.readAllBytes(
-                Path.of("src/main/java/com/dpis/module/resources/hooks/ResourcesKeyOverrides.kt"),
+                Path.of("src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesKeyOverrides.kt"),
             ),
             StandardCharsets.UTF_8,
         )
@@ -413,6 +469,14 @@ class ResourcesManagerHookerTest {
         val prefs = FakePrefs()
         putCompatViewport(prefs, 411)
         val store = DpisConfigStore(prefs)
+        // A compat route is installed but manager projection is app-process owned, so the
+        // window configuration must stay untouched and nothing may be published.
+        installRoute(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(411),
+            ViewportApplyMode.COMPAT,
+            false
+        )
 
         ResourcesManagerHooker.applyResourceOverrides(
             config,
@@ -425,7 +489,7 @@ class ResourcesManagerHookerTest {
         assertEquals(970, config.screenHeightDp)
         assertEquals(411, config.smallestScreenWidthDp)
         assertEquals(420, config.densityDpi)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(411)))
     }
 
     @Test
@@ -434,6 +498,12 @@ class ResourcesManagerHookerTest {
         val prefs = FakePrefs()
         putCompatViewport(prefs, 360)
         val store = DpisConfigStore(prefs)
+        installRoute(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportApplyMode.COMPAT,
+            false
+        )
 
         ResourcesManagerHooker.applyResourceOverrides(
             config,
@@ -446,7 +516,7 @@ class ResourcesManagerHookerTest {
         assertEquals(736, config.screenHeightDp)
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(0, config.densityDpi)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(360)))
     }
 
     private class FakeResourcesManager(private val storedConfiguration: Configuration) {

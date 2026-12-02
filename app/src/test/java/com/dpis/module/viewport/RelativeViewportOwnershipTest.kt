@@ -5,6 +5,7 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -14,6 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RelativeViewportOwnershipTest {
+    private var routeGeneration = 0L
+
     @Test
     fun autoRelativeTargetRemainsAppOwnedUntilSystemResultIsPublished() {
         val store = DpisConfigStore(FakePrefs())
@@ -85,7 +88,10 @@ class RelativeViewportOwnershipTest {
     fun activeWindowKeepsItsOwnConfigurationInTheAppProcess() {
         val packageName = "com.example.target"
         val store = systemOwnedStore(packageName)
-        VirtualDisplayState.set(
+        val target = ViewportTargetSpec.relativeScale(120000)
+        publishDisplay(
+            packageName,
+            target,
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
         )
         WindowBoundsState.record(packageName, 0, 0, 1080, 1920)
@@ -202,6 +208,7 @@ class RelativeViewportOwnershipTest {
             ViewportOverride.Result(540, 1188, 540, 320),
             VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            routeGeneration,
         )
         assertFalse(
             RelativeViewportOwnership.configurationAlreadyCarriesTarget(
@@ -240,9 +247,15 @@ class RelativeViewportOwnershipTest {
         assertEquals(540, config.screenWidthDp)
         assertEquals(1188, config.screenHeightDp)
         assertEquals(320, config.densityDpi)
-        assertEquals(320, VirtualDisplayState.get()!!.densityDpi)
-        assertEquals(1080, VirtualDisplayState.get()!!.widthPx)
-        assertEquals(2376, VirtualDisplayState.get()!!.heightPx)
+        val current = VirtualDisplayState.getForTarget(
+            packageName,
+            store.getTargetViewportSpec(packageName),
+            null,
+            routeGeneration,
+        )
+        assertEquals(320, current!!.densityDpi)
+        assertEquals(1080, current.widthPx)
+        assertEquals(2376, current.heightPx)
         assertTrue(
             RelativeViewportOwnership.configurationAlreadyCarriesTarget(store, packageName, null, config),
         )
@@ -257,7 +270,15 @@ class RelativeViewportOwnershipTest {
 
         assertFalse(RelativeViewportOwnership.retainPublishedDisplay(store, packageName, config))
         assertEquals(480, config.densityDpi)
-        assertEquals(null, VirtualDisplayState.get())
+        assertEquals(
+            null,
+            VirtualDisplayState.getForTarget(
+                packageName,
+                store.getTargetViewportSpec(packageName),
+                null,
+                routeGeneration,
+            ),
+        )
     }
 
     @Test
@@ -281,7 +302,9 @@ class RelativeViewportOwnershipTest {
         val packageName = "com.example.target.display"
         val store = systemOwnedStore(packageName)
         val target = ViewportTargetSpec.relativeScale(120000)
-        VirtualDisplayState.set(
+        publishDisplay(
+            packageName,
+            target,
             VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2208),
         )
         ViewportRuntimeMarkerBridge.publish(
@@ -376,7 +399,11 @@ class RelativeViewportOwnershipTest {
     @Test
     fun compatModeDoesNotTreatSystemMetricsAsOwned() {
         val packageName = "com.example.target.metrics-compat"
-        val store = systemOwnedStore(packageName)
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        store.setSystemServerHooksEnabled(true)
+        installRoute(packageName, store, ViewportApplyMode.COMPAT)
         val target = ViewportTargetSpec.relativeScale(120000)
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -390,7 +417,6 @@ class RelativeViewportOwnershipTest {
                 RuntimeClock.crossProcessMarkerMillis(),
             ),
         )
-        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
 
         assertFalse(
             RelativeViewportOwnership.metricsCarryRelativeResult(
@@ -425,7 +451,9 @@ class RelativeViewportOwnershipTest {
         val packageName = "com.example.target"
         val store = systemOwnedStore(packageName)
         val target = ViewportTargetSpec.relativeScale(120000)
-        VirtualDisplayState.set(
+        publishDisplay(
+            packageName,
+            target,
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
         )
         ViewportRuntimeMarkerBridge.publish(
@@ -454,10 +482,65 @@ class RelativeViewportOwnershipTest {
 
     @After
     fun tearDown() {
-        VirtualDisplayState.set(null)
+        routeGeneration = 0L
+        VirtualDisplayState.resetForHotReload()
         WindowBoundsState.clearForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
         ProcessRuntimeSnapshotRegistry.clearForTest()
+    }
+
+    /**
+     * Freezes the route generation the ownership predicates key their lookups by.
+     *
+     * `RelativeViewportOwnership.relativeResult`, `retainPublishedDisplay` and
+     * `publishedMetricsDensityDpi` resolve the generation from the installed snapshot, so
+     * records published under a different generation are invisible to them.
+     */
+    private fun installRoute(
+        packageName: String,
+        store: DpisConfigStore,
+        requestedViewportMode: String = ViewportApplyMode.AUTO,
+    ) {
+        routeGeneration = requireNotNull(
+            ProcessRuntimeSnapshotRegistry.installLegacy(
+                packageName,
+                store.getTargetViewportSpec(packageName),
+                requestedViewportMode,
+                store.getTargetFontScalePercent(packageName),
+                store.getTargetFontApplyMode(packageName),
+                viewportEnabled = true,
+                systemHooksEnabled = store.isSystemServerHooksEnabled(),
+            ),
+        ).generation
+    }
+
+    private fun publishDisplay(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        result: VirtualDisplayOverride.Result,
+    ) {
+        val source = ViewportSourceSnapshot.systemDisplayInfo(
+            result.widthDp,
+            result.heightDp,
+            result.smallestWidthDp,
+            result.densityDpi,
+            result.widthPx,
+            result.heightPx,
+        )
+        VirtualDisplayState.publish(
+            packageName,
+            targetSpec,
+            source,
+            ViewportOverride.Result(
+                result.widthDp,
+                result.heightDp,
+                result.smallestWidthDp,
+                result.densityDpi,
+            ),
+            result,
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            routeGeneration,
+        )
     }
 
     private fun publishSystemServerResult(packageName: String) {
@@ -476,11 +559,19 @@ class RelativeViewportOwnershipTest {
         )
     }
 
+    /**
+     * A package configured for the AUTO system route, with that route already frozen.
+     *
+     * Every predicate under test resolves the generation and target spec from the process
+     * snapshot. A store alone leaves them with no route, so they answer "not owned" and
+     * the installed marker result is never compared.
+     */
     private fun systemOwnedStore(packageName: String): DpisConfigStore {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(true)
+        installRoute(packageName, store)
         return store
     }
 

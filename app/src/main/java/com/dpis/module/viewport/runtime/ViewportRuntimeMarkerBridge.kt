@@ -3,8 +3,8 @@ package com.dpis.module.viewport
 import android.os.Process
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import java.lang.reflect.Method
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -368,6 +368,14 @@ object ViewportRuntimeMarkerBridge {
             return false
         }
         val now = RuntimeClock.crossProcessMarkerMillis()
+        val existing = read(packageName, targetResolution.spec.fingerprint(), now)
+        if (existing.hit &&
+            existing.record != null &&
+            existing.record.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+            source.sourceSignature() == existing.record.resultSignature
+        ) {
+            return false
+        }
         val record = createRecord(
             packageName,
             targetResolution.spec,
@@ -377,7 +385,6 @@ object ViewportRuntimeMarkerBridge {
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
             now,
         ) ?: return false
-        val existing = read(packageName, targetResolution.spec.fingerprint(), now)
         return !(existing.hit && existing.record != null
                 // Different ResourcesImpl instances can report different source
                 // configurations while converging on the same shared result. The

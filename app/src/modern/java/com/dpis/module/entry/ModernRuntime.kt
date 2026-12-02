@@ -238,6 +238,10 @@ class ModernRuntime(private val backend: HookBackend) {
             }
             if (packageSupplements != null) {
                 val supplementsClassLoader = packageSupplements.classLoader.value as ClassLoader
+                supplements.bindQqManagerMetricsOwner(
+                    packageSupplements.packageName,
+                    supplementsClassLoader,
+                )
                 supplements.installChromiumViewportProbe(
                     packageSupplements.packageName,
                     supplementsClassLoader

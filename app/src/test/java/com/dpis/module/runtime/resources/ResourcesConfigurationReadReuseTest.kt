@@ -6,14 +6,14 @@ import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.resources.hooks.ResourcesReadHooker
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableConfig
 import com.dpis.module.viewport.ResourcesConfigurationReadReuse
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +32,17 @@ class ResourcesConfigurationReadReuseTest {
                 .putString("viewport.$PACKAGE_NAME.mode", ViewportApplyMode.COMPAT)
                 .commit()
         })
+        // The reuse cache and the resolver are generation bound: without a route
+        // snapshot the read returns before any projection is applied.
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(500),
+            ViewportApplyMode.COMPAT,
+            null,
+            FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )
         ResourcesConfigurationReadReuse.invalidate()
         RuntimeEvents.start(PACKAGE_NAME, request())
     }

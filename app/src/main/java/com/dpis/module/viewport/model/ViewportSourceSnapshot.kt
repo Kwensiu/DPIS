@@ -54,6 +54,20 @@ class ViewportSourceSnapshot private constructor(
              * disagreement let a window read resolve as a display target and
              * recompute its height from callback pixels.
              */
+            val scope =
+                when (ViewportConfigurationScope.resolveKind(config, null, actualWindowBounds)) {
+                    WindowScopeKind.DISPLAY -> SCOPE_DISPLAY
+                    WindowScopeKind.WINDOW -> SCOPE_WINDOW
+                    WindowScopeKind.UNKNOWN -> if (
+                        actualWindowBounds == null &&
+                        origin in setOf(ORIGIN_RESOURCES_IMPL, ORIGIN_RESOURCES_MANAGER) &&
+                        ViewportConfigurationScope.isValidDisplayConfiguration(config)
+                    ) {
+                        SCOPE_DISPLAY
+                    } else {
+                        SCOPE_UNKNOWN
+                    }
+                }
             return ViewportSourceSnapshot(
                 config.screenWidthDp,
                 config.screenHeightDp,
@@ -116,7 +130,10 @@ class ViewportSourceSnapshot private constructor(
             ORIGIN_RESOURCES_READ == origin
 
     fun canPublishFreshRelativeBaseline(): Boolean =
-        validForTargetResolution() && displayScoped() && ORIGIN_RESOURCES_READ != origin
+        validForTargetResolution() &&
+                trustedPixels &&
+                displayScoped() &&
+                ORIGIN_RESOURCES_READ != origin
 
     fun sourceSignature(): String = ViewportRuntimeMarkerBridge.configurationSignature(
         widthDp,

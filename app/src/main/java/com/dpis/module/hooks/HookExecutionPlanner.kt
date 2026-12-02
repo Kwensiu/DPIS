@@ -8,6 +8,7 @@ import com.dpis.module.runtime.font.DebugFontOverride
 import com.dpis.module.runtime.resources.ResourcesReadHookPolicy
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 
 object HookExecutionPlanner {
     @JvmStatic
@@ -55,11 +56,15 @@ object HookExecutionPlanner {
     ): HookExecutionPlan {
         val debug = debugOverride ?: DebugFontOverride.none()
         val systemHooksEnabled = policy?.systemServerHooksEnabled ?: true
+        val requestedViewportMode = ViewportApplyMode.normalize(viewportMode)
         val resolvedViewportMode = if (viewportConfigured) {
             EffectiveModeResolver.resolveViewportMode(viewportMode, systemHooksEnabled)
         } else ViewportApplyMode.OFF
         val viewportEnabledBase =
             shouldInstallViewportRoute(viewportConfigured, viewportMode, resolvedViewportMode)
+        val viewportCompatFallbackEnabled =
+            viewportEnabledBase && requestedViewportMode == ViewportApplyMode.AUTO &&
+                    resolvedViewportMode == ViewportApplyMode.SYSTEM
         val resolvedFontMode = resolveFontMode(policy, fontScaleActive, fontMode)
         val fontRouteEnabled = resolvedFontMode != FontMode.OFF
         val fieldRewriteEnabled = resolvedFontMode == FontMode.FIELD_REWRITE
@@ -104,7 +109,7 @@ object HookExecutionPlanner {
         }
         val domainPlan = HookDomainPlan(
             finalDomains, builtinDomains, override.unknownDomains,
-            hookDomainSource, automaticDomainPlan?.reason ?: "none",
+            hookDomainSource, automaticDomainPlan.reason ?: "none",
         )
         val fontDomainPlan = domainPlan.toFontDomainPlan()
         /**
@@ -141,12 +146,15 @@ object HookExecutionPlanner {
          * onto the main thread (208 of 208 stayed asynchronous with DPIS off) and made one
          * `TextView` construction cost 7.9 ms instead of 1.4 ms.
          *
-         * `compat` keeps the route because its projection is defined as an app-process
-         * read-time rewrite.
+         * `compat` normally keeps the route because its projection is defined as an app-process
+         * read-time rewrite. QQ is the measured exception: its asynchronous inflater pays this
+         * hook on the main thread, while its ResourcesImpl projection already owns the target.
+         * Re-enable the QQ route only if that ResourcesImpl ownership stops holding.
          */
         val resourcesReadViewport =
             !debug.flutterSettingsOnly && viewportEnabledBase &&
-                resolvedViewportMode == ViewportApplyMode.COMPAT
+                    (resolvedViewportMode == ViewportApplyMode.COMPAT || viewportCompatFallbackEnabled) &&
+                    !QqCompatReadRoutePolicy.suppressViewportRead(packageName, resolvedViewportMode)
         val readPolicy = ResourcesReadHookPolicy(
             resourcesReadViewport,
             !debug.flutterSettingsOnly && fieldRewriteEnabled && domainPlan.hasResourcesFont(),
@@ -203,6 +211,8 @@ object HookExecutionPlanner {
             domainPlan,
             reason,
             resolvedViewportMode,
+            requestedViewportMode,
+            viewportCompatFallbackEnabled,
             toFontApplyMode(resolvedFontMode),
             debug.forceFlutterSettings,
             debug.flutterSettingsOnly,

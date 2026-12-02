@@ -1,6 +1,8 @@
 package com.dpis.module.viewport
 
 import android.content.res.Configuration
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -8,10 +10,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class VirtualDisplayReuseTest {
+    private var routeGeneration = 0L
+
     @After
     fun tearDown() {
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         WindowBoundsState.clearForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
+        routeGeneration = 0L
     }
 
     @Test
@@ -32,7 +38,7 @@ class VirtualDisplayReuseTest {
     @Test
     fun windowScopedCallbackCannotReuseDisplayBaseline() {
         val cached = cachedDisplay()
-        VirtualDisplayState.set(cached)
+        publishDisplay(cached)
 
         assertNull(
             VirtualDisplayReuse.forMetrics(
@@ -48,7 +54,7 @@ class VirtualDisplayReuseTest {
     @Test
     fun activeWindowCannotReuseDisplayBaseline() {
         val cached = cachedDisplay()
-        VirtualDisplayState.set(cached)
+        publishDisplay(cached)
         WindowBoundsState.record(PACKAGE_NAME, 0, 0, 1080, 1920)
 
         assertNull(
@@ -64,7 +70,7 @@ class VirtualDisplayReuseTest {
 
     @Test
     fun differentTargetWidthCannotReuseCachedDisplay() {
-        VirtualDisplayState.set(cachedDisplay())
+        publishDisplay(cachedDisplay())
         val config = displayConfiguration().apply {
             smallestScreenWidthDp = 600
         }
@@ -82,9 +88,7 @@ class VirtualDisplayReuseTest {
 
     @Test
     fun cachedDisplayDoesNotReplaceConfigurationMatchedShortWindow() {
-        VirtualDisplayState.set(
-            VirtualDisplayOverride.Result(720, 1584, 720, 240, 1080, 2376),
-        )
+        publishDisplay(VirtualDisplayOverride.Result(720, 1584, 720, 240, 1080, 2376))
         val config = Configuration().apply {
             screenWidthDp = 720
             screenHeightDp = 1584
@@ -105,9 +109,7 @@ class VirtualDisplayReuseTest {
 
     @Test
     fun cachedDisplayDoesNotReplaceConfigurationMatchedWindowHeight() {
-        VirtualDisplayState.set(
-            VirtualDisplayOverride.Result(720, 1584, 720, 240, 1080, 2376),
-        )
+        publishDisplay(VirtualDisplayOverride.Result(720, 1584, 720, 240, 1080, 2376))
         val config = Configuration().apply {
             screenWidthDp = 720
             screenHeightDp = 1584
@@ -125,11 +127,10 @@ class VirtualDisplayReuseTest {
             ),
         )
     }
-
     @Test
     fun matchingDisplayConfigurationCanReuseCachedDisplay() {
         val cached = VirtualDisplayOverride.Result(720, 1584, 720, 240, 1080, 2376)
-        VirtualDisplayState.set(cached)
+        publishDisplay(cached)
         val config = Configuration().apply {
             screenWidthDp = 720
             screenHeightDp = 1584
@@ -140,13 +141,66 @@ class VirtualDisplayReuseTest {
         assertEquals(
             cached,
             VirtualDisplayReuse.forMetrics(
-                "com.max.xiaoheihe",
+                PACKAGE_NAME,
                 config,
                 false,
                 1080,
                 2376,
             ),
         )
+    }
+
+    private fun publishDisplay(
+        result: VirtualDisplayOverride.Result,
+        packageName: String = PACKAGE_NAME,
+    ) {
+        val targetSpec = ViewportTargetSpec.absoluteDp(result.smallestWidthDp)
+        installRoute(targetSpec, packageName)
+        val source = ViewportSourceSnapshot.systemDisplayInfo(
+            result.widthDp,
+            result.heightDp,
+            result.smallestWidthDp,
+            result.densityDpi,
+            result.widthPx,
+            result.heightPx,
+        )
+        VirtualDisplayState.publish(
+            packageName,
+            targetSpec,
+            source,
+            ViewportOverride.Result(
+                result.widthDp,
+                result.heightDp,
+                result.smallestWidthDp,
+                result.densityDpi,
+            ),
+            result,
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            routeGeneration,
+        )
+    }
+
+    /**
+     * Freezes the route [VirtualDisplayReuse] reads before it looks any record up.
+     *
+     * The reuse query resolves its target spec and generation from the installed process
+     * snapshot, so a record published under another generation can never be found.
+     */
+    private fun installRoute(
+        targetSpec: ViewportTargetSpec,
+        routePackageName: String = PACKAGE_NAME,
+    ) {
+        routeGeneration = requireNotNull(
+            ProcessRuntimeSnapshotRegistry.installLegacy(
+                routePackageName,
+                targetSpec,
+                ViewportApplyMode.SYSTEM,
+                null,
+                null,
+                viewportEnabled = true,
+                systemHooksEnabled = true,
+            ),
+        ).generation
     }
 
     private fun cachedDisplay() =

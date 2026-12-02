@@ -1,26 +1,30 @@
-package com.dpis.module.runtime.display
+package com.dpis.module.viewport.platform.display
 
 import android.graphics.Point
 import android.graphics.Rect
 import android.util.DisplayMetrics
 import android.view.Display
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.dpis.module.runtime.legacy.XposedHookLog.debug
 import com.dpis.module.runtime.legacy.XposedHookLog.error
 import com.dpis.module.runtime.window.WindowFrameOverride
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.state.VirtualDisplayState
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal class DisplayHooks(private val registration: Xposed82HookRegistration) {
+    private var targetPackageName: String? = null
+
     companion object {
         private val DISPLAY_INSTALLED = AtomicBoolean(false)
         private val WINDOW_METRICS_INSTALLED = AtomicBoolean(false)
     }
 
     fun installDisplayHooks(packageName: String?, store: DpisConfigStore?) {
+        targetPackageName = packageName
         DisplayHookInstaller.setTargetPackageNameForLegacy(packageName)
         DisplayHookInstaller.setTargetStoreForLegacy(store)
         if (!DISPLAY_INSTALLED.compareAndSet(
@@ -140,7 +144,16 @@ internal class DisplayHooks(private val registration: Xposed82HookRegistration) 
                     if (result !is Rect || !WindowFrameOverride.isEnabled()) {
                         return@after
                     }
-                    val override: VirtualDisplayOverride.Result? = VirtualDisplayState.get()
+                    val packageName = targetPackageName ?: return@after
+                    val snapshot =
+                        ProcessRuntimeSnapshotRegistry.forPackage(packageName) ?: return@after
+                    val override: VirtualDisplayOverride.Result? =
+                        VirtualDisplayState.findDisplayRecordForTarget(
+                            packageName,
+                            snapshot.viewport.targetSpec,
+                            true,
+                            snapshot.generation,
+                        )?.virtualDisplayResult
                     if (override == null) {
                         return@after
                     }

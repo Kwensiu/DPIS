@@ -2,7 +2,9 @@ package com.dpis.module.viewport
 
 import android.content.res.Configuration
 import android.graphics.Rect
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -13,8 +15,9 @@ class WindowBoundsStateTest {
     @After
     fun tearDown() {
         WindowBoundsState.clearForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         ResourcesMetricsReadReuse.clearForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     @Test
@@ -263,13 +266,12 @@ class WindowBoundsStateTest {
                     WindowBoundsState.PhysicalBounds(1080, 1920),
         )
     }
-
     @Test
     fun interleavedFullscreenObservationDoesNotDropActiveWindow() {
         publishDisplay(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
         WindowBoundsState.record("package", 0, 0, 1080, 2376)
         WindowBoundsState.record("package", 759, 144, 1839, 2064)
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
 
         WindowBoundsState.record("package", 0, 0, 1080, 2376)
 
@@ -335,10 +337,11 @@ class WindowBoundsStateTest {
 
         assertFalse(WindowBoundsState.hasActiveWindow("package"))
     }
-
     @Test
     fun originAlignedSplitDoesNotClearTheDisplay() {
-        publishDisplay(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
+        val routeGeneration = publishDisplay(
+            VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
+        )
 
         assertFalse(
             WindowBoundsState.recordAndShouldInvalidateDisplay(
@@ -348,13 +351,19 @@ class WindowBoundsStateTest {
             ),
         )
 
-        assertTrue(VirtualDisplayState.get() != null)
+        assertTrue(
+            VirtualDisplayState.getForTarget(
+                "package",
+                ViewportTargetSpec.absoluteDp(432),
+                null,
+                routeGeneration,
+            ) != null,
+        )
         assertTrue(
             WindowBoundsState.currentWindowBounds("package") ==
                     WindowBoundsState.PhysicalBounds(1080, 1116),
         )
     }
-
     @Test
     fun largerOriginRectBecomesTheDisplayAfterStoredWindowPixels() {
         publishDisplay(VirtualDisplayOverride.Result(432, 324, 432, 533, 1920, 1440))
@@ -368,7 +377,7 @@ class WindowBoundsStateTest {
         )
         assertFalse(WindowBoundsState.hasActiveWindow("package"))
 
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         WindowBoundsState.record("package", 759, 144, 1839, 2064)
         WindowBoundsState.record("package", 0, 0, 1080, 2376)
         WindowBoundsState.record("package", 0, 0, 1080, 2376)
@@ -386,7 +395,9 @@ class WindowBoundsStateTest {
         assertFalse(WindowBoundsState.hasActiveWindow("package"))
     }
 
-    private fun publishDisplay(result: VirtualDisplayOverride.Result) {
+    private fun publishDisplay(result: VirtualDisplayOverride.Result): Long {
+        val targetSpec = ViewportTargetSpec.absoluteDp(result.smallestWidthDp)
+        val routeGeneration = installRoute(targetSpec)
         val source = ViewportSourceSnapshot.systemDisplayInfo(
             result.widthDp,
             result.heightDp,
@@ -397,7 +408,7 @@ class WindowBoundsStateTest {
         )
         VirtualDisplayState.publish(
             "package",
-            ViewportTargetSpec.absoluteDp(result.smallestWidthDp),
+            targetSpec,
             source,
             ViewportOverride.Result(
                 result.widthDp,
@@ -407,7 +418,9 @@ class WindowBoundsStateTest {
             ),
             result,
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            routeGeneration,
         )
+        return routeGeneration
     }
 
     private fun rememberFullscreenMetrics(scope: Any) {
@@ -424,6 +437,7 @@ class WindowBoundsStateTest {
 
     private fun publishSystemServerDisplay() {
         val target = ViewportTargetSpec.absoluteDp(299)
+        val routeGeneration = installRoute(target, ViewportApplyMode.SYSTEM, true)
         val source = ViewportSourceSnapshot.systemDisplayInfo(
             432,
             950,
@@ -441,8 +455,24 @@ class WindowBoundsStateTest {
             result,
             display,
             ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            routeGeneration,
         )
     }
+
+    private fun installRoute(
+        targetSpec: ViewportTargetSpec,
+        mode: String = ViewportApplyMode.COMPAT,
+        systemHooksEnabled: Boolean = false,
+    ): Long =
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            "package",
+            targetSpec,
+            mode,
+            null,
+            null,
+            true,
+            systemHooksEnabled,
+        )!!.generation
 
     private fun configuration(widthDp: Int, heightDp: Int, densityDpi: Int) =
         Configuration().apply {

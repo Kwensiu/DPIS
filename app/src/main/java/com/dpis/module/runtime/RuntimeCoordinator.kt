@@ -88,6 +88,13 @@ class RuntimeCoordinator {
 
     fun handle(event: RuntimeLifecycleEvent): RuntimeDispatch = synchronized(lock) {
         if (event.processName.isNotBlank()) state = state.copy(processName = event.processName)
+        if (event.host == RuntimeHost.APP_PROCESS &&
+            (event.phase == RuntimePhase.MODULE_LOADED ||
+                    event.phase == RuntimePhase.PACKAGE_LOADED ||
+                    event.phase == RuntimePhase.PACKAGE_READY)
+        ) {
+            invalidateAppProcessContextIfTransitioned(event)
+        }
         when (event.phase) {
             RuntimePhase.MODULE_LOADED -> {
                 state = state.copy(moduleLoadedObserved = true)

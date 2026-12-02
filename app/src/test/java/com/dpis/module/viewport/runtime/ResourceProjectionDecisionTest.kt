@@ -2,15 +2,14 @@ package com.dpis.module.viewport.runtime
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
-import com.dpis.module.resources.model.ConfigurationDensityPolicy
-import com.dpis.module.resources.model.MetricsDensityPolicy
-import com.dpis.module.resources.model.MetricsPixelPolicy
-import com.dpis.module.resources.model.ResourceProjectionDecision
-import com.dpis.module.resources.model.ResourceProjectionScope
-import com.dpis.module.resources.model.ResourceProjectionTarget
-import com.dpis.module.resources.model.ResourceSourceBaseline
-import com.dpis.module.resources.projection.ResourceProjectionApplier
-import com.dpis.module.resources.state.ResourceProjectionRegistry
+import com.dpis.module.viewport.model.ConfigurationDensityPolicy
+import com.dpis.module.viewport.model.MetricsDensityPolicy
+import com.dpis.module.viewport.model.MetricsPixelPolicy
+import com.dpis.module.viewport.model.ResourceProjectionDecision
+import com.dpis.module.viewport.model.ResourceProjectionScope
+import com.dpis.module.viewport.model.ResourceProjectionTarget
+import com.dpis.module.viewport.model.ResourceSourceBaseline
+import com.dpis.module.viewport.state.ResourceProjectionRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,6 +109,44 @@ class ResourceProjectionDecisionTest {
     }
 
     @Test
+    fun metricsAlreadyMatchSkipsStableDisplayProjectionButRejectsPixelMismatch() {
+        val decision = ResourceProjectionDecision(
+            generation = 1L,
+            scope = ResourceProjectionScope.DISPLAY,
+            source = null,
+            target = ResourceProjectionTarget(396, 810, 396, 436, 1080, 2208),
+            configurationDensityPolicy = ConfigurationDensityPolicy.SOURCE,
+            metricsDensityPolicy = MetricsDensityPolicy.TARGET,
+            metricsPixelPolicy = MetricsPixelPolicy.DISPLAY,
+            writable = true,
+            reason = "bound_identity",
+        )
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density * 1.1f
+            widthPixels = 1080
+            heightPixels = 2208
+        }
+
+        assertTrue(
+            ResourceProjectionApplier.metricsAlreadyMatch(
+                decision,
+                metrics,
+                fontScale = 1.1f
+            )
+        )
+        metrics.heightPixels = 1920
+        assertFalse(
+            ResourceProjectionApplier.metricsAlreadyMatch(
+                decision,
+                metrics,
+                fontScale = 1.1f
+            )
+        )
+    }
+
+    @Test
     fun repeatedBindingKeepsOriginalSourceWhenScopeBecomesKnown() {
         val identity = Any()
         val packageName = "com.example.app"
@@ -200,6 +237,34 @@ class ResourceProjectionDecisionTest {
         assertFalse(staleWindow.accepted)
         assertEquals(1L, firstDisplay.episode)
         assertEquals(1L, secondWindow.episode)
+    }
+
+    @Test
+    fun missingIdentityDoesNotFabricateAnEpisode() {
+        val transition = ResourceProjectionRegistry.observeScope(
+            null,
+            "com.example.app",
+            9L,
+            ResourceProjectionScope.DISPLAY,
+            confirmed = true,
+        )
+
+        assertFalse(transition.accepted)
+        assertNull(transition.episode)
+    }
+
+    @Test
+    fun unknownScopeDoesNotExposeAnUninitializedEpisode() {
+        val transition = ResourceProjectionRegistry.observeScope(
+            Any(),
+            "com.example.app",
+            9L,
+            ResourceProjectionScope.UNKNOWN,
+            confirmed = false,
+        )
+
+        assertFalse(transition.accepted)
+        assertNull(transition.episode)
     }
 
     @Test

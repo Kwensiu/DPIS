@@ -4,9 +4,6 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.resources.hooks.ResourcesManagerHooker
-import com.dpis.module.resources.hooks.ResourcesReadHooker
-import com.dpis.module.runtime.display.DisplayHookInstaller
 import com.dpis.module.runtime.font.ActivityThreadFontHookInstaller
 import com.dpis.module.runtime.font.ComposeFontRuntimeDiagnosticsInstaller
 import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller
@@ -16,12 +13,16 @@ import com.dpis.module.runtime.font.WebViewFontHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.probe.DebugPackageOverride
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller
-import com.dpis.module.runtime.resources.ResourcesProbeHookInstaller
 import com.dpis.module.runtime.window.ViewRootProbeHookInstaller
 import com.dpis.module.runtime.window.WindowManagerProbeHookInstaller
 import com.dpis.module.runtime.window.WindowMetricsHookInstaller
 import com.dpis.module.runtime.window.WindowSessionProbeHookInstaller
+import com.dpis.module.viewport.platform.display.DisplayHookInstaller
+import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
+import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 
 object HookPlanRunner {
     private const val PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE =
@@ -42,6 +43,7 @@ object HookPlanRunner {
         policy: HookRuntimePolicy?,
         plan: HookExecutionPlan,
         apiCapabilities: HookCapabilities,
+        classLoader: ClassLoader? = null,
     ) {
         if (ComposeFontRuntimeDiagnosticsInstaller.shouldInstall(plan)) {
             ComposeFontRuntimeDiagnosticsInstaller.install(
@@ -177,8 +179,18 @@ object HookPlanRunner {
              */
             DisplayHookInstaller.installCompatDensityHooks(xposed, packageName, store, policy)
         }
-        if (plan.resourcesProbeEnabled) {
-            ResourcesProbeHookInstaller.install(xposed, packageName, store, policy)
+        val qqMetricsOwnerIsolationEnabled =
+            shouldInstallQqManagerMetricsIsolation(packageName, plan)
+        if (plan.resourcesProbeEnabled || qqMetricsOwnerIsolationEnabled) {
+            ResourcesProbeHookInstaller.install(
+                xposed,
+                packageName,
+                store,
+                policy,
+                classLoader,
+                probeHooksEnabled = plan.resourcesProbeEnabled,
+                qqManagerMetricsIsolationEnabled = qqMetricsOwnerIsolationEnabled,
+            )
         }
         if (plan.viewportProbeEnabled) {
             WindowManagerProbeHookInstaller.install(xposed, packageName)
@@ -241,7 +253,8 @@ object HookPlanRunner {
     )
 
     private fun shouldInstallCompatDisplayDensityHooks(plan: HookExecutionPlan?): Boolean =
-        plan != null && plan.viewportEnabled && plan.resolvedViewportMode == "compat"
+        plan != null && plan.viewportEnabled &&
+                (plan.resolvedViewportMode == "compat" || plan.viewportCompatFallbackEnabled)
 
     private fun isViewportDisplaySupplementDisabled(packageName: String?): Boolean =
         isDebugPropertyPackageMatch(PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE, packageName)

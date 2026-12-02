@@ -28,9 +28,15 @@ data class ViewportRouteDecision(
     val targetSpec: ViewportTargetSpec,
     val owner: RuntimeOwner,
     val fallbackAllowed: Boolean,
+    val requestedMode: String = mode,
+    val autoFallbackAllowed: Boolean = false,
 ) {
     val mayProbeSystemServerOwnership: Boolean
         get() = mode == ViewportApplyMode.SYSTEM && targetSpec.isRelativeScale
+
+    val appProcessProjectionCandidate: Boolean
+        get() = (owner == RuntimeOwner.APP_PROCESS && mode == ViewportApplyMode.COMPAT) ||
+                (owner == RuntimeOwner.UNRESOLVED && autoFallbackAllowed)
 }
 
 data class FontRouteDecision(
@@ -76,6 +82,8 @@ object ProcessRuntimeSnapshotRegistry {
                 plan.resolvedViewportMode,
                 targetSpec,
                 systemViewportOwned,
+                plan.requestedViewportMode,
+                plan.viewportCompatFallbackEnabled,
             ),
             font = fontDecision(
                 plan.resolvedFontMode,
@@ -105,13 +113,22 @@ object ProcessRuntimeSnapshotRegistry {
             ViewportApplyMode.OFF
         }
         val fontMode = FontApplyMode.normalize(requestedFontMode)
+        // The system-hooks preference flag is not ownership evidence. Legacy has no
+        // published system marker at install time, so a SYSTEM result stays unresolved and
+        // only an AUTO request may keep the app-process fallback open.
+        val systemViewportOwned = false
+        val autoFallbackRequested =
+            normalizedRequestedMode == ViewportApplyMode.AUTO &&
+                    viewportMode == ViewportApplyMode.SYSTEM
         val snapshot = ProcessRuntimeSnapshot(
             packageName = packageName,
             generation = nextGeneration.incrementAndGet(),
             viewport = viewportDecision(
                 viewportMode,
                 targetSpec,
-                viewportMode == ViewportApplyMode.SYSTEM,
+                systemViewportOwned,
+                normalizedRequestedMode,
+                autoFallbackRequested,
             ),
             font = fontDecision(
                 fontMode,
@@ -182,17 +199,47 @@ object ProcessRuntimeSnapshotRegistry {
         mode: String,
         targetSpec: ViewportTargetSpec,
         systemViewportOwned: Boolean,
+        requestedMode: String = mode,
+        autoFallbackAllowed: Boolean = false,
     ): ViewportRouteDecision {
         val normalized = ViewportApplyMode.normalize(mode)
         return when {
             normalized == ViewportApplyMode.OFF || !targetSpec.isEnabled ->
-                ViewportRouteDecision(normalized, targetSpec, RuntimeOwner.NONE, false)
+                ViewportRouteDecision(
+                    normalized,
+                    targetSpec,
+                    RuntimeOwner.NONE,
+                    false,
+                    requestedMode
+                )
             normalized == ViewportApplyMode.COMPAT ->
-                ViewportRouteDecision(normalized, targetSpec, RuntimeOwner.APP_PROCESS, false)
+                ViewportRouteDecision(
+                    normalized,
+                    targetSpec,
+                    RuntimeOwner.APP_PROCESS,
+                    false,
+                    requestedMode
+                )
             systemViewportOwned ->
-                ViewportRouteDecision(normalized, targetSpec, RuntimeOwner.SYSTEM_SERVER, false)
-            else ->
-                ViewportRouteDecision(normalized, targetSpec, RuntimeOwner.UNRESOLVED, true)
+                ViewportRouteDecision(
+                    normalized,
+                    targetSpec,
+                    RuntimeOwner.SYSTEM_SERVER,
+                    false,
+                    requestedMode
+                )
+
+            else -> {
+                // Only an unresolved AUTO route keeps the app-process fallback open.
+                // An explicit SYSTEM request must wait for proven system ownership.
+                val autoRequested =
+                    ViewportApplyMode.normalize(requestedMode) == ViewportApplyMode.AUTO
+                val unresolvedAutoFallback = autoRequested && autoFallbackAllowed
+                ViewportRouteDecision(
+                    normalized, targetSpec, RuntimeOwner.UNRESOLVED,
+                    unresolvedAutoFallback, requestedMode, unresolvedAutoFallback,
+                )
+            }
         }
     }
 

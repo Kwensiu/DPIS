@@ -1,9 +1,5 @@
 package com.dpis.module.runtime.resources
 
-import com.dpis.module.resources.hooks.ResourcesReadHooker
-
-import com.dpis.module.resources.fallback.ResourcesReadFallback
-
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
@@ -12,6 +8,7 @@ import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
@@ -20,7 +17,6 @@ import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableConfig
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableMetrics
 import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -30,7 +26,10 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,11 +52,12 @@ class ResourcesReadMetricsReuseTest {
         ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         WindowBoundsState.clearForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     @Test
@@ -432,8 +432,24 @@ class ResourcesReadMetricsReuseTest {
             it.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
             it.setSystemServerHooksEnabled(true)
         }
-        VirtualDisplayState.set(
+        // SYSTEM route: display publication and marker import are generation bound.
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            target,
+            ViewportApplyMode.SYSTEM,
+            null,
+            FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = true,
+        )!!.generation
+        VirtualDisplayState.publish(
+            packageName,
+            target,
+            ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+            ViewportOverride.Result(299, 658, 299, 578),
             VirtualDisplayOverride.Result(299, 658, 299, 578, 1080, 2377),
+            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            generation,
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -466,8 +482,25 @@ class ResourcesReadMetricsReuseTest {
             it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(360))
             it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
         }
-        VirtualDisplayState.set(
+        // Display records are generation bound: publish against this route's generation so
+        // the settled read can consume them.
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportApplyMode.COMPAT,
+            null,
+            FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )!!.generation
+        VirtualDisplayState.publish(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportSourceSnapshot.systemDisplayInfo(360, 736, 360, 320, 720, 1472),
+            ViewportOverride.Result(360, 736, 360, 320),
             VirtualDisplayOverride.Result(360, 736, 360, 320, 720, 1472),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            generation,
         )
 
         ResourcesReadFallback.apply(
@@ -479,8 +512,14 @@ class ResourcesReadMetricsReuseTest {
             resources, metrics, config, PACKAGE_NAME, false, store, true, false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
-        VirtualDisplayState.set(
+        VirtualDisplayState.publish(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportSourceSnapshot.systemDisplayInfo(360, 736, 360, 280, 630, 1288),
+            ViewportOverride.Result(360, 736, 360, 280),
             VirtualDisplayOverride.Result(360, 736, 360, 280, 630, 1288),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            generation,
         )
         ResourcesReadFallback.apply(
             resources, metrics, config, PACKAGE_NAME, false, store, true, false,
