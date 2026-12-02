@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Capture DPIS diagnostics while the user manually reproduces a QQ issue.
+"""Capture DPIS diagnostics while reproducing a QQ issue.
 
-By default the script stops QQ first. Use --nokill to attach capture to an
-already-running session without force-stopping QQ.
+By default the script stops QQ and resolves its launcher activity before capture.
+Use --nokill to attach to an already-running session without restarting QQ.
 """
 from __future__ import annotations
 
@@ -16,10 +16,32 @@ from datetime import datetime
 from pathlib import Path
 
 QQ = "com.tencent.mobileqq"
+def resolve_qq_launcher(device: str) -> str | None:
+    raw = adb(
+        device,
+        "shell",
+        "cmd",
+        "package",
+        "resolve-activity",
+        "--brief",
+        "-a",
+        "android.intent.action.MAIN",
+        "-c",
+        "android.intent.category.LAUNCHER",
+        QQ,
+        check=False,
+    ).decode(errors="replace")
+    for line in reversed(raw.splitlines()):
+        component = line.strip()
+        if component and "/" in component:
+            return component
+    return None
+
 DIAGNOSTIC_DIR = "/data/local/tmp/dpis-feedback-diagnostic"
 MARKER_FILE = f"{DIAGNOSTIC_DIR}/active-session"
 SESSION_PROPERTY = "debug.dpis.diag.session"
 EVENT_SUFFIX = "-runtime-events.jsonl"
+QQ_LAUNCH_WAIT_SECONDS = 15
 REMOTE_TRACE = "/data/local/tmp/dpis-manual-qq.pftrace"
 REMOTE_CONFIG = "/data/local/tmp/dpis-manual-qq.cfg"
 
@@ -92,9 +114,19 @@ def process_state(device: str) -> dict[str, list[str]]:
     return state
 
 
+def wait_for_qq(device: str, timeout_seconds: int = QQ_LAUNCH_WAIT_SECONDS) -> dict[str, list[str]]:
+    deadline = time.monotonic() + timeout_seconds
+    state = process_state(device)
+    while not state[QQ] and time.monotonic() < deadline:
+        time.sleep(0.5)
+        state = process_state(device)
+    return state
+
+
 def write_snapshot(device: str, output: Path, label: str) -> None:
+    (output / f"{label}-date").write_bytes(adb(device, "shell", "date", check=False))
+    (output / f"{label}.png").write_bytes(adb(device, "exec-out", "screencap", "-p"))
     commands = {
-        "date": ("shell", "date"),
         "activity.txt": ("shell", "dumpsys", "activity", "top"),
         "activities.txt": ("shell", "dumpsys", "activity", "activities"),
         "recents.txt": ("shell", "dumpsys", "activity", "recents"),
@@ -118,7 +150,6 @@ def write_snapshot(device: str, output: Path, label: str) -> None:
     (output / f"{label}-qq-window.txt").write_bytes(
         b"\n".join(line for line in window.splitlines() if package_marker in line)
     )
-    (output / f"{label}.png").write_bytes(adb(device, "exec-out", "screencap", "-p"))
     ui = adb(device, "exec-out", "uiautomator", "dump", "/dev/tty", check=False)
     (output / f"{label}-ui.xml").write_bytes(ui)
 
@@ -185,16 +216,7 @@ def main() -> int:
         raise SystemExit(f"output directory is not empty: {output}")
     output.mkdir(parents=True, exist_ok=True)
     session_id = str(uuid.uuid4())
-    writable_events = root(
-        args.device,
-        f"find {shlex.quote(DIAGNOSTIC_DIR)} -type f -name '*runtime-events.jsonl' -perm -o+w | head -1",
-        check=False,
-    ).decode(errors="replace").strip()
-    if not writable_events:
-        raise RuntimeError(
-            "no writable runtime-events.jsonl exists under the DPIS diagnostic directory"
-        )
-    event_path = writable_events
+    event_path = f"{DIAGNOSTIC_DIR}/{session_id}{EVENT_SUFFIX}"
     kernel_events = available_kernel_events(args.device)
     metadata = {
         "device": args.device,
@@ -208,8 +230,8 @@ def main() -> int:
         "manualWorkload": "user-controlled QQ share -> fullscreen -> interaction",
         "diagnosticProtocol": "DPIS RuntimeTransport marker/property",
         "processLifecycle": "poll pidof for main, MSF, and mini3; snapshot on PID changes",
-        "snapshotArtifacts": "activity, activities, recents, processes, exit-info, window and display dumps",
-        "logcat": "stream all buffers from capture start through cleanup",
+        "snapshotArtifacts": "date and screenshot first; then activity, recents, window/display, process and UI dumps",
+        "logcat": "stream all buffers from current tail through cleanup",
         "perfettoProfile": "scheduler/thread-state, gfx/input, frame timeline, process lifecycle; 128MiB discard",
         "kernelTraceEvents": kernel_events,
     }
@@ -219,14 +241,19 @@ def main() -> int:
 
     setup = (
         f"mkdir -p {shlex.quote(DIAGNOSTIC_DIR)} && "
-        f": > {shlex.quote(event_path)} && "
+        # Some device builds allow the marker/property but deny app-process
+        # writes under /data/local/tmp. Keep the session alive so LSPosed and
+        # full logcat still provide direct callback evidence in that case.
+        f"(: > {shlex.quote(event_path)} && chmod 666 {shlex.quote(event_path)}) || true; "
+        f"(printf '%s\\n' {shlex.quote(event_path)} > {shlex.quote(MARKER_FILE)}) || true; "
         f"setprop {shlex.quote(SESSION_PROPERTY)} {shlex.quote(session_id)} && "
         f"printf %s {shlex.quote(perfetto_config_text)} > {shlex.quote(REMOTE_CONFIG)} && "
         f"rm -f {shlex.quote(REMOTE_TRACE)}"
     )
     cleanup = (
         f": > {shlex.quote(event_path)}; "
-        f"setprop {shlex.quote(SESSION_PROPERTY)} ''; "
+        f"if [ \"$(cat {shlex.quote(MARKER_FILE)} 2>/dev/null)\" = {shlex.quote(event_path)} ]; then rm -f {shlex.quote(MARKER_FILE)}; fi; "
+        f"if [ \"$(getprop {shlex.quote(SESSION_PROPERTY)} 2>/dev/null)\" = {shlex.quote(session_id)} ]; then setprop {shlex.quote(SESSION_PROPERTY)} ''; fi; "
         f"rm -f {shlex.quote(REMOTE_CONFIG)} {shlex.quote(REMOTE_TRACE)}"
     )
 
@@ -236,7 +263,7 @@ def main() -> int:
         markers_path = output / "session-markers.jsonl"
         logcat_file = (output / "logcat.txt").open("wb")
         logcat = subprocess.Popen(
-            ["adb", "-s", args.device, "logcat", "-b", "all", "-v", "threadtime"],
+            ["adb", "-s", args.device, "logcat", "-T", "1", "-b", "all", "-v", "threadtime"],
             stdout=logcat_file,
             stderr=subprocess.STDOUT,
         )
@@ -257,6 +284,41 @@ def main() -> int:
                 mark("force_stop_skipped")
             root(args.device, setup)
             mark("capture_ready")
+            if not args.nokill:
+                mark("qq_launch_start")
+                launcher = resolve_qq_launcher(args.device)
+                if launcher is None:
+                    mark("qq_launcher_unavailable")
+                    print(
+                        "Warning: Android did not resolve a QQ MAIN/LAUNCHER activity; "
+                        "capture continues without auto-launch.",
+                        flush=True,
+                    )
+                else:
+                    mark("qq_launcher_resolved:" + launcher)
+                    adb(
+                        args.device,
+                        "shell",
+                        "am",
+                        "start",
+                        "-n",
+                        launcher,
+                    )
+                    mark("qq_launch_end")
+                    launch_state = wait_for_qq(args.device)
+                    if launch_state[QQ]:
+                        mark("qq_launch_ready")
+                        print(
+                            f"QQ started automatically; main PID(s): {' '.join(launch_state[QQ])}",
+                            flush=True,
+                        )
+                    else:
+                        mark("qq_launch_timeout")
+                        print(
+                            "Warning: QQ launcher returned, but no main PID appeared within "
+                            f"{QQ_LAUNCH_WAIT_SECONDS}s.",
+                            flush=True,
+                        )
         trace = subprocess.Popen(
             [
                 "adb", "-s", args.device, "shell", "su", "-c",
@@ -275,7 +337,7 @@ def main() -> int:
             instruction = (
                 "Reproduce the share/fullscreen problem now."
                 if args.nokill
-                else "Start QQ and reproduce the share/fullscreen problem now."
+                else "QQ has been started automatically; reproduce the share/fullscreen problem now."
             )
             print(instruction, flush=True)
             print(f"output={output}", flush=True)
