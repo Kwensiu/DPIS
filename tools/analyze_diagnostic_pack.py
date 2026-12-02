@@ -108,17 +108,9 @@ def kv_map(message: str) -> dict[str, str]:
     return {match.group(1): match.group(2).strip() for match in KV.finditer(message)}
 
 
-def timeline_lines(pack: Pack) -> list[str]:
-    diagnostic = pack.files.get("diagnostic.txt", "")
-    body = section(diagnostic, "[runtime-timeline]\n", "[runtime-self-test]")
-    if not body.strip():
-        body = section(diagnostic, "[runtime-timeline]\n", "[raw-log]")
-    lines = [line for line in body.splitlines() if line.strip()]
-    if lines:
-        return lines
-    tsv = pack.files.get("timeline.tsv", "")
+def timeline_tsv_lines(pack: Pack) -> list[str]:
     parsed: list[str] = []
-    for row in tsv.splitlines()[1:]:
+    for row in pack.files.get("timeline.tsv", "").splitlines()[1:]:
         cols = row.split("\t")
         if len(cols) < 9:
             continue
@@ -128,6 +120,15 @@ def timeline_lines(pack: Pack) -> list[str]:
             f"package={cols[7]} message={cols[8]}"
         )
     return parsed
+
+
+def timeline_lines(pack: Pack) -> list[str]:
+    diagnostic = pack.files.get("diagnostic.txt", "")
+    body = section(diagnostic, "[runtime-timeline]\n", "[runtime-self-test]")
+    if not body.strip():
+        body = section(diagnostic, "[runtime-timeline]\n", "[raw-log]")
+    lines = [line for line in body.splitlines() if line.strip()]
+    return lines or timeline_tsv_lines(pack)
 
 
 def _log_window(raw_lsposed: str) -> tuple[datetime, datetime] | None:
@@ -828,13 +829,28 @@ def report(pack: Pack, factor_fallback: float) -> str:
         print("none", file=out)
     last_counts: dict[str, dict[str, int]] = {}
     primary_process = ""
-    primary_applied = -1
+    primary_score = (-1, -1, -1, -1, -1, "")
     for process, (time, msg) in aggregates.items():
         print(f"{time} {process}", file=out)
         counts = parse_route_counts(msg)
         applied_total = sum(route.get("applied", 0) for route in counts.values())
-        if applied_total > primary_applied:
-            primary_applied = applied_total
+        calls_total = sum(route.get("calls", 0) for route in counts.values())
+        skipped_total = sum(route.get("skipped", 0) for route in counts.values())
+        is_target_process = int(bool(target_package) and process == target_package)
+        is_known_process = int(process not in {"", "unknown"})
+        # When every route has applied=0, process identity, calls, skipped
+        # counts, and timestamp still identify the most informative aggregate.
+        # Prefer the target package over auxiliary processes and unknown labels.
+        score = (
+            applied_total,
+            is_target_process,
+            is_known_process,
+            calls_total,
+            skipped_total,
+            time,
+        )
+        if score > primary_score:
+            primary_score = score
             primary_process = process
             last_counts = counts
         for part in msg.split(";"):
@@ -924,6 +940,71 @@ def report(pack: Pack, factor_fallback: float) -> str:
     return out.getvalue()
 
 
+def viewport_report(pack: Pack) -> str:
+    """Print only viewport counters, quirk states, and config/metrics pairs."""
+    lines = timeline_lines(pack)
+    if not last_aggregates(lines):
+        lines = lines + timeline_tsv_lines(pack)
+    output = io.StringIO()
+    aggregates = last_aggregates(lines)
+
+    print("== viewport read_assert / display_density ==", file=output)
+    for process, (_, message) in sorted(aggregates.items()):
+        counter_match = re.search(r"(?:^|[;,\s])counters=([^\s]+)", message)
+        counter_text = counter_match.group(1) if counter_match else ""
+        counter_map: dict[str, int] = {}
+        for item in counter_text.split("|"):
+            key, separator, value = item.rpartition(":")
+            if not separator:
+                continue
+            try:
+                counter_map[key] = int(value)
+            except ValueError:
+                continue
+        read_assert = {
+            key: value
+            for key, value in counter_map.items()
+            if key.startswith("viewport.read_assert/from=")
+        }
+        display_density = {
+            key: value
+            for key, value in counter_map.items()
+            if key.startswith("viewport.display_density/from=")
+        }
+        if not read_assert and not display_density:
+            continue
+        print(f"process={process}", file=output)
+        print("  read_assert: " + ("; ".join(f"{key}={value}" for key, value in sorted(read_assert.items())) or "none"), file=output)
+        print("  display_density: " + ("; ".join(f"{key}={value}" for key, value in sorted(display_density.items())) or "none"), file=output)
+
+    print("\n== quirk states ==", file=output)
+    quirk_events = []
+    for line in lines:
+        if token(line, "routeName") != "qq_metrics_base_width":
+            continue
+        status = token(line, "stage") or token(line, "status") or "unknown"
+        quirk_events.append((line[:18], status, message_of(line)))
+    if not quirk_events:
+        print("none", file=output)
+    else:
+        for timestamp, status, details in quirk_events:
+            print(f"{timestamp} status={status} {details}", file=output)
+
+    print("\n== config / metrics pairs ==", file=output)
+    pairs: collections.Counter[str] = collections.Counter()
+    for line in lines:
+        config = re.search(r"(?:^|[\s,])config=([^,\s]+)", line)
+        metrics = re.search(r"(?:^|[\s,])metrics=([^,\s]+)", line)
+        if config and metrics:
+            pairs[f"config={config.group(1)} metrics={metrics.group(1)}"] += 1
+    if not pairs:
+        print("none", file=output)
+    else:
+        for pair, count in sorted(pairs.items()):
+            print(f"{pair} count={count}", file=output)
+    return output.getvalue()
+
+
 def self_check() -> int:
     synthetic = Pack(
         "self-check",
@@ -1002,6 +1083,32 @@ def self_check() -> int:
     if "count: 0" not in near_text:
         sys.stderr.write("epsilon near-miss was treated as second-order\n" + near_text)
         return 1
+    zero_applied = Pack(
+        "zero-applied-primary",
+        {
+            "diagnostic.txt": "\n".join(
+                [
+                    "[manifest]",
+                    "package: com.tencent.mm",
+                    "[runtime-timeline]",
+                    "11-15 06:13:20.100 source=runtime-hotpath category=performance "
+                    "route=runtime stage=aggregate package=com.tencent.mm "
+                    "message=process=unknown,pid=1;"
+                    "route=resources_read_display_metrics_override,calls=1,applied=0,skipped=1",
+                    "11-15 06:13:21.100 source=runtime-hotpath category=performance "
+                    "route=runtime stage=aggregate package=com.tencent.mm "
+                    "message=process=com.tencent.mm,pid=2;"
+                    "route=resources_read_display_metrics_override,calls=3,applied=0,skipped=3",
+                ]
+            )
+            + "\n",
+            "module-effects.tsv": "",
+        },
+    )
+    zero_text = report(zero_applied, 0.94)
+    if "primary process: com.tencent.mm" not in zero_text:
+        sys.stderr.write("zero-applied aggregate selected an invalid primary\n" + zero_text)
+        return 1
     sys.stdout.write("self-check ok\n")
     return 0
 
@@ -1030,13 +1137,18 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="also write the machine-readable summary JSON to this path",
     )
+    parser.add_argument(
+        "--section",
+        choices=("viewport",),
+        help="print only one focused diagnostic section",
+    )
     args = parser.parse_args(argv)
     if args.self_check:
         return self_check()
     if args.path is None:
         parser.error("path is required unless --self-check is set")
     pack = load_pack(args.path)
-    text = report(pack, args.factor)
+    text = viewport_report(pack) if args.section == "viewport" else report(pack, args.factor)
     sys.stdout.write(text)
     if args.summary_json:
         Path(args.summary_json).write_text(
