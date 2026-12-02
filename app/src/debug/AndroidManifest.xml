@@ -23,6 +23,13 @@
                 <action android:name="com.dpis.module.action.AUTOMATION_DIAGNOSTIC_STOP" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".diagnostics.DiagnosticViewportConfigReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.dpis.module.action.AUTOMATION_VIEWPORT_CONFIG" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".DebugConfigActivity"
             android:excludeFromRecents="true"
