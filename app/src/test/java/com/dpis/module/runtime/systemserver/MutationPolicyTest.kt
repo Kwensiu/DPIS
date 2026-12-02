@@ -4,14 +4,6 @@ import android.content.res.Configuration
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
-import com.dpis.module.runtime.systemserver.diagnostics.HookLog
-import com.dpis.module.runtime.systemserver.diagnostics.HookLogGate
-import com.dpis.module.runtime.systemserver.diagnostics.HotPathInspector
-import com.dpis.module.runtime.systemserver.mutation.FontScale
-import com.dpis.module.runtime.systemserver.mutation.MutationField
-import com.dpis.module.runtime.systemserver.mutation.RelayoutWindow
-import com.dpis.module.runtime.systemserver.selection.ConfigSelection
-import com.dpis.module.runtime.systemserver.viewport.RelativeViewport
 import com.dpis.module.runtime.webapk.WebApkCarrierResolver
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.ViewportApplyMode
@@ -29,10 +21,14 @@ import org.junit.Test
 class MutationPolicyTest {
     @Test
     fun mutationPhasesAndFieldsFollowEntryPolicy() {
-        assertTrue(MutationPolicy.shouldApplyPreProceedMutations("config-dispatch"))
+        // config-dispatch writes after proceed(): the Configuration object it
+        // mutates is the same instance the framework compares for change
+        // detection, so a pre-proceed write makes every dispatch look changed
+        // and re-triggers the starting window on each warm start.
+        assertFalse(MutationPolicy.shouldApplyPreProceedMutations("config-dispatch"))
+        assertTrue(MutationPolicy.shouldApplyPostProceedMutations("config-dispatch"))
         assertTrue(MutationPolicy.shouldApplyPreProceedMutations("activity-start"))
         assertFalse(MutationPolicy.shouldApplyPreProceedMutations("display-policy-layout"))
-        assertFalse(MutationPolicy.shouldApplyPostProceedMutations("config-dispatch"))
         assertTrue(MutationPolicy.shouldApplyPostProceedMutations("activity-start"))
         assertTrue(MutationPolicy.shouldApplyPostProceedMutations("display-content-config"))
         val viewportEntries = listOf(
@@ -245,6 +241,13 @@ class MutationPolicyTest {
             densityDpi = 480
         }
         assertTrue(RelativeViewport.canReuseCompleteMarkerResult(portrait, marker))
+        assertFalse(
+            RelativeViewport.canReuseCompleteMarkerResult(
+                portrait,
+                marker,
+                ViewportSourceSnapshot.SCOPE_WINDOW,
+            )
+        )
         assertFalse(RelativeViewport.canReuseCompleteMarkerResult(landscape, marker))
     }
 

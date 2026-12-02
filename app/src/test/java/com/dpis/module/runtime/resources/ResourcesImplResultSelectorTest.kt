@@ -1,6 +1,7 @@
 package com.dpis.module.runtime.resources
 
 import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplResultSelector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -9,14 +10,14 @@ class ResourcesImplResultSelectorTest {
     @Test
     fun windowObservationWinsOverPublishedDisplayCandidates() {
         val window = result(360, 640, 360, 480)
-        val published = result(540, 1188, 540, 320)
+        val published = result(360, 640, 360, 480)
         var fallbackCalled = false
 
         val selection = ResourcesImplResultSelector.select(
             windowLikeBorrow = window,
             appProcessWindowMetrics = null,
             publishedRecord = published,
-            trustedDisplay = result(540, 1188, 540, 320),
+            trustedDisplay = result(360, 640, 360, 480),
         ) {
             fallbackCalled = true
             result(1, 1, 1, 1)
@@ -33,8 +34,8 @@ class ResourcesImplResultSelectorTest {
     @Test
     fun selectorUsesCandidatesInOwnershipPrecedenceOrder() {
         val appProcess = result(400, 700, 400, 400)
-        val published = result(540, 1188, 540, 320)
-        val trusted = result(500, 1000, 500, 400)
+        val published = result(400, 700, 400, 400)
+        val trusted = result(400, 700, 400, 400)
 
         val selection = ResourcesImplResultSelector.select(
             windowLikeBorrow = null,
@@ -51,7 +52,7 @@ class ResourcesImplResultSelectorTest {
     }
 
     @Test
-    fun publishedRecordWinsOverTrustedDisplayFallback() {
+    fun conflictingPublishedAndTrustedCandidatesFailClosed() {
         val published = result(540, 1188, 540, 320)
         val trusted = result(500, 1000, 500, 400)
 
@@ -62,11 +63,8 @@ class ResourcesImplResultSelectorTest {
             trustedDisplay = trusted,
         ) { error("fallback must not run") }
 
-        assertSame(published, selection.result)
-        assertEquals(
-            ResourcesImplResultSelector.Source.PUBLISHED_RECORD,
-            selection.source,
-        )
+        assertEquals(null, selection.result)
+        assertEquals(ResourcesImplResultSelector.Source.CONFLICT, selection.source)
     }
 
     @Test
@@ -82,6 +80,22 @@ class ResourcesImplResultSelectorTest {
 
         assertSame(derived, selection.result)
         assertEquals(ResourcesImplResultSelector.Source.DERIVED, selection.source)
+    }
+
+    @Test
+    fun identicalCandidatesAreAcceptedUsingStablePrecedence() {
+        val published = result(540, 1188, 540, 320)
+        val trusted = result(540, 1188, 540, 320)
+
+        val selection = ResourcesImplResultSelector.select(
+            windowLikeBorrow = null,
+            appProcessWindowMetrics = null,
+            publishedRecord = published,
+            trustedDisplay = trusted,
+        ) { error("fallback must not run") }
+
+        assertSame(published, selection.result)
+        assertEquals(ResourcesImplResultSelector.Source.PUBLISHED_RECORD, selection.source)
     }
 
     private fun result(

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.dpis.module.R
 import com.dpis.module.applist.presentation.rememberInstalledAppIcon
+import com.dpis.module.diagnostics.DiagnosticPhase
 import com.dpis.module.ui.dialog.DialogColumn
 import com.dpis.module.ui.dialog.DialogTitle
 import com.dpis.module.ui.dialog.ModalDialog
@@ -171,15 +172,15 @@ class FeedbackDiagnosticPreparationPresentation(
     }
 
     fun markRecording() {
-        state = state.copy(phase = Phase.RECORDING)
+        state = state.copy(phase = DiagnosticPhase.CAPTURING)
     }
 
     fun markStartFailed() {
-        state = state.copy(phase = Phase.PREPARING)
+        state = state.copy(phase = DiagnosticPhase.PREPARING)
     }
 
     fun markPackaging() {
-        state = state.copy(phase = Phase.PACKAGING)
+        state = state.copy(phase = DiagnosticPhase.PACKAGING)
     }
 
     fun showReady(
@@ -189,7 +190,7 @@ class FeedbackDiagnosticPreparationPresentation(
         outputEntries: List<OutputEntry>,
     ) {
         state = state.copy(
-            phase = Phase.READY,
+            phase = DiagnosticPhase.READY,
             packageFileName = fileName,
             packagePath = packagePath,
             packageMetadata = metadata,
@@ -199,7 +200,7 @@ class FeedbackDiagnosticPreparationPresentation(
 
     fun resetForRestart() {
         state = state.copy(
-            phase = Phase.PREPARING,
+            phase = DiagnosticPhase.PREPARING,
             packageFileName = "",
             packagePath = "",
             packageMetadata = "",
@@ -208,7 +209,7 @@ class FeedbackDiagnosticPreparationPresentation(
     }
 
     fun showPackagingFailed() {
-        state = state.copy(phase = Phase.PACKAGING_FAILED)
+        state = state.copy(phase = DiagnosticPhase.FAILED)
     }
 
     data class State(
@@ -222,7 +223,7 @@ class FeedbackDiagnosticPreparationPresentation(
         val lsposedAvailabilityCode: Int,
         val lsposedExplanation: String,
         val startEnabled: Boolean,
-        val phase: Phase = Phase.PREPARING,
+        val phase: DiagnosticPhase = DiagnosticPhase.PREPARING,
         val packageFileName: String = "",
         val packagePath: String = "",
         val packageMetadata: String = "",
@@ -237,13 +238,6 @@ class FeedbackDiagnosticPreparationPresentation(
         val metadata: String,
     )
 
-    enum class Phase {
-        PREPARING,
-        RECORDING,
-        PACKAGING,
-        READY,
-        PACKAGING_FAILED,
-    }
 }
 
 @Composable
@@ -261,7 +255,7 @@ fun FeedbackDiagnosticPreparationContent(
             onBack = presentation::back,
             bottomBar = {
                 when (state.phase) {
-                    FeedbackDiagnosticPreparationPresentation.Phase.PREPARING -> DiagnosticPrimaryActionButton(
+                    DiagnosticPhase.PREPARING -> DiagnosticPrimaryActionButton(
                         onClick = presentation::start,
                         enabled = state.startEnabled,
                         modifier = Modifier
@@ -270,7 +264,7 @@ fun FeedbackDiagnosticPreparationContent(
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         text = stringResource(R.string.feedback_diagnostic_save_and_start_button),
                     )
-                    FeedbackDiagnosticPreparationPresentation.Phase.READY -> {
+                    DiagnosticPhase.READY -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -766,12 +760,14 @@ private fun DiagnosticPhaseSection(
 ) {
     DiagnosticSection(R.string.feedback_diagnostic_status_section) {
         when (state.phase) {
-            FeedbackDiagnosticPreparationPresentation.Phase.PREPARING -> {
+            DiagnosticPhase.PREPARING,
+            DiagnosticPhase.IDLE,
+            DiagnosticPhase.CANCELLED -> {
                 // Keep the final-result card footprint present from first entry. Only this slot
                 // changes state; the introduction and preparation controls never disappear.
                 DiagnosticResultPlaceholder()
             }
-            FeedbackDiagnosticPreparationPresentation.Phase.RECORDING -> {
+            DiagnosticPhase.CAPTURING -> {
                 SegmentedListItem(
                     onClick = {},
                     shapes = dpisSegmentedShapes(0, 1),
@@ -779,7 +775,8 @@ private fun DiagnosticPhaseSection(
                     content = { Text(stringResource(R.string.feedback_diagnostic_recording_title)) },
                 )
             }
-            FeedbackDiagnosticPreparationPresentation.Phase.PACKAGING -> {
+            DiagnosticPhase.FINISHING,
+            DiagnosticPhase.PACKAGING -> {
                 SegmentedListItem(
                     onClick = {},
                     shapes = dpisSegmentedShapes(0, 1),
@@ -791,7 +788,7 @@ private fun DiagnosticPhaseSection(
                     },
                 )
             }
-            FeedbackDiagnosticPreparationPresentation.Phase.PACKAGING_FAILED -> {
+            DiagnosticPhase.FAILED -> {
                 DiagnosticStatusRow(
                     R.drawable.ic_bug_report_24,
                     R.string.feedback_diagnostic_save_failed,
@@ -800,7 +797,7 @@ private fun DiagnosticPhaseSection(
                     1,
                 )
             }
-            FeedbackDiagnosticPreparationPresentation.Phase.READY -> {
+            DiagnosticPhase.READY -> {
                 DiagnosticOutputDetails(state, presentation)
             }
         }

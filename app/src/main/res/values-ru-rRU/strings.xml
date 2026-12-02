@@ -70,7 +70,7 @@
     <string name="mode_help_viewport_types_title">Режимы настройки интерфейса</string>
     <string name="mode_help_font_features_title">Особенности шрифта</string>
     <string name="help_tutorial_font_hooks_title">Пользовательские хуки шрифтов</string>
-    <string name="help_tutorial_font_hooks_badge">10 маршрутов</string>
+    <string name="help_tutorial_font_hooks_badge">%1$d маршрутов</string>
     <string name="help_tutorial_font_hooks_summary">Выберите точки записи масштабирования шрифта для каждого приложения, чтобы обрабатывать пути поиска шрифтов, специфичные для фреймворка.</string>
     <string name="help_tutorial_font_hook_resources_title">Шрифт ресурсов</string>
     <string name="help_tutorial_font_hook_resources_desc">Перезаписывает базовую линию масштабирования шрифта, считываемую из ресурсов приложения.</string>
@@ -233,7 +233,7 @@
     <string name="dialog_hook_chain_tab_font">Шрифт</string>
     <string name="dialog_viewport_apply_strategy_title">Стратегия применения шкалы интерфейса</string>
     <string name="dialog_viewport_apply_auto">Авто</string>
-    <string name="dialog_viewport_apply_auto_subtitle">Использовать системный маршрут, если он доступен</string>
+    <string name="dialog_viewport_apply_auto_subtitle">Системный маршрут, если доступен, иначе совместимый</string>
     <string name="dialog_viewport_apply_system">Система</string>
     <string name="dialog_viewport_apply_system_subtitle">Использовать только маршрут системного сервера</string>
     <string name="dialog_viewport_apply_compat">Совместимый</string>
@@ -269,12 +269,12 @@
     <string name="dialog_process_action_stop">стоп</string>
     <string name="dialog_dpis_enabled_status">Включено</string>
     <string name="dialog_dpis_disabled_status">Отключено</string>
-    <string name="startup_disclaimer_title">Предупреждение о рисках и отказ от ответственности</string>
+
     <string name="startup_disclaimer_message">Этот модуль работает в среде Root/LSPosed и может вызвать нестабильность системы, потерю данных, циклическую перезагрузку или блокировку учетной записи.\n\nПожалуйста, сделайте резервную копию своих данных. Вы принимаете на себя все риски, связанные с использованием этого модуля.\n\nРазработчик не несет ответственности за любой ущерб или потери, вызванные этим модулем.</string>
-    <string name="startup_disclaimer_checkbox_text">Я ознакомился с условиями и согласен с ними</string>
     <string name="startup_disclaimer_accept_button">Согласен, продолжить</string>
-    <string name="startup_disclaimer_save_failed">Не удалось сохранить согласие.</string>
+
     <string name="dialog_cancel_button">Закрыть</string>
+
     <string name="dialog_close_button">Закрыть</string>
     <string name="filter_sheet_title">Фильтр списка</string>
     <string name="app_filter_type">Тип приложения</string>
@@ -293,7 +293,7 @@
     <string name="app_filter_sort_updated">Обновлено</string>
     <string name="app_filter_sort_installed">Установлено</string>
     <string name="app_filter_reverse">Нисходящий</string>
-    <string name="app_filter_title">Сортировка списка</string>
+    <string name="app_filter_title">Фильтры</string>
     <string name="filter_show_system_apps">Показать системные приложения</string>
     <string name="quick_template_targets_filter_type">Тип приложения</string>
     <string name="quick_template_targets_filter_sort">Сортировать по</string>

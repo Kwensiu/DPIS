@@ -1,8 +1,8 @@
 package com.dpis.module
 
+import com.dpis.module.runtime.hooks.HookBackend
 import android.content.pm.ApplicationInfo
 import com.dpis.module.wechat.WechatDpiRouteCoordinator
-import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 
 /**
@@ -12,20 +12,20 @@ import io.github.libxposed.api.XposedModuleInterface
  */
 object ModernAppSpecificRouteInstaller {
     @JvmStatic
-    fun handleModuleLoaded(xposed: XposedModule?, processName: String?) {
+    fun handleModuleLoaded(xposed: HookBackend?, processName: String?) {
         WechatDpiRouteCoordinator.handleModuleLoaded(xposed, processName)
     }
 
     @JvmStatic
     fun handlePackageReady(
-        xposed: XposedModule?,
+        xposed: HookBackend?,
         param: XposedModuleInterface.PackageReadyParam?,
         processName: String?,
-    ): Boolean = WechatDpiRouteCoordinator.handlePackageReady(xposed, param, processName)
+    ) = WechatDpiRouteCoordinator.handlePackageReady(xposed, param, processName)
 
     @JvmStatic
     fun handlePackageReadyReplay(
-        xposed: XposedModule?,
+        xposed: HookBackend?,
         packageName: String?,
         classLoader: ClassLoader?,
         applicationInfo: ApplicationInfo?,
@@ -40,7 +40,4 @@ object ModernAppSpecificRouteInstaller {
         )
     }
 
-    @JvmStatic
-    fun shouldSuppressModuleLoadedGenericHooks(packageName: String?, processName: String?): Boolean =
-        WechatDpiRouteCoordinator.shouldSuppressModuleLoadedGenericHooks(packageName, processName)
 }

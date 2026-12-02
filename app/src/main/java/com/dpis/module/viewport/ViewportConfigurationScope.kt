@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.window.GenericWindowScopeDetector
+import com.dpis.module.viewport.window.WindowScopeKind
 import com.dpis.module.viewport.window.WindowScopeResolver
 import kotlin.math.abs
 import kotlin.math.max
@@ -20,11 +21,23 @@ object ViewportConfigurationScope {
     }
 
     @JvmStatic
-    fun isWindowScoped(config: Configuration?): Boolean = WindowScopeResolver.isWindowScoped(config)
+    fun resolveKind(config: Configuration?, taskInfo: Any? = null): WindowScopeKind =
+        WindowScopeResolver.resolve(config, taskInfo).kind
 
     @JvmStatic
-    fun isWindowScoped(config: Configuration?, taskInfo: Any?): Boolean =
-        WindowScopeResolver.isWindowScoped(config, taskInfo)
+    fun resolveKind(
+        config: Configuration?,
+        taskInfo: Any?,
+        actualWindowBounds: Rect?,
+    ): WindowScopeKind = WindowScopeResolver.resolve(config, taskInfo, actualWindowBounds).kind
+
+    @JvmStatic
+    fun isWindowScoped(config: Configuration?, taskInfo: Any? = null): Boolean =
+        resolveKind(config, taskInfo) == WindowScopeKind.WINDOW
+
+    @JvmStatic
+    fun isWindowScoped(config: Configuration?, taskInfo: Any?, actualWindowBounds: Rect?): Boolean =
+        resolveKind(config, taskInfo, actualWindowBounds) == WindowScopeKind.WINDOW
 
     /**
      * A freeform window can keep the display's smallest width while its other

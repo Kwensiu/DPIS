@@ -1,7 +1,11 @@
 package com.dpis.module.viewport
 
+import android.os.Process
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.probe.RuntimeClock
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import java.lang.reflect.Method
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
@@ -10,29 +14,49 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 object ViewportRuntimeMarkerBridge {
+    private val SYSTEM_PROPERTY_GET_METHOD: Method? by lazy {
+        runCatching {
+            Class.forName("android.os.SystemProperties")
+                .getDeclaredMethod("get", String::class.java, String::class.java)
+        }.getOrNull()
+    }
+    private val SYSTEM_PROPERTY_SET_METHOD: Method? by lazy {
+        runCatching {
+            Class.forName("android.os.SystemProperties")
+                .getDeclaredMethod("set", String::class.java, String::class.java)
+        }.getOrNull()
+    }
     // Android system property values are capped at 91 bytes including the
     // terminating NUL in native storage, so keep encoded marker payloads within
     // this conservative Java string length.
     const val MAX_SYSTEM_PROPERTY_VALUE_LENGTH: Int = 91
 
     private const val PROPERTY_PREFIX = "debug.dpis.vprtm."
-    private const val VALUE_VERSION = "v2"
-    private const val LEGACY_VALUE_VERSION = "v1"
+    private const val VALUE_VERSION = "v3"
+    private const val PREVIOUS_VALUE_VERSION = "v2"
     private const val HASH_HEX_LENGTH = 8
     private const val MAX_AGE_MILLIS = 30000L
     private const val PROVENANCE_APP_PROCESS = "a"
     private const val PROVENANCE_SYSTEM_SERVER = "s"
     private val PROCESS_LOCAL_MARKERS: MutableMap<String?, String?> =
         ConcurrentHashMap<String?, String?>()
+    private val PARSED_MARKERS = ConcurrentHashMap<MarkerCacheKey, CachedMarker>()
+
+    @JvmStatic
+    fun clearForHotReload() {
+        PROCESS_LOCAL_MARKERS.clear()
+        PARSED_MARKERS.clear()
+    }
 
     @JvmStatic
     fun clearForTest() {
         PROCESS_LOCAL_MARKERS.clear()
+        PARSED_MARKERS.clear()
     }
 
     @JvmStatic
-    fun propertyNameForPackage(packageName: String?): String {
-        return PROPERTY_PREFIX + String.format(
+    fun propertyNameForPackage(packageName: String?, userId: Int = currentUserId()): String {
+        return PROPERTY_PREFIX + userId + "." + String.format(
             Locale.US,
             "%08x",
             safeString(packageName).hashCode()
@@ -78,7 +102,8 @@ object ViewportRuntimeMarkerBridge {
             resultSmallestWidthDp,
             resultDensityDpi,
             normalizeProvenance(provenance),
-            max(0L, elapsedRealtimeMillis)
+            max(0L, elapsedRealtimeMillis),
+            ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
     }
 
@@ -112,7 +137,8 @@ object ViewportRuntimeMarkerBridge {
             result.smallestWidthDp,
             result.densityDpi,
             normalizeProvenance(provenance),
-            max(0L, elapsedRealtimeMillis)
+            max(0L, elapsedRealtimeMillis),
+            source.scope,
         )
     }
 
@@ -128,6 +154,7 @@ object ViewportRuntimeMarkerBridge {
                 + "|" + toBase36(record.effectiveSmallestWidthDp)
                 + "|" + record.resultSignature
                 + "|" + encodeResult(record)
+                + "|" + encodeScope(record.scope)
                 + "|" + record.provenance
                 + "|" + toBase36(record.elapsedRealtimeMillis))
     }
@@ -166,12 +193,14 @@ object ViewportRuntimeMarkerBridge {
         if (normalized.length > MAX_SYSTEM_PROPERTY_VALUE_LENGTH) {
             return ParseResult.miss("too-long")
         }
-        val parts: Array<String?> = normalized.split("\\|".toRegex()).toTypedArray()
-        val legacy = LEGACY_VALUE_VERSION == parts[0]
+        val parts = normalized.split('|')
+        val legacy = "v1" == parts[0]
+        val previous = PREVIOUS_VALUE_VERSION == parts[0]
         val current = VALUE_VERSION == parts[0]
-        if ((!legacy && !current)
+        if ((!legacy && !previous && !current)
             || (legacy && parts.size != 8)
-            || (current && parts.size != 9)
+            || (previous && parts.size != 9)
+            || (current && parts.size != 10)
         ) {
             return ParseResult.miss("malformed")
         }
@@ -182,12 +211,21 @@ object ViewportRuntimeMarkerBridge {
         if (expectedTargetFingerprint != null && !expectedTargetFingerprint.isBlank() && (expectedTargetFingerprint != parts[2])) {
             return ParseResult.miss("target-mismatch")
         }
-        val effectiveSmallestWidthDp = parseBase36Int(parts[4]!!)
+        val effectiveSmallestWidthDp = parseBase36Int(parts[4])
         if (effectiveSmallestWidthDp == null || effectiveSmallestWidthDp <= 0) {
             return ParseResult.miss("malformed")
         }
-        val provenanceIndex = if (legacy) 6 else 7
-        val elapsedIndex = if (legacy) 7 else 8
+        val provenanceIndex = when {
+            legacy -> 6
+            previous -> 7
+            else -> 8
+        }
+        val elapsedIndex = when {
+            legacy -> 7
+            previous -> 8
+            else -> 9
+        }
+        val scope = if (current) decodeScope(parts[7]) else null
         val provenance = parseProvenance(parts[provenanceIndex])
         if (provenance == null) {
             return ParseResult.miss("malformed")
@@ -207,7 +245,7 @@ object ViewportRuntimeMarkerBridge {
             resultDensityDpi = result[3]
         }
         val elapsedRealtimeMillis =
-            parseBase36Long(parts[elapsedIndex]!!)
+            parseBase36Long(parts[elapsedIndex])
         if (elapsedRealtimeMillis == null || elapsedRealtimeMillis < 0) {
             return ParseResult.miss("malformed")
         }
@@ -226,7 +264,8 @@ object ViewportRuntimeMarkerBridge {
             resultSmallestWidthDp,
             resultDensityDpi,
             provenance,
-            elapsedRealtimeMillis
+            elapsedRealtimeMillis,
+            scope,
         )
         return ParseResult.matched(record, ageMillis)
     }
@@ -253,7 +292,11 @@ object ViewportRuntimeMarkerBridge {
     }
 
     @JvmStatic
-    fun publish(packageName: String?, record: MarkerRecord?): Boolean {
+    fun publish(packageName: String?, record: MarkerRecord?): Boolean =
+        publish(packageName, record, currentUserId())
+
+    @JvmStatic
+    fun publish(packageName: String?, record: MarkerRecord?, userId: Int): Boolean {
         if (packageName == null || packageName.isBlank() || record == null) {
             return false
         }
@@ -266,8 +309,9 @@ object ViewportRuntimeMarkerBridge {
             )
             return false
         }
-        val propertyName = propertyNameForPackage(packageName)
+        val propertyName = propertyNameForPackage(packageName, userId)
         PROCESS_LOCAL_MARKERS.put(propertyName, value)
+        PARSED_MARKERS.keys.removeIf { it.packageName == packageName && it.userId == userId }
         val systemPropertyWritten = setSystemProperty(propertyName, value)
         if (!systemPropertyWritten) {
             DpisLog.i(
@@ -276,6 +320,26 @@ object ViewportRuntimeMarkerBridge {
                         + ", property=" + propertyName)
             )
         }
+        RuntimeHotPathEvents.event(
+            packageName,
+            "viewport",
+            "viewport_marker_publish",
+            "marker_published",
+            "plane=${if (record.provenance == PROVENANCE_SYSTEM_SERVER) "system_server" else "app_process"}, " +
+                "publishAttempted=true, publishResult=${if (systemPropertyWritten) "system_property" else "process_local"}, " +
+                "publishReason=${if (systemPropertyWritten) "property_write_succeeded" else "property_write_unavailable"}, " +
+                "targetFp=${record.targetFingerprint}, sourceSig=${record.sourceSignature}, " +
+                "resultSig=${record.resultSignature}, scope=${record.scope}, userId=$userId",
+            if (record.provenance == PROVENANCE_SYSTEM_SERVER) {
+                "system_server"
+            } else {
+                "app_process"
+            },
+        )
+        // A new marker changes ownership and result provenance. Invalidate the
+        // app-process metrics reuse before the next Resources callback so a
+        // cached inset/fullscreen projection cannot cross the marker boundary.
+        ResourcesMetricsReadReuse.bump()
         return true
     }
 
@@ -304,6 +368,14 @@ object ViewportRuntimeMarkerBridge {
             return false
         }
         val now = RuntimeClock.crossProcessMarkerMillis()
+        val existing = read(packageName, targetResolution.spec.fingerprint(), now)
+        if (existing.hit &&
+            existing.record != null &&
+            existing.record.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+            source.sourceSignature() == existing.record.resultSignature
+        ) {
+            return false
+        }
         val record = createRecord(
             packageName,
             targetResolution.spec,
@@ -313,15 +385,17 @@ object ViewportRuntimeMarkerBridge {
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
             now,
         ) ?: return false
-        val existing = read(packageName, targetResolution.spec.fingerprint(), now)
-        if (existing.hit && existing.record != null
-            && existing.record.sourceSignature == record.sourceSignature
-            && existing.record.resultSignature == record.resultSignature
-            && existing.record.effectiveSmallestWidthDp == record.effectiveSmallestWidthDp
-        ) {
-            return false
-        }
-        return publish(packageName, record)
+        return !(existing.hit && existing.record != null
+                // Different ResourcesImpl instances can report different source
+                // configurations while converging on the same shared result. The
+                // marker protects the result, so republishing for each source
+                // signature only adds property and logging work.
+                && existing.record.resultSignature == record.resultSignature
+                && existing.record.effectiveSmallestWidthDp == record.effectiveSmallestWidthDp) && publish(packageName, record)
+        // Different ResourcesImpl instances can report different source
+        // configurations while converging on the same shared result. The
+        // marker protects the result, so republishing for each source
+        // signature only adds property and logging work.
     }
 
     @JvmStatic
@@ -331,7 +405,26 @@ object ViewportRuntimeMarkerBridge {
         source: ConfigurationLike?,
         result: ConfigurationLike?,
         scope: String?,
-        elapsedRealtimeMillis: Long
+        elapsedRealtimeMillis: Long,
+    ): Boolean = publishSystemServerRecord(
+        packageName,
+        targetSpec,
+        source,
+        result,
+        scope,
+        elapsedRealtimeMillis,
+        currentUserId(),
+    )
+
+    @JvmStatic
+    fun publishSystemServerRecord(
+        packageName: String?,
+        targetSpec: ViewportTargetSpec?,
+        source: ConfigurationLike?,
+        result: ConfigurationLike?,
+        scope: String?,
+        elapsedRealtimeMillis: Long,
+        userId: Int,
     ): Boolean {
         if (packageName == null || packageName.isBlank()
             || targetSpec == null || !targetSpec.isEnabled || source == null || result == null
@@ -361,9 +454,10 @@ object ViewportRuntimeMarkerBridge {
             result.smallestWidthDp(),
             result.densityDpi(),
             PROVENANCE_SYSTEM_SERVER,
-            max(0L, elapsedRealtimeMillis)
+            max(0L, elapsedRealtimeMillis),
+            scope,
         )
-        return publish(packageName, record)
+        return publish(packageName, record, userId)
     }
 
     @JvmStatic
@@ -379,18 +473,52 @@ object ViewportRuntimeMarkerBridge {
     fun read(
         packageName: String?,
         expectedTargetFingerprint: String?,
-        nowElapsedRealtimeMillis: Long
+        nowElapsedRealtimeMillis: Long,
+    ): ParseResult = read(
+        packageName,
+        expectedTargetFingerprint,
+        nowElapsedRealtimeMillis,
+        currentUserId(),
+    )
+
+    @JvmStatic
+    fun read(
+        packageName: String?,
+        expectedTargetFingerprint: String?,
+        nowElapsedRealtimeMillis: Long,
+        userId: Int,
     ): ParseResult {
         if (packageName == null || packageName.isBlank()) {
             return ParseResult.miss("empty-package")
         }
-        val raw = readSystemProperty(propertyNameForPackage(packageName), "")
+        val raw = readSystemProperty(propertyNameForPackage(packageName, userId), "")
+        val key = MarkerCacheKey(packageName, userId, expectedTargetFingerprint, raw)
+        val cached = PARSED_MARKERS[key]
+        if (cached != null) {
+            val age = nowElapsedRealtimeMillis - cached.cachedAtMillis
+            if (cached.record != null &&
+                nowElapsedRealtimeMillis - cached.record.elapsedRealtimeMillis in 0..MAX_AGE_MILLIS
+            ) {
+                return ParseResult.matched(cached.record, nowElapsedRealtimeMillis - cached.record.elapsedRealtimeMillis)
+            }
+            // A miss from the system property must still fall through to the
+            // process-local marker fallback. Do not let a cached empty property
+            // hide a marker published by the same process.
+            PARSED_MARKERS.remove(key, cached)
+        }
         val result = parse(packageName, expectedTargetFingerprint, raw, nowElapsedRealtimeMillis)
+        if (result.record != null) {
+            PARSED_MARKERS[key] = CachedMarker(
+                result.record,
+                null,
+                nowElapsedRealtimeMillis,
+            )
+        }
         if (result.hit) {
             return result
         }
         val localResult = readProcessLocal(
-            packageName, expectedTargetFingerprint, nowElapsedRealtimeMillis, false
+            packageName, expectedTargetFingerprint, nowElapsedRealtimeMillis, false, userId
         )
         return if (localResult.hit) localResult else result
     }
@@ -399,12 +527,25 @@ object ViewportRuntimeMarkerBridge {
     fun readAllowingStale(
         packageName: String?,
         expectedTargetFingerprint: String?,
-        nowElapsedRealtimeMillis: Long
+        nowElapsedRealtimeMillis: Long,
+    ): ParseResult = readAllowingStale(
+        packageName,
+        expectedTargetFingerprint,
+        nowElapsedRealtimeMillis,
+        currentUserId(),
+    )
+
+    @JvmStatic
+    fun readAllowingStale(
+        packageName: String?,
+        expectedTargetFingerprint: String?,
+        nowElapsedRealtimeMillis: Long,
+        userId: Int,
     ): ParseResult {
         if (packageName == null || packageName.isBlank()) {
             return ParseResult.miss("empty-package")
         }
-        val raw = readSystemProperty(propertyNameForPackage(packageName), "")
+        val raw = readSystemProperty(propertyNameForPackage(packageName, userId), "")
         val result = parseAllowingStale(
             packageName, expectedTargetFingerprint, raw, nowElapsedRealtimeMillis
         )
@@ -412,7 +553,7 @@ object ViewportRuntimeMarkerBridge {
             return result
         }
         val localResult = readProcessLocal(
-            packageName, expectedTargetFingerprint, nowElapsedRealtimeMillis, true
+            packageName, expectedTargetFingerprint, nowElapsedRealtimeMillis, true, userId
         )
         return if (localResult.hit) localResult else result
     }
@@ -421,9 +562,10 @@ object ViewportRuntimeMarkerBridge {
         packageName: String?,
         expectedTargetFingerprint: String?,
         nowElapsedRealtimeMillis: Long,
-        allowStale: Boolean
+        allowStale: Boolean,
+        userId: Int,
     ): ParseResult {
-        val raw = PROCESS_LOCAL_MARKERS.get(propertyNameForPackage(packageName))
+        val raw = PROCESS_LOCAL_MARKERS.get(propertyNameForPackage(packageName, userId))
         return if (allowStale)
             parseAllowingStale(
                 packageName,
@@ -435,12 +577,22 @@ object ViewportRuntimeMarkerBridge {
             parse(packageName, expectedTargetFingerprint, raw, nowElapsedRealtimeMillis)
     }
 
+    private data class MarkerCacheKey(
+        val packageName: String,
+        val userId: Int,
+        val targetFingerprint: String?,
+        val raw: String?,
+    )
+
+    private data class CachedMarker(
+        val record: MarkerRecord?,
+        val reason: String?,
+        val cachedAtMillis: Long,
+    )
+
     private fun setSystemProperty(key: String?, value: String?): Boolean {
         try {
-            val systemProperties = Class.forName("android.os.SystemProperties")
-            val set =
-                systemProperties.getDeclaredMethod("set", String::class.java, String::class.java)
-            set.invoke(null, key, value)
+            SYSTEM_PROPERTY_SET_METHOD?.invoke(null, key, value) ?: return false
             return true
         } catch (throwable: Throwable) {
             // Marker publication has a process-local fallback. When property
@@ -452,10 +604,7 @@ object ViewportRuntimeMarkerBridge {
 
     private fun readSystemProperty(key: String?, fallback: String?): String? {
         try {
-            val systemProperties = Class.forName("android.os.SystemProperties")
-            val get =
-                systemProperties.getDeclaredMethod("get", String::class.java, String::class.java)
-            val value = get.invoke(null, key, fallback)
+            val value = SYSTEM_PROPERTY_GET_METHOD?.invoke(null, key, fallback)
             return if (value is String) value else fallback
         } catch (ignored: Throwable) {
             return fallback
@@ -473,13 +622,13 @@ object ViewportRuntimeMarkerBridge {
         if (value == null) {
             return null
         }
-        val parts: Array<String?> = value.split("\\.".toRegex()).toTypedArray()
+        val parts = value.split('.')
         if (parts.size != 4) {
             return null
         }
         val result = IntArray(4)
         for (i in parts.indices) {
-            val parsed = parseBase36Int(parts[i]!!)
+            val parsed = parseBase36Int(parts[i])
             if (parsed == null || parsed < 0) {
                 return null
             }
@@ -520,6 +669,18 @@ object ViewportRuntimeMarkerBridge {
         } catch (ignored: NoSuchAlgorithmException) {
             return String.format(Locale.US, "%08x", safeString(value).hashCode())
         }
+    }
+
+    private fun encodeScope(scope: String?): String = when (scope) {
+        ViewportSourceSnapshot.SCOPE_DISPLAY -> "d"
+        ViewportSourceSnapshot.SCOPE_WINDOW -> "w"
+        else -> "u"
+    }
+
+    private fun decodeScope(value: String?): String? = when (value) {
+        "d" -> ViewportSourceSnapshot.SCOPE_DISPLAY
+        "w" -> ViewportSourceSnapshot.SCOPE_WINDOW
+        else -> null
     }
 
     private fun normalizeProvenance(provenance: String?): String {
@@ -563,6 +724,12 @@ object ViewportRuntimeMarkerBridge {
         }
     }
 
+    private fun currentUserId(): Int = runCatching {
+        Process.myUid() / PER_USER_RANGE
+    }.getOrDefault(0)
+
+    private const val PER_USER_RANGE = 100000
+
     private fun safeString(value: String?): String {
         return if (value == null) "" else value
     }
@@ -578,7 +745,8 @@ object ViewportRuntimeMarkerBridge {
         @JvmField val resultSmallestWidthDp: Int,
         @JvmField val resultDensityDpi: Int,
         @JvmField val provenance: String?,
-        @JvmField val elapsedRealtimeMillis: Long
+        @JvmField val elapsedRealtimeMillis: Long,
+        @JvmField val scope: String? = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ) {
         constructor(
             packageHash: String?,
@@ -599,7 +767,8 @@ object ViewportRuntimeMarkerBridge {
             0,
             0,
             provenance,
-            elapsedRealtimeMillis
+            elapsedRealtimeMillis,
+            ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
     }
 

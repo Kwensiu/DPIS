@@ -7,14 +7,13 @@ import com.dpis.module.config.DpisConfigStore;
 import com.dpis.module.diagnostics.DpisLog;
 import com.dpis.module.fonts.FontDebugStatsReporter;
 import com.dpis.module.runtime.ProcessScopedInstallGate;
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities;
+import com.dpis.module.runtime.hooks.HookBackend;
+import com.dpis.module.runtime.hooks.HookCapabilities;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-import io.github.libxposed.api.XposedInterface;
 
 public final class ActivityThreadFontHookInstaller {
     private static final String BRIDGE_LOG_PREFIX = "DPIS ";
@@ -31,10 +30,10 @@ public final class ActivityThreadFontHookInstaller {
         installedPid = -1;
     }
 
-    public static void install(XposedInterface xposed,
+    public static void install(HookBackend xposed,
                         String packageName,
                         DpisConfigStore store,
-                        ModernApiCapabilities apiCapabilities)
+                               HookCapabilities apiCapabilities)
             throws ReflectiveOperationException {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return;
@@ -51,7 +50,7 @@ public final class ActivityThreadFontHookInstaller {
             // replace target and easy to verify from runtime logs.
             apiCapabilities.applyStableHookId(
                             xposed.hook(handleBindApplication)
-                                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                             HOOK_ID_HANDLE_BIND_APPLICATION)
                     .intercept(chain -> {
                         Object bindData = chain.getArg(0);
@@ -134,7 +133,7 @@ public final class ActivityThreadFontHookInstaller {
         return pkg + ":" + FONT_LOG_KEY_PREFIX + ":" + suffix;
     }
 
-    private static void bridgeLog(XposedInterface xposed, String message) {
+    private static void bridgeLog(HookBackend xposed, String message) {
         if (xposed == null || (!BuildConfig.DEBUG && !DpisLog.isLoggingEnabled())) {
             return;
         }

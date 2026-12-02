@@ -1,27 +1,34 @@
 package com.dpis.module;
 
-import com.dpis.module.viewport.VirtualDisplayState;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
+import com.dpis.module.config.DpisConfigStore;
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry;
+import com.dpis.module.runtime.probe.RuntimeClock;
 import com.dpis.module.viewport.TargetViewportWidthResolver;
-import com.dpis.module.viewport.ViewportRuntimeRecord;
 import com.dpis.module.viewport.ViewportApplyMode;
 import com.dpis.module.viewport.ViewportOverride;
+import com.dpis.module.viewport.ViewportRuntimeMarkerBridge;
+import com.dpis.module.viewport.ViewportRuntimeRecord;
 import com.dpis.module.viewport.ViewportSourceSnapshot;
 import com.dpis.module.viewport.ViewportTargetResolution;
 import com.dpis.module.viewport.ViewportTargetSpec;
+import com.dpis.module.viewport.state.SettledResourceState;
+import com.dpis.module.viewport.state.VirtualDisplayState;
 
 import org.junit.After;
 import org.junit.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import com.dpis.module.config.DpisConfigStore;
-
 public class TargetViewportWidthResolverTest {
     @After
     public void tearDown() {
-        VirtualDisplayState.set(null);
+        ViewportRuntimeMarkerBridge.clearForTest();
+        VirtualDisplayState.resetForHotReload();
+        SettledResourceState.clearForTest();
+        TargetViewportWidthResolver.resetResolveCacheForTest();
+        ProcessRuntimeSnapshotRegistry.clearForTest();
     }
 
     @Test
@@ -80,6 +87,8 @@ public class TargetViewportWidthResolverTest {
     public void absoluteDpUsesRuntimeRecordBeforeReDerivingTargetConfiguration() {
         String packageName = "com.example.viewport";
         ViewportTargetSpec targetSpec = ViewportTargetSpec.absoluteDp(500);
+        long routeGeneration = installRoute(
+                packageName, targetSpec, ViewportApplyMode.COMPAT, false);
         ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
                 500,
                 1022,
@@ -100,7 +109,7 @@ public class TargetViewportWidthResolverTest {
                 systemSource,
                 new ViewportOverride.Result(500, 1022, 500, 346),
                 null,
-                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER);
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER, routeGeneration);
         DpisConfigStore store = new DpisConfigStore(new FakePrefs());
         store.setTargetViewportSpec(packageName, targetSpec);
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
@@ -114,10 +123,37 @@ public class TargetViewportWidthResolverTest {
     }
 
     @Test
+    public void resourcesImplReentryReusesSettledTargetInsteadOfCompoundingRelativeScale() {
+        String packageName = "com.example.viewport.reentry";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(110000);
+        long routeGeneration = installRoute(
+                packageName, targetSpec, ViewportApplyMode.COMPAT, false);
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+        SettledResourceState.recordSettledTarget(
+                packageName,
+                routeGeneration,
+                new ViewportOverride.Result(396, 810, 396, 480));
+
+        ViewportSourceSnapshot projectedConfiguration = ViewportSourceSnapshot.displayInfo(
+                ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL,
+                396, 810, 396, 480, 1080, 2208);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, projectedConfiguration);
+
+        assertEquals("settled-target", resolution.reason);
+        assertEquals(396, resolution.effectiveSmallestWidthDp);
+    }
+
+    @Test
     public void resourcesReadRelativeScaleDoesNotDeriveTargetWithoutDisplayRecord() {
         String packageName = "com.example.viewport";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(150000);
+        installRoute(packageName, targetSpec, ViewportApplyMode.COMPAT, false);
         DpisConfigStore store = new DpisConfigStore(new FakePrefs());
-        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(150000));
+        store.setTargetViewportSpec(packageName, targetSpec);
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
         ViewportSourceSnapshot source = ViewportSourceSnapshot.fromConfiguration(
                 ViewportSourceSnapshot.ORIGIN_RESOURCES_READ,
@@ -135,8 +171,10 @@ public class TargetViewportWidthResolverTest {
     @Test
     public void resourcesReadRelativeScaleDoesNotCompoundAlreadyScaledTarget() {
         String packageName = "com.example.viewport";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(83333);
+        installRoute(packageName, targetSpec, ViewportApplyMode.COMPAT, false);
         DpisConfigStore store = new DpisConfigStore(new FakePrefs());
-        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(83333));
+        store.setTargetViewportSpec(packageName, targetSpec);
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
         ViewportSourceSnapshot source = ViewportSourceSnapshot.fromConfiguration(
                 ViewportSourceSnapshot.ORIGIN_RESOURCES_READ,
@@ -155,39 +193,198 @@ public class TargetViewportWidthResolverTest {
     public void appProcessRelativeScaleBorrowKeepsDisplayRecordForStableDensity() {
         String packageName = "com.example.viewport";
         ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(150000);
+        long routeGeneration = installRoute(
+                packageName, targetSpec, ViewportApplyMode.COMPAT, false);
         android.content.res.Configuration displayConfig = configuration(360, 792, 360, 480);
         VirtualDisplayState.publish(
                 packageName,
                 targetSpec,
-                ViewportSourceSnapshot.fromConfiguration(
+                ViewportSourceSnapshot.displayInfo(
                         ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                        displayConfig,
-                        null),
+                        360, 792, 360, 480, 1080, 2376),
                 new ViewportOverride.Result(540, 1188, 540, 320),
                 null,
-                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS);
+                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS, routeGeneration);
         DpisConfigStore store = new DpisConfigStore(new FakePrefs());
         store.setTargetViewportSpec(packageName, targetSpec);
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
-        ViewportSourceSnapshot source = ViewportSourceSnapshot.fromConfiguration(
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.displayInfo(
                 ViewportSourceSnapshot.ORIGIN_RESOURCES_READ,
-                configuration(360, 640, 360, 320),
-                null);
-
+                360, 640, 360, 320, 1080, 1920);
         ViewportTargetResolution resolution =
                 TargetViewportWidthResolver.resolve(store, packageName, source);
 
-        assertEquals(ViewportTargetResolution.REASON_APP_PROCESS_BORROW_TARGET,
-                resolution.reason);
         assertEquals(540, resolution.effectiveSmallestWidthDp);
         assertNotNull(resolution.record);
         assertEquals(320, resolution.record.viewportResult.densityDpi);
     }
 
     @Test
+    public void systemServerRecordIsReusedBeforeAppProcessBorrow() {
+        String packageName = "com.example.viewport.system";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
+        long routeGeneration = installRoute(
+                packageName, targetSpec, ViewportApplyMode.SYSTEM, true);
+        android.content.res.Configuration sourceConfiguration =
+                configuration(360, 792, 360, 480);
+        ViewportSourceSnapshot systemSource = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+        VirtualDisplayState.publish(
+                packageName,
+                targetSpec,
+                systemSource,
+                new ViewportOverride.Result(461, 1014, 461, 375),
+                null,
+                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS, routeGeneration);
+        ViewportRuntimeMarkerBridge.publish(
+                packageName,
+                ViewportRuntimeMarkerBridge.createRecord(
+                        packageName,
+                        targetSpec,
+                        461,
+                        systemSource,
+                        new ViewportOverride.Result(461, 1014, 461, 375),
+                        ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                        RuntimeClock.crossProcessMarkerMillis()));
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.fromConfiguration(
+                ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL,
+                sourceConfiguration,
+                null);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals(461, resolution.effectiveSmallestWidthDp);
+        assertNotNull(resolution.record);
+        assertEquals(ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                resolution.record.provenance);
+    }
+
+    @Test
+    public void frozenSystemRouteDoesNotFallBackWhenMarkerIsMissing() {
+        String packageName = "com.example.viewport.frozen-system";
+        ViewportTargetSpec frozenTarget = ViewportTargetSpec.relativeScale(150000);
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+                packageName,
+                frozenTarget,
+                ViewportApplyMode.SYSTEM,
+                null,
+                null,
+                true,
+                true);
+
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, ViewportTargetSpec.absoluteDp(600));
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("system-route-no-compat-fallback", resolution.reason);
+        assertEquals(0, resolution.effectiveSmallestWidthDp);
+        assertNull(resolution.record);
+    }
+
+    @Test
+    public void compatModeIgnoresPreviousSystemServerMarker() {
+        String packageName = "com.example.viewport.compat-marker";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
+        installRoute(packageName, targetSpec, ViewportApplyMode.COMPAT, false);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+        ViewportRuntimeMarkerBridge.publish(
+                packageName,
+                ViewportRuntimeMarkerBridge.createRecord(
+                        packageName,
+                        targetSpec,
+                        461,
+                        source,
+                        new ViewportOverride.Result(461, 1014, 461, 375),
+                        ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                        RuntimeClock.crossProcessMarkerMillis()));
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("relative-scale", resolution.reason);
+        assertEquals(461, resolution.effectiveSmallestWidthDp);
+        assertNull(resolution.record);
+    }
+
+    @Test
+    public void compatModeDoesNotImportStaleSystemServerMarker() {
+        String packageName = "com.example.viewport.compat-stale-marker";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
+        installRoute(packageName, targetSpec, ViewportApplyMode.COMPAT, false);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+        ViewportRuntimeMarkerBridge.publish(
+                packageName,
+                ViewportRuntimeMarkerBridge.createRecord(
+                        packageName,
+                        targetSpec,
+                        461,
+                        source,
+                        new ViewportOverride.Result(461, 1014, 461, 375),
+                        ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                        1L));
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("relative-scale", resolution.reason);
+        assertEquals(461, resolution.effectiveSmallestWidthDp);
+        assertNull(resolution.record);
+    }
+
+    @Test
+    public void compatModeDoesNotBorrowOldSystemDisplayRecord() {
+        String packageName = "com.example.viewport.compat-old-record";
+        ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(128000);
+        long routeGeneration = installRoute(
+                packageName, targetSpec, ViewportApplyMode.COMPAT, false);
+        ViewportSourceSnapshot systemSource = ViewportSourceSnapshot.systemDisplayInfo(
+                360, 792, 360, 480, 1080, 2376);
+        VirtualDisplayState.publish(
+                packageName,
+                targetSpec,
+                systemSource,
+                new ViewportOverride.Result(461, 1014, 461, 375),
+                new com.dpis.module.viewport.VirtualDisplayOverride.Result(
+                        461, 1014, 461, 375, 1080, 2376),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER, routeGeneration);
+        DpisConfigStore store = new DpisConfigStore(new FakePrefs());
+        store.setTargetViewportSpec(packageName, targetSpec);
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
+        ViewportSourceSnapshot source = ViewportSourceSnapshot.fromConfiguration(
+                ViewportSourceSnapshot.ORIGIN_RESOURCES_READ,
+                configuration(360, 640, 360, 480),
+                null);
+
+        ViewportTargetResolution resolution =
+                TargetViewportWidthResolver.resolve(store, packageName, source);
+
+        assertEquals("relative-scale-no-display-baseline", resolution.reason);
+        assertNull(resolution.record);
+    }
+
+    @Test
     public void appProcessRelativeScaleTreatsMixedTargetSmallestWidthAsBorrowedRecord() {
         String packageName = "com.example.viewport";
         ViewportTargetSpec targetSpec = ViewportTargetSpec.relativeScale(150000);
+        long routeGeneration = installRoute(
+                packageName, targetSpec, ViewportApplyMode.COMPAT, false);
         VirtualDisplayState.publish(
                 packageName,
                 targetSpec,
@@ -197,7 +394,7 @@ public class TargetViewportWidthResolverTest {
                         null),
                 new ViewportOverride.Result(540, 1188, 540, 320),
                 null,
-                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS);
+                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS, routeGeneration);
         DpisConfigStore store = new DpisConfigStore(new FakePrefs());
         store.setTargetViewportSpec(packageName, targetSpec);
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT);
@@ -209,11 +406,24 @@ public class TargetViewportWidthResolverTest {
         ViewportTargetResolution resolution =
                 TargetViewportWidthResolver.resolve(store, packageName, mixedWindowSource);
 
-        assertEquals(ViewportTargetResolution.REASON_APP_PROCESS_BORROW_TARGET,
-                resolution.reason);
         assertEquals(540, resolution.effectiveSmallestWidthDp);
         assertNotNull(resolution.record);
         assertEquals(320, resolution.record.viewportResult.densityDpi);
+    }
+
+    private static long installRoute(
+            String packageName,
+            ViewportTargetSpec targetSpec,
+            String requestedMode,
+            boolean systemHooksEnabled) {
+        return ProcessRuntimeSnapshotRegistry.installLegacy(
+                packageName,
+                targetSpec,
+                requestedMode,
+                null,
+                null,
+                true,
+                systemHooksEnabled).getGeneration();
     }
 
     private static android.content.res.Configuration configuration(

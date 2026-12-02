@@ -74,7 +74,7 @@ Mini Programs はまだサポートされていません。</string>
     <string name="mode_help_viewport_types_title">インターフェース調整モード</string>
     <string name="mode_help_font_features_title">フォント機能</string>
     <string name="help_tutorial_font_hooks_title">カスタムフォント hook</string>
-    <string name="help_tutorial_font_hooks_badge">8 ルート</string>
+    <string name="help_tutorial_font_hooks_badge">%1$d ルート</string>
     <string name="help_tutorial_font_hooks_summary">アプリごとのフォント倍率書き込み位置を選び、フレームワーク固有のフォント参照経路に対応します。</string>
     <string name="help_tutorial_font_hook_resources_title">Resources フォント</string>
     <string name="help_tutorial_font_hook_resources_desc">アプリ Resources から読み取るフォント倍率の基準値を書き換えます。</string>
@@ -276,7 +276,7 @@ Mini Programs はまだサポートされていません。</string>
     <string name="dialog_hook_chain_tab_font">フォント</string>
     <string name="dialog_viewport_apply_strategy_title">インターフェース倍率の適用方針</string>
     <string name="dialog_viewport_apply_auto">自動</string>
-    <string name="dialog_viewport_apply_auto_subtitle">System ルートが利用可能な場合に使用します。</string>
+    <string name="dialog_viewport_apply_auto_subtitle">System ルートが利用可能な場合に使用し、それ以外は Compat にフォールバックします。</string>
     <string name="dialog_viewport_apply_system">System</string>
     <string name="dialog_viewport_apply_system_subtitle">system-server ルートのみを使用します。</string>
     <string name="dialog_viewport_apply_compat">Compat</string>
@@ -313,15 +313,12 @@ Mini Programs はまだサポートされていません。</string>
     <string name="dialog_process_action_stop">停止</string>
     <string name="dialog_dpis_enabled_status">有効</string>
     <string name="dialog_dpis_disabled_status">無効</string>
-    <string name="startup_disclaimer_title">リスク通知と免責事項</string>
+
     <string name="startup_disclaimer_message">このモジュールは Root/LSPosed 環境で動作し、システムの不安定化、データ損失、ブートループ、アカウント停止を引き起こす可能性があります。
 
 データをバックアップしてください。このモジュールの使用に伴うすべてのリスクは利用者が負います。
 
 このモジュールによって生じた損害や損失について、開発者は責任を負いません。</string>
-    <string name="startup_disclaimer_checkbox_text">読み、同意しました</string>
-    <string name="startup_disclaimer_accept_button">同意して続行</string>
-    <string name="startup_disclaimer_save_failed">同意状態の保存に失敗しました。</string>
     <string name="dialog_cancel_button">閉じる</string>
     <string name="dialog_close_button">閉じる</string>
     <string name="filter_sheet_title">リストフィルター</string>

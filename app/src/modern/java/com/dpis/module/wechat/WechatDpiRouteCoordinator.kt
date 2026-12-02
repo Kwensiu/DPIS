@@ -7,9 +7,8 @@ import android.util.Log
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
+import com.dpis.module.runtime.hooks.HookBackend
 import io.github.libxposed.api.XposedModuleInterface
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -18,18 +17,18 @@ object WechatDpiRouteCoordinator {
     private val applicationAttachHookInstalled = AtomicBoolean(false)
 
     @JvmStatic
-    fun handleModuleLoaded(xposed: XposedModule?, processName: String?) {
+    fun handleModuleLoaded(xposed: HookBackend?, processName: String?) {
         if (xposed == null || !WechatDpiConfig.appliesTo(processName)) return
         installApplicationAttachHook(xposed)
     }
 
     @JvmStatic
     fun handlePackageReady(
-        xposed: XposedModule?,
+        xposed: HookBackend?,
         param: XposedModuleInterface.PackageReadyParam?,
         processName: String?,
-    ): Boolean {
-        if (param == null || !WechatDpiConfig.appliesTo(param.packageName)) return false
+    ) {
+        if (param == null || !WechatDpiConfig.appliesTo(param.packageName)) return
         if (WechatDpiConfig.appliesTo(processName)) {
             installPackageReadyRoute(
                 xposed,
@@ -42,12 +41,11 @@ object WechatDpiRouteCoordinator {
         }
         DpisLog.i("modern app-specific route evaluated with generic hooks: package=" +
             WechatDpiConfig.PACKAGE_NAME + ", process=" + processName)
-        return false
     }
 
     @JvmStatic
     fun handlePackageReadyReplay(
-        xposed: XposedModule?,
+        xposed: HookBackend?,
         packageName: String?,
         classLoader: ClassLoader?,
         applicationInfo: ApplicationInfo?,
@@ -55,7 +53,7 @@ object WechatDpiRouteCoordinator {
     ) {
         if (xposed == null || !WechatDpiConfig.appliesTo(packageName) ||
             !WechatDpiConfig.appliesTo(processName)) return
-        if (!ModernApiCapabilitiesResolver.fromXposed(xposed).supportsHotReloadCallbacks()) {
+        if (!HookCapabilitiesResolver.fromBackend(xposed).supportsHotReloadCallbacks()) {
             DpisLog.i("modern WeChat DPI hot reload replay skipped: API 102 capability unavailable")
             return
         }
@@ -66,7 +64,7 @@ object WechatDpiRouteCoordinator {
     }
 
     private fun installPackageReadyRoute(
-        xposed: XposedModule?,
+        xposed: HookBackend?,
         packageName: String?,
         classLoader: ClassLoader?,
         applicationInfo: ApplicationInfo?,
@@ -121,11 +119,12 @@ object WechatDpiRouteCoordinator {
         }
     }
 
-    private fun installApplicationAttachHook(xposed: XposedInterface) {
+    private fun installApplicationAttachHook(xposed: HookBackend) {
         if (!applicationAttachHookInstalled.compareAndSet(false, true)) return
         try {
             val method = Application::class.java.getDeclaredMethod("attach", Context::class.java)
-            xposed.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+            xposed.hook(method).setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
                 val result = chain.proceed()
                 val context = chain.args.firstOrNull() as? Context
                 if (context != null && WechatDpiConfig.appliesTo(context.packageName)) {
@@ -157,10 +156,4 @@ object WechatDpiRouteCoordinator {
         WechatDpiInstallOutcome.SKIPPED -> "skipped"
     }
 
-    @JvmStatic
-    fun shouldSuppressModuleLoadedGenericHooks(packageName: String?, processName: String?): Boolean {
-        if (!WechatDpiConfig.appliesTo(packageName)) return false
-        DpisLog.i("modern generic hooks remain enabled for app-specific route evaluation: package=${WechatDpiConfig.PACKAGE_NAME}, process=$processName")
-        return false
-    }
 }

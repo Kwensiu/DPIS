@@ -27,6 +27,17 @@ object ViewportModePolicy {
             systemHooksEnabled
         )
 
+    /**
+     * COMPAT projects app-process Resources while preserving the incoming Configuration density.
+     *
+     * The route decision is shared by every package; stored ResourcesImpl metrics carry the
+     * target density separately. Revisit this contract only if COMPAT ownership moves out of
+     * the app process or resource creation can no longer preserve the original density.
+     */
+    @JvmStatic
+    fun shouldWriteTargetConfigurationDensity(viewportMode: String?): Boolean =
+        ViewportApplyMode.normalize(viewportMode) != ViewportApplyMode.COMPAT
+
     @JvmStatic
     fun shouldApplyConfigurationOverride(store: DpisConfigStore?, packageName: String?): Boolean {
         if (shouldApplyWebApkOwnerConfigurationOverride(store, packageName)) return true

@@ -115,9 +115,12 @@ class EditorDraft(
         && fontInput == other.fontInput
         && fontMode == other.fontMode
         && selectedTypefaceId == other.selectedTypefaceId
-        && draftFontHookDomainsRaw == other.draftFontHookDomainsRaw
+        && persistedFontHookDomainsRaw() == other.persistedFontHookDomainsRaw()
         && persistedViewportApplyMode() == other.persistedViewportApplyMode()
         && wechatDpiInput == other.wechatDpiInput
+
+    private fun persistedFontHookDomainsRaw(): String? =
+        if (fontHookDomainsResetRequested) null else draftFontHookDomainsRaw
 
     /**
      * Saving an empty viewport stores apply mode OFF. Leftover AUTO from a scale-only prefill

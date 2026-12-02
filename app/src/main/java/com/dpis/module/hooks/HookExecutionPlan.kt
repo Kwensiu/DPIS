@@ -22,6 +22,8 @@ class HookExecutionPlan(
     @JvmField val domainPlan: HookDomainPlan,
     @JvmField val reason: PlanReason,
     @JvmField val resolvedViewportMode: String,
+    @JvmField val requestedViewportMode: String,
+    @JvmField val viewportCompatFallbackEnabled: Boolean,
     @JvmField val resolvedFontMode: String,
     @JvmField val debugForceFlutterSettings: Boolean,
     @JvmField val debugFlutterSettingsOnly: Boolean,

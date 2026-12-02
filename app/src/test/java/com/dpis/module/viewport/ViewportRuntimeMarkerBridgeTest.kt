@@ -3,7 +3,9 @@ package com.dpis.module
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.ViewportTargetResolution
 import com.dpis.module.viewport.ViewportTargetSpec
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -11,6 +13,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewportRuntimeMarkerBridgeTest {
+    @After
+    fun tearDown() {
+        ViewportRuntimeMarkerBridge.clearForTest()
+    }
+
+    @Test
+    fun publishingAndReadingUseTheExplicitAndroidUser() {
+        val record = marker(TEST_PACKAGE_NAME, 1_000L)
+
+        assertTrue(ViewportRuntimeMarkerBridge.publish(TEST_PACKAGE_NAME, record, 999))
+        assertTrue(
+            ViewportRuntimeMarkerBridge.read(
+                TEST_PACKAGE_NAME,
+                record.targetFingerprint,
+                1_500L,
+                999,
+            ).hit,
+        )
+        assertFalse(
+            ViewportRuntimeMarkerBridge.read(
+                TEST_PACKAGE_NAME,
+                record.targetFingerprint,
+                1_500L,
+                0,
+            ).hit,
+        )
+    }
+
+    @Test
+    fun markerPropertyNamesAreIsolatedByAndroidUser() {
+        val primaryUser = ViewportRuntimeMarkerBridge.propertyNameForPackage(TEST_PACKAGE_NAME, 0)
+        val multiAppUser =
+            ViewportRuntimeMarkerBridge.propertyNameForPackage(TEST_PACKAGE_NAME, 999)
+
+        assertTrue(primaryUser.startsWith("debug.dpis.vprtm.0."))
+        assertTrue(multiAppUser.startsWith("debug.dpis.vprtm.999."))
+        assertFalse(primaryUser == multiAppUser)
+    }
+
     @Test
     fun markerValueFitsSystemPropertyLimit() {
         val record = marker(TEST_PACKAGE_NAME, 1_000L)
@@ -58,8 +99,8 @@ class ViewportRuntimeMarkerBridgeTest {
             parts[3],
             parts[4],
             parts[5],
-            parts[7],
             parts[8],
+            parts[9],
         ).joinToString("|")
 
         val result = ViewportRuntimeMarkerBridge.parse(
@@ -362,6 +403,44 @@ class ViewportRuntimeMarkerBridgeTest {
         )
         assertFalse(ViewportRuntimeMarkerBridge.isCurrentMarker(" ", record))
         assertFalse(ViewportRuntimeMarkerBridge.isCurrentMarker(TEST_PACKAGE_NAME, null))
+    }
+
+    @Test
+    fun relativePublicationDeduplicatesEquivalentResultsAcrossSources() {
+        val packageName = "com.example.viewport.dedup"
+        val spec = ViewportTargetSpec.relativeScale(80000)
+        val resolution = ViewportTargetResolution.resolved(
+            spec,
+            288,
+            null,
+            ViewportTargetResolution.REASON_APP_PROCESS_RELATIVE_SCALE,
+        )
+        val result = ViewportOverride.Result(288, 634, 288, 600)
+        val firstSource = ViewportSourceSnapshot.systemDisplayInfo(
+            360, 792, 360, 480, 1080, 2376,
+        )
+        val secondSource = ViewportSourceSnapshot.systemDisplayInfo(
+            230, 507, 230, 751, 1080, 2376,
+        )
+
+        assertTrue(
+            ViewportRuntimeMarkerBridge.publishRelativeResultIfChanged(
+                packageName,
+                resolution,
+                firstSource,
+                result,
+                false,
+            ),
+        )
+        assertFalse(
+            ViewportRuntimeMarkerBridge.publishRelativeResultIfChanged(
+                packageName,
+                resolution,
+                secondSource,
+                result,
+                false,
+            ),
+        )
     }
 
     @Test

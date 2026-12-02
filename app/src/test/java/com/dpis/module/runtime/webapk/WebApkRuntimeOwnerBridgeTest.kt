@@ -135,7 +135,7 @@ class WebApkRuntimeOwnerBridgeTest {
 
         // Activity/resource hook calls are an external wiring contract not executable in JVM tests.
         assertTrue(source.contains("syncActivityResources(activity, sourceTag)"))
-        assertTrue(source.contains("ResourcesManagerHookInstaller.applyResourceOverrides("))
+        assertTrue(source.contains("ResourcesManagerHooker.applyResourceOverrides("))
         assertTrue(source.contains("ResourcesImplHookInstaller.applyDensityOverride("))
         assertTrue(source.contains("AutoViewportRuntimeRoute.ANY_ENABLED_TARGET"))
         assertTrue(source.contains("DPIS_WEBAPK activity resources synced"))

@@ -38,6 +38,13 @@ public class ViewportOverrideTest {
     }
 
     @Test
+    public void fullWidthInsetContentIsNotTreatedAsDisplayBounds() {
+        assertTrue(ViewportOverride.isInsetContentPixels(1080, 2208, 1080, 2376));
+        assertFalse(ViewportOverride.isInsetContentPixels(1080, 2376, 1080, 2376));
+        assertFalse(ViewportOverride.isInsetContentPixels(900, 2208, 1080, 2376));
+    }
+
+    @Test
     public void unknownWindowModeDoesNotExpandToTheFullDisplay() {
         assertFalse(ViewportOverride.expandsToMaxBounds(null));
         assertTrue(ViewportOverride.expandsToMaxBounds(0));

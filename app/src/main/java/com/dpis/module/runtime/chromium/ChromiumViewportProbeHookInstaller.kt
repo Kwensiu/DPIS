@@ -6,7 +6,7 @@ import android.content.res.Resources
 import android.util.DisplayMetrics
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.runtime.ProcessScopedInstallGate
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.hooks.HookBackend
 import java.util.concurrent.atomic.AtomicInteger
 
 object ChromiumViewportProbeHookInstaller {
@@ -23,7 +23,7 @@ object ChromiumViewportProbeHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
-    fun install(xposed: XposedInterface?, classLoader: ClassLoader?) {
+    fun install(xposed: HookBackend?, classLoader: ClassLoader?) {
         if (xposed == null || classLoader == null ||
             ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)
         ) return
@@ -37,7 +37,7 @@ object ChromiumViewportProbeHookInstaller {
     }
 
     @Throws(ReflectiveOperationException::class)
-    private fun hookResourceManagerCreate(xposed: XposedInterface, classLoader: ClassLoader) {
+    private fun hookResourceManagerCreate(xposed: HookBackend, classLoader: ClassLoader) {
         val resourceManagerClass =
             Class.forName("org.chromium.ui.resources.ResourceManager", false, classLoader)
         val windowAndroidClass =
@@ -48,7 +48,7 @@ object ChromiumViewportProbeHookInstaller {
             Long::class.javaPrimitiveType
         )
         xposed.hook(create)
-            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+            .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
             .intercept { chain ->
                 logContext("ResourceManager.create", contextFromWindowAndroid(chain.getArg(0)))
                 chain.proceed()
@@ -56,14 +56,14 @@ object ChromiumViewportProbeHookInstaller {
     }
 
     @Throws(ReflectiveOperationException::class)
-    private fun hookWindowAndroidConstructors(xposed: XposedInterface, classLoader: ClassLoader) {
+    private fun hookWindowAndroidConstructors(xposed: HookBackend, classLoader: ClassLoader) {
         val windowAndroidClass =
             Class.forName("org.chromium.ui.base.WindowAndroid", false, classLoader)
         for (constructor in windowAndroidClass.declaredConstructors) {
             val parameterTypes = constructor.parameterTypes
             if (parameterTypes.isEmpty() || parameterTypes[0] != Context::class.java) continue
             xposed.hook(constructor)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     logContext("WindowAndroid.<init>", chain.getArg(0) as? Context)
                     chain.proceed()

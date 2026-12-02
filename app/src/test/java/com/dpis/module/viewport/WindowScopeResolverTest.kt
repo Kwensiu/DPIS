@@ -1,5 +1,6 @@
 package com.dpis.module.viewport
 
+import android.graphics.Rect
 import com.dpis.module.viewport.window.WindowMode
 import com.dpis.module.viewport.window.WindowScopeDecision
 import com.dpis.module.viewport.window.WindowScopeDetector
@@ -37,6 +38,110 @@ class WindowScopeResolverTest {
         assertEquals(WindowScopeEvidence.COLOROS_TASK_UTILS, decision.evidence)
         assertEquals(WindowMode.FREEFORM, decision.mode)
         assertTrue(ViewportConfigurationScope.isWindowScoped(null, ColorOsTask()))
+    }
+
+    @Test
+    fun inconclusiveActualBoundsKeepVendorTaskEvidence() {
+        val bounds = Rect().apply {
+            left = 0
+            top = 0
+            right = 1080
+            bottom = 2376
+        }
+        val decision = WindowScopeResolver.resolve(
+            android.content.res.Configuration().apply {
+                screenWidthDp = 360
+                screenHeightDp = 792
+                smallestScreenWidthDp = 360
+                densityDpi = 480
+            },
+            ColorOsTask(),
+            bounds,
+        )
+
+        // Bounds that prove neither a smaller window nor a display match must not
+        // suppress the ordered detector chain.
+        assertEquals(WindowScopeKind.WINDOW, decision.kind)
+        assertEquals(WindowScopeEvidence.COLOROS_TASK_UTILS, decision.evidence)
+        assertEquals(WindowMode.FREEFORM, decision.mode)
+    }
+
+    @Test
+    fun actualBoundsThatProveANarrowerWindowWinOverVendorTaskEvidence() {
+        try {
+            // Configuration-based bounds are unavailable in the JVM harness, so a
+            // detector stands in for the platform evidence that would classify a
+            // narrower surface as a window.
+            WindowScopeResolver.register(object : WindowScopeDetector {
+                override fun detect(input: WindowScopeInput): WindowScopeDecision? =
+                    input.actualWindowBounds?.let {
+                        WindowScopeDecision(
+                            WindowScopeKind.WINDOW,
+                            WindowScopeEvidence.ACTUAL_WINDOW_BOUNDS,
+                        )
+                    }
+            })
+            val bounds = Rect().apply {
+                left = 0
+                top = 0
+                right = 640
+                bottom = 1200
+            }
+
+            val decision = WindowScopeResolver.resolve(null, ColorOsTask(), bounds)
+
+            assertEquals(WindowScopeKind.WINDOW, decision.kind)
+            assertEquals(WindowScopeEvidence.ACTUAL_WINDOW_BOUNDS, decision.evidence)
+        } finally {
+            WindowScopeResolver.resetForTest()
+        }
+    }
+
+    @Test
+    fun actualWindowBoundsArePassedToScopeDetector() {
+        try {
+            WindowScopeResolver.register(object : WindowScopeDetector {
+                override fun detect(input: WindowScopeInput): WindowScopeDecision {
+                    val bounds = input.actualWindowBounds
+                    assertEquals(104, bounds?.left)
+                    assertEquals(274, bounds?.top)
+                    assertEquals(1184, bounds?.right)
+                    assertEquals(2194, bounds?.bottom)
+                    return WindowScopeDecision(
+                        WindowScopeKind.WINDOW,
+                        WindowScopeEvidence.ACTUAL_WINDOW_BOUNDS,
+                    )
+                }
+            })
+
+            val actualBounds = Rect().apply {
+                left = 104
+                top = 274
+                right = 1184
+                bottom = 2194
+            }
+            val decision = WindowScopeResolver.resolve(
+                android.content.res.Configuration(),
+                null,
+                actualBounds,
+            )
+
+            assertEquals(WindowScopeKind.WINDOW, decision.kind)
+            assertEquals(WindowScopeEvidence.ACTUAL_WINDOW_BOUNDS, decision.evidence)
+        } finally {
+            WindowScopeResolver.resetForTest()
+        }
+    }
+
+    @Test
+    fun sourceSnapshotPreservesUnknownScopeInsteadOfAssumingDisplay() {
+        val snapshot = ViewportSourceSnapshot.fromConfiguration(
+            "test",
+            android.content.res.Configuration(),
+            null,
+        )
+
+        assertEquals(ViewportSourceSnapshot.SCOPE_UNKNOWN, snapshot?.scope)
     }
 
     @Test

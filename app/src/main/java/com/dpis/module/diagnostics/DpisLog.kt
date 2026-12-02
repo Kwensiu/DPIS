@@ -66,7 +66,6 @@ object DpisLog {
         val recordedMessage = if (throwableMessage.isNullOrEmpty()) msg else "$msg | $throwableMessage"
         recordAppLog(level, recordedMessage)
         RuntimeEvents.recordDpisLog(level, recordedMessage)
-        RuntimeTransport.record("runtime", "dpis_log", "", recordedMessage)
     }
 
     @JvmStatic

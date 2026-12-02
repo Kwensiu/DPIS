@@ -11,7 +11,8 @@ class ProcessPerformanceParserTest {
                     "category=performance route=runtime stage=aggregate " +
                     "package=com.example.app message=process=com.example.app,pid=123;" +
                     "route=paint_fallback,calls=20,applied=3,skipped=17,kept=4," +
-                    "measuredCalls=3,sampleStride=50,p50Us=4,p95Us=20,p99Us=20,maxUs=30",
+                    "measuredCalls=3,sampleStride=50,p50Us=4,p95Us=20,p99Us=20,maxUs=30," +
+                    "pathCounts=fast_path_reused_metrics:17|slow_path_resolve:3",
             "08-12 23:00:01.000 source=runtime-transport " +
                     "category=performance route=runtime stage=aggregate " +
                     "package=com.example.app message=process=com.google.android.webview,pid=456;" +
@@ -27,9 +28,31 @@ class ProcessPerformanceParserTest {
         assertEquals(20L, result[0].routes["paint_fallback"]!!.calls)
         assertEquals(4L, result[0].routes["paint_fallback"]!!.kept)
         assertEquals(50, result[0].routes["paint_fallback"]!!.sampleStride)
+        assertEquals(17L, result[0].routes["paint_fallback"]!!.pathCounts["fast_path_reused_metrics"])
         assertEquals("com.google.android.webview", result[1].process)
         assertEquals("456", result[1].pid)
         assertEquals(2L, result[1].routes["webview_text_zoom"]!!.applied)
+    }
+
+    @Test
+    fun latestAggregateSnapshotWinsWhenInputArrivesOutOfOrder() {
+        val events = listOf(
+            "08-13 21:21:52.000 source=runtime-transport category=performance " +
+                "route=runtime stage=aggregate package=com.example.app " +
+                "message=process=com.example.app,pid=123;" +
+                "route=paint_fallback,calls=30,applied=8,skipped=22,measuredCalls=8," +
+                "p50Us=5,p95Us=20,p99Us=20,maxUs=30",
+            "08-13 21:21:51.000 source=runtime-transport category=performance " +
+                "route=runtime stage=aggregate package=com.example.app " +
+                "message=process=com.example.app,pid=123;" +
+                "route=paint_fallback,calls=20,applied=3,skipped=17,measuredCalls=3," +
+                "p50Us=4,p95Us=20,p99Us=20,maxUs=30",
+        )
+
+        val result = ProcessPerformanceParser.parse(events)
+
+        assertEquals(30L, result.single().routes["paint_fallback"]!!.calls)
+        assertEquals(8L, result.single().routes["paint_fallback"]!!.applied)
     }
 
     @Test
@@ -52,5 +75,22 @@ class ProcessPerformanceParserTest {
         assertEquals("unknown", result[0].pid)
         assertEquals(1L, result[0].routes["paint_set_text_size"]!!.applied)
         assertEquals(1L, result[0].routes["textview_set_text"]!!.calls)
+    }
+
+    @Test
+    fun parsesAggregateFromTimelineTsv() {
+        val result = ProcessPerformanceParser.parse(
+            listOf(
+                "11-05 09:56:39.696\truntime-hotpath\tperformance\truntime\truntime\taggregate\tunknown\tcom.example.app\t" +
+                    "process=unknown,pid=21185;route=font.resources.observe,calls=5138,measuredCalls=102,p50Us=2,p95Us=9,p99Us=3017,maxUs=7540;" +
+                    "counters=font.scheduler.observe/lock_path:2670|font.scheduler.observe/invalid_args:1775",
+            ),
+        )
+
+        assertEquals(1, result.size)
+        assertEquals("unknown", result[0].process)
+        assertEquals("21185", result[0].pid)
+        assertEquals(5138L, result[0].routes["font.resources.observe"]!!.calls)
+        assertEquals(2670L, result[0].counters["font.scheduler.observe/lock_path"])
     }
 }

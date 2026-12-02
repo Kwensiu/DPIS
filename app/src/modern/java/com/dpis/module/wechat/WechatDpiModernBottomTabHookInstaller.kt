@@ -1,5 +1,6 @@
 package com.dpis.module.wechat
 
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.View
@@ -8,8 +9,8 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.quirks.WechatDpiPropertyBridge
 import com.dpis.module.quirks.WechatDpiRuntime
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
+import com.dpis.module.runtime.hooks.HookBackend
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -29,10 +30,11 @@ object WechatDpiModernBottomTabHookInstaller {
 
     @JvmStatic
     fun install(
-        xposed: XposedInterface?,
+        xposed: HookBackend?,
         classLoader: ClassLoader?,
         phase: WechatDpiInstallPhase,
-        scaleCompensationEnabled: Boolean
+        scaleCompensationEnabled: Boolean,
+        applicationInfo: ApplicationInfo?,
     ) {
         if (xposed == null || classLoader == null) return
         val viewClass = try {
@@ -61,17 +63,20 @@ object WechatDpiModernBottomTabHookInstaller {
         try {
             initMethod.isAccessible = true
             scaleField?.isAccessible = true
-            ModernApiCapabilitiesResolver.fromXposed(xposed)
+            HookCapabilitiesResolver.fromBackend(xposed)
                 .applyStableHookId(
                     xposed.hook(initMethod)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                        .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                     HOOK_ID,
                 )
                 .intercept { chain ->
                     val view = chain.thisObject
                     if (callbackLogged.compareAndSet(false, true)) {
                         val detail = "method=${methodName(initMethod)}, configuredDpi=${
-                            WechatDpiPropertyBridge.readDpi(WechatDpiConfig.PACKAGE_NAME)
+                            WechatDpiPropertyBridge.readDpi(
+                                WechatDpiConfig.PACKAGE_NAME,
+                                applicationInfo?.uid?.div(100000) ?: 0,
+                            )
                         }"
                         DpisLog.i("modern WeChat DPI bottom tab icon callback hit: $detail")
                         RuntimeHotPathEvents.event(
@@ -82,7 +87,7 @@ object WechatDpiModernBottomTabHookInstaller {
                             detail
                         )
                     }
-                    val configuredDpi = configuredDpiOrNull()
+                    val configuredDpi = configuredDpiOrNull(applicationInfo)
                     if (view != null && scaleField != null && configuredDpi != null && scaleCompensationEnabled) {
                         val oldScale = scaleField.getFloat(view)
                         val targetScale = WechatDpiRuntime.bottomTabIconScale(configuredDpi)
@@ -228,8 +233,11 @@ object WechatDpiModernBottomTabHookInstaller {
     private fun isScaleField(field: Field): Boolean =
         field.type == Float::class.javaPrimitiveType && !Modifier.isStatic(field.modifiers)
 
-    private fun configuredDpiOrNull(): Int? =
-        WechatDpiPropertyBridge.readDpi(WechatDpiConfig.PACKAGE_NAME).takeIf { it > 0 }
+    private fun configuredDpiOrNull(applicationInfo: ApplicationInfo?): Int? =
+        WechatDpiPropertyBridge.readDpi(
+            WechatDpiConfig.PACKAGE_NAME,
+            applicationInfo?.uid?.div(100000) ?: 0,
+        ).takeIf { it > 0 }
 
     private fun methodName(method: Method): String = "${method.declaringClass.name}#${method.name}"
 }

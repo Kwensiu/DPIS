@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">DPIS Runtime Probe</string>
+    <string name="refresh">Refresh</string>
+    <string name="rotate">Rotate</string>
+    <string name="recreate">Recreate</string>
+    <string name="share_jsonl">Share JSONL (%1$d)</string>
+    <string name="dp_sample">dp sample</string>
+    <string name="dp_box_label">72 dp</string>
+    <string name="dp_width_sample">Width sample: 160 dp</string>
+    <string name="sp_sample">sp sample</string>
+    <string name="sp_sample_line">%1$d sp  The quick brown fox</string>
+    <string name="snapshots_retained">Snapshots retained: %1$d</string>
+    <string name="waiting_for_snapshot">Waiting for first snapshot</string>
+    <string name="share_subject">DPIS Runtime Probe: %1$s</string>
+    <string name="share_chooser">Share runtime evidence</string>
+</resources>

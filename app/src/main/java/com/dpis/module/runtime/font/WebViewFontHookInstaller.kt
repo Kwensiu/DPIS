@@ -8,10 +8,10 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.ProcessScopedInstallGate
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedInterface.HookBuilder
-import io.github.libxposed.api.XposedInterface.Hooker
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
+import com.dpis.module.runtime.hooks.HookBackend.Hooker
+import com.dpis.module.runtime.hooks.HookCapabilities
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Supplier
@@ -41,10 +41,10 @@ object WebViewFontHookInstaller {
     @Throws(ReflectiveOperationException::class)
     @JvmStatic
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String?,
         store: DpisConfigStore?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return
@@ -65,11 +65,11 @@ object WebViewFontHookInstaller {
             val getSettingsMethod = webViewClass.getDeclaredMethod("getSettings")
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(getSettingsMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 HOOK_ID_WEBVIEW_GET_SETTINGS
             )
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val result = chain!!.proceed()
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val result = chain.proceed()
                     if (result !is WebSettings) {
                         return@Hooker result
                     }
@@ -136,11 +136,11 @@ object WebViewFontHookInstaller {
     }
 
     private fun installAndroidWebSettingsHook(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String?,
         targetZoom: Int,
         bootClassLoader: ClassLoader?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
         try {
             val webSettingsClass =
@@ -156,11 +156,11 @@ object WebViewFontHookInstaller {
             }
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(setTextZoomMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 HOOK_ID_WEBSETTINGS_SET_TEXT_ZOOM
             )
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val result = chain!!.proceed()
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val result = chain.proceed()
                     if (true == INTERNAL_UPDATE.get()) {
                         return@Hooker result
                     }
@@ -219,10 +219,10 @@ object WebViewFontHookInstaller {
     }
 
     private fun installX5Hooks(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String?,
         targetZoom: Int,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
         val appClassLoader = Thread.currentThread().contextClassLoader
         val x5WebViewClass = findClassOptional("com.tencent.smtt.sdk.WebView", appClassLoader)
@@ -235,11 +235,11 @@ object WebViewFontHookInstaller {
             val getSettingsMethod = x5WebViewClass.getDeclaredMethod("getSettings")
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(getSettingsMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 HOOK_ID_X5_WEBVIEW_GET_SETTINGS
             )
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val result = chain!!.proceed()
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val result = chain.proceed()
                     if (true == INTERNAL_UPDATE.get()) {
                         return@Hooker result
                     }
@@ -290,11 +290,11 @@ object WebViewFontHookInstaller {
                 x5WebSettingsClass.getDeclaredMethod("setTextZoom", Int::class.javaPrimitiveType)
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(setTextZoomMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE),
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 HOOK_ID_X5_WEBSETTINGS_SET_TEXT_ZOOM
             )
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val result = chain!!.proceed()
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val result = chain.proceed()
                     if (true == INTERNAL_UPDATE.get()) {
                         return@Hooker result
                     }
@@ -380,7 +380,7 @@ object WebViewFontHookInstaller {
         }
     }
 
-    private fun bridgeLog(xposed: XposedInterface?, message: String?) {
+    private fun bridgeLog(xposed: HookBackend?, message: String?) {
         if (xposed == null || (!BuildConfig.DEBUG && !DpisLog.isLoggingEnabled())) {
             return
         }

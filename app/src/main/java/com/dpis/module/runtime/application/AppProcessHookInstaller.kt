@@ -1,5 +1,6 @@
 package com.dpis.module.runtime.application
 
+
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
@@ -8,31 +9,23 @@ import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.ConfigStoreFactory
-import com.dpis.module.runtime.display.DisplayHookInstaller
-import com.dpis.module.runtime.font.ActivityThreadFontHookInstaller
-import com.dpis.module.runtime.font.ComposeFontRuntimeDiagnosticsInstaller
 import com.dpis.module.runtime.font.DebugFontOverride
-import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller
-import com.dpis.module.runtime.font.ForceTextSizeHookInstaller
 import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.font.TypefaceOverrideHookInstaller
-import com.dpis.module.runtime.font.WebViewFontHookInstaller
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookCapabilities
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
+import com.dpis.module.runtime.planning.HookPlanRunner
 import com.dpis.module.runtime.probe.DebugPackageOverride
+import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
-import com.dpis.module.runtime.resources.ResourcesImplHookInstaller
-import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
-import com.dpis.module.runtime.resources.ResourcesProbeHookInstaller
-import com.dpis.module.runtime.resources.ResourcesReadHookInstaller
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
-import com.dpis.module.runtime.window.ViewRootProbeHookInstaller
-import com.dpis.module.runtime.window.WindowManagerProbeHookInstaller
-import com.dpis.module.runtime.window.WindowMetricsHookInstaller
-import com.dpis.module.runtime.window.WindowSessionProbeHookInstaller
 import com.dpis.module.viewport.AppProcessViewportStateSeeder
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
+import com.dpis.module.viewport.ViewportRuntimeRecord
 
 object AppProcessHookInstaller {
     private const val PROP_FORCE_FLUTTER_SETTINGS_PACKAGE =
@@ -43,13 +36,6 @@ object AppProcessHookInstaller {
         "debug.dpis.font.disable_textview_absolute_rewrite_package"
     private const val PROP_DISABLE_ACTIVITY_THREAD_PACKAGE =
         "debug.dpis.font.disable_activity_thread_package"
-    private const val PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE =
-        "debug.dpis.viewport.disable_display_supplement_package"
-    private const val PROP_DISABLE_VIEWPORT_RESOURCES_IMPL_PACKAGE =
-        "debug.dpis.viewport.disable_resources_impl_package"
-    private const val PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE =
-        "debug.dpis.viewport.disable_resources_read_package"
-
     class FontHookPlan(
         @JvmField val emulationEnabled: Boolean,
         @JvmField val fieldRewriteEnabled: Boolean,
@@ -58,16 +44,26 @@ object AppProcessHookInstaller {
     @JvmStatic
     @Throws(Throwable::class)
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
         packagePlan: ModulePackagePlan,
-        apiCapabilities: ModernApiCapabilities,
+        apiCapabilities: HookCapabilities,
+        classLoader: ClassLoader? = null,
     ) {
         val packageName = packagePlan.packageName
         val debugOverride = resolveDebugFontOverrideForPackage(packageName)
         val runtimePolicy = policy
         val plan = packagePlan.buildExecutionPlan(requireNotNull(runtimePolicy), debugOverride)
+        val confirmedSystemViewportOwnership =
+            hasConfirmedSystemViewportOwnership(packageName, store, policy, plan)
+        val runtimeSnapshot = ProcessRuntimeSnapshotRegistry.install(
+            packageName,
+            packagePlan.targetViewportSpec,
+            packagePlan.targetFontScalePercent,
+            plan,
+            confirmedSystemViewportOwnership,
+        )
         DpisLog.i(
             "DPIS_FONT app hook plan: package=" + packageName +
                     ", " + RuntimeDiagnosticLogFingerprint.field() +
@@ -75,6 +71,9 @@ object AppProcessHookInstaller {
                     ", fontMode=" + packagePlan.targetFontMode +
                     ", resolvedFontMode=" + plan.resolvedFontMode +
                     ", resolvedViewportMode=" + plan.resolvedViewportMode +
+                    ", runtimeGeneration=" + runtimeSnapshot?.generation +
+                    ", viewportOwner=" + runtimeSnapshot?.viewport?.owner +
+                    ", fontConfigOwner=" + runtimeSnapshot?.font?.configurationOwner +
                     ", domain=" + plan.fontDomainPlan.reason +
                     ", flutterSettings=" + plan.flutterSettingsEnabled +
                     ", hyperOsNativeFlutter=" + plan.hyperOsNativeFlutterEnabled +
@@ -93,15 +92,37 @@ object AppProcessHookInstaller {
             HyperOsFlutterFontHookInstaller.installTypefaceProbe(xposed, packageName, store)
         }
         if (plan.viewportEnabled) {
-            AppProcessViewportStateSeeder.seedDisplayBaseline(
-                packageName,
-                packagePlan.targetViewportSpec,
-                packagePlan.targetViewportMode,
-                policy == null || policy.systemServerHooksEnabled,
-            )
+            val runtimeViewport = runtimeSnapshot?.viewport
+            if (runtimeSnapshot == null || runtimeViewport == null) {
+                DpisLog.w(
+                    "DPIS_VIEWPORT app baseline seed skipped: missing runtime route snapshot, package=$packageName",
+                )
+            } else if (runtimeViewport.appProcessProjectionCandidate) {
+                // Only a frozen route that still owns the app-process projection may
+                // publish a baseline. An unresolved AUTO route keeps its fallback open;
+                // an explicit SYSTEM route waits for proven system ownership.
+                AppProcessViewportStateSeeder.seedDisplayBaseline(
+                    packageName,
+                    packagePlan.targetViewportSpec,
+                    packagePlan.targetViewportMode,
+                    runtimePolicy.systemServerHooksEnabled,
+                    runtimeSnapshot.generation,
+                )
+            }
         }
+        // A system-owned route publishes no app-process record here. Its source
+        // baseline is registered from the first usable resources callback instead,
+        // because the process configuration does not exist yet at install time.
         WebApkRuntimeOwnerBridge.installLifecycleHooks(xposed, packageName, apiCapabilities)
-        installFromPlan(xposed, packageName, store, policy, plan, apiCapabilities)
+        HookPlanRunner.run(
+            xposed,
+            packageName,
+            store,
+            policy,
+            plan,
+            apiCapabilities,
+            classLoader,
+        )
         if (plan.probeHooksRequested) {
             DpisLog.i(
                 "hooks installed (full): viewportEnabled=" + plan.viewportEnabled +
@@ -243,158 +264,44 @@ object AppProcessHookInstaller {
         )
     }
 
-    private fun installFromPlan(
-        xposed: XposedInterface,
+    @JvmStatic
+    fun shouldKeepConfirmedSystemViewportHooksForTest(
         packageName: String?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
-        plan: HookExecutionPlan,
-        apiCapabilities: ModernApiCapabilities,
-    ) {
-        if (ComposeFontRuntimeDiagnosticsInstaller.shouldInstall(plan)) {
-            ComposeFontRuntimeDiagnosticsInstaller.install(
-                xposed,
-                packageName,
-                store,
-                plan.fontDomainPlan,
-                plan.hookDomains,
-                plan.hookDomainSource,
-            )
-        }
-        if (plan.resourcesHooksEnabled) {
-            if (plan.resourcesWriteHooksEnabled) {
-                ResourcesManagerHookInstaller.install(
-                    xposed,
-                    packageName,
-                    store,
-                    policy,
-                    apiCapabilities,
-                )
-            } else {
-                DpisLog.i("Resources write hooks skipped: package=$packageName")
-            }
-            if (!shouldInstallResourcesImplHook(plan)) {
-                DpisLog.i("ResourcesImpl hook skipped: package=$packageName")
-            } else if (isDebugPropertyPackageMatch(
-                    PROP_DISABLE_VIEWPORT_RESOURCES_IMPL_PACKAGE,
-                    packageName,
-                )
-            ) {
-                DpisLog.i("ResourcesImpl hook skipped by debug property for $packageName")
-            } else {
-                ResourcesImplHookInstaller.install(
-                    xposed,
-                    packageName,
-                    store,
-                    policy,
-                    apiCapabilities,
-                )
-            }
-            if (!plan.resourcesReadHooksEnabled) {
-                DpisLog.i("ResourcesRead hook skipped: package=$packageName")
-            } else if (isDebugPropertyPackageMatch(
-                    PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE,
-                    packageName,
-                )
-            ) {
-                DpisLog.i("ResourcesRead hook skipped by debug property for $packageName")
-            } else {
-                ResourcesReadHookInstaller.install(
-                    xposed,
-                    packageName,
-                    store,
-                    policy,
-                    plan.resourcesReadPolicy,
-                    apiCapabilities,
-                )
-            }
-        }
-        if (plan.activityThreadFontEnabled) {
-            ActivityThreadFontHookInstaller.install(xposed, packageName, store, apiCapabilities)
-        }
-        if (plan.textViewHooksEnabled) {
-            ForceTextSizeHookInstaller.install(
-                xposed,
-                requireNotNull(packageName),
-                store,
-                plan.fontDomainPlan,
-                apiCapabilities,
-            )
-        }
-        if (plan.flutterSettingsEnabled) {
-            DpisLog.i("DPIS_FONT installing Flutter settings font hooks for $packageName")
-            FlutterSettingsFontHookInstaller.install(
-                xposed,
-                packageName,
-                store,
-                plan.fontDomainPlan,
-            )
-        }
-        if (plan.hyperOsNativeFlutterEnabled) {
-            DpisLog.i("DPIS_FONT installing HyperOS native Flutter font hooks for $packageName")
-            HyperOsFlutterFontHookInstaller.install(xposed, packageName, store)
-        }
-        if (plan.webViewTextZoomEnabled) {
-            WebViewFontHookInstaller.install(xposed, packageName, store, apiCapabilities)
-        }
-        if (!isViewportDisplaySupplementDisabled(packageName)) {
-            // Keep 102 replaceable anchors for the small viewport supplement hooks.
-            // Recording window bounds is required in system mode: system_server
-            // copies the display result onto a smaller window, and the app
-            // process needs those pixels to restore the window height. Frame
-            // replacement stays off, so the rect itself remains system-owned.
-            // Display metrics still have to be installed: React Native copies
-            // Display.getRealMetrics density for drawing and Resources
-            // scaledDensity for measuring, and leaves the text clipped when
-            // those two differ.
-            if (shouldInstallAppProcessViewportHooks(plan)) {
-                WindowMetricsHookInstaller.install(xposed, packageName)
-                DisplayHookInstaller.install(xposed, packageName, store)
-            }
-        }
-        if (plan.resourcesProbeEnabled) {
-            ResourcesProbeHookInstaller.install(xposed, packageName, store, policy)
-        }
-        if (plan.viewportProbeEnabled) {
-            WindowManagerProbeHookInstaller.install(xposed, packageName)
-            WindowSessionProbeHookInstaller.install(xposed)
-            ViewRootProbeHookInstaller.install(xposed, packageName)
-        }
-    }
+        plan: HookExecutionPlan?,
+    ): Boolean = hasConfirmedSystemViewportOwnership(packageName, store, policy, plan)
 
-    @JvmStatic
-    fun shouldInstallAppProcessViewportSupplementHooksForTest(plan: HookExecutionPlan?): Boolean {
-        return shouldInstallAppProcessViewportHooks(plan)
-    }
-
-    @JvmStatic
-    fun shouldInstallDisplayMetricsHooksForTest(plan: HookExecutionPlan?): Boolean {
-        return shouldInstallAppProcessViewportHooks(plan)
-    }
-
-    @JvmStatic
-    fun shouldInstallResourcesImplHookForTest(plan: HookExecutionPlan?): Boolean {
-        return shouldInstallResourcesImplHook(plan)
-    }
-
-    private fun shouldInstallAppProcessViewportHooks(plan: HookExecutionPlan?): Boolean {
-        return plan != null && plan.viewportEnabled
-    }
-
-    private fun shouldInstallResourcesImplHook(plan: HookExecutionPlan?): Boolean {
-        return plan != null && (plan.resourcesWriteHooksEnabled || plan.resourcesImplHookEnabled)
-    }
-
-    private fun isViewportDisplaySupplementDisabled(packageName: String?): Boolean {
-        return isDebugPropertyPackageMatch(
-            PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE,
+    private fun hasConfirmedSystemViewportOwnership(
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+        plan: HookExecutionPlan?,
+    ): Boolean {
+        if (packageName.isNullOrBlank() || store == null || plan == null ||
+            plan.resolvedViewportMode != ViewportApplyMode.SYSTEM ||
+            !(policy?.systemServerHooksEnabled ?: true)
+        ) {
+            return false
+        }
+        val targetSpec = store.getTargetViewportSpec(packageName)
+        if (!targetSpec.isEnabled()) return false
+        val marker = ViewportRuntimeMarkerBridge.read(
             packageName,
+            targetSpec.fingerprint(),
+            RuntimeClock.crossProcessMarkerMillis(),
         )
+        val record = marker.record
+        return marker.hit && record != null &&
+            record.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
+            record.resultWidthDp > 0 && record.resultHeightDp > 0 &&
+            record.resultDensityDpi > 0
     }
+
 
     @JvmStatic
     fun installTypefaceHooks(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String?,
         store: DpisConfigStore?,
         targetTypefaceId: String?,
@@ -409,7 +316,7 @@ object AppProcessHookInstaller {
                 targetTypefaceId,
                 store,
                 ConfigStoreFactory.createFontLibraryForXposedHost(xposed),
-                ModernApiCapabilitiesResolver.fromXposed(xposed),
+                HookCapabilitiesResolver.fromBackend(xposed),
             )
         } catch (throwable: Throwable) {
             DpisLog.e("failed to install typeface hooks: package=$packageName", throwable)

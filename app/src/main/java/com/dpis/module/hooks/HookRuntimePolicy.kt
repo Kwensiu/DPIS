@@ -10,7 +10,12 @@ class HookRuntimePolicy private constructor(
     @JvmField val globalLogEnabled: Boolean,
 ) {
     @JvmField
-    val probeHooksEnabled: Boolean = !systemServerSafeModeEnabled && globalLogEnabled
+    // probeHooksEnabled gates app-process route/counter telemetry only
+    // (RuntimeHotPathEvents.countRoute: ConcurrentHashMap + LongAdder, read-only).
+    // It must not depend on systemServerSafeModeEnabled, which gates the
+    // system_server mutation entries (see MutationPolicy.shouldInstallTarget).
+    // Coupling them meant a device with safe mode on produced zero perf data.
+    val probeHooksEnabled: Boolean = globalLogEnabled
 
     companion object {
         @JvmStatic

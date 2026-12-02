@@ -1,36 +1,25 @@
 package com.dpis.module.runtime.font
 
-import android.text.Spanned
-import android.util.Log
 import android.util.TypedValue
-import android.view.View
 import android.widget.TextView
-import com.dpis.module.BuildConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontFieldRewriteMath
 import com.dpis.module.fonts.FontMutationScheduler
-import com.dpis.module.fonts.TextViewFontProvenanceTracker
-import com.dpis.module.fonts.TextViewFontProvenanceTracker.UnitKind
 import com.dpis.module.fonts.hookdomain.FontHookArbitration
 import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.font.FontScaleOverride.resolve
+import com.dpis.module.runtime.font.ForceTextSizeDiagnostics.bridgeLog
+import com.dpis.module.runtime.font.ForceTextSizeDiagnostics.buildFontLogKey
+import com.dpis.module.runtime.font.ForceTextSizeDiagnostics.logIfChanged
+import com.dpis.module.runtime.font.ForceTextSizeDiagnostics.verboseFontLogsEnabled
 import com.dpis.module.runtime.font.PaintTextSizeFallbackHookInstaller.resolveFieldRewriteFactor
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
-import io.github.libxposed.api.XposedInterface
-import java.util.Collections
-import java.util.WeakHashMap
-import kotlin.concurrent.Volatile
-import kotlin.math.abs
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookCapabilities
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
 
 object ForceTextSizeHookRuntime {
-    private const val BRIDGE_LOG_PREFIX = "DPIS "
-    private const val FONT_LOG_KEY_PREFIX = "font"
-    private const val FONT_HOT_LOG_KEY_PREFIX = "font-hot"
-    private const val BRIDGE_LOG_KEY_PREFIX = "font-bridge"
     private const val HOOK_ID_TEXTVIEW_SET_TEXT_SIZE_WITH_UNIT = "textview_set_text_size_with_unit"
     private const val HOOK_ID_TEXTVIEW_SET_TEXT_SIZE_DEFAULT_SP =
         "textview_set_text_size_default_sp"
@@ -45,33 +34,15 @@ object ForceTextSizeHookRuntime {
     private var installedPid: Int
         get() = TextSizeRuntimeState.installedPid
         set(value) { TextSizeRuntimeState.installedPid = value }
-    private val LAST_MESSAGES get() = TextSizeRuntimeState.lastMessages
-    private val HOT_LOG_COUNTS get() = TextSizeRuntimeState.hotLogCounts
-    private val CALLER_SAMPLE_COUNTS get() = TextSizeRuntimeState.callerSampleCounts
-    private val CALLER_SOURCE_COUNTS get() = TextSizeRuntimeState.callerSourceCounts
     internal val INTERNAL_UPDATE get() = TextSizeRuntimeState.internalUpdate
     internal val INTERNAL_TEXT_UPDATE get() = TextSizeRuntimeState.internalTextUpdate
     private val TEXT_VIEW_SET_TEXT_SIZE_DEPTH get() = TextSizeRuntimeState.textViewSetTextSizeDepth
-    private val TEXT_VIEW_BASE_TEXT_SIZES get() = TextSizeRuntimeState.textViewBaseTextSizes
-    private val COMMENT_TEXT_BASE_TEXT_SIZES get() = TextSizeRuntimeState.commentTextBaseTextSizes
-    private val LAST_TARGET_TEXT_SIZES: MutableMap<TextView?, TargetTextSize?> =
-        Collections.synchronizedMap<TextView?, TargetTextSize?>(
-            WeakHashMap<TextView?, TargetTextSize?>()
-        )
-    private const val SIZE_EPSILON_PX = 0.5f
-    private const val MAX_SAMPLES_PER_CALLER = 1
-    private const val MAX_SAMPLES_PER_SOURCE = 1
-    private const val HOT_LOG_INTERVAL = 32
-    private const val MAX_STACK_FRAMES = 6
-    private const val SLOW_TEXT_MUTATION_THRESHOLD_NS = 1000000L
-
-    @Volatile
-    internal var verboseFontLogsEnabled = false
-
     @JvmStatic
     fun resetForHotReload() {
         installedPid = -1
         clearThreadLocalState()
+        ForceTextSizeTargets.resetForHotReload()
+        ForceTextSizeDiagnostics.resetForHotReload()
         FontMutationScheduler.resetForHotReload()
     }
 
@@ -84,7 +55,7 @@ object ForceTextSizeHookRuntime {
 
     @Throws(ReflectiveOperationException::class)
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String,
         store: DpisConfigStore?,
         domainPlan: FontDomainPlan?
@@ -94,18 +65,18 @@ object ForceTextSizeHookRuntime {
             packageName,
             store,
             domainPlan,
-            ModernApiCapabilitiesResolver.fromXposed(xposed)
+            HookCapabilitiesResolver.fromBackend(xposed)
         )
     }
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String,
         store: DpisConfigStore?,
         domainPlan: FontDomainPlan? = FontHookArbitration.resolveDomainPlan(true, true),
-        apiCapabilities: ModernApiCapabilities = ModernApiCapabilitiesResolver.fromXposed(xposed)
+        apiCapabilities: HookCapabilities = HookCapabilitiesResolver.fromBackend(xposed)
     ) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return
@@ -202,11 +173,11 @@ object ForceTextSizeHookRuntime {
 
     @Throws(ReflectiveOperationException::class)
     private fun installPaintTextSizeHooks(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         factor: Float,
         targetPercent: Int?,
         packageName: String?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
         PaintTextSizeHookInstaller.installPaintTextSizeHooks(xposed, factor, targetPercent, packageName, apiCapabilities)
     }
@@ -223,549 +194,39 @@ object ForceTextSizeHookRuntime {
     )
 
     private fun installTextViewAttachHook(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         textViewClass: Class<*>,
         factor: Float,
         targetPercent: Int?,
         packageName: String?,
         domainPlan: FontDomainPlan?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
         TextViewAttachHookInstaller.install(xposed, textViewClass, factor, targetPercent, packageName, domainPlan, apiCapabilities)
     }
 
     private fun installExpressionTextSetTextHook(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         textViewClass: Class<*>,
         factor: Float,
         targetPercent: Int?,
         packageName: String?,
         domainPlan: FontDomainPlan?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
         TextViewSetTextHookInstaller.install(xposed, textViewClass, factor, targetPercent, packageName, domainPlan, apiCapabilities)
     }
 
-    internal fun reinforceTextViewTarget(
-        textView: TextView?,
-        factor: Float,
-        domainPlan: FontDomainPlan?
-    ): Boolean {
-        if (textView == null) {
-            return false
-        }
-        val target = LAST_TARGET_TEXT_SIZES.get(textView)
-        var desiredPx = if (target != null && target.matchesFactor(factor))
-            target.px
-        else
-            null
-        if (desiredPx == null || desiredPx <= 0f) {
-            if (!isCommentLikeNode(textView) || !TextSizePolicy.isScaleFactorActive(factor)) {
-                return false
-            }
-            if (TextViewFontProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
-                    textView, factor
-                )
-            ) {
-                return false
-            }
-            val currentPx = textView.textSize
-            desiredPx = FontFieldRewriteMath.resolveScaledTextSize<TextView?>(
-                currentPx, factor, COMMENT_TEXT_BASE_TEXT_SIZES, textView
-            )
-            if (desiredPx <= 0f) {
-                return false
-            }
-        }
-        if (!shouldApplyTargetSize(textView, desiredPx)) {
-            return false
-        }
-        INTERNAL_UPDATE.set(true)
-        try {
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, desiredPx)
-            markAppliedTargetSize(textView, desiredPx, factor)
-            return true
-        } finally {
-            INTERNAL_UPDATE.remove()
-        }
-    }
-
-    internal fun expectedCurrentPxFallback(
-        textView: TextView,
-        factor: Float
-    ): Float {
-        return FontFieldRewriteMath.resolveScaledTextSize(
-            textView.textSize, factor, TEXT_VIEW_BASE_TEXT_SIZES, textView
-        )
-    }
-
-    internal fun currentPxFallbackDetail(
-        viewClassName: String,
-        incomingPx: Float,
-        outgoingPx: Float,
-        factor: Float,
-        targetPercent: Int?,
-        reason: String? = null
-    ): String {
-        val prefix = if (reason.isNullOrEmpty()) "" else "reason=$reason, "
-        return (prefix
-                + "view=" + viewClassName
-                + ", in=" + incomingPx
-                + ", out=" + outgoingPx
-                + ", factor=" + factor
-                + ", percent=" + targetPercent)
-    }
-
-    internal fun recordCurrentPxReinforceHotPath(
-        packageName: String?,
-        textView: TextView,
-        factor: Float,
-        targetPercent: Int?,
-        incomingPx: Float,
-        outgoingPx: Float
-    ) {
-        val detail = currentPxFallbackDetail(
-            textView.javaClass.name,
-            incomingPx,
-            outgoingPx,
-            factor,
-            targetPercent,
-            "set_text_reinforce"
-        )
-        RuntimeHotPathEvents.begin(
-            packageName,
-            "textview_current_px_fallback",
-            detail
-        )
-        RuntimeHotPathEvents.applied(
-            packageName,
-            "textview_current_px_fallback",
-            detail
-        )
-        RuntimeHotPathEvents.end(
-            packageName,
-            "textview_current_px_fallback",
-            detail
-        )
-    }
-
-    internal fun recordSlowTextMutationEvidence(
-        packageName: String?,
-        routeName: String?,
-        detail: String?,
-        frameworkDurationNs: Long,
-        bookkeepingDurationNs: Long,
-        diagnosticCaptureActive: Boolean
-    ) {
-        val totalDurationNs = frameworkDurationNs + bookkeepingDurationNs
-        if (totalDurationNs < SLOW_TEXT_MUTATION_THRESHOLD_NS
-            || !diagnosticCaptureActive
-        ) {
-            return
-        }
-        RuntimeHotPathEvents.event(
-            packageName,
-            "font",
-            routeName,
-            "slow_mutation_breakdown",
-            (detail
-                    + ",frameworkUs=" + (frameworkDurationNs / 1000L)
-                    + ",bookkeepingUs=" + (bookkeepingDurationNs / 1000L)
-                    + ",totalUs=" + (totalDurationNs / 1000L))
-        )
-    }
-
-    internal fun recordCurrentPxKeptHotPath(
-        packageName: String?,
-        textView: TextView,
-        factor: Float,
-        targetPercent: Int?
-    ) {
-        val currentPx = textView.textSize
-        val detail = currentPxFallbackDetail(
-            textView.javaClass.name,
-            currentPx,
-            currentPx,
-            factor,
-            targetPercent,
-            "current_target"
-        )
-        // Kept is an aggregate-only outcome; do not create begin/end rows for
-        // a callback that performed no mutation.
-        RuntimeHotPathEvents.kept(
-            packageName,
-            "textview_current_px_fallback",
-            detail
-        )
-    }
-
-    private fun isCommentLikeNode(textView: TextView?): Boolean {
-        if (textView == null) {
-            return false
-        }
-        if (containsCommentHint(textView.javaClass.name)) {
-            return true
-        }
-        try {
-            val viewId = textView.id
-            if (viewId != View.NO_ID) {
-                val entryName = textView.resources.getResourceEntryName(viewId)
-                if (containsCommentHint(entryName)) {
-                    return true
-                }
-            }
-        } catch (ignored: Throwable) {
-        }
-        var parent = textView.parent
-        var depth = 0
-        while (parent != null && depth < 4) {
-            if (containsCommentHint(parent.javaClass.name)) {
-                return true
-            }
-            parent = parent.parent
-            depth++
-        }
-        return false
-    }
-
-    private fun containsCommentHint(text: String?): Boolean {
-        return FontFieldRewriteMath.containsCommentHint(text)
-    }
-
     private fun installTextAppearanceHooks(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         textViewClass: Class<*>,
         factor: Float,
         targetPercent: Int?,
         packageName: String?,
         domainPlan: FontDomainPlan?,
-        apiCapabilities: ModernApiCapabilities
+        apiCapabilities: HookCapabilities
     ) {
         TextViewAppearanceHookInstaller.installTextAppearanceHooks(xposed, textViewClass, factor, targetPercent, packageName, domainPlan, apiCapabilities)
-    }
-
-    internal fun applyTextViewSizeOverride(
-        textView: TextView,
-        factor: Float,
-        domainPlan: FontDomainPlan?
-    ): Boolean {
-        val currentPx = textView.textSize
-        if (isKnownAppliedTextSize(textView, currentPx, factor)) {
-            return false
-        }
-        if (TextViewFontProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
-                textView, factor
-            )
-        ) {
-            return false
-        }
-        val expectedPx = FontFieldRewriteMath.resolveScaledTextSize<TextView?>(
-            currentPx, factor, TEXT_VIEW_BASE_TEXT_SIZES, textView
-        )
-        if (!shouldApplyTargetSize(textView, expectedPx)) {
-            return false
-        }
-        INTERNAL_UPDATE.set(true)
-        try {
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, expectedPx)
-            markAppliedTargetSize(textView, expectedPx, factor)
-            TextViewFontProvenanceTracker.recordApplied(
-                textView,
-                currentPx,
-                expectedPx,
-                factor,
-                TextViewFontProvenanceTracker.Source.TEXTVIEW_CURRENT_PX_FALLBACK,
-                UnitKind.UNKNOWN
-            )
-            return true
-        } finally {
-            INTERNAL_UPDATE.remove()
-        }
-    }
-
-    /**
-     * Distinguishes a no-op owned by this fallback route from an observation
-     * that was intentionally left to a stronger font domain.
-     */
-    internal fun shouldKeepCurrentTextViewFallback(
-        textView: TextView,
-        factor: Float
-    ): Boolean {
-        val currentPx = textView.textSize
-        if (isKnownAppliedTextSize(textView, currentPx, factor)) {
-            return true
-        }
-        if (TextViewFontProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
-                textView, factor
-            )
-        ) {
-            return false
-        }
-        val expectedPx = FontFieldRewriteMath.resolveScaledTextSize<TextView?>(
-            currentPx, factor, TEXT_VIEW_BASE_TEXT_SIZES, textView
-        )
-        return expectedPx > 0f && !shouldApplyTargetSize(textView, expectedPx)
-    }
-
-    internal fun shouldApplyTargetSize(textView: TextView?, targetPx: Float): Boolean {
-        if (textView == null || targetPx <= 0f) {
-            return false
-        }
-        val currentPx = textView.textSize
-        return abs(currentPx - targetPx) >= SIZE_EPSILON_PX
-    }
-
-    internal fun shouldKeepCurrentTextViewTarget(
-        textView: TextView?,
-        incomingPx: Float,
-        factor: Float
-    ): Boolean {
-        if (textView == null || incomingPx <= 0f) {
-            return false
-        }
-        val currentPx = textView.textSize
-        val target = LAST_TARGET_TEXT_SIZES.get(textView)
-        var targetPx = if (target != null && target.matchesFactor(factor))
-            target.px
-        else
-            null
-        if (targetPx == null) {
-            targetPx = TextViewFontProvenanceTracker.appliedTargetForFactor(textView, factor)
-        }
-        if (targetPx == null) {
-            return false
-        }
-        val basePx = TEXT_VIEW_BASE_TEXT_SIZES.get(textView)
-        if (basePx == null
-            || (!FontFieldRewriteMath.approximatelyEqual(incomingPx, basePx)
-                    && !FontFieldRewriteMath.approximatelyEqual(incomingPx, targetPx))
-        ) {
-            return false
-        }
-        return FontMutationScheduler.decide(
-            incomingPx,
-            currentPx,
-            targetPx,
-            factor,
-            false
-        ).action() == FontMutationScheduler.Action.KEEP_CURRENT
-    }
-
-    internal fun markAppliedTargetSize(textView: TextView?, targetPx: Float, factor: Float) {
-        if (textView == null || targetPx <= 0f) {
-            return
-        }
-        val previous = LAST_TARGET_TEXT_SIZES.get(textView)
-        if (previous != null && previous.px.compareTo(targetPx) == 0 && previous.matchesFactor(
-                factor
-            )
-        ) {
-            return
-        }
-        LAST_TARGET_TEXT_SIZES.put(textView, TargetTextSize(targetPx, factor))
-    }
-
-    internal fun isKnownAppliedTextSize(
-        textView: TextView?,
-        currentPx: Float,
-        factor: Float
-    ): Boolean {
-        if (textView == null || currentPx <= 0f) {
-            return false
-        }
-        val target = LAST_TARGET_TEXT_SIZES.get(textView)
-        return target != null && target.matchesFactor(factor)
-                && FontFieldRewriteMath.isKnownScaledTextSize(
-            currentPx,
-            factor,
-            target.px
-        )
-    }
-
-    internal fun recordTextViewBase(
-        textView: TextView?,
-        basePx: Float,
-        factor: Float
-    ) {
-        if (textView == null || basePx <= 0f) {
-            return
-        }
-        if (FontFieldRewriteMath.shouldRecordTextBase(
-                basePx,
-                factor,
-                TEXT_VIEW_BASE_TEXT_SIZES.get(textView),
-                targetPx(textView, factor)
-            )
-        ) {
-            TEXT_VIEW_BASE_TEXT_SIZES.put(textView, basePx)
-        }
-    }
-
-    private fun targetPx(textView: TextView?, factor: Float): Float? {
-        val target = LAST_TARGET_TEXT_SIZES.get(textView)
-        return if (target != null && target.matchesFactor(factor)) target.px else null
-    }
-
-    internal fun recordResourcesHandledTextSize(
-        textView: TextView?,
-        currentPx: Float,
-        factor: Float
-    ) {
-        if (textView == null || currentPx <= 0f || !TextSizePolicy.isScaleFactorActive(factor)) {
-            return
-        }
-        val inferredBasePx = currentPx / factor
-        if (inferredBasePx > 0f) {
-            TEXT_VIEW_BASE_TEXT_SIZES.put(textView, inferredBasePx)
-        }
-        markAppliedTargetSize(textView, currentPx, factor)
-        TextViewFontProvenanceTracker.recordResourcesHandled(textView, currentPx, factor)
-    }
-
-    internal fun recordTextViewRewrite(
-        textView: TextView?,
-        originalPx: Float,
-        forcedPx: Float,
-        factor: Float,
-        unit: Int
-    ) {
-        val source: TextViewFontProvenanceTracker.Source?
-        val unitKind: UnitKind?
-        if (unit == TypedValue.COMPLEX_UNIT_SP) {
-            source = TextViewFontProvenanceTracker.Source.TEXTVIEW_SP_REWRITE
-            unitKind = UnitKind.SP
-        } else {
-            source = TextViewFontProvenanceTracker.Source.TEXTVIEW_ABSOLUTE_REWRITE
-            unitKind = UnitKind.ABSOLUTE
-        }
-        TextViewFontProvenanceTracker.recordApplied(
-            textView,
-            originalPx,
-            forcedPx,
-            factor,
-            source,
-            unitKind
-        )
-    }
-
-    private fun scaleSpans(source: Spanned, factor: Float): CharSequence =
-        TextSpanScaler.scale(source, factor)
-
-    internal fun logIfChanged(key: String?, message: String) {
-        val previous = LAST_MESSAGES.put(key, message)
-        if (message != previous) {
-            DpisLog.i(message)
-        }
-    }
-
-    internal fun bridgeMutationAppliedIfChanged(
-        xposed: XposedInterface?,
-        packageName: String?,
-        hookId: String?,
-        eventName: String?
-    ) {
-        bridgeLogIfChanged(
-            xposed,
-            buildBridgeLogKey(packageName, hookId),
-            "DPIS_FONT " + eventName + ": package=" + packageName + ", hookId=" + hookId
-        )
-    }
-
-    private fun bridgeLogIfChanged(xposed: XposedInterface?, key: String?, message: String) {
-        val previous = LAST_MESSAGES.put(key, message)
-        if (message != previous) {
-            bridgeLog(xposed, message)
-        }
-    }
-
-    internal fun logSampled(key: String?, message: String?, interval: Int) {
-        if (!verboseFontLogsEnabled) {
-            return
-        }
-        if (interval <= 1) {
-            DpisLog.i(message)
-            return
-        }
-        val count = HOT_LOG_COUNTS.getOrDefault(key, 0)!! + 1
-        HOT_LOG_COUNTS.put(key, count)
-        if (count == 1 || (count % interval) == 0) {
-            DpisLog.i(message + ", sample=" + count)
-        }
-    }
-
-    internal fun buildFontLogKey(packageName: String?, suffix: String?): String {
-        val pkg = if (packageName == null) "unknown" else packageName
-        return pkg + ":" + FONT_LOG_KEY_PREFIX + ":" + suffix
-    }
-
-    internal fun buildHotFontLogKey(packageName: String?, suffix: String?): String {
-        val pkg = if (packageName == null) "unknown" else packageName
-        return pkg + ":" + FONT_HOT_LOG_KEY_PREFIX + ":" + suffix
-    }
-
-    private fun buildBridgeLogKey(packageName: String?, hookId: String?): String {
-        val pkg = if (packageName == null) "unknown" else packageName
-        val id = if (hookId == null) "unknown" else hookId
-        return pkg + ":" + BRIDGE_LOG_KEY_PREFIX + ":" + id
-    }
-
-    internal fun logCallerSample(packageName: String?, sourceTag: String?) {
-        if (!verboseFontLogsEnabled || !DpisLog.isLoggingEnabled()) {
-            return
-        }
-        val sourceCount = CALLER_SOURCE_COUNTS.getOrDefault(sourceTag, 0)!!
-        if (sourceCount >= MAX_SAMPLES_PER_SOURCE) {
-            return
-        }
-        val stackSummary = summarizeStack(Thread.currentThread().stackTrace)
-        if (stackSummary == null || stackSummary.isEmpty()) {
-            return
-        }
-        val callerKey = sourceTag + "|" + stackSummary
-        val count = CALLER_SAMPLE_COUNTS.getOrDefault(callerKey, 0)!!
-        if (count >= MAX_SAMPLES_PER_CALLER) {
-            return
-        }
-        CALLER_SAMPLE_COUNTS.put(callerKey, count + 1)
-        CALLER_SOURCE_COUNTS.put(sourceTag, sourceCount + 1)
-        DpisLog.i("DPIS_FONT caller(" + packageName + "," + sourceTag + "): " + stackSummary)
-    }
-
-    private fun summarizeStack(trace: Array<StackTraceElement?>?): String? {
-        if (trace == null) {
-            return null
-        }
-        val builder = StringBuilder()
-        var added = 0
-        for (element in trace) {
-            if (element == null) {
-                continue
-            }
-            val className = element.className
-            if (className == null) {
-                continue
-            }
-            if (className.startsWith("java.lang.Thread")
-                || className.startsWith("de.robv.android.xposed")
-                || className.startsWith("io.github.libxposed")
-                || className.startsWith("com.dpis.module.ForceTextSizeHookInstaller")
-            ) {
-                continue
-            }
-            if (builder.length > 0) {
-                builder.append(" <- ")
-            }
-            builder.append(className)
-                .append("#")
-                .append(element.methodName)
-                .append(":")
-                .append(element.lineNumber)
-            added++
-            if (added >= MAX_STACK_FRAMES) {
-                break
-            }
-        }
-        return builder.toString()
     }
 
     internal val isInsideTextViewSetTextSize: Boolean
@@ -773,7 +234,7 @@ object ForceTextSizeHookRuntime {
 
     /** Preserves nested hook depth while allowing the original call to proceed.  */
     @Throws(Throwable::class)
-    internal fun proceedInsideTextViewSetTextSize(chain: XposedInterface.Chain): Any? {
+    internal fun proceedInsideTextViewSetTextSize(chain: HookBackend.Chain): Any? {
         val depth = TEXT_VIEW_SET_TEXT_SIZE_DEPTH.get()!!
         TEXT_VIEW_SET_TEXT_SIZE_DEPTH.set(depth + 1)
         try {
@@ -814,42 +275,6 @@ object ForceTextSizeHookRuntime {
         return fromSpan && fromTextLayout
     }
 
-    internal fun summarizePaintFallbackStack(trace: Array<StackTraceElement?>?): String {
-        if (trace == null) {
-            return ""
-        }
-        val builder = StringBuilder()
-        var added = 0
-        for (element in trace) {
-            if (element == null) {
-                continue
-            }
-            val className = element.className
-            if (className == null || className.startsWith("java.lang.Thread")
-                || className.startsWith("de.robv.android.xposed")
-                || className.startsWith("io.github.libxposed")
-                || className.startsWith("com.dpis.module.ForceTextSizeHookInstaller")
-                || "android.graphics.Paint" == className
-                || "android.text.TextPaint" == className
-            ) {
-                continue
-            }
-            if (builder.length > 0) {
-                builder.append(" <- ")
-            }
-            builder.append(className)
-                .append("#")
-                .append(element.methodName)
-                .append(":")
-                .append(element.lineNumber)
-            added++
-            if (added >= MAX_STACK_FRAMES) {
-                break
-            }
-        }
-        return builder.toString()
-    }
-
     @JvmStatic
     fun shouldForceTextUnitForTest(
         unit: Int,
@@ -881,22 +306,4 @@ object ForceTextSizeHookRuntime {
         return store != null && store.isFontDebugOverlayEnabled
     }
 
-    private fun bridgeLog(xposed: XposedInterface?, message: String?) {
-        if (xposed == null || (!BuildConfig.DEBUG && !DpisLog.isLoggingEnabled())) {
-            return
-        }
-        try {
-            xposed.log(Log.INFO, DpisLog.TAG, BRIDGE_LOG_PREFIX + message)
-        } catch (ignored: Throwable) {
-            // Bridge evidence must not affect target app behavior.
-        }
-    }
-
-    private class TargetTextSize(val px: Float, val factor: Float) {
-        fun matchesFactor(candidate: Float): Boolean {
-            return TextSizePolicy.isScaleFactorActive(factor)
-                    && TextSizePolicy.isScaleFactorActive(candidate)
-                    && abs(factor - candidate) <= 0.001f
-        }
-    }
 }

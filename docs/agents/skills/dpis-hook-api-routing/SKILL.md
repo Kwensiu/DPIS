@@ -48,6 +48,13 @@ Read only what applies to the task:
   `docs/agents/skills/dpis-runtime-route-diagnose/SKILL.md` and the relevant
   living route document.
 
+## Current baseline
+
+Modern requires libxposed API 102; the former API 101 baseline is retired. Historical 101 examples
+below are comparison material, not a requirement to retain a production fallback. Legacy remains an
+independent Xposed82/Yuki runtime and never acquires API102 stable IDs or reload merely by sharing
+an install contract.
+
 ## Core Rule
 
 Treat `legacy` and `modern` as different hook families with different API
@@ -75,8 +82,8 @@ contracts.
      `references/migration.md`.
 4. For Modern, prove the capability boundary before selecting a higher-capability
    behavior.
-5. If a capability is absent, choose an explicit fallback: API 101-compatible
-   behavior, manual validation step, or documented non-support.
+5. If a capability is absent, choose a behavior supported by the selected flavor,
+   a manual validation step, or documented non-support; do not revive API101.
 6. Implement the narrowest hook shape that preserves the flavor boundary.
 7. Verify entry, install, callback, visible effect, and fallback behavior with
    `references/verification-checklist.md`.
@@ -89,8 +96,8 @@ Make decisions in this order:
 2. Does the implementation belong in flavor-specific code or shared code?
 3. What is the minimum API surface needed for the desired behavior?
 4. Is that API surface guaranteed on the target framework?
-5. If not, what is the fallback: API 101-compatible behavior, Legacy behavior,
-   manual validation, or explicit non-support?
+5. If not, what is the fallback within the owning flavor, manual validation,
+   or explicit non-support? Legacy is not a Modern fallback.
 
 Do not invert this order by starting from a preferred new API and searching for
 somewhere to force it in.
@@ -125,7 +132,8 @@ For a newer Modern/libxposed API path, require all of these before enabling it:
 1. The framework exposes the required API version or capability signal.
 2. The exact feature used by the newer path is identified in the task or code
    comments.
-3. The API 101-safe path is still present and understandable.
+3. The owning flavor preserves its supported baseline or explicitly rejects an
+   unsupported capability; Modern does not retain an API101 execution path.
 4. There is a concrete reason the newer path improves correctness, safety, or
    maintainability beyond style.
 5. Verification covers both the chosen higher-capability path and the fallback

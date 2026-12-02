@@ -8,7 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 public final class RuntimeHotPathEvidenceSamplerTest {
     @Test
-    public void emitsFirstHitAndCountedSampleWithSuppressedCount() {
+    public void rateLimitRemainsTimeBasedAfterHighHitCounts() {
         RuntimeHotPathEvidenceSampler sampler = new RuntimeHotPathEvidenceSampler();
 
         RuntimeHotPathEvidenceSampler.Sample first = sampler.sample("route|detail", "detail=value");
@@ -23,10 +23,9 @@ public final class RuntimeHotPathEvidenceSamplerTest {
             assertFalse(skipped.emit);
         }
 
-        RuntimeHotPathEvidenceSampler.Sample counted =
+        RuntimeHotPathEvidenceSampler.Sample fiftieth =
                 sampler.sample("route|detail", "detail=value");
 
-        assertTrue(counted.emit);
-        assertEquals("detail=value, hitCount=50, suppressedCount=48", counted.detail);
+        assertFalse(fiftieth.emit);
     }
 }

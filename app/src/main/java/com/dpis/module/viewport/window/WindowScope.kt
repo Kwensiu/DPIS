@@ -1,6 +1,7 @@
 package com.dpis.module.viewport.window
 
 import android.content.res.Configuration
+import android.graphics.Rect
 
 /** Coarse ownership used by the existing viewport routes. */
 enum class WindowScopeKind {
@@ -19,8 +20,10 @@ enum class WindowMode {
 
 /** Evidence source used to classify a current configuration or task. */
 enum class WindowScopeEvidence {
+    ACTUAL_WINDOW_BOUNDS,
     PLATFORM_WINDOWING_MODE,
     PLATFORM_BOUNDS,
+    PLATFORM_MAX_BOUNDS,
     COLOROS_TASK_UTILS,
     COLOROS_WINDOWING_MODE,
 }
@@ -28,6 +31,7 @@ enum class WindowScopeEvidence {
 data class WindowScopeInput(
     val configuration: Configuration?,
     val taskInfo: Any? = null,
+    val actualWindowBounds: Rect? = null,
 )
 
 data class WindowScopeDecision(

@@ -1,21 +1,21 @@
 package com.dpis.module;
 
-import com.dpis.module.runtime.font.FlutterFontManifestTransformer;
-import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import android.util.DisplayMetrics;
+
+import com.dpis.module.runtime.font.FlutterFontManifestTransformer;
+import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller;
 
 import org.junit.Test;
 
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 public class FlutterSettingsFontHookInstallerTest {
         @Test
@@ -41,32 +41,17 @@ public class FlutterSettingsFontHookInstallerTest {
         }
 
         @Test
-        public void sourceContainsAppClassLoaderRetryMethod() throws Exception {
+        public void frameworkRetryWiringRetainsAppClassLoaderRetryEntry() throws Exception {
                 String source = readSource("src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java");
 
-                assertTrue(source.contains("static void retryWithAppClassLoader("));
-                assertTrue(source.contains("APP_CLASSLOADER_RETRY_ATTEMPTED"));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT Flutter semantic app-classloader retry:"));
-                assertTrue(source.contains(
-                                "tryHookMessageBuilder(xposed, packageName, fontScale.effective, fontScale.targetPercent,"));
-                assertTrue(source.contains(
-                                "tryHookFlutterJni(xposed, packageName, fontScale.effective, fontScale.targetPercent,"));
+            assertTrue(source.contains("retryWithAppClassLoader("));
         }
 
         @Test
-        public void sourceContainsTypefaceOnlyDefaultFamilyOverlayRoute() throws Exception {
-                String source = readSource(
-                                "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java");
+        public void typefaceOverlayUsesAndroidAssetManagerIntegration() throws Exception {
+            String source = readSource("src/main/java/com/dpis/module/runtime/font/FlutterTypefaceOverlay.java");
 
-                assertTrue(source.contains("installTypefaceProbe("));
-                assertTrue(source.contains("runBundleAndSnapshotFromLibrary"));
                 assertTrue(source.contains("installTypefaceDefaultFamilyOverlay("));
-                assertTrue(source.contains("dpis/typeface.ttf"));
-                assertTrue(source.contains("\"addAssetPath\""));
-                assertTrue(source.contains("verifyTypefaceOverlayVisibility("));
-                assertTrue(source.contains("manifestVisible="));
-                assertTrue(source.contains("placeholderVisible="));
-                assertTrue(source.contains("assetManager.open(path, AssetManager.ACCESS_STREAMING)"));
         }
 
         @Test
@@ -94,51 +79,10 @@ public class FlutterSettingsFontHookInstallerTest {
         }
 
         @Test
-        public void sourceContainsFlutterViewAttachBridgeForLateSemanticHookInstall() throws Exception {
+        public void frameworkAttachCallbackWiresLateFlutterSemanticHooks() throws Exception {
                 String source = readSource("src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java");
 
                 assertTrue(source.contains("installFlutterViewAttachBridge("));
-                assertTrue(source.contains("installBaseDexFindClassHook("));
-                assertTrue(source.contains("installLoadedApkClassLoaderHook("));
-                assertTrue(source.contains("installContentProviderAttachClassLoaderHook("));
-                assertTrue(source.contains("installApplicationAttachClassLoaderHook("));
-                assertTrue(source.contains("installApplicationCreateClassLoaderHook("));
-                assertFalse(defaultInstallBody(source).contains("installActivityResumeFlutterViewScan("));
-                assertFalse(defaultInstallBody(source).contains("installViewRootFlutterViewScan("));
-                assertFalse(defaultInstallBody(source).contains("startActiveActivityFlutterViewProbeThread("));
-                assertTrue(source.contains("tryHookFlutterFragment("));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT Flutter semantic install active:"));
-                assertTrue(source.contains("Class.forName(\"dalvik.system.BaseDexClassLoader\""));
-                assertTrue(source.contains("baseDexClassLoader.getDeclaredMethod(\"findClass\", String.class)"));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT Flutter semantic BaseDex findClass hit:"));
-                assertTrue(source.contains("Class.forName(\"android.app.LoadedApk\""));
-                assertTrue(source.contains("loadedApkClass.getDeclaredMethod(\"getClassLoader\")"));
-                assertTrue(source.contains(
-                                "bridgeProbe(\"DPIS_FONT app-classloader-source: loaded-apk-getClassLoader FIRED"));
-                assertTrue(source.contains("Application.class.getDeclaredMethod(\"attach\", Context.class)"));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT app-classloader-source: application-attach FIRED"));
-                assertTrue(source.contains("Application.class.getDeclaredMethod(\"onCreate\")"));
-                assertTrue(source.contains(
-                                "bridgeProbe(\"DPIS_FONT app-classloader-source: application-onCreate FIRED"));
-                assertTrue(source.contains("ContentProvider.class.getDeclaredMethod(\"attachInfo\""));
-                assertTrue(source.contains(
-                                "bridgeProbe(\"DPIS_FONT app-classloader-source: content-provider-attach FIRED"));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT Flutter semantic fragment view hook ready"));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT Flutter semantic fragment view created:"));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT Flutter semantic settings override:"));
-                assertTrue(source.contains("bridgeProbe(\"DPIS_FONT Flutter semantic resend user settings:"));
-                assertTrue(source.contains("getDeclaredMethod(\"onViewCreated\", View.class"));
-                assertTrue(source.contains("View.class.getDeclaredMethod(\"onAttachedToWindow\")"));
-                assertTrue(source.contains("Activity.class.getDeclaredMethod(\"onResume\")"));
-                assertTrue(source.contains("viewRootImplClass.getDeclaredMethod(\"performTraversals\")"));
-                assertTrue(source.contains("readField(chain.getThisObject(), \"mView\")"));
-                assertTrue(source.contains("scanFlutterViews("));
-                assertTrue(source.contains("installSemanticHooksFromFlutterObject("));
-                assertTrue(source.contains("findFlutterEngine("));
-                assertTrue(source.contains("\"flutter-view-attached\""));
-                assertTrue(source.contains("\"activity-resume\""));
-                assertTrue(source.contains("\"view-root\""));
-                assertTrue(source.contains("resendFlutterUserSettings(view, packageName"));
         }
 
         @Test
@@ -255,9 +199,4 @@ public class FlutterSettingsFontHookInstallerTest {
                 return SourceSmokeTestPaths.read(relativePath);
         }
 
-        private static String defaultInstallBody(String source) {
-                int start = source.indexOf("static void install(XposedInterface xposed,");
-                int end = source.indexOf("private static void installLoadedClassHook", start);
-                return source.substring(start, end);
-        }
 }

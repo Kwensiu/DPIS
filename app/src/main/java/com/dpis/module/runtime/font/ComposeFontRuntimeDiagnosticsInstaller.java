@@ -1,31 +1,24 @@
 package com.dpis.module.runtime.font;
 
-import com.dpis.module.config.DpisConfigStore;
-
-import com.dpis.module.fonts.hookdomain.FontHookArbitration;
-
-import com.dpis.module.diagnostics.DpisLog;
-
-
-import com.dpis.module.runtime.font.ResourcesFontScheduler;
-
-import com.dpis.module.runtime.font.ComposeResourcesFontEvidence;
-
-import com.dpis.module.hooks.HookExecutionPlan;
-
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 
+import com.dpis.module.config.DpisConfigStore;
+import com.dpis.module.diagnostics.DpisLog;
 import com.dpis.module.fonts.ComposeFontRuntimeClassifier;
 import com.dpis.module.fonts.FontDebugStatsReporter;
+import com.dpis.module.fonts.hookdomain.FontHookArbitration;
+import com.dpis.module.hooks.HookExecutionPlan;
+import com.dpis.module.runtime.hooks.HookBackend;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -34,8 +27,6 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-
-import io.github.libxposed.api.XposedInterface;
 
 /**
  * Observes Compose-heavy roots to feed the resources_font event gate; it does
@@ -65,7 +56,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     private ComposeFontRuntimeDiagnosticsInstaller() {
     }
 
-    public static void install(XposedInterface xposed,
+    public static void install(HookBackend xposed,
                         String packageName,
                         DpisConfigStore store,
                         FontHookArbitration.FontDomainPlan domainPlan,
@@ -343,7 +334,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         return resolveTargetFactor(store.getTargetFontScalePercent(packageName));
     }
 
-    private static void installApplicationRetryHook(XposedInterface xposed,
+    private static void installApplicationRetryHook(HookBackend xposed,
                                                     String packageName,
                                                     DpisConfigStore store,
                                                     FontHookArbitration.FontDomainPlan domainPlan,
@@ -361,7 +352,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         try {
             Method attach = Application.class.getDeclaredMethod("attach", Context.class);
             xposed.hook(attach)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object thisObject = chain.getThisObject();
@@ -373,7 +364,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
                     });
             Method onCreate = Application.class.getDeclaredMethod("onCreate");
             xposed.hook(onCreate)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object thisObject = chain.getThisObject();
@@ -393,7 +384,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         }
     }
 
-    private static void installActivityFallbackHooks(XposedInterface xposed,
+    private static void installActivityFallbackHooks(HookBackend xposed,
                                                      String packageName,
                                                      DpisConfigStore store,
                                                      FontHookArbitration.FontDomainPlan domainPlan,
@@ -411,7 +402,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         try {
             Method onResume = Activity.class.getDeclaredMethod("onResume");
             xposed.hook(onResume)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object thisObject = chain.getThisObject();
@@ -426,7 +417,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
 
             Method onPause = Activity.class.getDeclaredMethod("onPause");
             xposed.hook(onPause)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object thisObject = chain.getThisObject();
@@ -438,7 +429,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
 
             Method onStop = Activity.class.getDeclaredMethod("onStop");
             xposed.hook(onStop)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object thisObject = chain.getThisObject();
@@ -450,7 +441,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
 
             Method onDestroy = Activity.class.getDeclaredMethod("onDestroy");
             xposed.hook(onDestroy)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object thisObject = chain.getThisObject();
@@ -506,60 +497,45 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         return value == null || value.isBlank() ? "unknown" : value;
     }
 
-    private static final class DiagnosticsCallbacks
-            implements Application.ActivityLifecycleCallbacks {
-        private final String packageName;
-        private final DpisConfigStore store;
-        private final FontHookArbitration.FontDomainPlan domainPlan;
-        private final String hookDomains;
-        private final String hookDomainSource;
-
-        DiagnosticsCallbacks(String packageName,
-                             DpisConfigStore store,
-                             FontHookArbitration.FontDomainPlan domainPlan,
-                             String hookDomains,
-                             String hookDomainSource) {
-            this.packageName = packageName;
-            this.store = store;
-            this.domainPlan = domainPlan;
-            this.hookDomains = hookDomains;
-            this.hookDomainSource = hookDomainSource;
-        }
+    private record DiagnosticsCallbacks(String packageName, DpisConfigStore store,
+                                        FontHookArbitration.FontDomainPlan domainPlan,
+                                        String hookDomains, String hookDomainSource)
+                implements Application.ActivityLifecycleCallbacks {
 
         @Override
-        public void onActivityResumed(Activity activity) {
-            evaluate(activity, packageName, store, domainPlan, hookDomains, hookDomainSource);
-            attachLayoutListener(activity, packageName, store, domainPlan,
-                    hookDomains, hookDomainSource);
-        }
+            public void onActivityResumed(Activity activity) {
+                evaluate(activity, packageName, store, domainPlan, hookDomains, hookDomainSource);
+                attachLayoutListener(activity, packageName, store, domainPlan,
+                        hookDomains, hookDomainSource);
+            }
 
-        @Override
-        public void onActivityDestroyed(Activity activity) {
-            cleanup(activity);
-        }
+            @Override
+            public void onActivityDestroyed(Activity activity) {
+                cleanup(activity);
+            }
 
-        @Override
-        public void onActivityCreated(Activity activity, android.os.Bundle savedInstanceState) {
-        }
+            @Override
+            public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+            }
 
-        @Override
-        public void onActivityStarted(Activity activity) {
-        }
+            @Override
+            public void onActivityStarted(Activity activity) {
+            }
 
-        @Override
-        public void onActivityPaused(Activity activity) {
-            detachLayoutListener(activity);
-        }
+            @Override
+            public void onActivityPaused(Activity activity) {
+                detachLayoutListener(activity);
+            }
 
-        @Override
-        public void onActivityStopped(Activity activity) {
-            detachLayoutListener(activity);
-        }
+            @Override
+            public void onActivityStopped(Activity activity) {
+                detachLayoutListener(activity);
+            }
 
-        @Override
-        public void onActivitySaveInstanceState(Activity activity, android.os.Bundle outState) {
+            @Override
+            public void onActivitySaveInstanceState(Activity activity, Bundle outState) {
+            }
         }
-    }
 
     private static final class ActivityState {
         String lastStateKey;
@@ -568,36 +544,31 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         ViewTreeObserver.OnGlobalLayoutListener listener;
     }
 
-    private static final class AndroidViewTreeNode
-            implements ComposeFontRuntimeClassifier.ViewTreeNode {
-        private final View view;
-
-        AndroidViewTreeNode(View view) {
-            this.view = view;
-        }
+    private record AndroidViewTreeNode(View view)
+                implements ComposeFontRuntimeClassifier.ViewTreeNode {
 
         @Override
-        public String className() {
-            return view == null ? null : view.getClass().getName();
-        }
+            public String className() {
+                return view == null ? null : view.getClass().getName();
+            }
 
-        @Override
-        public List<? extends ComposeFontRuntimeClassifier.ViewTreeNode> children() {
-            if (!(view instanceof ViewGroup group)) {
-                return List.of();
-            }
-            int childCount = group.getChildCount();
-            if (childCount <= 0) {
-                return List.of();
-            }
-            List<AndroidViewTreeNode> children = new ArrayList<>(childCount);
-            for (int i = 0; i < childCount; i++) {
-                View child = group.getChildAt(i);
-                if (child != null) {
-                    children.add(new AndroidViewTreeNode(child));
+            @Override
+            public List<? extends ComposeFontRuntimeClassifier.ViewTreeNode> children() {
+                if (!(view instanceof ViewGroup group)) {
+                    return List.of();
                 }
+                int childCount = group.getChildCount();
+                if (childCount <= 0) {
+                    return List.of();
+                }
+                List<AndroidViewTreeNode> children = new ArrayList<>(childCount);
+                for (int i = 0; i < childCount; i++) {
+                    View child = group.getChildAt(i);
+                    if (child != null) {
+                        children.add(new AndroidViewTreeNode(child));
+                    }
+                }
+                return children;
             }
-            return children;
         }
-    }
 }

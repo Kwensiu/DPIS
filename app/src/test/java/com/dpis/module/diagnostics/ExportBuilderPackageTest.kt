@@ -5,6 +5,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.charset.StandardCharsets
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 
 class ExportBuilderPackageTest {
     @Test
@@ -71,8 +76,88 @@ class ExportBuilderPackageTest {
         val packageResult = ExportBuilderFixtures.builder().buildPackage(resultWithTrace)
 
         assertTrue(packageResult.entries.any { it.name == ExportBuilder.PERFETTO_TRACE_ENTRY_NAME })
-        assertTrue(packageResult.zipBytes.isNotEmpty())
+        assertTrue(packageResult.zipFile?.isFile == true)
+        assertTrue(packageResult.zipSizeBytes > 0L)
+        packageResult.deleteZipFile()
     }
+
+    @Test
+    fun packagesA230MiBTraceFromFileWithoutKeepingTraceBytes() {
+        val traceFile = File.createTempFile("dpis-large-trace", ".pftrace")
+        RandomAccessFile(traceFile, "rw").use { it.setLength(230L * 1024L * 1024L) }
+        val base = ExportBuilderFixtures.result()
+        val result = Coordinator.Result(
+            base.request,
+            base.startedAtMillis,
+            base.finishedAtMillis,
+            base.durationMs,
+            base.targetLaunchStarted,
+            base.rootAccess,
+            base.systemHooksEnabled,
+            base.summary,
+            base.timelineEvents,
+            base.performanceSnapshot,
+            true,
+            traceFile.length(),
+            false,
+            "trace exported with diagnostic package",
+            ByteArray(0),
+            traceFile.absolutePath,
+        )
+
+        val packageResult = ExportBuilderFixtures.builder().buildPackage(result)
+
+        assertTrue(packageResult.entries.any { it.name == ExportBuilder.PERFETTO_TRACE_ENTRY_NAME })
+        assertTrue(packageResult.zipSizeBytes > 0L)
+        assertFalse(traceFile.exists())
+        packageResult.deleteZipFile()
+    }
+
+    @Test
+    fun traceFromFileIsStoredSoPackagingDoesNotReflateHundredsOfMegabytes() {
+        val traceBytes = "perfetto-payload".repeat(1_000).toByteArray(StandardCharsets.UTF_8)
+        val traceFile = File.createTempFile("dpis-stored-trace", ".pftrace")
+        traceFile.writeBytes(traceBytes)
+        try {
+            val base = ExportBuilderFixtures.result()
+            val result = Coordinator.Result(
+                base.request,
+                base.startedAtMillis,
+                base.finishedAtMillis,
+                base.durationMs,
+                base.targetLaunchStarted,
+                base.rootAccess,
+                base.systemHooksEnabled,
+                base.summary,
+                base.timelineEvents,
+                base.performanceSnapshot,
+                true,
+                traceFile.length(),
+                false,
+                "trace exported with diagnostic package",
+                ByteArray(0),
+                traceFile.absolutePath,
+            )
+
+            val packageResult = ExportBuilderFixtures.builder().buildPackage(result)
+            try {
+                val traceEntry = ZipFile(packageResult.zipFile).use { zip ->
+                    zip.getEntry(ExportBuilder.PERFETTO_TRACE_ENTRY_NAME)
+                }
+
+                assertEquals(ZipEntry.STORED, traceEntry.method)
+                assertEquals(traceBytes.size.toLong(), traceEntry.size)
+                assertEquals(traceBytes.size.toLong(), traceEntry.compressedSize)
+                assertEquals(expectedCrc32(traceBytes), traceEntry.crc)
+            } finally {
+                packageResult.deleteZipFile()
+            }
+        } finally {
+            traceFile.delete()
+        }
+    }
+
+    private fun expectedCrc32(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
 
     @Test
     fun emptyLogEntriesUseExplicitPlaceholders() {

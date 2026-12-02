@@ -5,6 +5,7 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      - 'site/**'
       - '.editorconfig'
       - '.gitignore'
   push:

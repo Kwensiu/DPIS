@@ -1,6 +1,8 @@
 package com.dpis.module.viewport
 
 import android.content.res.Configuration
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import kotlin.math.abs
 
@@ -15,14 +17,17 @@ object VirtualDisplayReuse {
         metricsWidthPixels: Int,
         metricsHeightPixels: Int,
     ): VirtualDisplayOverride.Result? {
-        val current = VirtualDisplayState.get()
+        val resolvedPackageName = packageName ?: return null
+        val route = ProcessRuntimeSnapshotRegistry.forPackage(resolvedPackageName) ?: return null
+        val targetSpec = route.viewport.targetSpec
+        val current = VirtualDisplayState.findDisplayRecordForTarget(
+            resolvedPackageName, targetSpec, true, route.generation,
+        )?.virtualDisplayResult
         if (current != null &&
             configurationMatchesDisplay(config, current) &&
             current.widthPx == metricsWidthPixels &&
             abs(current.heightPx - metricsHeightPixels) > DISPLAY_PIXEL_TOLERANCE
         ) {
-            // The callback configuration explains a different surface. Keep
-            // that surface; the cached result belongs to the display baseline.
             return null
         }
         if (windowScoped || WindowBoundsState.hasActiveWindow(packageName)) {

@@ -8,6 +8,7 @@ on:
       - '.editorconfig'
       - '.gitignore'
       - 'docs/**'
+      - 'site/**'
       - '.github/**'
       - '!.github/workflows/**'
   workflow_dispatch:
@@ -61,7 +62,7 @@ jobs:
         shell: bash
         run: |
           (yes || true) | sdkmanager --licenses > /dev/null
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0" "cmake;${DPIS_CMAKE_VERSION}" "ndk;${DPIS_NDK_VERSION}"
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.1.0" "cmake;${DPIS_CMAKE_VERSION}" "ndk;${DPIS_NDK_VERSION}"
 
       - name: Install native build cache
         shell: bash
@@ -150,7 +151,7 @@ jobs:
         shell: bash
         run: |
           (yes || true) | sdkmanager --licenses > /dev/null
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.1.0"
 
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
@@ -204,7 +205,7 @@ jobs:
         shell: bash
         run: |
           (yes || true) | sdkmanager --licenses > /dev/null
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.1.0"
 
       - name: Ensure gradlew is executable
         run: chmod +x gradlew

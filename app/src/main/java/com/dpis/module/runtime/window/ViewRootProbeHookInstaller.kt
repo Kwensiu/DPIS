@@ -1,14 +1,16 @@
 package com.dpis.module.runtime.window
 
+
 import android.annotation.SuppressLint
 import android.graphics.Rect
 import android.view.View
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.ProcessScopedInstallGate
-import com.dpis.module.viewport.VirtualDisplayState
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedInterface.Hooker
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookBackend.Hooker
+import com.dpis.module.viewport.state.VirtualDisplayState
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.Volatile
@@ -63,7 +65,7 @@ object ViewRootProbeHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
-    fun install(xposed: XposedInterface, packageName: String?) {
+    fun install(xposed: HookBackend, packageName: String?) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return
         }
@@ -80,17 +82,13 @@ object ViewRootProbeHookInstaller {
             )
             val performTraversalsMethod = resolvePerformTraversalsMethod(viewRootImplClass)
             val performMeasureMethod = resolvePerformMeasureMethod(viewRootImplClass)
-            val setFrameMethod = viewRootImplClass.getDeclaredMethod(
-                "setFrame",
-                Rect::class.java,
-                java.lang.Boolean.TYPE,
-            )
+            val setFrameMethod = resolveSetFrameMethod(viewRootImplClass)
             hookNamedMethods(xposed, viewRootImplClass, "relayoutWindow", true)
             hookNamedMethods(xposed, viewRootImplClass, "handleResized", false)
             xposed.hook(performTraversalsMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     val thisObject = active.thisObject
                     if (LOG_COUNT.incrementAndGet() <= MAX_LOGS) {
                         DpisLog.i(buildPerformTraversalsLog(installedPackageName, thisObject))
@@ -104,9 +102,9 @@ object ViewRootProbeHookInstaller {
                     result
                 })
             xposed.hook(performMeasureMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     if (MEASURE_LOG_COUNT.incrementAndGet() <= MAX_LOGS) {
                         val args = active.args
                         if (args.size >= 2) {
@@ -134,15 +132,15 @@ object ViewRootProbeHookInstaller {
                     active.proceed()
                 })
             xposed.hook(setFrameMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     if (FRAME_LOG_COUNT.incrementAndGet() <= MAX_LOGS) {
                         val args = active.args
-                        if (args.size >= 2) {
+                        if (args.isNotEmpty()) {
                             val frame = args[0]
-                            val withinRelayout = args[1]
-                            if (frame is Rect && withinRelayout is Boolean) {
+                            val withinRelayout = (args.getOrNull(1) as? Boolean)
+                            if (frame is Rect) {
                                 maybeOverrideSetFrame(active.thisObject, frame)
                                 val message =
                                     buildSetFrameLog(active.thisObject, frame, withinRelayout)
@@ -165,7 +163,16 @@ object ViewRootProbeHookInstaller {
     private fun resolvePerformTraversalsMethod(viewRootImplClass: Class<*>): Method {
         // Xposed runtime uses this hidden method to observe traversal timing and
         // apply frame diagnostics consistently in the target process.
-        return viewRootImplClass.getDeclaredMethod("performTraversals")
+        return viewRootImplClass.declaredMethods
+            .asSequence()
+            .filter {
+                it.name == "performTraversals" &&
+                    (it.parameterCount == 0 ||
+                        (it.parameterCount == 1 && it.parameterTypes[0] == java.lang.Long.TYPE))
+            }
+            .sortedWith(compareBy<Method> { it.parameterTypes.isNotEmpty() }.thenBy { it.parameterCount })
+            .firstOrNull()
+            ?: throw NoSuchMethodException("ViewRootImpl.performTraversals")
     }
 
     @SuppressLint("SoonBlockedPrivateApi")
@@ -178,6 +185,22 @@ object ViewRootProbeHookInstaller {
             Integer.TYPE,
             Integer.TYPE,
         )
+    }
+
+    @SuppressLint("SoonBlockedPrivateApi")
+    @Throws(ReflectiveOperationException::class)
+    private fun resolveSetFrameMethod(viewRootImplClass: Class<*>): Method {
+        return viewRootImplClass.declaredMethods
+            .asSequence()
+            .filter { it.name == "setFrame" }
+            .sortedWith(compareBy<Method> { it.parameterCount != 1 }.thenBy { it.parameterCount })
+            .firstOrNull {
+                it.parameterCount == 1 && it.parameterTypes[0] == Rect::class.java ||
+                    it.parameterCount == 2 &&
+                    it.parameterTypes[0] == Rect::class.java &&
+                    it.parameterTypes[1] == java.lang.Boolean.TYPE
+            }
+            ?: throw NoSuchMethodException("ViewRootImpl.setFrame")
     }
 
     @JvmStatic
@@ -237,7 +260,7 @@ object ViewRootProbeHookInstaller {
         oldWidth: Int,
         oldHeight: Int,
         frame: Rect?,
-        withinRelayout: Boolean
+        withinRelayout: Boolean?
     ): String {
         val newWidth = if (frame != null) frame.width() else -1
         val newHeight = if (frame != null) frame.height() else -1
@@ -250,9 +273,9 @@ object ViewRootProbeHookInstaller {
         oldHeight: Int,
         newWidth: Int,
         newHeight: Int,
-        withinRelayout: Boolean,
+        withinRelayout: Boolean?,
     ): String {
-        return "ViewRoot probe(setFrame): withinRelayout=$withinRelayout, " +
+        return "ViewRoot probe(setFrame): withinRelayout=${withinRelayout ?: "unknown"}, " +
                 "frame=${newWidth}x$newHeight, oldWinFrame=${oldWidth}x$oldHeight"
     }
 
@@ -263,10 +286,10 @@ object ViewRootProbeHookInstaller {
         oldHeight: Int,
         newWidth: Int,
         newHeight: Int,
-        withinRelayout: Boolean,
+        withinRelayout: Boolean?,
     ): String {
         return "ViewRoot probe(setFrame): package=${safePackage(packageName)}, " +
-                "withinRelayout=$withinRelayout, frame=${newWidth}x$newHeight, " +
+                "withinRelayout=${withinRelayout ?: "unknown"}, frame=${newWidth}x$newHeight, " +
                 "oldWinFrame=${oldWidth}x$oldHeight"
     }
 
@@ -350,23 +373,28 @@ object ViewRootProbeHookInstaller {
     private fun buildSetFrameLog(
         viewRootImpl: Any?,
         frame: Rect?,
-        withinRelayout: Boolean
+        withinRelayout: Boolean?
     ): String {
-        return buildSetFrameLog(
-            installedPackageName,
-            readRectWidth(viewRootImpl, "mWinFrame"),
-            readRectHeight(viewRootImpl, "mWinFrame"),
-            if (frame != null) frame.width() else -1,
-            if (frame != null) frame.height() else -1,
-            withinRelayout,
-        )
+        val newWidth = if (frame != null) frame.width() else -1
+        val newHeight = if (frame != null) frame.height() else -1
+        return "ViewRoot probe(setFrame): package=${safePackage(installedPackageName)}, " +
+            "withinRelayout=${withinRelayout ?: "unknown"}, " +
+            "frame=${newWidth}x$newHeight, " +
+            "oldWinFrame=${readRectWidth(viewRootImpl, "mWinFrame")}x${readRectHeight(viewRootImpl, "mWinFrame")}"
     }
 
     private fun maybeOverrideSetFrame(viewRootImpl: Any?, frame: Rect?) {
         if (viewRootImpl == null || frame == null) {
             return
         }
-        val override = VirtualDisplayState.get() ?: return
+        val packageName = installedPackageName ?: return
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(packageName) ?: return
+        val override = VirtualDisplayState.findDisplayRecordForTarget(
+            packageName,
+            snapshot.viewport.targetSpec,
+            true,
+            snapshot.generation,
+        )?.virtualDisplayResult ?: return
         val relayoutFrameWidth = readFirstRectWidth(readField(viewRootImpl, "mRelayoutResult"))
         val relayoutFrameHeight = readFirstRectHeight(readField(viewRootImpl, "mRelayoutResult"))
         if (!shouldOverrideSetFrame(
@@ -385,7 +413,7 @@ object ViewRootProbeHookInstaller {
 
     @Throws(ReflectiveOperationException::class)
     private fun hookNamedMethods(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         targetClass: Class<*>,
         methodName: String,
         logAfter: Boolean,
@@ -395,9 +423,9 @@ object ViewRootProbeHookInstaller {
                 continue
             }
             xposed.hook(method)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(Hooker { chain: XposedInterface.Chain? ->
-                    val active = chain!!
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept(Hooker { chain: HookBackend.Chain ->
+                    val active = chain
                     if (logAfter) {
                         val result = active.proceed()
                         logRelayoutWindow(active.thisObject, result)

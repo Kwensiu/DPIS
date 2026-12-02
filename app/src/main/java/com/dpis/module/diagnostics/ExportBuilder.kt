@@ -2,12 +2,13 @@ package com.dpis.module.diagnostics
 
 import android.content.Context
 import com.dpis.module.diagnostics.device.LsposedLogReader
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -18,6 +19,14 @@ class ExportBuilder {
 
     fun interface RawLogReader {
         fun read(): LogReadResult?
+    }
+
+    /**
+     * Reads the debug automation marker stream. Injected like the other log readers so the
+     * workload-window policy stays testable on the JVM, where no cache directory exists.
+     */
+    fun interface MarkerStreamReader {
+        fun read(): String
     }
 
     class EntrySummary {
@@ -83,46 +92,78 @@ class ExportBuilder {
     class DiagnosticPackage(
         @JvmField val result: Coordinator.Result?,
         fileName: String?,
-        zipBytes: ByteArray?,
+        @JvmField val zipFile: File?,
+        @JvmField val zipSizeBytes: Long,
         entries: List<EntrySummary>?,
     ) {
         @JvmField
         val fileName: String = fileName.orEmpty()
 
         @JvmField
-        val zipBytes: ByteArray = zipBytes?.clone() ?: ByteArray(0)
-
-        @JvmField
         val entries: List<EntrySummary> = if (entries != null) ArrayList(entries) else emptyList()
+
+        fun deleteZipFile() {
+            zipFile?.delete()
+        }
     }
 
     private val dpisLogReader: DpisLogReader
     private val lsposedLogReader: RawLogReader
+    private val markerStreamReader: MarkerStreamReader
+    private val context: Context?
 
     constructor(context: Context) : this(
         DpisLogReader { DpisAppLogStore(context).readRecentEntries() },
         RawLogReader { LsposedLogReader.readLsposedDpisCurrent() },
+        MarkerStreamReader { readMarkerStream(context.applicationContext) },
+        context.applicationContext,
     )
 
     constructor(
         dpisLogReader: DpisLogReader?,
         lsposedLogReader: RawLogReader?,
+    ) : this(dpisLogReader, lsposedLogReader, null)
+
+    constructor(
+        dpisLogReader: DpisLogReader?,
+        lsposedLogReader: RawLogReader?,
+        markerStreamReader: MarkerStreamReader?,
+    ) : this(dpisLogReader, lsposedLogReader, markerStreamReader, null)
+
+    private constructor(
+        dpisLogReader: DpisLogReader?,
+        lsposedLogReader: RawLogReader?,
+        markerStreamReader: MarkerStreamReader?,
+        context: Context?,
     ) {
         this.dpisLogReader = dpisLogReader ?: DpisLogReader { emptyList() }
         this.lsposedLogReader = lsposedLogReader ?: RawLogReader {
             LsposedLogReader.readLsposedDpisCurrent()
         }
+        this.markerStreamReader = markerStreamReader ?: MarkerStreamReader { "" }
+        this.context = context
     }
 
     @Throws(IOException::class)
-    fun buildZip(result: Coordinator.Result?): ByteArray = buildPackage(result).zipBytes
+    fun buildZip(result: Coordinator.Result?): ByteArray {
+        val diagnosticPackage = buildPackage(result)
+        return try {
+            diagnosticPackage.zipFile?.readBytes() ?: ByteArray(0)
+        } finally {
+            diagnosticPackage.deleteZipFile()
+        }
+    }
 
     @Throws(IOException::class)
     fun buildPackage(result: Coordinator.Result?): DiagnosticPackage {
         val lsposedLog = readLsposedLog()
         val window = DiagnosticLogExcerpt.windowFor(result)
         val runtimeEvents = DiagnosticLogExcerpt.sortedRuntimeEvents(result, lsposedLog, window)
-        val diagnostic = buildDiagnosticText(result, runtimeEvents)
+        val workloadWindow = resolveWorkloadWindow(result)
+        val workloadWindowEntry = workloadWindowEntry(workloadWindow, result)
+        val diagnostic = buildDiagnosticText(result, runtimeEvents) +
+            (context?.let { BuildIdentity.collect(it).asDiagnosticText() } ?: "") +
+            workloadWindowSection(workloadWindow, result)
         val timeline = StructuredEvidenceExporter.buildTimelineTsv(runtimeEvents)
         val moduleEffects = StructuredEvidenceExporter.buildModuleEffectsTsv(
             result,
@@ -139,18 +180,41 @@ class ExportBuilder {
         val perfettoTraceFile = result?.perfettoTraceFilePath
             ?.let(::File)
             ?.takeIf(File::isFile)
-        val output = ByteArrayOutputStream()
+        val zipFile = createZipFile(result)
+        DpisLog.i(
+            "diagnostic package build started: traceEntryBytes=" +
+                (perfettoTraceFile?.length() ?: perfettoTrace.size.toLong())
+        )
+        val packagingStartedAt = System.currentTimeMillis()
         try {
-            ZipOutputStream(output, StandardCharsets.UTF_8).use { zip ->
-                writeZipEntry(zip, DIAGNOSTIC_ENTRY_NAME, diagnostic)
-                writeZipEntry(zip, TIMELINE_ENTRY_NAME, timeline)
-                writeZipEntry(zip, MODULE_EFFECTS_ENTRY_NAME, moduleEffects)
-                writeZipEntry(zip, DPIS_LOG_ENTRY_NAME, dpisLog)
-                writeZipEntry(zip, LSPOSED_LOG_ENTRY_NAME, lsposed)
-                if (perfettoTrace.isNotEmpty()) {
-                    writeZipEntry(zip, PERFETTO_TRACE_ENTRY_NAME, perfettoTrace)
-                } else if (perfettoTraceFile != null) {
-                    writeZipEntry(zip, PERFETTO_TRACE_ENTRY_NAME, perfettoTraceFile)
+            FileOutputStream(zipFile, false).use { output ->
+                ZipOutputStream(output, StandardCharsets.UTF_8).use { zip ->
+                    checkNotInterrupted()
+                    writeZipEntry(zip, DIAGNOSTIC_ENTRY_NAME, diagnostic)
+                    checkNotInterrupted()
+                    writeZipEntry(zip, TIMELINE_ENTRY_NAME, timeline)
+                    checkNotInterrupted()
+                    writeZipEntry(zip, MODULE_EFFECTS_ENTRY_NAME, moduleEffects)
+                    checkNotInterrupted()
+                    writeZipEntry(zip, DPIS_LOG_ENTRY_NAME, dpisLog)
+                    checkNotInterrupted()
+                    writeZipEntry(zip, LSPOSED_LOG_ENTRY_NAME, lsposed)
+                    if (workloadWindowEntry != null) {
+                        checkNotInterrupted()
+                        writeZipEntry(zip, WORKLOAD_WINDOW_ENTRY_NAME, workloadWindowEntry)
+                    }
+                    if (perfettoTrace.isNotEmpty()) {
+                        checkNotInterrupted()
+                        writeZipEntry(zip, PERFETTO_TRACE_ENTRY_NAME, perfettoTrace)
+                    } else if (perfettoTraceFile != null) {
+                        checkNotInterrupted()
+                        DpisLog.i("diagnostic package build: storing perfetto trace entry")
+                        writeStoredZipEntry(zip, PERFETTO_TRACE_ENTRY_NAME, perfettoTraceFile)
+                        DpisLog.i(
+                            "diagnostic package build: perfetto trace entry stored in " +
+                                "${System.currentTimeMillis() - packagingStartedAt}ms"
+                        )
+                    }
                 }
             }
             val entries = ArrayList(
@@ -162,6 +226,9 @@ class ExportBuilder {
                     EntrySummary(LSPOSED_LOG_ENTRY_NAME, lsposed),
                 ),
             )
+            if (workloadWindowEntry != null) {
+                entries.add(EntrySummary(WORKLOAD_WINDOW_ENTRY_NAME, workloadWindowEntry))
+            }
             if (perfettoTrace.isNotEmpty()) {
                 entries.add(EntrySummary.binary(PERFETTO_TRACE_ENTRY_NAME, perfettoTrace.size))
             } else if (perfettoTraceFile != null) {
@@ -175,9 +242,16 @@ class ExportBuilder {
             return DiagnosticPackage(
                 result,
                 buildFileName(result),
-                output.toByteArray(),
+                zipFile,
+                zipFile.length(),
                 entries,
             )
+        } catch (error: IOException) {
+            zipFile.delete()
+            throw error
+        } catch (error: RuntimeException) {
+            zipFile.delete()
+            throw error
         } finally {
             perfettoTraceFile?.delete()
         }
@@ -185,7 +259,24 @@ class ExportBuilder {
 
     @Throws(IOException::class)
     fun writeZip(output: OutputStream, result: Coordinator.Result?) {
-        output.write(buildPackage(result).zipBytes)
+        val diagnosticPackage = buildPackage(result)
+        try {
+            diagnosticPackage.zipFile?.inputStream()?.use { input -> input.copyTo(output) }
+                ?: throw IOException("Diagnostic ZIP file is unavailable")
+        } finally {
+            diagnosticPackage.deleteZipFile()
+        }
+    }
+
+    private fun createZipFile(result: Coordinator.Result?): File {
+        val directory = context?.cacheDir
+        if (directory != null) {
+            if (!directory.isDirectory && !directory.mkdirs()) {
+                throw IOException("Unable to create diagnostic cache directory")
+            }
+            return File(directory, buildFileName(result))
+        }
+        return File.createTempFile("dpis-diagnostic-", ".zip")
     }
 
     fun buildDiagnosticText(result: Coordinator.Result?): String {
@@ -226,6 +317,45 @@ class ExportBuilder {
         return DiagnosticLogExcerpt.readLsposedLog(lsposedLogReader.read())
     }
 
+    /**
+     * Resolves the automation workload window that belongs to this capture.
+     *
+     * Returns null when the export has no session bounds to validate against, which happens only
+     * for a package built without a [Coordinator.Result].
+     */
+    private fun resolveWorkloadWindow(result: Coordinator.Result?): WorkloadWindow? {
+        if (result == null) return null
+        return WorkloadWindow.resolve(
+            runCatching { markerStreamReader.read() }.getOrDefault(""),
+            result.startedAtMillis,
+            result.finishedAtMillis,
+        )
+    }
+
+    /**
+     * Always reports the window decision in `diagnostic.txt`, including an explicit
+     * `state=unavailable` with a reason token. An absent section would make "no workload was
+     * recorded" indistinguishable from "the marker pipeline never ran".
+     */
+    private fun workloadWindowSection(
+        workloadWindow: WorkloadWindow?,
+        result: Coordinator.Result?,
+    ): String {
+        if (workloadWindow == null || result == null) return ""
+        return "\n[automation-workload]\n" +
+            workloadWindow.asEvidenceText(result.startedAtMillis, result.finishedAtMillis) +
+            "\n"
+    }
+
+    /** The ZIP entry exists only for a real window, so ordinary packages gain no empty artifact. */
+    private fun workloadWindowEntry(
+        workloadWindow: WorkloadWindow?,
+        result: Coordinator.Result?,
+    ): String? {
+        if (workloadWindow !is WorkloadWindow.Available || result == null) return null
+        return workloadWindow.asEvidenceText(result.startedAtMillis, result.finishedAtMillis)
+    }
+
     companion object {
         const val DIAGNOSTIC_ENTRY_NAME = "diagnostic.txt"
         const val TIMELINE_ENTRY_NAME = "timeline.tsv"
@@ -233,7 +363,14 @@ class ExportBuilder {
         const val DPIS_LOG_ENTRY_NAME = "dpis-log.txt"
         const val LSPOSED_LOG_ENTRY_NAME = "lsposed-log.txt"
         const val PERFETTO_TRACE_ENTRY_NAME = "perfetto-trace.pftrace"
+        const val WORKLOAD_WINDOW_ENTRY_NAME = "workload-window.txt"
+        const val MARKER_STREAM_FILE_NAME = "diagnostic-automation-status.txt"
         const val MIME_TYPE = "application/zip"
+
+        private fun readMarkerStream(context: Context): String = runCatching {
+            val file = File(context.cacheDir, MARKER_STREAM_FILE_NAME)
+            if (file.isFile) file.readText(StandardCharsets.UTF_8) else ""
+        }.getOrDefault("")
 
         @Throws(IOException::class)
         private fun writeZipEntry(zip: ZipOutputStream, name: String, content: String?) {
@@ -248,10 +385,52 @@ class ExportBuilder {
         }
 
         @Throws(IOException::class)
-        private fun writeZipEntry(zip: ZipOutputStream, name: String, content: File) {
-            zip.putNextEntry(ZipEntry(name))
-            FileInputStream(content).use { input -> input.copyTo(zip) }
+        /**
+         * Stores a large external payload without deflating it.
+         *
+         * The Perfetto trace is already a compressed protobuf and is the only entry big enough to
+         * dominate packaging time. Re-deflating hundreds of megabytes at the default level made
+         * packaging outlast every automation deadline, which left the session unobservable for
+         * minutes. SIZE + COMPRESSED_SIZE are set because a STORED entry on a stream cannot infer
+         * them.
+         */
+        private fun writeStoredZipEntry(zip: ZipOutputStream, name: String, content: File) {
+            val entry = ZipEntry(name)
+            entry.method = ZipEntry.STORED
+            entry.size = content.length()
+            entry.compressedSize = entry.size
+            entry.crc = crc32Of(content)
+            zip.putNextEntry(entry)
+            FileInputStream(content).use { input ->
+                val buffer = ByteArray(1 shl 20)
+                while (true) {
+                    checkNotInterrupted()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    zip.write(buffer, 0, read)
+                }
+            }
             zip.closeEntry()
+        }
+
+        private fun crc32Of(content: File): Long {
+            val crc = CRC32()
+            FileInputStream(content).use { input ->
+                val buffer = ByteArray(1 shl 20)
+                while (true) {
+                    checkNotInterrupted()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    crc.update(buffer, 0, read)
+                }
+            }
+            return crc.value
+        }
+
+        private fun checkNotInterrupted() {
+            if (Thread.currentThread().isInterrupted) {
+                throw IOException("Diagnostic packaging cancelled")
+            }
         }
     }
 }

@@ -14,6 +14,14 @@ import com.dpis.module.config.DpisConfigStore;
 
 public class ViewportModePolicyTest {
     @Test
+    public void compatPreservesSourceDensityWhileTargetModesWriteTargetDensity() {
+        assertFalse(ViewportModePolicy.shouldWriteTargetConfigurationDensity(
+                ViewportApplyMode.COMPAT));
+        assertTrue(ViewportModePolicy.shouldWriteTargetConfigurationDensity(
+                ViewportApplyMode.SYSTEM));
+    }
+
+    @Test
     public void systemModeTurnsOffInAppProcessWhenSystemHookOff() {
         FakePrefs prefs = new FakePrefs();
         DpisConfigStore store = new DpisConfigStore(prefs);

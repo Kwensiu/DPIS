@@ -1,25 +1,39 @@
 package com.dpis.module.runtime.resources
 
+import android.content.res.Configuration
+import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.runtime.font.ResourcesFontScheduler
+import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableConfig
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.stableMetrics
 import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.TargetViewportWidthResolver
+import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
+import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
+import com.dpis.module.viewport.ViewportRuntimeRecord
+import com.dpis.module.viewport.ViewportSourceSnapshot
+import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.VirtualDisplayState
+import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,7 +41,7 @@ import org.junit.Test
 class ResourcesReadMetricsReuseTest {
     @Before
     fun setUp() {
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
     }
 
     @After
@@ -35,18 +49,147 @@ class ResourcesReadMetricsReuseTest {
         RuntimeTransport.cancel { _ -> ShellResult(0, "") }
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
-        ResourcesReadHookInstaller.resetHotPathSamplerForTest()
+        ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
+        WindowBoundsState.clearForTest()
+        ViewportRuntimeMarkerBridge.clearForTest()
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     @Test
+    fun cachedSourceMetricsRestoreTheResolvedOutputWithoutResolvingAgain() {
+        val scope = Any()
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3f
+            widthPixels = 1080
+            heightPixels = 2376
+        }
+        ResourcesMetricsReadReuse.remember(
+            scope,
+            densityDpi = 578,
+            densityBits = DensityOverride.densityFromDpi(578).toBits(),
+            scaledDensityBits = DensityOverride.densityFromDpi(578).toBits(),
+            widthPx = 1080,
+            heightPx = 2376,
+            nowNanos = 1L,
+            sourceDensityDpi = 480,
+            sourceDensityBits = 3f.toBits(),
+            sourceScaledDensityBits = 3f.toBits(),
+            sourceWidthPx = 1080,
+            sourceHeightPx = 2376,
+        )
+
+        assertTrue(
+            ResourcesMetricsReadReuse.applyCachedSource(
+                scope,
+                480,
+                3f.toBits(),
+                3f.toBits(),
+                1080,
+                2376,
+                metrics,
+                2L,
+            ),
+        )
+        assertEquals(578, metrics.densityDpi)
+        assertEquals(1080, metrics.widthPixels)
+    }
+    @Test
+    fun configurationStableCacheAcceptsChangedSourceDensity() {
+        val scope = Any()
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 650
+            density = 650f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+            widthPixels = 1080
+            heightPixels = 2376
+        }
+        ResourcesMetricsReadReuse.remember(
+            scope,
+            densityDpi = 578,
+            densityBits = DensityOverride.densityFromDpi(578).toBits(),
+            scaledDensityBits = DensityOverride.scaledDensityFrom(578, 1.09f).toBits(),
+            widthPx = 1080,
+            heightPx = 2376,
+            nowNanos = 1L,
+            configurationWidthDp = 299,
+            configurationHeightDp = 658,
+            configurationSmallestWidthDp = 299,
+        )
+
+        assertTrue(
+            ResourcesMetricsReadReuse.applyCachedConfiguration(
+                scope,
+                299,
+                658,
+                299,
+                1.09f,
+                metrics,
+                2L,
+            ),
+        )
+        assertEquals(578, metrics.densityDpi)
+        assertEquals(1080, metrics.widthPixels)
+    }
+
+    @Test
+    fun configurationCacheDoesNotReuseAcrossInsetAndFullscreenPixels() {
+        val scope = Any()
+        val cachedMetrics = DisplayMetrics().apply {
+            densityDpi = 578
+            density = DensityOverride.densityFromDpi(578)
+            scaledDensity = DensityOverride.scaledDensityFrom(578, 1.09f)
+            widthPixels = 1080
+            heightPixels = 2208
+        }
+        ResourcesMetricsReadReuse.remember(
+            scope,
+            densityDpi = cachedMetrics.densityDpi,
+            densityBits = cachedMetrics.density.toBits(),
+            scaledDensityBits = cachedMetrics.scaledDensity.toBits(),
+            widthPx = cachedMetrics.widthPixels,
+            heightPx = cachedMetrics.heightPixels,
+            nowNanos = 1L,
+            configurationWidthDp = 299,
+            configurationHeightDp = 611,
+            configurationSmallestWidthDp = 299,
+        )
+
+        val fullscreenMetrics = DisplayMetrics().apply {
+            densityDpi = 578
+            density = DensityOverride.densityFromDpi(578)
+            scaledDensity = DensityOverride.scaledDensityFrom(578, 1.09f)
+            widthPixels = 1080
+            heightPixels = 2376
+        }
+
+        assertFalse(
+            ResourcesMetricsReadReuse.applyCachedConfiguration(
+                scope,
+                299,
+                611,
+                299,
+                1.09f,
+                fullscreenMetrics,
+                2L,
+                sourceDensityDpi = fullscreenMetrics.densityDpi,
+                sourceDensityBits = fullscreenMetrics.density.toBits(),
+                sourceScaledDensityBits = fullscreenMetrics.scaledDensity.toBits(),
+                sourceWidthPx = fullscreenMetrics.widthPixels,
+                sourceHeightPx = fullscreenMetrics.heightPixels,
+            ),
+        )
+    }
+    @Test
     fun reusedDisplayMetricsSkipWaitsForTheSampleStride() {
         for (call in 0 until RuntimeHotPathEvents.BODY_SAMPLE_STRIDE) {
-            ResourcesReadHookInstaller.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
+            ResourcesReadHooker.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
         }
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
 
@@ -56,11 +199,11 @@ class ResourcesReadMetricsReuseTest {
         )
         RuntimeEvents.start(PACKAGE_NAME, request())
         for (call in 1 until RuntimeHotPathEvents.BODY_SAMPLE_STRIDE) {
-            ResourcesReadHookInstaller.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
+            ResourcesReadHooker.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
         }
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
 
-        ResourcesReadHookInstaller.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
+        ResourcesReadHooker.recordReusedDisplayMetricsSkip(PACKAGE_NAME)
         val events = RuntimeEvents.stopSnapshot()
         assertTrue(
             events.toString(),
@@ -72,14 +215,91 @@ class ResourcesReadMetricsReuseTest {
     }
 
     @Test
+    fun invalidViewportMetricsPassThroughWithoutProjection() {
+        val packageName = "com.example.invalid-metrics"
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, ViewportTargetSpec.absoluteDp(400))
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 0
+            heightPixels = 2398
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+        }
+        val config = Configuration().apply {
+            screenWidthDp = 400
+            screenHeightDp = 880
+            smallestScreenWidthDp = 400
+            densityDpi = 436
+        }
+
+        ResourcesReadHooker.applyMetricsOverrideForTest(
+            Any(),
+            metrics,
+            config,
+            packageName,
+            false,
+            store,
+        )
+
+        assertEquals(436, metrics.densityDpi)
+        assertEquals(0, metrics.widthPixels)
+        assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
+    }
+
+    @Test
+    fun invalidViewportMetricsDoNotReplaceAValidCachedSource() {
+        val scope = Any()
+        val valid = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2398
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+        }
+        ResourcesMetricsReadReuse.remember(
+            scope,
+            valid.densityDpi,
+            valid.density.toBits(),
+            valid.scaledDensity.toBits(),
+            valid.widthPixels,
+            valid.heightPixels,
+            1L,
+        )
+        val invalid = DisplayMetrics().apply {
+            widthPixels = 0
+            heightPixels = 2398
+            densityDpi = 436
+            density = 436f / DisplayMetrics.DENSITY_DEFAULT
+            scaledDensity = density
+        }
+
+        assertFalse(
+            ResourcesMetricsReadReuse.applyCachedSource(
+                scope,
+                invalid.densityDpi,
+                invalid.density.toBits(),
+                invalid.scaledDensity.toBits(),
+                invalid.widthPixels,
+                invalid.heightPixels,
+                invalid,
+                2L,
+            ),
+        )
+        assertEquals(0, invalid.widthPixels)
+    }
+
+    @Test
     fun repeatedStableMetricsReadReusesTheResolvedRead() {
         RuntimeEvents.start(PACKAGE_NAME, request())
         val resources = Any()
         val config = stableConfig()
         val metrics = stableMetrics()
 
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesReadHooker.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        ResourcesReadHooker.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
 
         val events = RuntimeEvents.stopSnapshot()
         assertTrue(
@@ -100,7 +320,7 @@ class ResourcesReadMetricsReuseTest {
         val config = stableConfig()
         val metrics = stableMetrics()
 
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -110,7 +330,7 @@ class ResourcesReadMetricsReuseTest {
             true,
             true,
         )
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -121,7 +341,7 @@ class ResourcesReadMetricsReuseTest {
             true,
         )
         store.setTargetFontScalePercent(PACKAGE_NAME, 94)
-        ResourcesReadHookInstaller.applyMetricsOverrideForTest(
+        ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
             metrics,
             config,
@@ -140,22 +360,198 @@ class ResourcesReadMetricsReuseTest {
     }
 
     @Test
+    fun systemOwnedMetricsAreResolvedBeforeAnyCachedProjectionIsReused() {
+        val packageName = "com.example.system-owned"
+        val target = ViewportTargetSpec.relativeScale(80000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+            it.setSystemServerHooksEnabled(true)
+        }
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                target,
+                299,
+                ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+                ViewportOverride.Result(299, 658, 299, 578),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+        RuntimeEvents.start(packageName, request())
+        val scope = Any()
+
+        // A window-scoped read is not covered by the display-defer guard, so only the
+        // metrics-ownership guard can stop it.
+        val windowConfig = configuration(230, 409, 230, 751)
+        val now = System.nanoTime()
+        // A stale projection entry is already cached for this exact window configuration.
+        ResourcesMetricsReadReuse.remember(
+            scope,
+            densityDpi = 650,
+            densityBits = DensityOverride.densityFromDpi(650).toBits(),
+            scaledDensityBits = DensityOverride.scaledDensityFrom(650, 1.0f).toBits(),
+            widthPx = 1080,
+            heightPx = 2377,
+            nowNanos = now,
+            configurationWidthDp = 230,
+            configurationHeightDp = 409,
+            configurationSmallestWidthDp = 230,
+            sourceDensityDpi = 578,
+            sourceDensityBits = DensityOverride.densityFromDpi(578).toBits(),
+            sourceScaledDensityBits = DensityOverride.scaledDensityFrom(578, 1.0f).toBits(),
+            sourceWidthPx = 1080,
+            sourceHeightPx = 2377,
+        )
+
+        // These metrics already carry the published system_server result. Ownership has
+        // to win over the cached projection, otherwise the stale 650dpi replaces it.
+        val metrics = metrics(1080, 2377, 578, 1.0f)
+        ResourcesReadHooker.applyMetricsOverrideForTest(
+            scope,
+            metrics,
+            windowConfig,
+            packageName,
+            true,
+            store,
+        )
+
+        val events = RuntimeEvents.stopSnapshot().toString()
+        assertTrue(events, events.contains("system_server_owns_relative_viewport"))
+        assertEquals(578, metrics.densityDpi)
+    }
+
+    @Test
+    fun insetMetricsRejectDisplayScopedMarkerPixels() {
+        val packageName = "com.example.inset-marker"
+        val target = ViewportTargetSpec.relativeScale(80000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, target)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+            it.setSystemServerHooksEnabled(true)
+        }
+        // SYSTEM route: display publication and marker import are generation bound.
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            target,
+            ViewportApplyMode.SYSTEM,
+            null,
+            FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = true,
+        )!!.generation
+        VirtualDisplayState.publish(
+            packageName,
+            target,
+            ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+            ViewportOverride.Result(299, 658, 299, 578),
+            VirtualDisplayOverride.Result(299, 658, 299, 578, 1080, 2377),
+            ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            generation,
+        )
+        ViewportRuntimeMarkerBridge.publish(
+            packageName,
+            ViewportRuntimeMarkerBridge.createRecord(
+                packageName,
+                target,
+                299,
+                ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+                ViewportOverride.Result(299, 658, 299, 578),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+
+        val config = configuration(360, 736, 360, 578)
+        val metrics = metrics(1080, 2208, 554, 1.0f)
+        ResourcesReadHooker.applyMetricsOverrideForTest(
+            Any(), metrics, config, packageName, false, store, true, true,
+        )
+
+        assertEquals(2208, metrics.heightPixels)
+    }
+
+    @Test
     fun reusedMetricsReadAppliesALaterVirtualDisplay() {
         val resources = Any()
         val config = stableConfig()
         val metrics = stableMetrics()
-        VirtualDisplayState.set(
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(360))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
+        // Display records are generation bound: publish against this route's generation so
+        // the settled read can consume them.
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportApplyMode.COMPAT,
+            null,
+            FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )!!.generation
+        VirtualDisplayState.publish(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportSourceSnapshot.systemDisplayInfo(360, 736, 360, 320, 720, 1472),
+            ViewportOverride.Result(360, 736, 360, 320),
             VirtualDisplayOverride.Result(360, 736, 360, 320, 720, 1472),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            generation,
         )
 
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
-        assertEquals(320, metrics.densityDpi)
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
-        VirtualDisplayState.set(
-            VirtualDisplayOverride.Result(360, 736, 360, 280, 630, 1288),
+        ResourcesReadFallback.apply(
+            resources, metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
-        ResourcesReadHookInstaller.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
+        assertEquals(320, metrics.densityDpi)
+        ResourcesReadFallback.apply(
+            resources, metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+        VirtualDisplayState.publish(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportSourceSnapshot.systemDisplayInfo(360, 736, 360, 280, 630, 1288),
+            ViewportOverride.Result(360, 736, 360, 280),
+            VirtualDisplayOverride.Result(360, 736, 360, 280, 630, 1288),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            generation,
+        )
+        ResourcesReadFallback.apply(
+            resources, metrics, config, PACKAGE_NAME, false, store, true, false,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
 
         assertEquals(280, metrics.densityDpi)
+    }
+
+    private fun configuration(
+        widthDp: Int,
+        heightDp: Int,
+        smallestWidthDp: Int,
+        densityDpi: Int,
+    ) = Configuration().apply {
+        screenWidthDp = widthDp
+        screenHeightDp = heightDp
+        smallestScreenWidthDp = smallestWidthDp
+        this.densityDpi = densityDpi
+        fontScale = 1.0f
+    }
+
+    private fun metrics(
+        widthPixels: Int,
+        heightPixels: Int,
+        densityDpi: Int,
+        fontScale: Float,
+    ) = DisplayMetrics().apply {
+        this.widthPixels = widthPixels
+        this.heightPixels = heightPixels
+        this.densityDpi = densityDpi
+        density = densityDpi / 160f
+        scaledDensity = density * fontScale
     }
 }

@@ -20,18 +20,27 @@ Keep Legacy behavior pure to the old Xposed contract.
    package-state resolution, or mutation policy.
 5. Verify install and callback evidence with Legacy logs or behavior checks.
 
-## Legacy Primitive Preference
+## Legacy Registration Boundary
 
-Use the narrowest Legacy primitive that clearly expresses the target:
+Preserve classic before/after behavior, in-place argument writes, early results, original exceptions
+and `hasThrowable` gates. The shared around-chain contract is not a reason to replace classic
+callbacks: YukiHook1.5.1 Legacy chains invoke the original inside a native BEFORE callback and can
+skip later callbacks from other modules.
 
-- Prefer `XposedHelpers.findAndHookMethod(...)` when the target can be named
-  directly and reflective lookup does not need special handling.
-- Prefer `XposedBridge.hookMethod(...)` when the method must be resolved first
-  and then hooked explicitly.
-- Prefer direct reflective lookup only when class/method discovery needs custom
-  control that the helper path does not provide cleanly.
+The current once/installed guards require a synchronous installation receipt. Keep their minimal
+flavor-owned native LegacyHookRegistration boundary because the public Yuki classic DSL swallows
+registration failures; a submitted-only guard can be inherited across fork and incorrectly block
+system-server fallback. Real Yuki encase/loadZygote dispatch is available at the required prefork
+time and remains the lifecycle owner. Move registration to public Yuki only when it can preserve
+synchronous failure/retry and callback outcome semantics. Do not synthesize PackageParam or postpone
+early hooks to erase a public capability gap. Reflection for platform target discovery remains
+flavor/platform-owned.
 
-Do not add extra wrapper layers just to make these shapes look like Modern.
+YukiHook1.5.1 returns handles even when target registration fails or the runtime is unavailable.
+Deprecated `onHooked` and `onHookingFailure` observers are no-ops; a returned handle is not a
+confirmed install. Record submitted registration and actual callback reachability separately.
+
+Do not add wrapper layers solely to make Legacy look like Modern.
 
 ## Keep Shared Code Out Unless It Is Truly Shared
 

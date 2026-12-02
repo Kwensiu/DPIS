@@ -1,12 +1,10 @@
 package com.dpis.module.runtime.systemserver
 
 import android.content.res.Configuration
+import android.graphics.Rect
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
-import com.dpis.module.runtime.systemserver.hook.HookCallback
-import com.dpis.module.runtime.systemserver.selection.ConfigSelection
-import com.dpis.module.runtime.systemserver.viewport.RelativeViewport
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -79,6 +77,36 @@ class ViewportSelectionTest {
             val second = launch(packageName, configurationFrom(first), config)
             assertEquals(540, second.smallestWidthDp)
             assertEquals(320, second.densityDpi)
+        } finally {
+            WindowScopeResolver.resetForTest()
+        }
+    }
+
+    @Test
+    fun launchUsesActualWindowBoundsForFullscreenModeWindow() {
+        WindowScopeResolver.register(object : WindowScopeDetector {
+            override fun detect(input: WindowScopeInput) =
+                if (input.actualWindowBounds != null) {
+                    WindowScopeDecision(WindowScopeKind.WINDOW)
+                } else {
+                    WindowScopeDecision(WindowScopeKind.DISPLAY)
+                }
+        })
+        try {
+            val environment = HookInstaller.resolveLaunchViewportEnvironment(
+                "com.example.share-window",
+                panelConfiguration(480),
+                1080,
+                1920,
+                launchConfig(ViewportTargetSpec.relativeScale(83000)),
+                null,
+                Rect(104, 274, 1184, 2194),
+            )
+
+            assertEquals(299, environment?.widthDp)
+            assertEquals(532, environment?.heightDp)
+            assertEquals(299, environment?.smallestWidthDp)
+            assertEquals(578, environment?.densityDpi)
         } finally {
             WindowScopeResolver.resetForTest()
         }

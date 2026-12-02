@@ -3,9 +3,9 @@ package com.dpis.module.runtime.font
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.FontMutationScheduler
 import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
-import com.dpis.module.runtime.hookapi.ModernApiCapabilities
-import com.dpis.module.runtime.hookapi.ModernApiCapabilitiesResolver
-import io.github.libxposed.api.XposedInterface
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.HookCapabilities
+import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
 
 /** Public compatibility facade for the font hook installation boundary. */
 object ForceTextSizeHookInstaller {
@@ -19,16 +19,21 @@ object ForceTextSizeHookInstaller {
     fun resetForHotReload() = ForceTextSizeHookRuntime.resetForHotReload()
 
     @JvmStatic
-    fun install(xposed: XposedInterface, packageName: String, store: DpisConfigStore?, domainPlan: FontDomainPlan?) =
+    fun install(
+        xposed: HookBackend,
+        packageName: String,
+        store: DpisConfigStore?,
+        domainPlan: FontDomainPlan?
+    ) =
         ForceTextSizeHookRuntime.install(xposed, packageName, store, domainPlan)
 
     @JvmStatic
     fun install(
-        xposed: XposedInterface,
+        xposed: HookBackend,
         packageName: String,
         store: DpisConfigStore?,
         domainPlan: FontDomainPlan? = null,
-        apiCapabilities: ModernApiCapabilities = ModernApiCapabilitiesResolver.fromXposed(xposed)
+        apiCapabilities: HookCapabilities = HookCapabilitiesResolver.fromBackend(xposed)
     ) = ForceTextSizeHookRuntime.install(xposed, packageName, store, domainPlan, apiCapabilities)
 
     @JvmStatic

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">DPIS 运行时探针</string>
+    <string name="refresh">刷新</string>
+    <string name="rotate">切换方向</string>
+    <string name="recreate">重建 Activity</string>
+    <string name="share_jsonl">分享 JSONL（%1$d）</string>
+    <string name="dp_sample">dp 尺寸样例</string>
+    <string name="dp_box_label">72 dp</string>
+    <string name="dp_width_sample">宽度样例：160 dp</string>
+    <string name="sp_sample">sp 字体样例</string>
+    <string name="sp_sample_line">%1$d sp  敏捷的棕色狐狸</string>
+    <string name="snapshots_retained">已保留快照：%1$d</string>
+    <string name="waiting_for_snapshot">等待首条快照</string>
+    <string name="share_subject">DPIS 运行时探针：%1$s</string>
+    <string name="share_chooser">分享运行时证据</string>
+</resources>

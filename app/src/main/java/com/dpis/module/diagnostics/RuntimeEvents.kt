@@ -105,7 +105,6 @@ object RuntimeEvents {
     @JvmStatic
     fun recordTypeface(packageName: String?, stage: String?, message: String?) {
         recordStructured(packageName, "typeface", stage, "I", message)
-        RuntimeTransport.record("runtime", "typeface", stage, packageName, message)
     }
 
     private fun classifierContext(request: Coordinator.Request?): TimelineClassifier.Context {

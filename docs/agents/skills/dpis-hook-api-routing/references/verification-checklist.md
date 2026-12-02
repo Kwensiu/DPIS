@@ -18,11 +18,12 @@ Use this checklist after implementation or during diagnosis.
 
 Also prove:
 
-1. Which capability boundary was assumed: 101-safe or 102-enhanced.
+1. That the Modern entry requires API102 and the capability used is actually provided.
 2. How that boundary was detected or justified.
 3. Which exact higher-capability feature required the 102 path.
 4. What happens when the higher capability is absent.
-5. Whether the 101 path still produces the required product behavior.
+5. That unsupported pre-102 hosts are excluded by metadata rather than routed into a hidden Modern
+   fallback.
 
 ## Additional Proof For Shared Changes
 

@@ -1,7 +1,9 @@
 package com.dpis.module.viewport
 
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.util.DisplayMetrics
+import com.dpis.module.viewport.window.WindowScopeKind
 
 class ViewportSourceSnapshot private constructor(
     @JvmField val widthDp: Int,
@@ -24,15 +26,48 @@ class ViewportSourceSnapshot private constructor(
         const val ORIGIN_SYSTEM_DISPLAY_INFO = "system_display_info"
         const val ORIGIN_SYSTEM_CONFIGURATION = "system_configuration"
 
+        /** Java-facing entry point: no window bounds, so scope comes from dp alone. */
         @JvmStatic
         fun fromConfiguration(
             origin: String?,
             config: Configuration?,
-            metrics: DisplayMetrics?
+            metrics: DisplayMetrics?,
+        ): ViewportSourceSnapshot? = fromConfiguration(origin, config, metrics, null)
+
+        @JvmStatic
+        fun fromConfiguration(
+            origin: String?,
+            config: Configuration?,
+            metrics: DisplayMetrics?,
+            actualWindowBounds: Rect?,
         ): ViewportSourceSnapshot? {
             if (config == null) return null
             val widthPx = metrics?.widthPixels ?: 0
             val heightPx = metrics?.heightPixels ?: 0
+            /**
+             * The bounds decide the scope whenever they are available.
+             *
+             * Without them this resolver only sees the configuration's dp values,
+             * so an already-projected window (428x942@404) looks exactly like a
+             * display and is classified as SCOPE_DISPLAY. The write side classifies
+             * the same object as SCOPE_WINDOW because it does pass bounds. That
+             * disagreement let a window read resolve as a display target and
+             * recompute its height from callback pixels.
+             */
+            val scope =
+                when (ViewportConfigurationScope.resolveKind(config, null, actualWindowBounds)) {
+                    WindowScopeKind.DISPLAY -> SCOPE_DISPLAY
+                    WindowScopeKind.WINDOW -> SCOPE_WINDOW
+                    WindowScopeKind.UNKNOWN -> if (
+                        actualWindowBounds == null &&
+                        origin in setOf(ORIGIN_RESOURCES_IMPL, ORIGIN_RESOURCES_MANAGER) &&
+                        ViewportConfigurationScope.isValidDisplayConfiguration(config)
+                    ) {
+                        SCOPE_DISPLAY
+                    } else {
+                        SCOPE_UNKNOWN
+                    }
+                }
             return ViewportSourceSnapshot(
                 config.screenWidthDp,
                 config.screenHeightDp,
@@ -40,14 +75,15 @@ class ViewportSourceSnapshot private constructor(
                 config.densityDpi,
                 widthPx,
                 heightPx,
-                if (ViewportConfigurationScope.isWindowScoped(config)) SCOPE_WINDOW else SCOPE_DISPLAY,
+                scope,
                 widthPx > 0 && heightPx > 0,
                 origin ?: SCOPE_UNKNOWN,
             )
         }
 
         @JvmStatic
-        fun systemDisplayInfo(
+        fun displayInfo(
+            origin: String?,
             widthDp: Int,
             heightDp: Int,
             smallestWidthDp: Int,
@@ -63,7 +99,20 @@ class ViewportSourceSnapshot private constructor(
             heightPx,
             SCOPE_DISPLAY,
             widthPx > 0 && heightPx > 0,
-            ORIGIN_SYSTEM_DISPLAY_INFO,
+            origin ?: ORIGIN_SYSTEM_DISPLAY_INFO,
+        )
+
+        @JvmStatic
+        fun systemDisplayInfo(
+            widthDp: Int,
+            heightDp: Int,
+            smallestWidthDp: Int,
+            densityDpi: Int,
+            widthPx: Int,
+            heightPx: Int,
+        ): ViewportSourceSnapshot = displayInfo(
+            ORIGIN_SYSTEM_DISPLAY_INFO, widthDp, heightDp, smallestWidthDp,
+            densityDpi, widthPx, heightPx,
         )
     }
 
@@ -76,10 +125,15 @@ class ViewportSourceSnapshot private constructor(
     fun windowScoped(): Boolean = SCOPE_WINDOW == scope
 
     fun appProcessConsumerScoped(): Boolean =
-        ORIGIN_RESOURCES_IMPL == origin || ORIGIN_RESOURCES_READ == origin
+        ORIGIN_RESOURCES_IMPL == origin ||
+            ORIGIN_RESOURCES_MANAGER == origin ||
+            ORIGIN_RESOURCES_READ == origin
 
     fun canPublishFreshRelativeBaseline(): Boolean =
-        validForTargetResolution() && displayScoped() && ORIGIN_RESOURCES_READ != origin
+        validForTargetResolution() &&
+                trustedPixels &&
+                displayScoped() &&
+                ORIGIN_RESOURCES_READ != origin
 
     fun sourceSignature(): String = ViewportRuntimeMarkerBridge.configurationSignature(
         widthDp,

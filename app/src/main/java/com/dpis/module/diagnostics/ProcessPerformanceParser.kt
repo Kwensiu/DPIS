@@ -9,15 +9,32 @@ internal object ProcessPerformanceParser {
             return emptyList()
         }
         val summaries = LinkedHashMap<String, ProcessSummary>()
-        for (event in events) {
-            if (!event.contains("category=performance") || !event.contains("stage=aggregate")) {
+        val orderedEvents = ArrayList<String?>(events.size)
+        orderedEvents.addAll(events)
+        LsposedTimelineParser.sortTimelineEvents(orderedEvents)
+        for (nullableEvent in orderedEvents) {
+            val event = nullableEvent ?: continue
+            val structured = structuredFields(event)
+            val isAggregate = if (structured != null) {
+                structured.category == "performance" && structured.stage == "aggregate"
+            } else {
+                event.contains("category=performance") && event.contains("stage=aggregate")
+            }
+            if (!isAggregate) {
                 continue
             }
-            val message = field(event, "message=")
-            val process = field(message, "process=")
-            val pid = field(message, "pid=")
+            val message = structured?.message ?: field(event, "message=")
+            val process = valueOrDefault(
+                field(message, "process="),
+                structured?.process ?: "unknown",
+            )
+            val pid = valueOrDefault(field(message, "pid="), structured?.pid ?: "unknown")
             val summary = summaries.getOrPut("$process|$pid") {
                 ProcessSummary(process, pid)
+            }
+            val counters = field(message, "counters=")
+            if (counters.isNotBlank()) {
+                parseCounts(counters, summary.counters)
             }
             for (routePart in message.split(";route=")) {
                 if (routePart.startsWith("process=") || routePart.isBlank()) {
@@ -27,8 +44,32 @@ internal object ProcessPerformanceParser {
                 summary.routes[route.route] = route
             }
         }
-        return summaries.values.sortedBy { it.process }
+        return summaries.values.sortedWith(
+            compareBy<ProcessSummary> { it.process }.thenBy { it.pid },
+        )
     }
+
+    private fun structuredFields(event: String): StructuredFields? {
+        val columns = event.split('\t')
+        if (columns.size < 9 || columns[2] != "performance" || columns[5] != "aggregate") {
+            return null
+        }
+        return StructuredFields(
+            category = columns[2],
+            stage = columns[5],
+            process = columns[6],
+            pid = field(columns[8], "pid="),
+            message = columns[8],
+        )
+    }
+
+    private class StructuredFields(
+        val category: String,
+        val stage: String,
+        val process: String,
+        val pid: String,
+        val message: String,
+    )
 
     @JvmStatic
     fun parseMutationAppliedFallback(events: List<String>?): List<ProcessSummary> {
@@ -84,6 +125,7 @@ internal object ProcessPerformanceParser {
                 "p95Us" -> summary.p95Us = numericValue
                 "p99Us" -> summary.p99Us = numericValue
                 "maxUs" -> summary.maxUs = numericValue
+                "pathCounts" -> parseCounts(field.substring(separator + 1), summary.pathCounts)
             }
         }
         return summary
@@ -142,6 +184,17 @@ internal object ProcessPerformanceParser {
         return tokenField(event, "route=")
     }
 
+    private fun parseCounts(value: String, target: MutableMap<String, Long>) {
+        for (entry in value.split('|')) {
+            val separator = entry.lastIndexOf(':')
+            if (separator <= 0) {
+                continue
+            }
+            target[entry.substring(0, separator)] =
+                entry.substring(separator + 1).toLongOrNull() ?: 0L
+        }
+    }
+
     private fun valueOrDefault(value: String?, fallback: String): String {
         val normalized = value?.trim().orEmpty()
         return normalized.ifEmpty { fallback }
@@ -157,6 +210,9 @@ internal object ProcessPerformanceParser {
     ) {
         @JvmField
         val routes: MutableMap<String, RouteSummary> = LinkedHashMap()
+
+        @JvmField
+        val counters: MutableMap<String, Long> = LinkedHashMap()
     }
 
     class RouteSummary(
@@ -191,5 +247,8 @@ internal object ProcessPerformanceParser {
 
         @JvmField
         var maxUs: Long = 0
+
+        @JvmField
+        val pathCounts: MutableMap<String, Long> = LinkedHashMap()
     }
 }

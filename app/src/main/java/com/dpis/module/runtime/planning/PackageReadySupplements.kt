@@ -1,0 +1,137 @@
+package com.dpis.module.runtime.planning
+
+import com.dpis.module.config.ConfigSnapshot
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.config.ModulePackagePlan
+import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.fonts.PublishedFontFileResolver
+import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.runtime.RuntimeCoordinator
+import com.dpis.module.runtime.application.AppProcessHookInstaller
+import com.dpis.module.runtime.chromium.ChromiumViewportProbeHookInstaller
+import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller
+import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.probe.DebugPackageOverride
+import com.dpis.module.runtime.systemserver.HostProcess
+import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
+
+class PackageReadySupplements(
+    private val backend: HookBackend,
+    private val coordinator: RuntimeCoordinator,
+    private val diagnostics: RuntimeInstallLog,
+) {
+    private val currentProcessName: String
+        get() = coordinator.snapshot().processName ?: "unknown"
+
+    fun bindQqManagerMetricsOwner(packageName: String?, classLoader: ClassLoader?) {
+        ResourcesProbeHookInstaller.bindQqManagerMetricsOwner(backend, packageName, classLoader)
+    }
+
+    fun installChromiumViewportProbe(packageName: String?, classLoader: ClassLoader?) {
+        if (WebApkRuntimeOwnerBridge.CHROME_PACKAGE != packageName ||
+            classLoader == null ||
+            !DebugPackageOverride.matches("debug.dpis.webapk.chromium_probe_package", packageName)
+        ) {
+            return
+        }
+        try {
+            ChromiumViewportProbeHookInstaller.install(backend, classLoader)
+        } catch (throwable: Throwable) {
+            DpisLog.e("DPIS_WEBAPK Chromium viewport probe failed", throwable)
+        }
+    }
+
+    fun retryFlutterHooksWithAppClassLoader(
+        store: DpisConfigStore,
+        snapshot: ConfigSnapshot,
+        classLoader: ClassLoader?,
+        packageName: String?,
+    ) {
+        if (classLoader == null || packageName == null || HostProcess.isSystemServer(
+                currentProcessName,
+                packageName
+            )
+        ) {
+            return
+        }
+        ResourcesProbeHookInstaller.updateClassLoader(packageName, classLoader)
+        val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
+        if (!packagePlan.targetDpisEnabled || !packagePlan.fontScaleActive) {
+            return
+        }
+        val policy = HookRuntimePolicy.fromSnapshot(snapshot)
+        val debugOverride = AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packageName)
+        val executionPlan = packagePlan.buildExecutionPlan(policy, debugOverride)
+        if (!executionPlan.flutterSettingsEnabled) {
+            return
+        }
+        diagnostics.log(
+            android.util.Log.INFO,
+            "DPIS flutter-retry proceeding: package=$packageName, " +
+                    "classLoader=${classLoader.javaClass.name}, fontPercent=${packagePlan.targetFontScalePercent}, " +
+                    "fontMode=${packagePlan.targetFontMode}",
+        )
+        FlutterSettingsFontHookInstaller.retryWithAppClassLoader(
+            backend,
+            packageName,
+            store,
+            executionPlan.fontDomainPlan,
+            classLoader,
+        )
+    }
+
+    fun retryTypefaceHooksWithPackageReady(
+        store: DpisConfigStore,
+        snapshot: ConfigSnapshot,
+        packageName: String,
+    ) {
+        if (HostProcess.isSystemServer(currentProcessName, packageName)) {
+            return
+        }
+        val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
+        if (!packagePlan.targetDpisEnabled || !packagePlan.typefaceActive) {
+            return
+        }
+        AppProcessHookInstaller.installTypefaceHooks(
+            backend,
+            packagePlan.packageName,
+            store,
+            packagePlan.targetTypefaceId,
+        )
+    }
+
+    fun retryTypefaceFlutterProbe(
+        snapshot: ConfigSnapshot,
+        classLoader: ClassLoader?,
+        packageName: String?,
+    ) {
+        if (classLoader == null || packageName == null || HostProcess.isSystemServer(
+                currentProcessName,
+                packageName
+            )
+        ) {
+            return
+        }
+        val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
+        if (!packagePlan.targetDpisEnabled || !packagePlan.typefaceActive) {
+            return
+        }
+        val replacementFont = PublishedFontFileResolver.resolve(packagePlan.targetTypefaceId)
+        if (replacementFont == null || !replacementFont.isFile) {
+            DpisLog.i("DPIS_FONT Flutter typeface probe skipped: package=$packageName, reason=published-font-unavailable")
+            return
+        }
+        if (!HyperOsFlutterFontHookInstaller.isTypefaceAssetReplacementReady()) {
+            DpisLog.i("DPIS_FONT Flutter typeface probe skipped: package=$packageName, reason=native-replacement-not-ready")
+            return
+        }
+        FlutterSettingsFontHookInstaller.installTypefaceProbe(
+            backend,
+            packageName,
+            classLoader,
+            replacementFont.absolutePath,
+        )
+    }
+}

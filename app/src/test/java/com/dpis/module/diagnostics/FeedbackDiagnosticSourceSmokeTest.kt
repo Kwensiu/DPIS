@@ -30,7 +30,7 @@ class FeedbackDiagnosticSourceSmokeTest {
     fun feedbackDiagnosticPublishesRuntimeEventsThroughTransport() {
         assertTrue(
             read("src/main/java/com/dpis/module/diagnostics/DpisLog.kt")
-                .contains("RuntimeTransport.record("),
+                .contains("RuntimeEvents.recordDpisLog("),
         )
     }
 

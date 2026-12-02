@@ -10,6 +10,7 @@ import com.dpis.module.diagnostics.ExportBuilder
 import com.dpis.module.diagnostics.ExportBuilder.DiagnosticPackage
 import com.dpis.module.diagnostics.PackageActions
 import com.dpis.module.diagnostics.device.TargetAppLauncher
+import com.dpis.module.diagnostics.device.PerfettoTrace
 import com.dpis.module.diagnostics.presentation.LogGate
 import com.dpis.module.diagnostics.presentation.PackagingDialog
 import com.dpis.module.diagnostics.presentation.ResultSheet
@@ -81,6 +82,7 @@ internal class QuickConfigDiagnosticSession(
         )
     }
 
+
     private fun showStartConfirmation(item: AppListItem, draft: EditorDraft?) {
         activity.presentation?.show(
             QuickConfigDialog.FeedbackStart(
@@ -95,7 +97,11 @@ internal class QuickConfigDiagnosticSession(
                         activity.resolvePackageVersionName(item.packageName),
                         activity.hookConfigStore,
                     ),
+                    PerfettoTrace.SAFE_CAPTURE_DURATION_MS,
                 )
+                if (started) {
+                    coordinator.scheduleFinishAfterDelay(PerfettoTrace.SAFE_CAPTURE_DURATION_MS)
+                }
                 if (!started) {
                     activity.showToast(R.string.feedback_diagnostic_unavailable)
                 }

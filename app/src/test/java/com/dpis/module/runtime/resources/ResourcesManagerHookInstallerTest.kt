@@ -6,10 +6,10 @@ import com.dpis.module.diagnostics.Coordinator
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.runtime.resources.ResourcesManagerHookInstaller
-import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportConfigurationScope
@@ -20,10 +20,12 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,10 +34,50 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 
-class ResourcesManagerHookInstallerTest {
+class ResourcesManagerHookerTest {
+    /**
+     * Installs the frozen route a real process has before its first Resources callback.
+     *
+     * WHY. Projection, publication and lookup are generation bound; a test that skips the
+     * install observes rejected callbacks instead of the behavior it asserts on.
+     */
+    private fun installRoute(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        requestedMode: String,
+        systemHooksEnabled: Boolean,
+        fontScalePercent: Int? = null,
+        fontMode: String? = null,
+    ) {
+        ProcessRuntimeSnapshotRegistry.installLegacy(
+            packageName,
+            targetSpec,
+            requestedMode,
+            fontScalePercent,
+            fontMode,
+            viewportEnabled = true,
+            systemHooksEnabled = systemHooksEnabled,
+        )
+    }
+
+    private fun currentRouteGeneration(packageName: String): Long =
+        requireNotNull(ProcessRuntimeSnapshotRegistry.forPackage(packageName)) {
+            "install a process route for $packageName before publishing viewport state"
+        }.generation
+
+    private fun stateFor(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+    ): VirtualDisplayOverride.Result? {
+        // Display records are generation bound. With no installed route no record of this
+        // package can exist, so the honest answer is "no state" rather than generation 0.
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
+            ?: return null
+        return VirtualDisplayState.getForTarget(packageName, targetSpec, null, generation)
+    }
     @Before
     fun setUp() {
-        ResourcesManagerHookInstaller.resetHotPathSamplerForTest()
+        ResourcesManagerHooker.resetHotPathSamplerForTest()
         WindowBoundsState.clearForTest()
     }
 
@@ -46,27 +88,161 @@ class ResourcesManagerHookInstallerTest {
         TargetViewportWidthResolver.resetResolveCacheForTest()
         ViewportConfigurationScope.resetReflectionCacheForTest()
         ViewportRuntimeMarkerBridge.clearForTest()
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
         WindowBoundsState.clearForTest()
         ResourcesFontScheduler.clearForTest()
     }
 
     @Test
+    fun resourcesManagerViewportWriterFollowsFrozenOwner() {
+        assertFalse(
+            ResourcesManagerHooker.managerConfigProjectionAllowed(
+                true,
+                RuntimeOwner.APP_PROCESS,
+                ViewportApplyMode.COMPAT,
+            ),
+        )
+        assertTrue(
+            ResourcesManagerHooker.managerConfigProjectionAllowed(
+                true,
+                RuntimeOwner.APP_PROCESS,
+                ViewportApplyMode.SYSTEM,
+            ),
+        )
+        assertFalse(
+            ResourcesManagerHooker.managerConfigProjectionAllowed(
+                false,
+                RuntimeOwner.SYSTEM_SERVER,
+                ViewportApplyMode.SYSTEM,
+            ),
+        )
+    }
+
+    @Test
+    fun compatManagerCallbacksLeaveViewportProjectionToAppProcessOwner() {
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(800))
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+            it.setTargetFontScalePercent(PACKAGE_NAME, 115)
+            it.setTargetFontApplyMode(PACKAGE_NAME, FontApplyMode.FIELD_REWRITE)
+        }
+        val config = baseConfiguration(360, 736, 360, 480)
+
+        ResourcesManagerHooker.applyResourceOverrides(
+            config,
+            store,
+            PACKAGE_NAME,
+            "ResourcesManager",
+            viewportHandlingEnabled = true,
+        )
+
+        assertEquals(360, config.screenWidthDp)
+        assertEquals(736, config.screenHeightDp)
+        assertEquals(360, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
+        assertEquals(1.15f, config.fontScale, 0.0001f)
+
+        val key = FakeResourcesKey()
+        key.mOverrideConfiguration.fontScale = 0.5f
+        ResourcesManagerHooker.maybeApplyKeyOverride(
+            FakeResourcesManager(config),
+            key,
+            store,
+            PACKAGE_NAME,
+            "createResourcesImpl",
+        )
+
+        assertEquals(0, key.mOverrideConfiguration.screenWidthDp)
+        assertEquals(0, key.mOverrideConfiguration.screenHeightDp)
+        assertEquals(0, key.mOverrideConfiguration.smallestScreenWidthDp)
+        assertEquals(0, key.mOverrideConfiguration.densityDpi)
+        assertEquals(0.5f, key.mOverrideConfiguration.fontScale, 0.0001f)
+    }
+
+    @Test
+    fun fontOnlyResourcesManagerRouteLeavesViewportFieldsUntouched() {
+        val packageName = "com.example.fontonly"
+        val prefs = FakePrefs()
+        prefs.edit().putInt("font.$packageName.scale_percent", 115).commit()
+        prefs.edit().putString("font.$packageName.mode", FontApplyMode.FIELD_REWRITE).commit()
+        val store = DpisConfigStore(prefs)
+        val config = Configuration()
+        config.densityDpi = 480
+        config.screenWidthDp = 600
+        config.screenHeightDp = 1000
+        config.smallestScreenWidthDp = 600
+        config.fontScale = 1.0f
+
+        ResourcesManagerHooker.applyResourceOverrides(
+            config,
+            store,
+            packageName,
+            "ResourcesManager",
+            viewportHandlingEnabled = false,
+        )
+
+        assertEquals(600, config.screenWidthDp)
+        assertEquals(1000, config.screenHeightDp)
+        assertEquals(600, config.smallestScreenWidthDp)
+        assertEquals(480, config.densityDpi)
+        assertEquals(1.15f, config.fontScale, 0.0001f)
+    }
+
+    @Test
+    fun systemFontOnlyResourcesManagerRouteAppliesConfiguredFontScale() {
+        val packageName = "com.example.systemfontonly"
+        val prefs = FakePrefs()
+        prefs.edit().putInt("font.$packageName.scale_percent", 115).commit()
+        prefs.edit().putString("font.$packageName.mode", FontApplyMode.SYSTEM_EMULATION).commit()
+        val store = DpisConfigStore(prefs)
+        val config = Configuration()
+        config.densityDpi = 480
+        config.screenWidthDp = 600
+        config.screenHeightDp = 1000
+        config.smallestScreenWidthDp = 600
+        config.fontScale = 1.0f
+
+        ResourcesManagerHooker.applyResourceOverrides(
+            config,
+            store,
+            packageName,
+            "ResourcesManager",
+            viewportHandlingEnabled = false,
+        )
+
+        assertEquals(1.15f, config.fontScale, 0.0001f)
+    }
+
+    @Test
     fun emptyActivityConfigurationReceivesThePublishedViewport() {
-        VirtualDisplayState.set(VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376))
+        val packageName = "com.example.activity"
+        val spec = ViewportTargetSpec.absoluteDp(540)
+        // The activity seed only reads a published record when the frozen route is not an
+        // app-process projection candidate; an explicit SYSTEM route is that state.
+        installRoute(packageName, spec, ViewportApplyMode.SYSTEM, systemHooksEnabled = true)
+        VirtualDisplayState.publish(
+            packageName,
+            spec,
+            ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
+            ViewportOverride.Result(540, 1188, 540, 320),
+            VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376),
+            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
+        )
         val activity = Configuration()
         val other = Configuration()
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             activity,
             null,
-            "com.example.activity",
+            packageName,
             "ResourcesManagerCreate(createResourcesForActivity)",
         )
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             other,
             null,
-            "com.example.activity",
+            packageName,
             "ResourcesManagerCreate(createBaseTokenResources)",
         )
 
@@ -83,6 +259,9 @@ class ResourcesManagerHookInstallerTest {
         val spec = ViewportTargetSpec.relativeScale(150000)
         val store = DpisConfigStore(FakePrefs())
         store.setTargetViewportSpec(packageName, spec)
+        // SYSTEM route without a frozen system marker: the app process still seeds the empty
+        // activity configuration from the cross-process marker.
+        installRoute(packageName, spec, ViewportApplyMode.SYSTEM, systemHooksEnabled = true)
         ViewportRuntimeMarkerBridge.publish(
             packageName,
             ViewportRuntimeMarkerBridge.createRecord(
@@ -95,10 +274,10 @@ class ResourcesManagerHookInstallerTest {
                 RuntimeClock.crossProcessMarkerMillis(),
             ),
         )
-        VirtualDisplayState.set(null)
+        VirtualDisplayState.resetForHotReload()
         val activity = Configuration()
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             activity,
             store,
             packageName,
@@ -114,7 +293,7 @@ class ResourcesManagerHookInstallerTest {
     fun nullConfigurationRecordsFeedbackDiagnosticSkip() {
         RuntimeEvents.start(PACKAGE_NAME, request())
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             null,
             DpisConfigStore(FakePrefs()),
             PACKAGE_NAME,
@@ -133,202 +312,6 @@ class ResourcesManagerHookInstallerTest {
     }
 
     @Test
-    fun restoresStableDensityWhenTargetConfigWasReDerivedFromStaleDensity() {
-        VirtualDisplayState.set(VirtualDisplayOverride.Result(800, 1636, 800, 216, 1080, 2209))
-        val config = Configuration()
-        config.densityDpi = 456
-        config.screenWidthDp = 800
-        config.screenHeightDp = 1636
-        config.smallestScreenWidthDp = 800
-        config.fontScale = 1.0f
-        val prefs = FakePrefs()
-        putCompatViewport(prefs, 800)
-        val store = DpisConfigStore(prefs)
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            config,
-            store,
-            PACKAGE_NAME,
-            "ResourcesManager"
-        )
-
-        assertEquals(216, config.densityDpi)
-        assertEquals(216, VirtualDisplayState.get()!!.densityDpi)
-    }
-
-    @Test
-    fun relativeScaleDoesNotApplyTwiceAfterConfigurationOnlyHookPublishesRecord() {
-        val store = DpisConfigStore(FakePrefs())
-        store.setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.relativeScale(90000))
-        store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
-        val initial = Configuration()
-        initial.screenWidthDp = 362
-        initial.screenHeightDp = 783
-        initial.smallestScreenWidthDp = 362
-        initial.densityDpi = 478
-        initial.fontScale = 1.0f
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            initial,
-            store,
-            PACKAGE_NAME,
-            "ResourcesManagerActivity",
-        )
-
-        assertEquals(326, initial.screenWidthDp)
-        assertEquals(705, initial.screenHeightDp)
-        assertEquals(326, initial.smallestScreenWidthDp)
-        assertEquals(531, initial.densityDpi)
-
-        val alreadyApplied = Configuration()
-        alreadyApplied.screenWidthDp = 326
-        alreadyApplied.screenHeightDp = 705
-        alreadyApplied.smallestScreenWidthDp = 326
-        alreadyApplied.densityDpi = 531
-        alreadyApplied.fontScale = 1.0f
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            alreadyApplied,
-            store,
-            PACKAGE_NAME,
-            "ResourcesRead"
-        )
-
-        assertEquals(326, alreadyApplied.screenWidthDp)
-        assertEquals(705, alreadyApplied.screenHeightDp)
-        assertEquals(326, alreadyApplied.smallestScreenWidthDp)
-        assertEquals(531, alreadyApplied.densityDpi)
-    }
-
-    @Test
-    fun relativeScaleMarkerStopsResourcesManagerSecondPassAfterStateLoss() {
-        val packageName = "com.example.resources-manager.marker-boundary"
-        val store = DpisConfigStore(FakePrefs())
-        store.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(120000))
-        // Auto with system hooks enabled defers this callback to system_server.
-        // That ownership is locked separately; this test covers the compat pass
-        // where a complete marker must outrank a stale compounded record.
-        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
-        store.setSystemServerHooksEnabled(true)
-
-        val first = Configuration()
-        first.screenWidthDp = 360
-        first.screenHeightDp = 792
-        first.smallestScreenWidthDp = 360
-        first.densityDpi = 480
-        first.fontScale = 1.0f
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            first,
-            store,
-            packageName,
-            "ResourcesManager"
-        )
-
-        assertEquals(432, first.screenWidthDp)
-        assertEquals(950, first.screenHeightDp)
-        assertEquals(432, first.smallestScreenWidthDp)
-        assertEquals(400, first.densityDpi)
-        val marker = ViewportRuntimeMarkerBridge.read(
-            packageName,
-            ViewportTargetSpec.relativeScale(120000).fingerprint(),
-            RuntimeClock.crossProcessMarkerMillis(),
-        )
-        assertTrue(marker.hit)
-
-        VirtualDisplayState.set(null)
-        val second = Configuration()
-        second.screenWidthDp = first.screenWidthDp
-        second.screenHeightDp = first.screenHeightDp
-        second.smallestScreenWidthDp = first.smallestScreenWidthDp
-        second.densityDpi = first.densityDpi
-        second.fontScale = 1.0f
-
-        // Simulate a stale in-memory record that would compound the already
-        // transformed source if it outranked the complete marker.
-        VirtualDisplayState.publish(
-            packageName,
-            ViewportTargetSpec.relativeScale(120000),
-            ViewportSourceSnapshot.fromConfiguration(
-                ViewportSourceSnapshot.ORIGIN_RESOURCES_MANAGER,
-                second,
-                null,
-            ),
-            ViewportOverride.Result(518, 1139, 518, 334),
-            null,
-            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
-        )
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            second,
-            store,
-            packageName,
-            "ResourcesManagerCreate(createResourcesImpl)",
-        )
-
-        assertEquals(432, second.screenWidthDp)
-        assertEquals(950, second.screenHeightDp)
-        assertEquals(432, second.smallestScreenWidthDp)
-        assertEquals(400, second.densityDpi)
-    }
-
-    @Test
-    fun relativeScaleKeepsWindowAspectWhenWindowConfigurationIsUnmarked() {
-        val packageName = "com.example.resources-manager.window-aspect"
-        val targetSpec = ViewportTargetSpec.relativeScale(120000)
-        val store = DpisConfigStore(FakePrefs())
-        store.setTargetViewportSpec(packageName, targetSpec)
-        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
-        VirtualDisplayState.publish(
-            packageName,
-            targetSpec,
-            ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
-            ViewportOverride.Result(432, 950, 432, 400),
-            VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
-            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
-        )
-        ViewportRuntimeMarkerBridge.publish(
-            packageName,
-            ViewportRuntimeMarkerBridge.createRecord(
-                packageName,
-                targetSpec,
-                432,
-                ViewportSourceSnapshot.systemDisplayInfo(360, 792, 360, 480, 1080, 2376),
-                ViewportOverride.Result(432, 950, 432, 400),
-                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
-                RuntimeClock.crossProcessMarkerMillis(),
-            ),
-        )
-        assertTrue(
-            ViewportRuntimeMarkerBridge.read(
-                packageName,
-                targetSpec.fingerprint(),
-                RuntimeClock.crossProcessMarkerMillis(),
-            ).hit,
-        )
-
-        val window = Configuration()
-        window.screenWidthDp = 360
-        window.screenHeightDp = 640
-        window.smallestScreenWidthDp = 360
-        window.densityDpi = 480
-        window.fontScale = 1.0f
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            window,
-            store,
-            packageName,
-            "ResourcesManagerKey(createResourcesImpl)",
-        )
-
-        assertEquals(432, window.screenWidthDp)
-        assertEquals(768, window.screenHeightDp)
-        assertEquals(432, window.smallestScreenWidthDp)
-        assertEquals(400, window.densityDpi)
-        VirtualDisplayState.set(null)
-    }
-
-    @Test
     fun displayResultCopiedOntoAShorterWindowUsesTheWindowHeight() {
         val packageName = "com.example.resources-manager.copied-display"
         val targetSpec = ViewportTargetSpec.relativeScale(120000)
@@ -336,6 +319,9 @@ class ResourcesManagerHookInstallerTest {
         store.setTargetViewportSpec(packageName, targetSpec)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
         store.setSystemServerHooksEnabled(true)
+        // AUTO with an app-published display record keeps the compat fallback open; the
+        // frozen route is what lets the callback resolve and re-derive the window height.
+        installRoute(packageName, targetSpec, ViewportApplyMode.AUTO, systemHooksEnabled = true)
         VirtualDisplayState.publish(
             packageName,
             targetSpec,
@@ -343,6 +329,7 @@ class ResourcesManagerHookInstallerTest {
             ViewportOverride.Result(432, 950, 432, 400),
             VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376),
             ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+            currentRouteGeneration(packageName),
         )
         ViewportRuntimeMarkerBridge.publish(
             packageName,
@@ -364,7 +351,7 @@ class ResourcesManagerHookInstallerTest {
         copied.densityDpi = 400
         copied.fontScale = 1.0f
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             copied,
             store,
             packageName,
@@ -375,82 +362,8 @@ class ResourcesManagerHookInstallerTest {
         assertEquals(768, copied.screenHeightDp)
         assertEquals(432, copied.smallestScreenWidthDp)
         assertEquals(400, copied.densityDpi)
-        assertEquals(1080, VirtualDisplayState.get()!!.widthPx)
-        assertEquals(2376, VirtualDisplayState.get()!!.heightPx)
-    }
-
-    @Test
-    fun stalePortraitRecordDoesNotRewriteLandscapeConfigurationAsPortrait() {
-        val store = DpisConfigStore(FakePrefs())
-        val targetSpec = ViewportTargetSpec.relativeScale(200000)
-        store.setTargetViewportSpec(PACKAGE_NAME, targetSpec)
-        store.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
-        val portraitSource =
-            ViewportSourceSnapshot.systemDisplayInfo(462, 1001, 462, 374, 1080, 2340)
-        VirtualDisplayState.publish(
-            PACKAGE_NAME,
-            targetSpec,
-            portraitSource,
-            ViewportOverride.Result(924, 2002, 924, 187),
-            VirtualDisplayOverride.Result(924, 2002, 924, 187, 1080, 2340),
-            ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
-        )
-        val landscape = Configuration()
-        landscape.screenWidthDp = 1001
-        landscape.screenHeightDp = 462
-        landscape.smallestScreenWidthDp = 462
-        landscape.densityDpi = 374
-        landscape.fontScale = 1.0f
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            landscape,
-            store,
-            PACKAGE_NAME,
-            "ResourcesManagerActivity",
-        )
-
-        assertEquals(2002, landscape.screenWidthDp)
-        assertEquals(924, landscape.screenHeightDp)
-        assertEquals(924, landscape.smallestScreenWidthDp)
-        assertEquals(187, landscape.densityDpi)
-    }
-
-    @Test
-    fun chromeActivityScopedConfigurationAppliesCompatViewport() {
-        applyChromeCompat("ResourcesManagerActivity")
-    }
-
-    @Test
-    fun chromeResourcesManagerConfigurationAppliesCompatViewport() {
-        applyChromeCompat("ResourcesManager")
-    }
-
-    @Test
-    fun chromeResourceCreationConfigurationAppliesCompatViewport() {
-        applyChromeCompat("ResourcesManagerCreate(createBaseTokenResources)")
-    }
-
-    @Test
-    fun fillsEmptyResourcesKeyOverrideFromGlobalConfiguration() {
-        val prefs = FakePrefs()
-        putCompatViewport(prefs, 800)
-        val store = DpisConfigStore(prefs)
-        val globalConfig = baseConfiguration(360, 736, 360, 480)
-        val key = FakeResourcesKey()
-
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
-            FakeResourcesManager(globalConfig),
-            key,
-            store,
-            PACKAGE_NAME,
-            "createResourcesImpl",
-        )
-
-        assertEquals(800, key.mOverrideConfiguration.screenWidthDp)
-        assertEquals(1636, key.mOverrideConfiguration.screenHeightDp)
-        assertEquals(800, key.mOverrideConfiguration.smallestScreenWidthDp)
-        assertEquals(216, key.mOverrideConfiguration.densityDpi)
-        assertEquals(0.0f, key.mOverrideConfiguration.fontScale, 0.0001f)
+        assertEquals(1080, stateFor(packageName, targetSpec)!!.widthPx)
+        assertEquals(2376, stateFor(packageName, targetSpec)!!.heightPx)
     }
 
     @Test
@@ -465,7 +378,7 @@ class ResourcesManagerHookInstallerTest {
         key.mOverrideConfiguration.smallestScreenWidthDp = 500
         key.mOverrideConfiguration.densityDpi = 320
 
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
+        ResourcesManagerHooker.maybeApplyKeyOverride(
             FakeResourcesManager(globalConfig),
             key,
             store,
@@ -480,56 +393,6 @@ class ResourcesManagerHookInstallerTest {
     }
 
     @Test
-    fun replacesResourcesKeyOverrideThatMatchesBaseActivityConfiguration() {
-        val prefs = FakePrefs()
-        putCompatViewport(prefs, 800)
-        val store = DpisConfigStore(prefs)
-        val globalConfig = baseConfiguration(360, 736, 360, 480)
-        val key = FakeResourcesKey()
-        key.mOverrideConfiguration.screenWidthDp = 360
-        key.mOverrideConfiguration.screenHeightDp = 736
-        key.mOverrideConfiguration.smallestScreenWidthDp = 360
-        key.mOverrideConfiguration.densityDpi = 480
-
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
-            FakeResourcesManager(globalConfig),
-            key,
-            store,
-            PACKAGE_NAME,
-            "createResourcesImpl",
-        )
-
-        assertEquals(800, key.mOverrideConfiguration.screenWidthDp)
-        assertEquals(1636, key.mOverrideConfiguration.screenHeightDp)
-        assertEquals(800, key.mOverrideConfiguration.smallestScreenWidthDp)
-        assertEquals(216, key.mOverrideConfiguration.densityDpi)
-    }
-
-    @Test
-    fun preservesExistingResourcesKeyFontOnlyOverride() {
-        val prefs = FakePrefs()
-        putCompatViewport(prefs, 800)
-        val store = DpisConfigStore(prefs)
-        val globalConfig = baseConfiguration(360, 736, 360, 480)
-        val key = FakeResourcesKey()
-        key.mOverrideConfiguration.fontScale = 0.5f
-
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
-            FakeResourcesManager(globalConfig),
-            key,
-            store,
-            PACKAGE_NAME,
-            "createResourcesImpl",
-        )
-
-        assertEquals(800, key.mOverrideConfiguration.screenWidthDp)
-        assertEquals(1636, key.mOverrideConfiguration.screenHeightDp)
-        assertEquals(800, key.mOverrideConfiguration.smallestScreenWidthDp)
-        assertEquals(216, key.mOverrideConfiguration.densityDpi)
-        assertEquals(0.5f, key.mOverrideConfiguration.fontScale, 0.0001f)
-    }
-
-    @Test
     fun preservesWindowLikeResourcesKeyOverrideWhenDisplayRecordIsTaller() {
         val targetSpec = ViewportTargetSpec.relativeScale(150000)
         val prefs = FakePrefs()
@@ -539,6 +402,9 @@ class ResourcesManagerHookInstallerTest {
             .putString("viewport.$PACKAGE_NAME.mode", ViewportApplyMode.COMPAT)
             .commit()
         val store = DpisConfigStore(prefs)
+        // COMPAT route: the app process owns the projection, so the imported marker record
+        // belongs to a generation this callback can look up.
+        installRoute(PACKAGE_NAME, targetSpec, ViewportApplyMode.COMPAT, systemHooksEnabled = false)
         val marker = ViewportRuntimeMarkerBridge.MarkerRecord(
             PACKAGE_NAME,
             targetSpec.fingerprint(),
@@ -556,6 +422,7 @@ class ResourcesManagerHookInstallerTest {
             PACKAGE_NAME,
             targetSpec,
             ViewportRuntimeMarkerBridge.ParseResult.hit(marker, 0L),
+            currentRouteGeneration(PACKAGE_NAME),
         )
         val windowConfig = baseConfiguration(540, 960, 540, 320)
         val key = FakeResourcesKey()
@@ -564,7 +431,7 @@ class ResourcesManagerHookInstallerTest {
         key.mOverrideConfiguration.smallestScreenWidthDp = 540
         key.mOverrideConfiguration.densityDpi = 320
 
-        ResourcesManagerHookInstaller.maybeApplyKeyOverride(
+        ResourcesManagerHooker.maybeApplyKeyOverride(
             FakeResourcesManager(windowConfig),
             key,
             store,
@@ -582,7 +449,7 @@ class ResourcesManagerHookInstallerTest {
     fun debugResourcesManagerKeyDisablePropertyIsPackageScoped() {
         val source = String(
             Files.readAllBytes(
-                Path.of("src/main/java/com/dpis/module/runtime/resources/ResourcesManagerHookInstaller.kt"),
+                Path.of("src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesKeyOverrides.kt"),
             ),
             StandardCharsets.UTF_8,
         )
@@ -602,8 +469,16 @@ class ResourcesManagerHookInstallerTest {
         val prefs = FakePrefs()
         putCompatViewport(prefs, 411)
         val store = DpisConfigStore(prefs)
+        // A compat route is installed but manager projection is app-process owned, so the
+        // window configuration must stay untouched and nothing may be published.
+        installRoute(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(411),
+            ViewportApplyMode.COMPAT,
+            false
+        )
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             PACKAGE_NAME,
@@ -614,7 +489,7 @@ class ResourcesManagerHookInstallerTest {
         assertEquals(970, config.screenHeightDp)
         assertEquals(411, config.smallestScreenWidthDp)
         assertEquals(420, config.densityDpi)
-        assertNull(VirtualDisplayState.get())
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(411)))
     }
 
     @Test
@@ -623,8 +498,14 @@ class ResourcesManagerHookInstallerTest {
         val prefs = FakePrefs()
         putCompatViewport(prefs, 360)
         val store = DpisConfigStore(prefs)
+        installRoute(
+            PACKAGE_NAME,
+            ViewportTargetSpec.absoluteDp(360),
+            ViewportApplyMode.COMPAT,
+            false
+        )
 
-        ResourcesManagerHookInstaller.applyResourceOverrides(
+        ResourcesManagerHooker.applyResourceOverrides(
             config,
             store,
             PACKAGE_NAME,
@@ -635,46 +516,7 @@ class ResourcesManagerHookInstallerTest {
         assertEquals(736, config.screenHeightDp)
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(0, config.densityDpi)
-        assertNull(VirtualDisplayState.get())
-    }
-
-    @Test
-    fun doesNotUseViewportDpAsPixelsWhenMetricsAreUnavailable() {
-        val config = baseConfiguration(360, 736, 360, 480)
-        val prefs = FakePrefs()
-        putCompatViewport(prefs, 500)
-        val store = DpisConfigStore(prefs)
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(
-            config,
-            store,
-            PACKAGE_NAME,
-            "ResourcesManager"
-        )
-
-        assertEquals(500, config.smallestScreenWidthDp)
-        assertNull(VirtualDisplayState.get())
-    }
-
-    private fun applyChromeCompat(route: String) {
-        val store = DpisConfigStore(FakePrefs())
-        val targetSpec = ViewportTargetSpec.relativeScale(200000)
-        val packageName = WebApkRuntimeOwnerBridge.CHROME_PACKAGE
-        store.setTargetViewportSpec(packageName, targetSpec)
-        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
-        val config = Configuration()
-        config.screenWidthDp = 1001
-        config.screenHeightDp = 462
-        config.smallestScreenWidthDp = 462
-        config.densityDpi = 374
-        config.fontScale = 1.15f
-
-        ResourcesManagerHookInstaller.applyResourceOverrides(config, store, packageName, route)
-
-        assertEquals(2002, config.screenWidthDp)
-        assertEquals(924, config.screenHeightDp)
-        assertEquals(924, config.smallestScreenWidthDp)
-        assertEquals(187, config.densityDpi)
+        assertNull(stateFor(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(360)))
     }
 
     private class FakeResourcesManager(private val storedConfiguration: Configuration) {

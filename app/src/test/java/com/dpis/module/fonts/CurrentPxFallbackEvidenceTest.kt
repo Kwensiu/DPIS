@@ -1,6 +1,6 @@
 package com.dpis.module.fonts
 
-import com.dpis.module.runtime.font.ForceTextSizeHookRuntime
+import com.dpis.module.runtime.font.ForceTextSizeDiagnostics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,7 +9,7 @@ import org.junit.Test
 class CurrentPxFallbackEvidenceTest {
     @Test
     fun appliedDetailIncludesIncomingAndOutgoingPx() {
-        val detail = ForceTextSizeHookRuntime.currentPxFallbackDetail(
+        val detail = ForceTextSizeDiagnostics.currentPxFallbackDetail(
             "android.widget.TextView",
             29.0f,
             27.26f,
@@ -26,7 +26,7 @@ class CurrentPxFallbackEvidenceTest {
 
     @Test
     fun keptDetailKeepsIncomingEqualToOutgoing() {
-        val detail = ForceTextSizeHookRuntime.currentPxFallbackDetail(
+        val detail = ForceTextSizeDiagnostics.currentPxFallbackDetail(
             "android.widget.TextView",
             27.26f,
             27.26f,
@@ -44,7 +44,7 @@ class CurrentPxFallbackEvidenceTest {
 
     @Test
     fun reinforceDetailKeepsBeginEndPairingFields() {
-        val detail = ForceTextSizeHookRuntime.currentPxFallbackDetail(
+        val detail = ForceTextSizeDiagnostics.currentPxFallbackDetail(
             "android.widget.TextView",
             40.0f,
             37.6f,

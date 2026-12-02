@@ -20,6 +20,4 @@ internal object TextSizeRuntimeState {
         Collections.synchronizedMap(WeakHashMap())
     val commentTextBaseTextSizes: MutableMap<TextView?, Float?> =
         Collections.synchronizedMap(WeakHashMap())
-    val lastTargetTextSizes: MutableMap<TextView?, Any?> =
-        Collections.synchronizedMap(WeakHashMap())
 }

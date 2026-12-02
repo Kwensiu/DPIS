@@ -6,21 +6,28 @@ import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuntimeHotPathEventsTest {
+    @Before
+    fun setUp() = resetDiagnosticSession()
+
     @After
-    fun tearDown() {
-        RuntimeBridgeEvents.flushForTest()
+    fun tearDown() = resetDiagnosticSession()
+
+    private fun resetDiagnosticSession() {
         RuntimeEvents.cancel()
-        RuntimeHotPathEvents.resetForTest()
+        RuntimeTransport.cancel { _ -> ShellResult(0, "") }
         RuntimeBridgeEvents.setBridgeSink(null)
-        RuntimeTransport.cancel { _ ->
-            ShellResult(0, "")
-        }
+        // A closing transport writer can still emit diagnostics directly to the sink.
+        RuntimeTransport.flushForTest()
+        // Delivery resolves the sink on the dispatcher, so drain before a new test owns it.
+        RuntimeBridgeEvents.flushForTest()
+        RuntimeHotPathEvents.resetForTest()
     }
 
     @Test
@@ -100,6 +107,24 @@ class RuntimeHotPathEventsTest {
                         event.contains("resources_read_configuration_override")
             },
         )
+    }
+
+    @Test
+    fun preservesSystemServerPlaneForCallbackEvidence() {
+        RuntimeEvents.start("com.example.app", request())
+
+        RuntimeHotPathEvents.event(
+            "com.example.app",
+            "system_server",
+            "system_server_callback",
+            "mutation_attempt",
+            "entry=config-dispatch, objects=configuration=0x1",
+            "system_server",
+        )
+        RuntimeBridgeEvents.flushForTest()
+
+        val events = RuntimeEvents.snapshotForTest()
+        assertTrue(events.any { event -> event.contains("plane=system_server") })
     }
 
     @Test
@@ -244,7 +269,10 @@ class RuntimeHotPathEventsTest {
         assertTrue(
             bridgeLines.any { line ->
                 line.contains("DPIS DPIS_DIAG_HOTPATH") &&
-                        line.contains("routeName=paint_fallback")
+                        line.contains("routeName=paint_fallback") &&
+                        line.contains("sessionId=") &&
+                        line.contains("correlationId=") &&
+                        line.contains("plane=app-process")
             },
         )
         assertTrue(
@@ -257,6 +285,8 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun retainsAppliedDisplayMetricsUntilBridgeCanDeliver() {
+        RuntimeBridgeEvents.setBridgeSink(null)
+        RuntimeTransport.cancel { ShellResult(0, "") }
         RuntimeHotPathEvents.applied(
             "app.getmoshi.android",
             "viewport",
@@ -269,7 +299,7 @@ class RuntimeHotPathEventsTest {
             bridgeLines.add(line)
         }
         RuntimeBridgeEvents.flushForTest()
-        assertTrue(bridgeLines.isEmpty())
+        assertTrue("Unexpected bridge delivery before capture: $bridgeLines", bridgeLines.isEmpty())
         assertEquals(
             1L,
             RuntimeHotPathEvents.performanceSnapshotForTest()["display_metrics_override"]!!.applied,
@@ -316,6 +346,70 @@ class RuntimeHotPathEventsTest {
         )
 
         assertFalse(RuntimeTransport.isCaptureActive)
+    }
+
+    @Test
+    fun countRouteOnceCountsEveryOccurrenceButLogsOnlyTheFirstPerKey() {
+        RuntimeTransport.start(
+            "com.example.app",
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+
+        repeat(5) {
+            RuntimeHotPathEvents.countRouteOnce(
+                "font.metrics.write",
+                "480->486",
+                "com.example.app|abc123|from=486/3.0375/3.0375,to=480/3.0/4.17",
+                "package=com.example.app, scope=abc123, from=486/3.0375/3.0375,to=480/3.0/4.17",
+            )
+        }
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "com.example.app|abc123|from=480/3.0/4.17,to=480/3.0/4.17",
+            "package=com.example.app, scope=abc123, from=480/3.0/4.17,to=480/3.0/4.17",
+        )
+
+        assertEquals(
+            6L,
+            RuntimeHotPathEvents.counterSnapshot()["font.metrics.write/480->486"],
+        )
+    }
+
+    @Test
+    fun countRouteOnceStaysInvisibleWhenCaptureIsInactive() {
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "com.example.app|abc123|from=486/3.0375/3.0375,to=480/3.0/4.17",
+            "package=com.example.app, scope=abc123",
+        )
+
+        assertTrue(RuntimeHotPathEvents.counterSnapshot().isEmpty())
+    }
+
+    @Test
+    fun countRouteOnceRelogsTheSameKeyAfterResetForTest() {
+        RuntimeTransport.start(
+            "com.example.app",
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "key-a",
+            "package=com.example.app",
+        )
+
+        RuntimeHotPathEvents.resetForHotReload()
+        RuntimeHotPathEvents.countRouteOnce(
+            "font.metrics.write",
+            "480->486",
+            "key-a",
+            "package=com.example.app",
+        )
+
+        assertEquals(1L, RuntimeHotPathEvents.counterSnapshot()["font.metrics.write/480->486"])
     }
 
     private fun request(): Coordinator.Request {

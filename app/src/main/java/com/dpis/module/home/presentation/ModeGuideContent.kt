@@ -186,7 +186,7 @@ private fun FontHooksGuideCard() {
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                stringResource(R.string.help_tutorial_font_hooks_badge),
+                stringResource(R.string.help_tutorial_font_hooks_badge, routes.size),
                 Modifier.clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .padding(horizontal = 8.dp, vertical = 4.dp),

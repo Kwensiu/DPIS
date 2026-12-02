@@ -1,6 +1,6 @@
 package com.dpis.module
 
-import com.dpis.module.runtime.systemserver.reflection.ReflectionProbeCache
+import com.dpis.module.runtime.systemserver.ReflectionProbeCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

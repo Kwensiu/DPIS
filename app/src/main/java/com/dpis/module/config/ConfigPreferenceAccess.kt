@@ -1,7 +1,7 @@
 package com.dpis.module.config
 
 import android.content.SharedPreferences
-import com.dpis.module.viewport.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 
 /**
  * Owns preference-source precedence and the commit policy shared by config

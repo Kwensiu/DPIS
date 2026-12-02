@@ -3,8 +3,6 @@ package com.dpis.module.runtime.systemserver
 import android.content.res.Configuration
 import android.os.Binder
 import android.os.IBinder
-import com.dpis.module.runtime.systemserver.selection.ConfiguredPackage
-import com.dpis.module.runtime.systemserver.selection.PackageNames
 import com.dpis.module.runtime.webapk.WebApkCarrierResolver
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -58,6 +56,24 @@ class HookDiagnosticsTest {
                 "com.android.providers.settings",
                 true,
                 false
+            ),
+        )
+    }
+
+    @Test
+    fun formatsSelectedHookSignatures() {
+        assertEquals(
+            "system_server hook method selected: entry=activity-start, method=public void com.android.server.wm.ActivityStarter.execute()",
+            HookDiagnostics.buildHookMethodSelectedLog(
+                "activity-start",
+                "public void com.android.server.wm.ActivityStarter.execute()",
+            ),
+        )
+        assertEquals(
+            "system_server hook constructor selected: entry=launch-activity-item, constructor=public android.app.servertransaction.LaunchActivityItem(android.content.Intent)",
+            HookDiagnostics.buildHookConstructorSelectedLog(
+                "launch-activity-item",
+                "public android.app.servertransaction.LaunchActivityItem(android.content.Intent)",
             ),
         )
     }

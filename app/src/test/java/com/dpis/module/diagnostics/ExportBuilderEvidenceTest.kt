@@ -73,17 +73,89 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
+    fun reportSeparatesRequestedAutoModeFromEffectiveSystemMode() {
+        val text = ExportBuilderFixtures.builder().buildDiagnosticText(
+            ExportBuilderFixtures.result(emptyList()),
+        )
+
+        assertTrue(text.contains("viewport: widthDp=411, mode=auto"))
+        assertTrue(text.contains("viewportEffectiveMode: system"))
+    }
+
+    @Test
+    fun reportUsesEffectiveViewportModeFromDiagnosticHookPlan() {
+        val text = ExportBuilderFixtures.builder().buildDiagnosticText(
+            ExportBuilderFixtures.result(
+                emptyList(),
+                hookPlanDiagnostics = Coordinator.Host.HookPlanDiagnostics(
+                    viewportHandlingEnabled = true,
+                    fontHandlingEnabled = false,
+                    resourcesImplRouteEnabled = true,
+                    resourcesReadRouteEnabled = false,
+                    resolvedViewportMode = "compat",
+                ),
+            ),
+        )
+
+        assertTrue(text.contains("viewport: widthDp=411, mode=auto"))
+        assertTrue(text.contains("viewportEffectiveMode: compat"))
+        assertTrue(text.contains("resourcesReadRouteEnabled: false"))
+    }
+
+
+    @Test
     fun emptyRuntimeAnalysisKeepsRawEvidenceNote() {
         val text = ExportBuilderFixtures.builder().buildDiagnosticText(
             ExportBuilderFixtures.result(emptyList()),
         )
 
-        assertTrue(text.contains("[runtime-summary]\ntimelineEvents: 0\nruntimeEvents: 0"))
+        assertTrue(text.contains("[runtime-summary]"))
+        assertTrue(text.contains("timelineEvents: 0"))
+        assertTrue(text.contains("runtimeEvents: 0"))
         assertTrue(text.contains("[runtime-anomalies]\nnone observed"))
         assertTrue(
             ExportBuilderFixtures.section(text, "[runtime-timeline]", "[raw-log]")
                 .contains("no runtime events captured; see lsposed-log.txt for raw evidence"),
         )
+    }
+
+    @Test
+    fun viewportAuditCountersAreShownAsExplicitViolations() {
+        val text = ExportBuilderFixtures.builder().buildDiagnosticText(
+            ExportBuilderFixtures.result(
+                listOf(
+                    "11-15 06:13:20.100 source=runtime-transport category=performance " +
+                        "route=runtime stage=aggregate package=com.example.app " +
+                        "message=process=com.example.app,pid=123;route=viewport,calls=4," +
+                        "applied=1,skipped=3;" +
+                        "counters=viewport_audit/MISSING_PROJECTION:3|" +
+                        "viewport_audit/STABLE_REWRITE:7",
+                ),
+            ),
+        )
+
+        val anomalies = ExportBuilderFixtures.section(text, "[runtime-anomalies]", "[performance-summary]")
+        assertTrue(anomalies.contains("viewportAuditCounters:"))
+        assertTrue(anomalies.contains("viewportAuditViolations:"))
+        assertTrue(anomalies.contains("MISSING_PROJECTION=3"))
+        assertFalse(anomalies.contains("none observed"))
+    }
+
+    @Test
+    fun runtimeSummaryUsesChronologicalBoundsForUnorderedEvents() {
+        val text = ExportBuilderFixtures.builder().buildDiagnosticText(
+            ExportBuilderFixtures.result(
+                listOf(
+                    "11-15 06:13:21.200 source=runtime-hotpath category=runtime " +
+                        "route=viewport stage=end package=com.example.app message=durationMs=2",
+                    "11-15 06:13:20.100 source=runtime-hotpath category=runtime " +
+                        "route=viewport stage=begin package=com.example.app message=start",
+                ),
+            ),
+        )
+
+        assertTrue(text.contains("firstEvent: 11-15 06:13:20.100"))
+        assertTrue(text.contains("lastEvent: 11-15 06:13:21.200"))
     }
 
     @Test

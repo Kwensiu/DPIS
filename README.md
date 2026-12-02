@@ -70,8 +70,10 @@ Legacy 版请始终以主仓库 Releases 为准。LSPosed / Xposed 模块仓库�
 
 ### 用户文档
 
+- **完整使用说明**：[kwensiu.github.io/DPIS](https://kwensiu.github.io/DPIS/) —— 安装、逐项设置解释、故障排查、常见问题
 - 当前文档入口：[docs/README.md](docs/README.md)
 - 英文说明：[docs/README.en.md](docs/README.en.md)
+- 英文使用说明：[kwensiu.github.io/DPIS/en](https://kwensiu.github.io/DPIS/en/)
 
 ### 开发与排障
 

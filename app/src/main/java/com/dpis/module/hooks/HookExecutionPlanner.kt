@@ -8,6 +8,7 @@ import com.dpis.module.runtime.font.DebugFontOverride
 import com.dpis.module.runtime.resources.ResourcesReadHookPolicy
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 
 object HookExecutionPlanner {
     @JvmStatic
@@ -55,11 +56,15 @@ object HookExecutionPlanner {
     ): HookExecutionPlan {
         val debug = debugOverride ?: DebugFontOverride.none()
         val systemHooksEnabled = policy?.systemServerHooksEnabled ?: true
+        val requestedViewportMode = ViewportApplyMode.normalize(viewportMode)
         val resolvedViewportMode = if (viewportConfigured) {
             EffectiveModeResolver.resolveViewportMode(viewportMode, systemHooksEnabled)
         } else ViewportApplyMode.OFF
         val viewportEnabledBase =
             shouldInstallViewportRoute(viewportConfigured, viewportMode, resolvedViewportMode)
+        val viewportCompatFallbackEnabled =
+            viewportEnabledBase && requestedViewportMode == ViewportApplyMode.AUTO &&
+                    resolvedViewportMode == ViewportApplyMode.SYSTEM
         val resolvedFontMode = resolveFontMode(policy, fontScaleActive, fontMode)
         val fontRouteEnabled = resolvedFontMode != FontMode.OFF
         val fieldRewriteEnabled = resolvedFontMode == FontMode.FIELD_REWRITE
@@ -104,19 +109,74 @@ object HookExecutionPlanner {
         }
         val domainPlan = HookDomainPlan(
             finalDomains, builtinDomains, override.unknownDomains,
-            hookDomainSource, automaticDomainPlan?.reason ?: "none",
+            hookDomainSource, automaticDomainPlan.reason ?: "none",
         )
         val fontDomainPlan = domainPlan.toFontDomainPlan()
-        val resourcesWrite = !debug.flutterSettingsOnly && (viewportEnabledBase || emulationEnabled)
-        val resourcesImpl =
-            resourcesWrite || (!debug.flutterSettingsOnly && domainPlan.hasResourcesFont())
-        val resourcesRead =
-            !debug.flutterSettingsOnly && (resourcesImpl || domainPlan.hasResourcesFont())
+        /**
+         * Whether the resource-write hooks install.
+         *
+         * This used to require the font emulation mode, which coupled an independent
+         * capability to a font decision: with the font route off, `ResourcesManager` never
+         * installed, so every `Resources` it created kept the unprojected density while the
+         * instances reached through `ResourcesImpl.updateConfiguration` carried the target.
+         * QQ then read two different `Configuration.densityDpi` values for the same process
+         * and killed itself in `GlobalDisplayMetricsManager.checkChangeOfSysDensity`.
+         *
+         * The viewport route needs the same hook for its own reason, so the flag now
+         * answers "does any projection need to write resources", not "is font emulating".
+         */
+        val resourcesWrite =
+            !debug.flutterSettingsOnly && (emulationEnabled || viewportEnabledBase)
+        /**
+         * The primary projection layer.
+         *
+         * `ResourcesImpl` owns the resolved configuration object and resolves once per
+         * resource identity, so it is where a projection belongs in every mode. It also
+         * re-seeds the `Resources` that `ResourcesManager` creates, which is what keeps one
+         * process from holding two different densities.
+         */
+        val resourcesImpl = resourcesWrite || domainPlan.hasResourcesFont()
+        /**
+         * The read route carries viewport only for the compat mode.
+         *
+         * `ResourcesImpl` resolves and caches the projection per Resources identity, so it
+         * is the primary layer for the system mode. Installing the read route there puts
+         * DPIS code on `Resources.getDisplayMetrics()`, which QQ calls from inside its
+         * asynchronous inflater: on device that pushed 147 of its 192 inflate passes back
+         * onto the main thread (208 of 208 stayed asynchronous with DPIS off) and made one
+         * `TextView` construction cost 7.9 ms instead of 1.4 ms.
+         *
+         * `compat` normally keeps the route because its projection is defined as an app-process
+         * read-time rewrite. QQ is the measured exception: its asynchronous inflater pays this
+         * hook on the main thread, while its ResourcesImpl projection already owns the target.
+         * Re-enable the QQ route only if that ResourcesImpl ownership stops holding.
+         */
+        val resourcesReadViewport =
+            !debug.flutterSettingsOnly && viewportEnabledBase &&
+                    (resolvedViewportMode == ViewportApplyMode.COMPAT || viewportCompatFallbackEnabled) &&
+                    !QqCompatReadRoutePolicy.suppressViewportRead(packageName, resolvedViewportMode)
         val readPolicy = ResourcesReadHookPolicy(
-            !debug.flutterSettingsOnly && (viewportEnabledBase || emulationEnabled),
+            resourcesReadViewport,
             !debug.flutterSettingsOnly && fieldRewriteEnabled && domainPlan.hasResourcesFont(),
+            // The font-metrics route is independent of the viewport route: a
+            // font-only process still needs scaledDensity. Viewport work inside
+            // the read hooks stays gated by viewportHandlingEnabled, so enabling
+            // this flag cannot re-open the viewport resolver.
             !debug.flutterSettingsOnly && emulationEnabled && domainPlan.hasResourcesFont(),
         )
+        /**
+         * Install the read hook only when one of its gates can pass.
+         *
+         * The hook is charged to every `Resources.getDisplayMetrics` and
+         * `getConfiguration` call. All three of its gates are decided here, so a process
+         * where none of them passes installs a hook whose every callback returns at the
+         * first check; QQ is that process, and it calls `getDisplayMetrics` from inside
+         * its asynchronous inflater. Staying on [resourcesImpl] instead would install it
+         * for every viewport route, including the ones that resolve nothing there.
+         */
+        val resourcesRead = readPolicy.viewportHandlingEnabled ||
+            readPolicy.configurationFontOverrideEnabled ||
+            readPolicy.metricsTargetFontOverrideEnabled
         val resourcesHooks = resourcesWrite || resourcesImpl || resourcesRead
         val activityThread = domainPlan.hasActivityThreadFont() && !debug.flutterSettingsOnly
         val textView = domainPlan.hasTextViewHooks() && !debug.flutterSettingsOnly
@@ -151,6 +211,8 @@ object HookExecutionPlanner {
             domainPlan,
             reason,
             resolvedViewportMode,
+            requestedViewportMode,
+            viewportCompatFallbackEnabled,
             toFontApplyMode(resolvedFontMode),
             debug.forceFlutterSettings,
             debug.flutterSettingsOnly,
