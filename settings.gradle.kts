@@ -27,13 +27,6 @@ dependencyResolutionManagement {
                 includeGroup("de.robv.android.xposed")
             }
         }
-        maven {
-            url = uri("https://maven.aliyun.com/repository/public/")
-            content {
-                includeGroupByRegex("com\\.highcapable.*")
-                includeGroup("org.luckypray")
-            }
-        }
         mavenLocal {
             content {
                 includeGroup("io.github.libxposed")

@@ -1,6 +1,6 @@
 [versions]
-agp = "9.4.1"
-kotlin = "2.4.20"
+agp = "9.5.3"
+kotlin = "2.4.21"
 composeBom = "2026.09.00"
 composeMaterial3 = "1.5.0-alpha28"
 wearComposeMaterial3 = "1.6.2"
@@ -25,12 +25,15 @@ uiautomator = "2.4.0"
 materialKolor = "5.0.1"
 reorderable = "3.1.0"
 coreKtx = "1.19.0"
+ksp = "2.3.12"
+yukihook = "1.5.1"
 
 [plugins]
 agp-app = { id = "com.android.application", version.ref = "agp" }
 agp-test = { id = "com.android.test", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutLibraries" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineProfile" }
 sonarqube = { id = "org.sonarqube", version.ref = "sonarqube" }
@@ -39,6 +42,11 @@ sonarqube = { id = "org.sonarqube", version.ref = "sonarqube" }
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "xposed-api" }
 libxposed-service = { group = "io.github.libxposed", name = "service", version.ref = "xposed-service" }
 legacy-xposed-api = { module = "de.robv.android.xposed:api", version.ref = "xposed-legacy-api" }
+yukihook-bom = { group = "com.highcapable.yukihookapi", name = "yukihook-bom", version.ref = "yukihook" }
+yukihook-core = { group = "com.highcapable.yukihookapi", name = "yukihook-core" }
+yukihook-compiler = { group = "com.highcapable.yukihookapi", name = "yukihook-compiler" }
+yukihook-runtime-libxposed = { group = "com.highcapable.yukihookapi", name = "yukihook-runtime-libxposed" }
+yukihook-runtime-xposed82 = { group = "com.highcapable.yukihookapi", name = "yukihook-runtime-xposed82" }
 dexkit = { module = "org.luckypray:dexkit", version.ref = "dexkit" }
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
