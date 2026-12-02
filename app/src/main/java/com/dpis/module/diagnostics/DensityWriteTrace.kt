@@ -39,6 +39,10 @@ object DensityWriteTrace {
             shouldEmit(writer, captureActive)
             return false
         }
+        RuntimeHotPathEvents.countRoute(
+            "viewport.density_write",
+            writer + "/" + densityDpi,
+        )
         if (!shouldEmit(writer, captureActive)) return false
         val label = if (detail.isNullOrEmpty()) {
             "DPIS.density/$writer/$densityDpi"

@@ -83,6 +83,27 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
+    fun reportUsesEffectiveViewportModeFromDiagnosticHookPlan() {
+        val text = ExportBuilderFixtures.builder().buildDiagnosticText(
+            ExportBuilderFixtures.result(
+                emptyList(),
+                hookPlanDiagnostics = Coordinator.Host.HookPlanDiagnostics(
+                    viewportHandlingEnabled = true,
+                    fontHandlingEnabled = false,
+                    resourcesImplRouteEnabled = true,
+                    resourcesReadRouteEnabled = false,
+                    resolvedViewportMode = "compat",
+                ),
+            ),
+        )
+
+        assertTrue(text.contains("viewport: widthDp=411, mode=auto"))
+        assertTrue(text.contains("viewportEffectiveMode: compat"))
+        assertTrue(text.contains("resourcesReadRouteEnabled: false"))
+    }
+
+
+    @Test
     fun emptyRuntimeAnalysisKeepsRawEvidenceNote() {
         val text = ExportBuilderFixtures.builder().buildDiagnosticText(
             ExportBuilderFixtures.result(emptyList()),

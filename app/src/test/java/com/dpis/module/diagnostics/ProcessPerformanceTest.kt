@@ -1,6 +1,6 @@
 package com.dpis.module.diagnostics
 
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -74,6 +74,7 @@ class Coordinator private constructor(
             val fontHandlingEnabled: Boolean,
             val resourcesImplRouteEnabled: Boolean,
             val resourcesReadRouteEnabled: Boolean,
+            val resolvedViewportMode: String? = null,
         )
 
         fun restartTargetAppForDiagnostic(packageName: String?): Boolean
@@ -227,6 +228,8 @@ class Coordinator private constructor(
         @JvmField val fontHandlingEnabled = hookPlanDiagnostics?.fontHandlingEnabled ?: false
         @JvmField val resourcesImplRouteEnabled = hookPlanDiagnostics?.resourcesImplRouteEnabled ?: false
         @JvmField val resourcesReadRouteEnabled = hookPlanDiagnostics?.resourcesReadRouteEnabled ?: false
+        @JvmField
+        val resolvedViewportMode = hookPlanDiagnostics?.resolvedViewportMode
 
         constructor(
             request: Request, startedAtMillis: Long, finishedAtMillis: Long, durationMs: Long,

@@ -40,6 +40,7 @@ internal object ExportBuilderFixtures {
         timelineEvents: List<String> = listOf("11-14 22:13:20.000 session started"),
         packageName: String = "com.example.app",
         wechatDpi: Int? = null,
+        hookPlanDiagnostics: Coordinator.Host.HookPlanDiagnostics? = null,
     ): Coordinator.Result {
         val request = Coordinator.Request(
             packageName,
@@ -69,6 +70,13 @@ internal object ExportBuilderFixtures {
             true,
             "summary",
             timelineEvents,
+            null,
+            false,
+            0L,
+            false,
+            "",
+            ByteArray(0),
+            hookPlanDiagnostics = hookPlanDiagnostics,
         )
     }
 

@@ -15,10 +15,8 @@ import com.dpis.module.diagnostics.FeedbackDiagnosticPageRequest
 import com.dpis.module.diagnostics.PackageActions
 import com.dpis.module.diagnostics.Session
 import com.dpis.module.diagnostics.device.TargetAppLauncher
-import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.config.ModulePackagePlan
-import com.dpis.module.runtime.application.AppProcessHookInstaller
 import com.dpis.module.hooks.FontMode
+import com.dpis.module.hooks.HookRuntimePolicy
 import java.util.concurrent.Executors
 
 /**
@@ -205,16 +203,15 @@ class FeedbackDiagnosticActivitySession(
 
         override fun hookPlanDiagnostics(packageName: String?): Coordinator.Host.HookPlanDiagnostics? {
             val store = activity.hookConfigStore ?: return null
-            val plan = ModulePackagePlan.resolve(store, packageName)
-                .buildExecutionPlan(
-                    HookRuntimePolicy.fromStore(store),
-                    packageName?.let(AppProcessHookInstaller::resolveDebugFontOverrideForPackage),
-                )
+            val plan =
+                com.dpis.module.diagnostics.DiagnosticHookPlanResolver.resolve(store, packageName)
+                    ?: return null
             return Coordinator.Host.HookPlanDiagnostics(
                 viewportHandlingEnabled = plan.viewportEnabled,
                 fontHandlingEnabled = plan.fontMode != FontMode.OFF,
                 resourcesImplRouteEnabled = plan.resourcesImplHookEnabled,
                 resourcesReadRouteEnabled = plan.resourcesReadHooksEnabled,
+                resolvedViewportMode = plan.resolvedViewportMode,
             )
         }
 

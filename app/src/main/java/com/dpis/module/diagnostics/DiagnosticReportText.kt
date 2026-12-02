@@ -1,14 +1,12 @@
 package com.dpis.module.diagnostics
 
 import com.dpis.module.BuildConfig
-import com.dpis.module.diagnostics.LsposedTimelineParser.sortTimelineEvents
 import com.dpis.module.appconfig.AppConfigInput
+import com.dpis.module.diagnostics.LsposedTimelineParser.sortTimelineEvents
 import com.dpis.module.diagnostics.device.TransportSelfTest
-import com.dpis.module.diagnostics.ProcessPerformanceParser.ProcessSummary
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportTargetSpec
-import java.util.LinkedHashMap
 
 internal object DiagnosticReportText {
     private val VIEWPORT_AUDIT_VIOLATIONS = setOf(
@@ -468,7 +466,7 @@ internal object DiagnosticReportText {
         val exported = result != null && result.perfettoTraceBytes.isNotEmpty()
         builder.append("exported: ").append(exported).append('\n')
         if (available) {
-            builder.append("sizeBytes: ").append(result!!.perfettoSizeBytes).append('\n')
+            builder.append("sizeBytes: ").append(result.perfettoSizeBytes).append('\n')
             builder.append("truncated: ").append(result.perfettoTruncated).append('\n')
             builder.append("requestedDurationMs: ")
                 .append(result.requestedPerfettoDurationMs)

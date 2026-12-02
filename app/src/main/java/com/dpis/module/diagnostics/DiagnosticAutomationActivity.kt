@@ -11,14 +11,13 @@ import com.dpis.module.DpisApplication
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.applist.InstalledAppCatalogPolicy
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.device.TargetAppLauncher
 import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.root.RootAppProcessLauncher
-import com.dpis.module.runtime.application.AppProcessHookInstaller
 import java.io.File
 import java.util.UUID
+
 
 /**
  * Debug-only automatic diagnostic host.
@@ -237,16 +236,14 @@ class DiagnosticAutomationActivity : ComponentActivity() {
     ): Coordinator.Host.HookPlanDiagnostics? {
         if (configStore == null || packageName.isNullOrBlank()) return null
         return runCatching {
-            val plan = ModulePackagePlan.resolve(configStore, packageName)
-                .buildExecutionPlan(
-                    HookRuntimePolicy.fromStore(configStore),
-                    AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packageName),
-                )
+            val plan = DiagnosticHookPlanResolver.resolve(configStore, packageName)
+                ?: return@runCatching null
             Coordinator.Host.HookPlanDiagnostics(
                 viewportHandlingEnabled = plan.viewportEnabled,
                 fontHandlingEnabled = plan.fontMode != FontMode.OFF,
                 resourcesImplRouteEnabled = plan.resourcesImplHookEnabled,
                 resourcesReadRouteEnabled = plan.resourcesReadHooksEnabled,
+                resolvedViewportMode = plan.resolvedViewportMode,
             )
         }.onFailure {
             writeStatus("hook_plan_unavailable", mapOf("reason" to it.toString()))
