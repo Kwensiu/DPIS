@@ -31,16 +31,13 @@ final class FlutterViewDiscovery {
     static void resetForHotReload() {
         FLUTTER_VIEW_ATTACH_BRIDGE_INSTALLED.set(false);
         ACTIVITY_RESUME_SCAN_INSTALLED.set(false);
-        VIEW_ROOT_SCAN_INSTALLED.set(false);
+
         ACTIVE_ACTIVITY_SCAN_SCHEDULED.set(false);
-        ACTIVE_ACTIVITY_SCAN_THREAD_STARTED.set(false);
     }
 
     private static final AtomicBoolean FLUTTER_VIEW_ATTACH_BRIDGE_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean ACTIVITY_RESUME_SCAN_INSTALLED = new AtomicBoolean();
-    private static final AtomicBoolean VIEW_ROOT_SCAN_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean ACTIVE_ACTIVITY_SCAN_SCHEDULED = new AtomicBoolean();
-    private static final AtomicBoolean ACTIVE_ACTIVITY_SCAN_THREAD_STARTED = new AtomicBoolean();
 
     static void probeClassLoaderCapability(ClassLoader classLoader, String packageName) {
         String[] targets = {
@@ -176,42 +173,6 @@ final class FlutterViewDiscovery {
         }
     }
 
-    private static void installViewRootFlutterViewScan(HookBackend xposed,
-                                                       String packageName,
-                                                       float targetFontScale,
-                                                       int targetPercent) {
-        if (xposed == null || !VIEW_ROOT_SCAN_INSTALLED.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            Class<?> viewRootImplClass = Class.forName("android.view.ViewRootImpl", false,
-                    ClassLoader.getSystemClassLoader());
-            Method method = viewRootImplClass.getDeclaredMethod("performTraversals");
-            final AtomicBoolean viewRootProbeLogged = new AtomicBoolean();
-            xposed.hook(method)
-                    .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        if (viewRootProbeLogged.compareAndSet(false, true)) {
-                            bridgeProbe("DPIS_HOOK_CALLBACK_PROBE fired: method=ViewRootImpl.performTraversals"
-                                    + ", package=" + packageName);
-                        }
-                        Object result = chain.proceed();
-                        Object root = readField(chain.getThisObject(), "mView");
-                        if (root instanceof View view) {
-                            scanFlutterViews(view, xposed, packageName, targetFontScale,
-                                    targetPercent, "view-root");
-                            tryExtractFlutterViewClassLoader(view, "view-root");
-                        }
-                        return result;
-                    });
-            DpisLog.i("DPIS_FONT Flutter view-root semantic scan ready for " + packageName);
-            bridgeProbe("DPIS_FONT Flutter semantic view-root scan ready for " + packageName);
-        } catch (Throwable throwable) {
-            VIEW_ROOT_SCAN_INSTALLED.set(false);
-            DpisLog.e("DPIS_FONT Flutter view-root semantic scan failed for "
-                    + packageName, throwable);
-        }
-    }
 
     private static void scheduleActiveActivityFlutterViewScans(HookBackend xposed,
                                                                String packageName,
@@ -243,45 +204,6 @@ final class FlutterViewDiscovery {
         }
     }
 
-    private static void startActiveActivityFlutterViewProbeThread(HookBackend xposed,
-                                                                  String packageName,
-                                                                  float targetFontScale,
-                                                                  int targetPercent) {
-        if (!ACTIVE_ACTIVITY_SCAN_THREAD_STARTED.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            Thread thread = new Thread(() -> {
-                bridgeProbe("DPIS_FONT Flutter semantic active activity probe thread entered: package="
-                        + packageName);
-                long[] delays = {750L, 2000L, 4000L, 8000L, 14000L};
-                for (long delay : delays) {
-                    try {
-                        Thread.sleep(delay);
-                    } catch (InterruptedException interruptedException) {
-                        Thread.currentThread().interrupt();
-                        bridgeProbe("DPIS_FONT Flutter semantic active activity probe thread interrupted: package="
-                                + packageName + ", error="
-                                + interruptedException.getClass().getName());
-                        return;
-                    }
-                    bridgeProbe("DPIS_FONT Flutter semantic active activity probe tick: package="
-                            + packageName + ", delayMs=" + delay);
-                    scanActiveActivities(xposed, packageName, targetFontScale, targetPercent,
-                            "active-activity-thread-" + delay + "ms");
-                }
-            }, "dpis-flutter-active-activity-probe");
-            thread.setDaemon(true);
-            thread.start();
-            bridgeProbe("DPIS_FONT Flutter semantic active activity probe thread scheduled: package="
-                    + packageName);
-        } catch (Throwable throwable) {
-            ACTIVE_ACTIVITY_SCAN_THREAD_STARTED.set(false);
-            bridgeProbe("DPIS_FONT Flutter semantic active activity probe thread failed: package="
-                    + packageName + ", error=" + throwable.getClass().getName()
-                    + ": " + throwable.getMessage());
-        }
-    }
 
     private static void scanActiveActivities(HookBackend xposed,
                                              String packageName,

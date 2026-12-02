@@ -77,7 +77,7 @@ internal object PaintTextSizeHookInstaller {
                     if (!TextSizePolicy.isTargetPercentActive(targetPercent)) {
                         return@Hooker chain.proceed()
                     }
-            val thisObject = chain.thisObject
+                    val thisObject = chain.thisObject
                     if (thisObject !is Paint) {
                         return@Hooker chain.proceed()
                     }

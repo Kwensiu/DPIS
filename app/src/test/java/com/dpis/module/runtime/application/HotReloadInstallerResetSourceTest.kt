@@ -56,11 +56,6 @@ class HotReloadInstallerResetSourceTest {
             "HOOKED_CLASSES.clear()",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/font/FlutterViewDiscovery.java",
-            "resetForHotReload()",
-            "ACTIVE_ACTIVITY_SCAN_THREAD_STARTED.set(false)",
-        )
-        assertSourceContains(
             "src/main/java/com/dpis/module/runtime/font/FlutterTypefaceOverlay.java",
             "resetForHotReload()",
             "TYPEFACE_OVERLAY_PATHS.clear()",

@@ -309,8 +309,7 @@ final class FlutterTypefaceOverlay {
                     output.write(buffer, 0, count);
                 }
             }
-            // ByteArrayOutputStream#toString(Charset) is only available from API 33.
-            return output.toString(StandardCharsets.UTF_8);
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
         } catch (Throwable ignored) {
             return null;
         }

@@ -2,6 +2,7 @@ package com.dpis.module.diagnostics
 
 import android.content.Context
 import android.content.pm.PackageInfo
+import android.os.Build
 import com.dpis.module.BuildConfig
 import java.io.File
 import java.security.MessageDigest
@@ -53,7 +54,14 @@ internal data class BuildIdentity(
             val source = context.applicationInfo.sourceDir?.let(::File)
             return BuildIdentity(
                 versionName = info?.versionName ?: BuildConfig.VERSION_NAME,
-                versionCode = info?.longVersionCode ?: BuildConfig.VERSION_CODE.toLong(),
+                versionCode = info?.let { packageInfo ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        packageInfo.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        packageInfo.versionCode.toLong()
+                    }
+                } ?: BuildConfig.VERSION_CODE.toLong(),
                 buildId = BuildConfig.DPIS_BUILD_ID,
                 buildNumber = BuildConfig.DPIS_BUILD_NUMBER,
                 buildTime = BuildConfig.DPIS_BUILD_TIME,
