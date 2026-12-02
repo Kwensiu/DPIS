@@ -4,7 +4,8 @@
 
 - Main Android module: `app/` (single-module project; see `settings.gradle.kts`).
 - Production code: `app/src/main/java/com/dpis/module/`.
-- Flavor-specific code: `app/src/modern/java/` (libxposed API 101) and `app/src/legacy/java/` (legacy Xposed API).
+- Flavor-specific code: `app/src/modern/java/` (libxposed API 102) and `app/src/legacy/java/`
+  (legacy Xposed API).
 - Resources and UI assets: `app/src/main/res/` and `app/src/main/resources/`.
 - Flavor-specific assets: `app/src/legacy/assets/` and `app/src/modern/resources/`.
 - Unit tests: `app/src/test/java/com/dpis/module/`.
@@ -98,6 +99,15 @@ When a task mentions release notes, changelog text, 更新日志, 发布说明, 
 release-please output for users, use
 `.agents/skills/dpis-release-notes/SKILL.md`. This is a project-local skill
 bundle and does not modify global agent skills.
+
+### DPIS user wiki
+
+When a task changes what an ordinary user can see or do — a user-visible
+setting, button, screen, mode name, range, default value, or error message —
+update the user wiki under `site/` in the same change. Use
+`.agents/skills/dpis-user-wiki/SKILL.md` for the page map, the
+Chinese-to-English pairing rule, the screenshot convention, and the build
+check. `docs/` stays the developer and runtime-route space.
 
 Do not add translation text for locales other than English and Simplified
 Chinese unless the user explicitly requests that locale's content.
