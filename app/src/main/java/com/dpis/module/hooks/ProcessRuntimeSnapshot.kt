@@ -13,7 +13,8 @@ import java.util.concurrent.atomic.AtomicLong
  * Installation and runtime result ownership are deliberately separate:
  * [viewport.owner] describes the current result owner, while
  * [viewport.fallbackAllowed] describes whether the app-process fallback may
- * still act because system ownership is unresolved.
+ * still act. It stays true only for an unresolved AUTO route; an explicit
+ * SYSTEM route waits for proven system ownership.
  */
 data class ProcessRuntimeSnapshot(
     val packageName: String,
@@ -97,6 +98,7 @@ object ProcessRuntimeSnapshotRegistry {
         systemHooksEnabled: Boolean,
     ): ProcessRuntimeSnapshot? {
         if (packageName.isNullOrBlank()) return null
+        val normalizedRequestedMode = ViewportApplyMode.normalize(requestedViewportMode)
         val viewportMode = if (viewportEnabled) {
             EffectiveModeResolver.resolveViewportMode(requestedViewportMode, systemHooksEnabled)
         } else {

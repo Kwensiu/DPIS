@@ -6,15 +6,15 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
-import com.dpis.module.resources.state.ResourceProjectionState
-import com.dpis.module.resources.state.ResourceProjectionState.BaselineKey
-import com.dpis.module.resources.state.ResourceProjectionState.ConfigurationBaseline
-import com.dpis.module.resources.state.ResourceProjectionState.ConfigurationSource
-import com.dpis.module.resources.state.ResourceProjectionState.MetricsBaseline
-import com.dpis.module.resources.state.ResourceProjectionState.RouteSnapshot
-import com.dpis.module.resources.state.ResourcesMetricsReadReuse
-import com.dpis.module.resources.state.SettledResourceState
 import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
+import com.dpis.module.viewport.state.ResourceProjectionState
+import com.dpis.module.viewport.state.ResourceProjectionState.BaselineKey
+import com.dpis.module.viewport.state.ResourceProjectionState.ConfigurationBaseline
+import com.dpis.module.viewport.state.ResourceProjectionState.ConfigurationSource
+import com.dpis.module.viewport.state.ResourceProjectionState.MetricsBaseline
+import com.dpis.module.viewport.state.ResourceProjectionState.RouteSnapshot
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import com.dpis.module.viewport.state.SettledResourceState
 import java.util.concurrent.ConcurrentHashMap
 
 object AppProcessDensityProjection {
@@ -24,7 +24,13 @@ object AppProcessDensityProjection {
         val owner: RuntimeOwner,
         val mode: String,
         val targetSpec: ViewportTargetSpec,
-    )
+        val requestedMode: String = mode,
+        val autoFallbackAllowed: Boolean = false,
+    ) {
+        val appProcessProjectionCandidate: Boolean
+            get() = (owner == RuntimeOwner.APP_PROCESS && mode == ViewportApplyMode.COMPAT) ||
+                    (owner == RuntimeOwner.UNRESOLVED && autoFallbackAllowed)
+    }
 
     /** Returns the target width from the settled projection or its recorded DISPLAY baseline. */
     @JvmStatic
@@ -155,7 +161,10 @@ object AppProcessDensityProjection {
     ): ViewportRouteContext? {
         if (store == null || packageName.isNullOrBlank()) return null
         return routeSnapshot(store, packageName, policy).let {
-            ViewportRouteContext(packageName, it.generation, it.owner, it.mode, it.targetSpec)
+            ViewportRouteContext(
+                packageName, it.generation, it.owner, it.mode, it.targetSpec,
+                it.requestedMode, it.autoFallbackAllowed,
+            )
         }
     }
 
@@ -170,6 +179,8 @@ object AppProcessDensityProjection {
                 mode = snapshot.viewport.mode,
                 generation = snapshot.generation,
                 owner = snapshot.viewport.owner,
+                requestedMode = snapshot.viewport.requestedMode,
+                autoFallbackAllowed = snapshot.viewport.autoFallbackAllowed,
             )
         }
         fallbackRoutesByPackage[packageName]?.let { return it }
@@ -188,6 +199,10 @@ object AppProcessDensityProjection {
             } else {
                 RuntimeOwner.APP_PROCESS
             },
+            requestedMode = ViewportApplyMode.normalize(requestedMode),
+            autoFallbackAllowed =
+                ViewportApplyMode.normalize(requestedMode) == ViewportApplyMode.AUTO &&
+                        mode == ViewportApplyMode.SYSTEM,
         )
         return fallbackRoutesByPackage.putIfAbsent(packageName, resolved) ?: resolved
     }
@@ -198,7 +213,10 @@ object AppProcessDensityProjection {
         packageName: String?,
         policy: HookRuntimePolicy? = null,
     ): Boolean {
-        return !(store == null || packageName.isNullOrBlank()) && routeSnapshot(store, packageName, policy).mode == ViewportApplyMode.COMPAT
+        return !(store == null || packageName.isNullOrBlank()) &&
+                routeSnapshot(store, packageName, policy).let {
+                    it.mode == ViewportApplyMode.COMPAT || it.autoFallbackAllowed
+                }
     }
 
     @JvmStatic
@@ -209,7 +227,7 @@ object AppProcessDensityProjection {
     ): Boolean {
         if (store == null || packageName.isNullOrBlank()) return false
         val route = routeSnapshot(store, packageName, policy)
-        return route.mode == ViewportApplyMode.SYSTEM && route.targetSpec.isRelativeScale
+        return route.mode == ViewportApplyMode.SYSTEM && route.targetSpec.isRelativeScale()
     }
 
     @JvmStatic
@@ -241,5 +259,7 @@ object AppProcessDensityProjection {
         mode = mode,
         generation = generation,
         owner = owner,
+        requestedMode = requestedMode,
+        autoFallbackAllowed = autoFallbackAllowed,
     )
 }

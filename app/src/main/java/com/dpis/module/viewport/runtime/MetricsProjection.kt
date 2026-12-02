@@ -148,8 +148,12 @@ internal object MetricsProjection {
                  * can project an instance, this check becomes unreachable and should be
                  * removed with the baseline-absence branch it guards.
                  */
-                val published = VirtualDisplayState.getForPackage(packageName)
-                    ?: VirtualDisplayState.get()
+                val published = VirtualDisplayState.findDisplayRecordForTarget(
+                    packageName,
+                    route.targetSpec,
+                    true,
+                    route.generation,
+                )?.virtualDisplayResult
                 if (published != null && published.densityDpi > 0 &&
                     metrics.densityDpi == published.densityDpi
                 ) {

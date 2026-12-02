@@ -7,13 +7,12 @@ import com.dpis.module.diagnostics.DpisLog
 
 object AppProcessViewportStateSeeder {
     @JvmStatic
-    @JvmOverloads
     fun seedDisplayBaseline(
         packageName: String?,
         targetSpec: ViewportTargetSpec?,
         requestedMode: String?,
         systemHooksEnabled: Boolean,
-        generation: Long = 0L,
+        generation: Long,
     ) {
         try {
             val resources = Resources.getSystem()
@@ -44,11 +43,11 @@ object AppProcessViewportStateSeeder {
         systemHooksEnabled: Boolean,
         config: Configuration?,
         metrics: DisplayMetrics?,
-        generation: Long = 0L,
+        generation: Long,
         scopeIdentity: Any? = null,
     ): ViewportRuntimeRecord? {
         if (packageName.isNullOrBlank() || config == null || metrics == null || targetSpec == null ||
-            !targetSpec.isEnabled()
+            !targetSpec.isEnabled() || generation <= 0L
         ) return null
         val mode = EffectiveModeResolver.resolveViewportMode(requestedMode, systemHooksEnabled)
         if (ViewportApplyMode.OFF == mode) return null

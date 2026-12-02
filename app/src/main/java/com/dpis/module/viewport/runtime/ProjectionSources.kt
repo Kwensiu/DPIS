@@ -3,7 +3,7 @@ package com.dpis.module.viewport
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.resources.state.ResourceProjectionState.RouteSnapshot
+import com.dpis.module.viewport.state.ResourceProjectionState.RouteSnapshot
 import kotlin.math.roundToInt
 
 internal object ProjectionSources {

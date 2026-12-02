@@ -3,6 +3,7 @@ package com.dpis.module.viewport
 import android.graphics.Rect
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.window.WindowFrameOverride
 import java.util.concurrent.ConcurrentHashMap
 
@@ -11,10 +12,6 @@ object ViewportConsistencyDiagnostics {
     private const val ROUTE = "viewport_consistency"
     private val lastSnapshots = ConcurrentHashMap<String, String>()
 
-    @JvmStatic
-    fun observeWindowBounds(packageName: String?, bounds: Rect?): Boolean {
-        return observeWindowBounds(packageName, bounds, null)
-    }
 
     @JvmStatic
     fun observeWindowBounds(
@@ -22,26 +19,30 @@ object ViewportConsistencyDiagnostics {
         bounds: Rect?,
         invalidatedState: VirtualDisplayOverride.Result?,
     ): Boolean {
-        if (bounds == null || bounds.isEmpty || !RuntimeTransport.isCaptureActive) return false
+        val resolvedBounds = bounds ?: return false
+        if (resolvedBounds.isEmpty || !RuntimeTransport.isCaptureActive) return false
         val capturePath = RuntimeTransport.activeEventPath()
         if (capturePath.isBlank()) return false
         return recordSnapshot(packageName, bounds, invalidatedState, capturePath, true)
     }
 
-    @JvmStatic
-    fun observeWindowBoundsForTest(packageName: String?, bounds: Rect?): Boolean {
-        return recordSnapshot(packageName, bounds, null, "test", false)
-    }
-
     private fun recordSnapshot(
         packageName: String?,
-        bounds: Rect?,
+        bounds: Rect,
         invalidatedState: VirtualDisplayOverride.Result?,
         capturePath: String,
-        emit: Boolean,
     ): Boolean {
-        if (bounds == null || bounds.right <= bounds.left || bounds.bottom <= bounds.top) return false
-        val state = VirtualDisplayState.get()
+        val runtimeSnapshot = packageName?.let { ProcessRuntimeSnapshotRegistry.forPackage(it) }
+        val state = if (packageName != null && runtimeSnapshot != null) {
+            VirtualDisplayState.findDisplayRecordForTarget(
+                packageName,
+                runtimeSnapshot.viewport.targetSpec,
+                includeSystemServer = true,
+                routeGeneration = runtimeSnapshot.generation,
+            )?.virtualDisplayResult
+        } else {
+            null
+        }
         val detail = buildString {
             append("source=WindowMetrics.getBounds")
             append(", bounds=").append(bounds.right - bounds.left)
@@ -63,9 +64,9 @@ object ViewportConsistencyDiagnostics {
                 .append(runCatching { WindowFrameOverride.isEnabled() }.getOrDefault(false))
         }
         val key = packageName.orEmpty()
-        val snapshot = "$capturePath|$detail"
-        if (lastSnapshots.put(key, snapshot) == snapshot) return false
-        if (emit) RuntimeHotPathEvents.probe(packageName, "viewport", ROUTE, detail)
+        val detailSnapshot = "$capturePath|$detail"
+        if (lastSnapshots.put(key, detailSnapshot) == detailSnapshot) return false
+        RuntimeHotPathEvents.probe(packageName, "viewport", ROUTE, detail)
         return true
     }
 

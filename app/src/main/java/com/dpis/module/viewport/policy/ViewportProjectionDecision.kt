@@ -16,7 +16,11 @@ object ViewportProjectionDecision {
     )
 
     @JvmStatic
-    fun resolve(owner: RuntimeOwner, scope: String): Result {
+    fun resolve(
+        owner: RuntimeOwner,
+        scope: String,
+        autoFallbackAllowed: Boolean = false,
+    ): Result {
         return when (owner) {
             RuntimeOwner.APP_PROCESS -> when (scope) {
                 ViewportSourceSnapshot.SCOPE_DISPLAY -> Result(
@@ -49,7 +53,27 @@ object ViewportProjectionDecision {
                 else -> closed("system_unknown_scope")
             }
             RuntimeOwner.NONE -> closed("no_owner")
-            RuntimeOwner.UNRESOLVED -> closed("unresolved_owner")
+            RuntimeOwner.UNRESOLVED -> if (autoFallbackAllowed) {
+                when (scope) {
+                    ViewportSourceSnapshot.SCOPE_DISPLAY -> Result(
+                        allowsAppProcessResourceProjection = true,
+                        allowsDisplayWindowMetricsOverride = true,
+                        allowsDisplayMarkerPublication = false,
+                        reason = "auto_fallback_display",
+                    )
+
+                    ViewportSourceSnapshot.SCOPE_WINDOW -> Result(
+                        allowsAppProcessResourceProjection = true,
+                        allowsDisplayWindowMetricsOverride = false,
+                        allowsDisplayMarkerPublication = false,
+                        reason = "auto_fallback_window",
+                    )
+
+                    else -> closed("auto_fallback_unknown_scope")
+                }
+            } else {
+                closed("unresolved_owner")
+            }
         }
     }
 

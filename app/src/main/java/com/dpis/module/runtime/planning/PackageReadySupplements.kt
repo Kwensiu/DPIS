@@ -24,6 +24,10 @@ class PackageReadySupplements(
     private val currentProcessName: String
         get() = coordinator.snapshot().processName ?: "unknown"
 
+    fun bindQqManagerMetricsOwner(packageName: String?, classLoader: ClassLoader?) {
+        ResourcesProbeHookInstaller.bindQqManagerMetricsOwner(backend, packageName, classLoader)
+    }
+
     fun installChromiumViewportProbe(packageName: String?, classLoader: ClassLoader?) {
         if (WebApkRuntimeOwnerBridge.CHROME_PACKAGE != packageName ||
             classLoader == null ||
@@ -51,6 +55,7 @@ class PackageReadySupplements(
         ) {
             return
         }
+        ResourcesProbeHookInstaller.updateClassLoader(packageName, classLoader)
         val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
         if (!packagePlan.targetDpisEnabled || !packagePlan.fontScaleActive) {
             return

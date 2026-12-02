@@ -76,8 +76,12 @@ class RuntimeConfiguration(private val backend: HookBackend) {
     }
 
     fun hookedPolicy(store: DpisConfigStore): HookRuntimePolicy {
-        // A hooked process already proves module scope, even when XposedService is unavailable.
-        return HookRuntimePolicy.fromStore(store)
+        // App-process route ownership follows the actual system scope, not the stored request.
+        // AUTO must resolve to COMPAT when this package is not selected in system scope.
+        return HookRuntimePolicy.fromEffectiveSystemHookState(
+            store,
+            SystemScopeCoordinator.resolveSystemHookEffectiveEnabled(store),
+        )
     }
 
     fun runtimeCapabilities(): RuntimeCapabilities {

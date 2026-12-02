@@ -83,7 +83,13 @@ internal object DiagnosticReportText {
             .append('\n')
         builder.append("viewport: ").append(formatViewport(request)).append('\n')
         builder.append("viewportEffectiveMode: ")
-            .append(EffectiveModeResolver.resolveViewportMode(request.viewportApplyMode, result.systemHooksEnabled))
+            .append(
+                result.resolvedViewportMode
+                    ?: EffectiveModeResolver.resolveViewportMode(
+                        request.viewportApplyMode,
+                        result.systemHooksEnabled,
+                    ),
+            )
             .append('\n')
         builder.append("font: ").append(formatFont(request)).append('\n')
         builder.append("viewportHandlingEnabled: ")

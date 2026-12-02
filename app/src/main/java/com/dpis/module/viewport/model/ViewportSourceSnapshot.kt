@@ -61,11 +61,7 @@ class ViewportSourceSnapshot private constructor(
                 config.densityDpi,
                 widthPx,
                 heightPx,
-                when (ViewportConfigurationScope.resolveKind(config, null, actualWindowBounds)) {
-                    WindowScopeKind.DISPLAY -> SCOPE_DISPLAY
-                    WindowScopeKind.WINDOW -> SCOPE_WINDOW
-                    WindowScopeKind.UNKNOWN -> SCOPE_UNKNOWN
-                },
+                scope,
                 widthPx > 0 && heightPx > 0,
                 origin ?: SCOPE_UNKNOWN,
             )

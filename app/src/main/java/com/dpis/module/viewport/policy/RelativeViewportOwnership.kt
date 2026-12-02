@@ -193,9 +193,6 @@ object RelativeViewportOwnership {
         if (VirtualDisplayState.get() != null) return changed
 
         val display = publishedDisplay(record) ?: return changed
-        val spec = ProcessRuntimeSnapshotRegistry.forPackage(resolvedPackageName)
-            ?.viewport?.targetSpec
-            ?: resolvedStore.getTargetViewportSpec(resolvedPackageName)
         val source = ViewportSourceSnapshot.systemDisplayInfo(
             record.resultWidthDp,
             record.resultHeightDp,
@@ -217,6 +214,7 @@ object RelativeViewportOwnership {
             viewport,
             display,
             ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+            generation,
         ) != null || changed
     }
 

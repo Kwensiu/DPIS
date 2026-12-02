@@ -25,6 +25,13 @@ import com.dpis.module.viewport.AppProcessDensityProjection
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.VirtualDisplayState
+import com.dpis.module.viewport.platform.display.DisplayHookInstaller
+import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
+import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.viewport.state.ResourceProjectionRegistry
+import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 
 object AppProcessHotReloadResetter {

@@ -91,14 +91,24 @@ object AppProcessHookInstaller {
             installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId)
             HyperOsFlutterFontHookInstaller.installTypefaceProbe(xposed, packageName, store)
         }
-        if (plan.viewportEnabled && !confirmedSystemViewportOwnership) {
-            AppProcessViewportStateSeeder.seedDisplayBaseline(
-                packageName,
-                packagePlan.targetViewportSpec,
-                packagePlan.targetViewportMode,
-                runtimePolicy.systemServerHooksEnabled,
-                runtimeSnapshot?.generation ?: 0L,
-            )
+        if (plan.viewportEnabled) {
+            val runtimeViewport = runtimeSnapshot?.viewport
+            if (runtimeSnapshot == null || runtimeViewport == null) {
+                DpisLog.w(
+                    "DPIS_VIEWPORT app baseline seed skipped: missing runtime route snapshot, package=$packageName",
+                )
+            } else if (runtimeViewport.appProcessProjectionCandidate) {
+                // Only a frozen route that still owns the app-process projection may
+                // publish a baseline. An unresolved AUTO route keeps its fallback open;
+                // an explicit SYSTEM route waits for proven system ownership.
+                AppProcessViewportStateSeeder.seedDisplayBaseline(
+                    packageName,
+                    packagePlan.targetViewportSpec,
+                    packagePlan.targetViewportMode,
+                    runtimePolicy.systemServerHooksEnabled,
+                    runtimeSnapshot.generation,
+                )
+            }
         }
         // A system-owned route publishes no app-process record here. Its source
         // baseline is registered from the first usable resources callback instead,

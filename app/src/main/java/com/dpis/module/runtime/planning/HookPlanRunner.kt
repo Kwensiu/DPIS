@@ -225,6 +225,21 @@ object HookPlanRunner {
     fun shouldInstallResourcesImplHookForTest(plan: HookExecutionPlan?): Boolean =
         shouldInstallResourcesImplHook(plan)
 
+    @JvmStatic
+    fun shouldInstallQqManagerMetricsIsolationForTest(
+        plan: HookExecutionPlan?,
+        packageName: String?,
+    ): Boolean = shouldInstallQqManagerMetricsIsolation(packageName, plan)
+
+    private fun shouldInstallQqManagerMetricsIsolation(
+        packageName: String?,
+        plan: HookExecutionPlan?,
+    ): Boolean = QqCompatReadRoutePolicy.shouldIsolateManagerMetrics(
+        packageName,
+        viewportEnabled = plan?.viewportEnabled == true,
+        resourcesHooksEnabled = plan?.resourcesHooksEnabled == true,
+    )
+
     private fun shouldInstallCompatDisplayDensityHooks(plan: HookExecutionPlan?): Boolean =
         plan != null && plan.viewportEnabled && plan.resolvedViewportMode == "compat"
 

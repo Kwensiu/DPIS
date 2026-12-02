@@ -124,8 +124,8 @@ object TargetViewportWidthResolver {
          */
         if (targetSpec.isRelativeScale() &&
             source.displayScoped() &&
-            sourceCoversVirtualDisplayPixels(source) &&
-            matchesCurrentVirtualDisplay(source, mode)
+            sourceCoversVirtualDisplayPixels(packageName, targetSpec, source, routeGeneration) &&
+            matchesCurrentVirtualDisplay(packageName, targetSpec, source, mode, routeGeneration)
         ) {
             return ViewportTargetResolution.resolved(
                 targetSpec,
@@ -141,6 +141,7 @@ object TargetViewportWidthResolver {
         )
         val systemMarkerRecord = systemMarker.record
         val systemMarkerAllowed = mode != ViewportApplyMode.COMPAT || targetSpec.isAbsoluteDp()
+            routeGeneration,
         if (systemMarkerAllowed && systemMarker.hit &&
             systemMarkerRecord != null &&
             systemMarkerRecord.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
@@ -151,6 +152,7 @@ object TargetViewportWidthResolver {
                 packageName,
                 targetSpec,
                 systemMarker,
+                routeGeneration,
             )
             if (importedSystemRecord != null) {
                 return ViewportTargetResolution.fromRecord(
@@ -169,7 +171,8 @@ object TargetViewportWidthResolver {
             resolveMarkerResultForAlreadyAppliedSource(
                 packageName,
                 targetSpec,
-                source
+                source,
+                routeGeneration,
             )?.let { return it }
             if (targetSpec.isRelativeScale() &&
                 record.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
@@ -196,7 +199,8 @@ object TargetViewportWidthResolver {
             resolveMarkerResultForAlreadyAppliedSource(
                 packageName,
                 targetSpec,
-                source
+                source,
+                routeGeneration,
             )?.let { return it }
             if (targetSpec.isRelativeScale() &&
                 record.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
@@ -383,11 +387,16 @@ object TargetViewportWidthResolver {
      * not the display, and must not take the display-target shortcut.
      */
     @JvmStatic
-    private fun sourceCoversVirtualDisplayPixels(source: ViewportSourceSnapshot): Boolean {
-        val virtual = VirtualDisplayState.get() ?: return true
+    private fun sourceCoversVirtualDisplayPixels(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
+        source: ViewportSourceSnapshot,
+        routeGeneration: Long,
+    ): Boolean {
+        val virtual = VirtualDisplayState.findDisplayRecordForTarget(
+            packageName, targetSpec, true, routeGeneration,
+        )?.virtualDisplayResult ?: return true
         if (virtual.widthPx <= 0 || virtual.heightPx <= 0) return true
-        // Unknown source pixels are not contradicting evidence; only a source that
-        // reports a different rectangle can prove this is not a display read.
         if (source.widthPx <= 0 || source.heightPx <= 0) return true
         val tolerance = 2
         return kotlin.math.abs(source.widthPx - virtual.widthPx) <= tolerance &&
@@ -395,8 +404,11 @@ object TargetViewportWidthResolver {
     }
 
     private fun matchesCurrentVirtualDisplay(
+        packageName: String,
+        targetSpec: ViewportTargetSpec,
         source: ViewportSourceSnapshot,
         mode: String,
+        routeGeneration: Long,
     ): Boolean {
         if (mode == ViewportApplyMode.COMPAT &&
             VirtualDisplayState.currentIsSystemServerOwned()
@@ -463,6 +475,7 @@ object TargetViewportWidthResolver {
         packageName: String,
         targetSpec: ViewportTargetSpec,
         source: ViewportSourceSnapshot,
+        routeGeneration: Long,
     ): ViewportTargetResolution? {
         if (!targetSpec.isRelativeScale()) return null
         val marker = ViewportRuntimeMarkerBridge.read(
@@ -475,7 +488,9 @@ object TargetViewportWidthResolver {
             record.scope != ViewportSourceSnapshot.SCOPE_DISPLAY ||
             source.sourceSignature() != record.resultSignature
         ) return null
-        val markerRecord = VirtualDisplayState.importMarker(packageName, targetSpec, marker)
+        val markerRecord = VirtualDisplayState.importMarker(
+            packageName, targetSpec, marker, routeGeneration,
+        )
         return ViewportTargetResolution.fromRecord(markerRecord, "system-marker-result")
     }
 

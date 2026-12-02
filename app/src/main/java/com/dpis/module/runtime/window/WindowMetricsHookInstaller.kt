@@ -60,6 +60,7 @@ object WindowMetricsHookInstaller {
                 if (result !is Rect) {
                     return@Hooker result
                 }
+                val snapshot = packageName?.let { ProcessRuntimeSnapshotRegistry.forPackage(it) }
                 val mayInvalidateDisplay = WindowBoundsState.recordAndShouldInvalidateDisplay(
                     packageName,
                     result,

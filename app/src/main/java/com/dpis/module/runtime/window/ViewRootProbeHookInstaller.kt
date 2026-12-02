@@ -385,7 +385,14 @@ object ViewRootProbeHookInstaller {
         if (viewRootImpl == null || frame == null) {
             return
         }
-        val override = VirtualDisplayState.get() ?: return
+        val packageName = installedPackageName ?: return
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(packageName) ?: return
+        val override = VirtualDisplayState.findDisplayRecordForTarget(
+            packageName,
+            snapshot.viewport.targetSpec,
+            true,
+            snapshot.generation,
+        )?.virtualDisplayResult ?: return
         val relayoutFrameWidth = readFirstRectWidth(readField(viewRootImpl, "mRelayoutResult"))
         val relayoutFrameHeight = readFirstRectHeight(readField(viewRootImpl, "mRelayoutResult"))
         if (!shouldOverrideSetFrame(

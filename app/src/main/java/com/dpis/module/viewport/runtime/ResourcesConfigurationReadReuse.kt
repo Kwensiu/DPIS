@@ -22,10 +22,11 @@ object ResourcesConfigurationReadReuse {
     ): Boolean {
         if (scope == null) return false
         val entry = entries[scope] ?: return false
-        val route = packageName?.let { ProcessRuntimeSnapshotRegistry.forPackage(it)?.viewport }
+        val route = packageName?.let { ProcessRuntimeSnapshotRegistry.forPackage(it) }
+            ?: return false
         return entry.packageName == packageName &&
-                entry.routeGeneration == (packageName?.let { ProcessRuntimeSnapshotRegistry.forPackage(it)?.generation } ?: 0L) &&
-                entry.targetFingerprint == route?.targetSpec?.fingerprint() &&
+                entry.routeGeneration == route.generation &&
+                entry.targetFingerprint == route.viewport.targetSpec.fingerprint() &&
                 entry.widthDp == config.screenWidthDp &&
                 entry.heightDp == config.screenHeightDp &&
                 entry.smallestWidthDp == config.smallestScreenWidthDp &&
@@ -46,12 +47,12 @@ object ResourcesConfigurationReadReuse {
         fontConfigurationOverrideEnabled: Boolean,
         policy: HookRuntimePolicy?,
     ) {
-        if (scope == null) return
         val route = packageName?.let { ProcessRuntimeSnapshotRegistry.forPackage(it) }
+            ?: return
         entries[scope] = Entry(
             packageName = packageName,
-            routeGeneration = route?.generation ?: 0L,
-            targetFingerprint = route?.viewport?.targetSpec?.fingerprint(),
+            routeGeneration = route.generation,
+            targetFingerprint = route.viewport.targetSpec.fingerprint(),
             widthDp = config.screenWidthDp,
             heightDp = config.screenHeightDp,
             smallestWidthDp = config.smallestScreenWidthDp,

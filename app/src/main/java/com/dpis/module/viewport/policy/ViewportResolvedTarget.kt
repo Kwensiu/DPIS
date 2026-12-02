@@ -6,7 +6,7 @@ object ViewportResolvedTarget {
     @JvmStatic
     fun viewportResult(
         resolution: ViewportTargetResolution?,
-        windowScoped: Boolean
+        windowScoped: Boolean,
     ): ViewportOverride.Result? =
         viewportResult(resolution, windowScoped, null)
 
@@ -25,7 +25,7 @@ object ViewportResolvedTarget {
 
     private fun sameOrientation(
         sourceConfig: Configuration?,
-        result: ViewportOverride.Result?
+        result: ViewportOverride.Result?,
     ): Boolean {
         if (sourceConfig == null || sourceConfig.screenWidthDp <= 0 || sourceConfig.screenHeightDp <= 0 ||
             result == null || result.widthDp <= 0 || result.heightDp <= 0
@@ -44,7 +44,7 @@ object ViewportResolvedTarget {
             result.widthDp,
             result.heightDp,
             result.smallestWidthDp,
-            result.densityDpi
+            result.densityDpi,
         )
     }
 
@@ -52,27 +52,26 @@ object ViewportResolvedTarget {
     fun virtualDisplayResult(
         resolution: ViewportTargetResolution?,
         targetViewportWidth: Int?,
-    ): VirtualDisplayOverride.Result? =
-        resolution?.record?.virtualDisplayResult ?: VirtualDisplayState.getForTarget(
-            targetViewportWidth
+    ): VirtualDisplayOverride.Result? {
+        val record = resolution?.record ?: return null
+        if (record.virtualDisplayResult != null) return record.virtualDisplayResult
+        val packageName = record.packageName ?: return null
+        val targetSpec = resolution.spec
+        val routeGeneration = record.routeGeneration
+        return VirtualDisplayState.getForTarget(
+            packageName,
+            targetSpec,
+            targetViewportWidth,
+            routeGeneration,
         )
-
-    @JvmStatic
-    fun stableDensityDpi(
-        resolution: ViewportTargetResolution?,
-        stableTarget: VirtualDisplayOverride.Result?,
-    ): Int {
-        if (stableTarget != null && stableTarget.densityDpi > 0) return stableTarget.densityDpi
-        val result = resolution?.record?.viewportResult
-        return result?.densityDpi?.takeIf { it > 0 } ?: 0
     }
+
 
     @JvmStatic
     fun appProcessWindowMetricsResult(
         config: Configuration?,
         resolution: ViewportTargetResolution?,
         targetViewportWidth: Int?,
-        stableTarget: VirtualDisplayOverride.Result?,
     ): ViewportOverride.Result? {
         if (config == null || resolution == null || !resolution.isAppProcessBorrowTarget ||
             targetViewportWidth == null || targetViewportWidth <= 0

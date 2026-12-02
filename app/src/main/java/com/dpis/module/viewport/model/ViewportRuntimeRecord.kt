@@ -11,7 +11,7 @@ class ViewportRuntimeRecord(
     provenance: String?,
     @JvmField val createdElapsedRealtime: Long,
     scope: String?,
-    @JvmField val routeGeneration: Long = 0L,
+    @JvmField val routeGeneration: Long,
 ) {
     companion object {
         const val PROVENANCE_SYSTEM_SERVER = "s"

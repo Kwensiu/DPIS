@@ -163,6 +163,31 @@ class RuntimeCoordinator {
         }
     }
 
+    /**
+     * A different package or a different application class loader inside one process is a new
+     * route context, not a supplement to the previous install. The earlier attempt is void, so
+     * the next lifecycle event must dispatch a fresh install instead of being treated as an
+     * already-satisfied duplicate. A repeated event for the same package and the same loader
+     * stays a no-op supplement path.
+     */
+    private fun invalidateAppProcessContextIfTransitioned(event: RuntimeLifecycleEvent) {
+        val packageChanged = event.packageName != null &&
+                state.packageName != null &&
+                event.packageName != state.packageName
+        val loaderChanged = event.classLoader != null &&
+                state.packageClassLoader != null &&
+                event.classLoader != state.packageClassLoader
+        if (!packageChanged && !loaderChanged) return
+        val retainedSystemServerLoader = state.systemServerClassLoader
+        state = RuntimeReplayState(
+            processName = state.processName,
+            systemServerClassLoader = retainedSystemServerLoader,
+            moduleLoadedObserved = state.moduleLoadedObserved,
+            systemServerInstallAttempted = state.systemServerInstallAttempted,
+            systemServerReconciliationPending = state.systemServerReconciliationPending,
+        )
+    }
+
     private fun packageReady(event: RuntimeLifecycleEvent): RuntimeDispatch {
         if (event.packageName != null && event.classLoader != null) {
             state = state.copy(

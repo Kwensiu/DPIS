@@ -12,11 +12,10 @@ import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.dpis.module.runtime.legacy.XposedHookLog.debug
 import com.dpis.module.runtime.legacy.XposedHookLog.error
 import java.lang.reflect.Method
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal class ResourceReadHooks(private val registration: Xposed82HookRegistration) {
     companion object {
-        private val RESOURCES_READ_INSTALLED = AtomicBoolean(false)
+        private val RESOURCES_READ_GATE = LegacyResourceHookGate("legacy Resources read hook")
         private val RESOURCES_READ_INTERNAL_UPDATE = ThreadLocal.withInitial { false }
     }
 
@@ -35,69 +34,73 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
         try {
             val bootClassLoader: ClassLoader? = ClassLoader.getSystemClassLoader()
             val resourcesClass: Class<*> = Class.forName(
-                "android.content.res.Resources", false, bootClassLoader
+                "android.content.res.Resources", false, bootClassLoader,
             )
-
+            // Resolve every method before hooking any of them: a lookup failure must not
+            // leave this process with a partly registered group.
             val getConfigurationMethod: Method? =
                 resourcesClass.getDeclaredMethod("getConfiguration")
+            val getDisplayMetricsMethod: Method? =
+                resourcesClass.getDeclaredMethod("getDisplayMetrics")
+            val getSystemMethod: Method? = resourcesClass.getDeclaredMethod("getSystem")
             registration.hook(
                 getConfigurationMethod,
                 after = after@{ param ->
                     val result: Any? = param.result
-                    if (result is Configuration) {
-                        val activePackage: String? =
-                            ResourceHost.resolvePackageName(
-                                packageName
-                            )
-                        val activeStore: DpisConfigStore? =
-                            ResourceHost.resolveStore(
-                                activePackage,
-                                store
-                            )
-                        val activeResources = param.thisObject as? Resources
-                        if (!policy.viewportHandlingEnabled) {
-                            if (policy.configurationFontOverrideEnabled &&
-                                activeResources != null && activePackage != null
-                            ) {
-                                val fontScale = FontScaleOverride.resolveForResources(
-                                    activeResources,
-                                    activeStore,
-                                    activePackage,
-                                    result.fontScale,
-                                )
-                                FontScaleOverride.applyToConfiguration(result, fontScale)
-                            }
-                            return@after
-                        }
-                        val decision = ResourcesReadHooker.projectionDecisionFor(
-                            activeResources,
-                            activePackage,
-                        )
-                        ResourcesReadHooker.recordDecisionProbe("legacy_configuration", decision)
-                        if (decision != null) {
-                            ResourceProjectionApplier.applyConfiguration(decision, result)
-                            if (activeResources != null && activePackage != null) {
-                                val fontScale = FontScaleOverride.resolveForResources(
-                                    activeResources,
-                                    activeStore,
-                                    activePackage,
-                                    result.fontScale,
-                                )
-                                FontScaleOverride.applyToConfiguration(result, fontScale)
-                            }
-                            return@after
-                        }
-                        ResourcesReadHooker.applyConfigurationOverride(
-                            result, activePackage, activeStore ?: return@after,
-                            "LegacyResourcesRead(getConfiguration)"
-                        )
+                    if (result !is Configuration) {
+                        return@after
                     }
+                    val route: LegacyResourceRouteContext.ReadRoute =
+                        resolveReadRoute(owner) ?: return@after
+                    val activePolicy: ResourcesReadHookPolicy = route.policy
+                    val activePackage: String = route.packageName
+                    val activeStore: DpisConfigStore? = route.store
+                    val activeResources: Resources? = param.thisObject as? Resources
+                    if (!activePolicy.viewportHandlingEnabled) {
+                        if (activePolicy.configurationFontOverrideEnabled &&
+                            activeResources != null
+                        ) {
+                            val fontScale = FontScaleOverride.resolveForResources(
+                                activeResources,
+                                activeStore,
+                                activePackage,
+                                result.fontScale,
+                            )
+                            FontScaleOverride.applyToConfiguration(result, fontScale)
+                        }
+            registration.hook(
+                getDisplayMetricsMethod,
+                after = after@{ param ->
+                        return@after
+                    }
+                    val decision = ResourcesReadHooker.projectionDecisionFor(
+                        activeResources,
+                        activePackage,
+                    )
+                    ResourcesReadHooker.recordDecisionProbe("legacy_configuration", decision)
+                    if (decision != null) {
+                        ResourceProjectionApplier.applyConfiguration(decision, result)
+                        if (activeResources != null) {
+                            val fontScale = FontScaleOverride.resolveForResources(
+                                activeResources,
+                                activeStore,
+                                activePackage,
+                                result.fontScale,
+                            )
+                            FontScaleOverride.applyToConfiguration(result, fontScale)
+                        }
+                        return@after
+                    }
+                    ResourcesReadHooker.applyConfigurationOverride(
+                        result, activePackage, activeStore ?: return@after,
+                        "LegacyResourcesRead(getConfiguration)",
+                    )
+                            activePackage
                 },
             )
 
-            val getDisplayMetricsMethod: Method? =
-                resourcesClass.getDeclaredMethod("getDisplayMetrics")
             registration.hook(
+                getSystemMethod,
                 getDisplayMetricsMethod,
                 after = after@{ param ->
                     val result: Any? = param.result
@@ -108,17 +111,16 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
                     if (RESOURCES_READ_INTERNAL_UPDATE.get() == true) {
                         return@after
                     }
-                    RESOURCES_READ_INTERNAL_UPDATE.set(
-                        true
-                    )
+                    RESOURCES_READ_INTERNAL_UPDATE.set(true)
                     try {
                         val config: Configuration? = thisObject.configuration
-                        val activePackage: String? =
-                            ResourceHost.resolvePackageName(
-                                packageName
-                            )
-                        if (!policy.viewportHandlingEnabled) {
-                            if (policy.metricsTargetFontOverrideEnabled) {
+                        val route: LegacyResourceRouteContext.ReadRoute =
+                            resolveReadRoute(owner) ?: return@after
+                        val activePolicy: ResourcesReadHookPolicy = route.policy
+                        val activePackage: String = route.packageName
+                        val activeStore: DpisConfigStore? = route.store
+                        if (!activePolicy.viewportHandlingEnabled) {
+                            if (activePolicy.metricsTargetFontOverrideEnabled) {
                                 FontScaleOverride.applyScaledDensity(result, config)
                             }
                             return@after
@@ -137,58 +139,6 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
                             return@after
                         }
                         ResourcesReadHooker.applyMetricsOverride(
-                            result,
-                            config,
-                            activePackage
-                        )
-                    } finally {
-                        RESOURCES_READ_INTERNAL_UPDATE.remove()
-                    }
-                },
-            )
-
-            val getSystemMethod: Method? = resourcesClass.getDeclaredMethod("getSystem")
-            registration.hook(
-                getSystemMethod,
-                after = after@{ param ->
-                    val result: Any? = param.result
-                    if (result !is Resources) {
-                        return@after
-                    }
-                    RESOURCES_READ_INTERNAL_UPDATE.set(
-                        true
-                    )
-                    try {
-                        val config: Configuration? = result.configuration
-                        val activePackage: String? =
-                            ResourceHost.resolvePackageName(
-                                packageName
-                            )
-                        val activeStore: DpisConfigStore? =
-                            ResourceHost.resolveStore(
-                                activePackage,
-                                store
-                            )
-                        if (!policy.viewportHandlingEnabled) {
-                            if (policy.configurationFontOverrideEnabled && activePackage != null) {
-                                val fontScale = FontScaleOverride.resolveForResources(
-                                    result,
-                                    activeStore,
-                                    activePackage,
-                                    config?.fontScale ?: result.configuration.fontScale,
-                                )
-                                FontScaleOverride.applyToConfiguration(config, fontScale)
-                            }
-                            if (policy.metricsTargetFontOverrideEnabled) {
-                                FontScaleOverride.applyScaledDensity(result.displayMetrics, config)
-                            }
-                            return@after
-                        }
-                        ResourcesReadHooker.applyConfigurationOverride(
-                            config, activePackage, activeStore ?: return@after,
-                            "LegacyResourcesRead(getSystem)"
-                        )
-                        ResourcesReadHooker.applyMetricsOverride(
                             result.displayMetrics, config, activePackage
                         )
                     } finally {
@@ -206,4 +156,9 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
             )
         }
     }
+    /**
+     * Route for the getters registered for [owner]: the installed binding, or another
+     * package's own binding when it has one. A different package without a binding stays
+     * closed instead of inheriting this package's policy.
+     */
 }

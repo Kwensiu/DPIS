@@ -8,12 +8,12 @@ import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.dpis.module.runtime.legacy.XposedHookLog.debug
 import com.dpis.module.runtime.legacy.XposedHookLog.error
 import java.lang.reflect.Method
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal class ResourceWriteHooks(private val registration: Xposed82HookRegistration) {
     companion object {
-        private val RESOURCES_IMPL_INSTALLED = AtomicBoolean(false)
-        private val RESOURCES_MANAGER_INSTALLED = AtomicBoolean(false)
+        private val RESOURCES_IMPL_GATE = LegacyResourceHookGate("legacy ResourcesImpl hook")
+        private val RESOURCES_MANAGER_GATE = LegacyResourceHookGate("legacy ResourcesManager hook")
+        private const val VIEWPORT_GATE_REJECTED_EXTRA = "dpis.resourcesImpl.viewportGateRejected"
     }
 
     fun installResourcesImplHook(packageName: String?, store: DpisConfigStore?) {
@@ -45,25 +45,26 @@ internal class ResourceWriteHooks(private val registration: Xposed82HookRegistra
                         packageName,
                         param.args[0] as Configuration?,
                         param.args[1] as DisplayMetrics?,
-                        store,
                         policy = null,
                         viewportHandlingEnabled = true,
                         resourceScope = param.thisObject,
                     )
+                    param.setObjectExtra(VIEWPORT_GATE_REJECTED_EXTRA, viewportGateRejected)
                 },
 
                 after = after@{ param ->
                     ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+                    val viewportGateRejected =
+                        param.getObjectExtra(VIEWPORT_GATE_REJECTED_EXTRA) as? Boolean ?: false
                         param.thisObject,
-                        packageName,
                         param.args[0] as Configuration?,
-                        store,
                         policy = null,
                         viewportHandlingEnabled = true,
+                        viewportGateRejected,
                     )
                 },
             )
-            debug("legacy ResourcesImpl hook installed")
+            debug("legacy ResourcesImpl hook installed for $owner")
         } catch (throwable: Throwable) {
             RESOURCES_IMPL_INSTALLED.set(false)
             error(
@@ -99,8 +100,6 @@ internal class ResourceWriteHooks(private val registration: Xposed82HookRegistra
                 before = before@{ param ->
                     applyResourceOverrides(
                         param.args[0] as Configuration?,
-                        store,
-                        packageName,
                         "LegacyResourcesManager"
                     )
                 },
@@ -113,7 +112,7 @@ internal class ResourceWriteHooks(private val registration: Xposed82HookRegistra
             val createHookCount = 0
             val keyHookCount = 0
             debug(
-                ("legacy ResourcesManager hook installed"
+                ("legacy ResourcesManager hook installed for " + owner
                         + " (activityHooks=" + activityHookCount
                         + ", createHooks=" + createHookCount
                         + ", keyHooks=" + keyHookCount + ")")

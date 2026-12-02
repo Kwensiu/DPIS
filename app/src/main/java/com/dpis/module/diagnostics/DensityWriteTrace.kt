@@ -34,7 +34,12 @@ object DensityWriteTrace {
      */
     @JvmStatic
     fun begin(writer: String, densityDpi: Int, detail: String? = null): Boolean {
-        if (!shouldEmit(writer)) return false
+        val captureActive = RuntimeTransport.isCaptureActive
+        if (!captureActive) {
+            shouldEmit(writer, captureActive)
+            return false
+        }
+        if (!shouldEmit(writer, captureActive)) return false
         val label = if (detail.isNullOrEmpty()) {
             "DPIS.density/$writer/$densityDpi"
         } else {
@@ -66,8 +71,7 @@ object DensityWriteTrace {
         }
     }
 
-    private fun shouldEmit(writer: String): Boolean {
-        val captureActive = RuntimeTransport.isCaptureActive
+    private fun shouldEmit(writer: String, captureActive: Boolean): Boolean {
         val newCapture = captureSession.update(captureActive)
         if (!captureActive) {
             return false

@@ -101,8 +101,12 @@ internal object ConfigurationProjection {
                  * WHEN TO OVERTURN. When a baseline is guaranteed to exist before any route can
                  * project an instance, this check and the branch it guards become unreachable.
                  */
-                val published = VirtualDisplayState.getForPackage(packageName)
-                    ?: VirtualDisplayState.get()
+                val published = VirtualDisplayState.findDisplayRecordForTarget(
+                    packageName,
+                    route.targetSpec,
+                    true,
+                    route.generation,
+                )?.virtualDisplayResult
                 if (published != null && published.densityDpi > 0 &&
                     config.densityDpi == published.densityDpi
                 ) {

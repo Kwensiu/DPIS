@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import com.dpis.module.resources.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState.DISPLAY_PIXEL_TOLERANCE
 import com.dpis.module.viewport.window.WindowBoundsState.matchesDisplay
@@ -114,7 +115,7 @@ object WindowBoundsState {
         metricsSource: Any?,
     ) {
         if (packageName.isNullOrBlank() || right <= left || bottom <= top) return
-        val display = VirtualDisplayState.getForPackage(packageName)
+        val display = displayForPackage(packageName)
         val bounds = PhysicalBounds(right - left, bottom - top)
         val state = states.getOrPut(packageName) { PackageState() }
         val displayBounds = display?.let { PhysicalBounds(it.widthPx, it.heightPx) }
@@ -204,7 +205,7 @@ object WindowBoundsState {
         // configuration belongs to a window rather than a new display.
         val state = states[packageName] ?: return false
         val window = state.activeWindow ?: return false
-        val display = state.displayBaseline ?: VirtualDisplayState.getForPackage(packageName)?.let {
+        val display = state.displayBaseline ?: displayForPackage(packageName)?.let {
             PhysicalBounds(it.widthPx, it.heightPx)
         } ?: return true
         if (display.width <= 0 || display.height <= 0) return true
@@ -249,7 +250,7 @@ object WindowBoundsState {
         if (state?.fullscreenStreak ?: 0 > 0 && state?.activeWindow != null) {
             return false
         }
-        val display = state?.displayBaseline ?: VirtualDisplayState.getForPackage(packageName)?.let {
+        val display = state?.displayBaseline ?: displayForPackage(packageName)?.let {
             PhysicalBounds(it.widthPx, it.heightPx)
         } ?: return false
         val width = round(config.screenWidthDp * (config.densityDpi / 160f)).toInt()
@@ -259,7 +260,7 @@ object WindowBoundsState {
         // the published display is still unambiguous window evidence.
         if (state?.activeWindow == null) {
             val bounds = PhysicalBounds(width, height)
-            return VirtualDisplayState.currentIsSystemServerOwned() &&
+            return isSystemServerOwned(packageName) &&
                 width > 0 && height > 0 &&
                 !matchesDisplay(width, height, display) &&
                 !isNearFullscreenContentArea(bounds, display)
@@ -280,7 +281,7 @@ object WindowBoundsState {
     @Synchronized
     fun pixelsForCallback(packageName: String?, ownWidth: Int, ownHeight: Int): PhysicalBounds? {
         if (packageName.isNullOrBlank()) return null
-        val display = displayPixels()
+        val display = displayPixels(packageName)
         if (display != null && ownWidth > 0 && ownHeight > 0 &&
             !matchesDisplay(ownWidth, ownHeight, display)
         ) {
@@ -344,7 +345,7 @@ object WindowBoundsState {
         if (bounds.left != 0 || bounds.top != 0) {
             return false
         }
-        val display = VirtualDisplayState.getForPackage(packageName) ?: return false
+        val display = displayForPackage(packageName) ?: return false
         val width = bounds.right - bounds.left
         val height = bounds.bottom - bounds.top
         return !(display.widthPx <= 0 || display.heightPx <= 0 || width <= 0 || height <= 0) && (width > display.widthPx || height > display.heightPx)
@@ -384,13 +385,28 @@ object WindowBoundsState {
     }
 
     private fun displayPixels(packageName: String? = null): PhysicalBounds? {
-        val display = if (packageName.isNullOrBlank()) {
-            VirtualDisplayState.get()
-        } else {
-            VirtualDisplayState.getForPackage(packageName)
-        } ?: return null
+        val display = displayForPackage(packageName) ?: return null
         if (display.widthPx <= 0 || display.heightPx <= 0) return null
         return PhysicalBounds(display.widthPx, display.heightPx)
+    }
+
+    private fun displayForPackage(packageName: String?): VirtualDisplayOverride.Result? {
+        val name = packageName?.takeIf { it.isNotBlank() } ?: return null
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(name) ?: return null
+        return VirtualDisplayState.findDisplayRecordForTarget(
+            name,
+            snapshot.viewport.targetSpec,
+            true,
+            snapshot.generation,
+        )?.virtualDisplayResult
+    }
+
+    private fun isSystemServerOwned(packageName: String?): Boolean {
+        val name = packageName?.takeIf { it.isNotBlank() } ?: return false
+        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(name) ?: return false
+        return VirtualDisplayState.isSystemServerOwned(
+            name, snapshot.viewport.targetSpec, snapshot.generation,
+        )
     }
 
     private fun matchesDisplay(bounds: PhysicalBounds, display: PhysicalBounds): Boolean =
