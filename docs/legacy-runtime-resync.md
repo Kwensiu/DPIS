@@ -18,9 +18,9 @@
   `history.md`, `system-route-evidence.md`, `resources-windowmetrics.md`,
   `density-perfetto.md`, `font-route-investigations.md`, `qq-window-ownership.md`, and
   `diagnostic-runtime.md` under `docs/legacy-runtime/`.
-- Record every new route exploration, route detail adjustment, failed attempt,
-  unused path, and important runtime finding here. Treat experiments as
-  accumulated evidence, not disposable notes.
+- Keep the current route contract, route maps, and archive links here. Put complete
+  date-stamped experiments, failed attempts, and evidence limits in the linked topic
+  archive; keep only a short current-state summary in this entrypoint.
 - Do not delete historical route records unless they are duplicated or
   misleading. Prefer marking them `active`, `inactive`, `superseded`,
   `rejected`, or `unknown`, with a short reason and the evidence that changed
@@ -48,8 +48,8 @@ recovery and other modules' callback order without invoking the original through
 Native API use is confined to this flavor registration boundary, preference transport and framework
 logging.
 
-Status: source implementation, static review, final dual-flavor unit suite (2,275 Legacy tests; zero
-failures/skips) and APK metadata audit are complete. A clean post-reboot Legacy install matched the
+Status: source implementation and static review are complete. The 2026-11-26 baseline dual-flavor
+suite had 2,275 Legacy tests with zero failures/skips, and the APK metadata audit passed. A clean post-reboot Legacy install matched the
 local APK and QQ launched cold, but the captured LSPosed interval did not contain a DPIS QQ callback
 record; it did contain the Legacy self-activation registration boundary. Flavor switching also
 produced stale Modern AUTO-restore resource errors before reboot, so those entries are excluded from
@@ -103,6 +103,11 @@ Font mode
     -> custom hook-chain UI controls this mode only
 ```
 
+The process snapshot can remain `UNRESOLVED` until a display-scoped system marker is observed.
+ResourcesImpl and ResourcesManager may then consume that record for an effective SYSTEM route;
+they must preserve its system provenance instead of republishing it as APP_PROCESS. Without it,
+explicit SYSTEM remains fail-closed. AUTO fallback follows the frozen route's `autoFallbackAllowed` bit, while COMPAT remains app-process-owned.
+
 ### Preference Boundary (LSPosed 2.3)
 
 Status: active compatibility boundary.
@@ -115,13 +120,6 @@ classic Xposed metadata for hosts that still expose that API. Do not move this
 adapter back into shared code or add it to Modern fallback paths: LSPosed 2.3
 may remove the class and Modern must remain remote-preferences-only.
 
-### 2026-11-25 Hook and resource boundary migration
-
-ADR 0005 and the staged plan freeze the shared Hook/resource ownership boundary. Legacy remains a
-distinct Xposed 82 contract; it is not a Modern fallback. The migration may introduce a thin Legacy
-entry and framework adapter, but it must preserve Legacy callback timing, exception handling,
-ResourcesImpl ownership, disabled ResourcesManager create/key policy, generation reset, and
-diagnostics. No Legacy route or device behavior is declared changed by the architecture plan alone.
 
 ## 2. Route Map and Ownership Model
 
@@ -219,6 +217,21 @@ DPIS viewport target package
               +-- system hooks disabled
                     +-- EffectiveModeResolver => compat
 ```
+
+The shared app-process resource route uses the same terminal gate: a rejected viewport rectangle
+cannot publish or write a viewport result, while font-only work remains independent. QQ COMPAT is
+package-aware and keeps the viewport `ResourcesRead` hook disabled because `ResourcesImpl` owns the
+projection.
+The rejected state must still reach the `ResourcesImpl.updateConfiguration` after-hook when a
+system-marker mismatch clears the selected result; otherwise a cached decision can restore viewport
+metrics after the framework update.
+When COMPAT has a generation-bound settled target but a ResourcesManager creation callback has no
+resource identity, the manager may apply that settled target to Configuration for non-window
+callbacks. Without the settled target it remains fail-closed.
+The rectangle gate decision is authoritative: `REJECT` never enters viewport apply, even when the
+callback can be reshaped as inset content. Diagnostic host plan evidence uses the effective
+system-scope state, so AUTO with system scope unavailable reports COMPAT and does not advertise the
+QQ viewport `ResourcesRead` hook.
 
 ### Current Route Decision
 

@@ -207,3 +207,20 @@ Status: JVM verified; device A/B remains pending.
 Shared Legacy/Modern viewport code now records one capture-gated audit model at the app-process projection, system-server marker, and `EnvironmentWrite` boundaries. Events carry the resolved owner, source/input fingerprint, shadow expected result, actual result, scope, and whether a mutation occurred. Aggregate counters remain for stable reuse/rewrite, while the first effective transition or first system-result consumption emits a `viewport_effect` event with start/end epoch time and `durationUs`. Repeated identical writes stay aggregate-only. Confirmed `SYSTEM_SERVER` ownership fails closed when its result is unavailable; unresolved ownership retains fallback. System display scope and window scope are reported separately; an unknown scope is retained when no reliable window identity is available.
 
 This evidence does not change `system`/`compat` route selection and does not establish a performance fix. Device A/B still needs to correlate these events with system-server display/window state and app Resources/WindowMetrics.
+
+## 5. 2026-11-26 Legacy COMPAT read-context correction
+
+The r1625 QQ diagnostic package used Legacy + explicit COMPAT (110%) with both ResourcesImpl and
+ResourcesRead enabled. Its timeline recorded dense ResourcesRead activity and repeated 480/486 ->
+436 corrections, including 436 -> 436 events. The package had no usable workload marker stream and
+measured DPIS CPU samples were empty, so it does not prove a DPIS time share or an A/B performance
+regression.
+
+Static tracing found that Legacy `getDisplayMetrics()` and `getSystem()` called the three-argument
+ResourcesRead fallback overload, dropping the current `Resources` identity and resolved
+`DpisConfigStore`. That bypassed the settled `ResourcesImpl.mMetrics` fast path and forced the read
+fallback to repeat ownership/source/cache work. The callbacks now pass the current `Resources` and
+`activeStore` to the existing context-aware overload. Focused Legacy tests pass; Modern/Legacy Debug
+builds pass, and the authorized device was reinstalled with Legacy first and Modern last. A new
+marker-backed loading/scroll/interaction A/B is still required before claiming a performance
+improvement.

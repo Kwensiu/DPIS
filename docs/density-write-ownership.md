@@ -44,21 +44,21 @@ the app then reads.
 
 ### app process, viewport paths
 
-| site | guard before the write |
-| --- | --- |
-| `AppProcessDensityProjection.kt:41` | `shouldApplyConfiguration` |
-| `AppProcessDensityProjection.kt:71` | **SYSTEM branch, no idempotence guard** |
-| `AppProcessDensityProjection.kt:100` | `shouldApplyMetrics` |
-| `ResourcesImplOverrideEngine.kt:616` | `usesWindowLikeBorrow && stableResult != null` |
-| `ResourcesImplOverrideEngine.kt:649/651` | `result.densityDpi <= 0 && stableResult != null` |
-| `ResourcesImplOverrideEngine.kt:703` | **unconditional inside the apply path** |
-| `ResourcesMetricsRead.kt:253` | `metricsChanged` |
-| `ResourcesMetricsRead.kt:320` | `metricsChanged` |
-| `ResourcesMetricsRead.kt:478` | font-only path |
-| `ResourcesConfigurationRead.kt:293` | stable result |
-| `ResourcesManagerHookInstaller.kt:475/742` | stable result |
-| `ViewportOverride.kt:228` | `result.densityDpi > 0` |
-| `RelativeViewportOwnership.kt:128` | published record |
+| site                                                                     | guard before the write                           |
+|--------------------------------------------------------------------------|--------------------------------------------------|
+| `AppProcessDensityProjection.kt:41`                                      | `shouldApplyConfiguration`                       |
+| `AppProcessDensityProjection.kt:71`                                      | **SYSTEM branch, no idempotence guard**          |
+| `AppProcessDensityProjection.kt:100`                                     | `shouldApplyMetrics`                             |
+| `viewport/platform/resources/impl/ResourcesImplHookInstaller.kt:616`     | `usesWindowLikeBorrow && stableResult != null`   |
+| `viewport/platform/resources/impl/ResourcesImplHookInstaller.kt:649/651` | `result.densityDpi <= 0 && stableResult != null` |
+| `viewport/platform/resources/impl/ResourcesImplHookInstaller.kt:703`     | **unconditional inside the apply path**          |
+| `viewport/platform/resources/read/ViewportMetricsRead.kt:253`            | `metricsChanged`                                 |
+| `viewport/platform/resources/read/ViewportMetricsRead.kt:320`            | `metricsChanged`                                 |
+| `viewport/platform/resources/read/ViewportMetricsRead.kt:478`            | font-only path                                   |
+| `viewport/platform/resources/read/ResourcesConfigurationRead.kt:293`     | stable result                                    |
+| `viewport/platform/resources/manager/ResourcesManagerHooker.kt:475/742`  | stable result                                    |
+| `ViewportOverride.kt:228`                                                | `result.densityDpi > 0`                          |
+| `RelativeViewportOwnership.kt:128`                                       | published record                                 |
 
 ### app process, cache replay
 

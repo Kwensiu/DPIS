@@ -10,6 +10,100 @@
 - Event dates are not treated as document update dates unless the source states that explicitly.
 - Code/JVM evidence does not establish device or performance verification.
 
+## 2026-11-29 QQ desktop cold-start lifecycle repair
+
+Status: active route correction; Modern device evidence is complete for startup/resource projection,
+while workload/performance evidence remains unverified.
+
+The shared RuntimeCoordinator previously treated an app-process install requested during
+MODULE_LOADED as complete even when that event had no app class loader. Modern PACKAGE_READY then
+suppressed the only install decision that had the target class loader, so an ordinary QQ desktop
+cold start could reach the target process without a complete ResourcesManager/ResourcesImpl route.
+The coordinator now records whether the completed app-process install had a class loader. A later
+package-ready event may perform exactly one class-loader-bound补装 when the earlier install lacked
+one; once a class-loader-bound install completes, duplicate package-ready installs remain
+suppressed. HOT_RELOADED also clears this marker with the app-process retry state.
+
+JVM RuntimeCoordinatorTest covers the product rule: an early class-loader-free install is retried
+once at package-ready with a class loader, and a subsequent package-ready event does not duplicate
+it. Modern and Legacy focused tests passed, followed by the complete unit suite and both Debug APK
+assemblies.
+
+On authorized PJZ110 / Android 17, installed Modern 2.3.3-debug.r1801 matched the local APK SHA-256
+608ccdc...9ee09 (full hash retained in the run log). After stale debug transport cleanup
+(debug.dpis.diag.session=none, active marker removed), the real path force-stop QQ -> HOME -> tap
+desktop icon created QQ PID 15239. The fresh log shows onPackageLoaded, onPackageReady, target app
+matched, ResourcesManager hook ready (createHooks=9, keyHooks=1), ResourcesImpl hook ready, and
+hooks installed (full). The same main process then applied ResourcesImpl projection with
+targetMetricsDensityDpi=436, metricsDensityDpi=436, and 360dp -> 396dp / 736dp -> 810dp
+configuration. The main activity was still SplashActivity at the 20-second sample; after an
+additional wait it reached the QQ message list, captured at
+`.tmp/qq-desktop-click-20261129-r1801-clean/screen-after-wait.png`. This proves the route and
+usable-main-UI startup on the user path, but not loading, scrolling, interaction, or performance
+equivalence.
+
+The diagnostic marker/property was cleaned after capture; the device property read back as the
+deliberate nonmatching value none. Evidence: .tmp/qq-desktop-click-20261129-r1801-clean/
+
+## 2026-11-29 Relative-scale source normalization
+
+Status: code fix and Modern route evidence complete; loading/scrolling/interaction/performance
+equivalence remains unverified.
+
+The width-mode observation is consistent with the route design: a fixed target width is resolved
+once and then reused by ResourcesManager/ResourcesImpl creation. Relative-scale mode previously
+re-read the already projected Resources source during app-process seeding. On QQ 9.3.80 this
+produced a compound inverse result: the first projection was 360dp -> 396dp at 436dpi, then the next
+seed treated 396dp at 436dpi as physical input and produced 436dp at 396dpi. The seeder now
+recognizes only the matching projected-input signature (configuration density divided by the
+requested scale equals the observed metrics density, with pixel consistency), normalizes it back to
+the physical 360dp/480dpi source, and computes the same 396dp/436dpi target as width-mode. Normal
+physical input is left unchanged.
+
+The regression test covers 396dp/436dpi projected input and asserts that it remains 396dp/436dpi
+instead of compounding. Modern and Legacy complete suites after this change passed: 2289 and 2296
+tests, zero failures/errors/skips; both Debug assemblies passed. On PJZ110/Android 17, with
+isKeyguardShowing=false and mDreamingLockscreen=false, the real QQ launcher cold start on Modern
+2.3.3-debug.r1808 logged sourceNormalization=projected-input->physical and
+result=wDp=396,hDp=810,swDp=396,dpi=436; no 436dp/396dpi result was observed. The run still ended at
+SplashActivity, so this confirms route math and lifecycle behavior, not the full main-screen
+workload or performance claim. Evidence: .tmp/qq-desktop-click-20261129-r1808-seeded-fix/
+
+A later user reproduction showed that opening the hook-chain page, selecting Compat again, and
+saving made the next QQ launch apply the viewport. This exercises the save-time local snapshot
+reload and runtime publication path, but did not by itself prove an ordinary-restart replay defect.
+
+Follow-up on PJZ110/Android 17 with Modern 2.3.3-debug.r1813: after the user saved Compat, a normal
+force-stop -> HOME -> explicit QQ launcher start was captured with isKeyguardShowing=false and
+mDreamingLockscreen=false. The fresh cold-start log contained MODULE_LOADED and PACKAGE_READY
+matches, ResourcesManager hook ready, ResourcesImpl hook ready, full hook installation, and an
+app-process seed normalized from 360dp/480dpi to 396dp/810dp/436dpi. No 436dp/396dpi reverse result
+occurred. This run does not reproduce the ordinary restart route failure, so no separate replay code
+change is justified from current evidence. QQ remained at SplashActivity at the 30-second sample;
+full loading, scroll, interaction, and matched performance remain unverified. Evidence:
+.tmp/qq-after-compat-resave-20261129-final/
+
+## 2026-11-30 QQ 109% cold-start route confirmation
+
+Status: 109% route startup and viewport math confirmed; the claim that 111% is the minimum effective
+value is not supported by this capture. Loading, scrolling, interaction, and performance equivalence
+remain unverified.
+
+After explicitly starting the installed DPIS module launcher, the authorized PJZ110 / Android 17
+device was checked with isKeyguardShowing=false and mDreamingLockscreen=false. QQ 9.3.80 was
+force-stopped and launched through com.tencent.mobileqq/.activity.SplashActivity. Persisted
+configuration read back as scale_milli_percent=109000, scale_permille=1090,
+target_type=relative_scale, and mode=compat. The fresh QQ process then emitted target matching for
+both MODULE_LOADED and PACKAGE_READY, ResourcesManager/ResourcesImpl readiness, full hook
+installation, and the app-process seed:
+
+source=wDp=392,hDp=801,swDp=392,dpi=441 -> result=wDp=427,hDp=873,swDp=427,dpi=405
+
+This is direct evidence that 109% can enter the complete route and produce a non-identity result. A
+prior 109% attempt without restarting the DPIS module had no DPIS target/hook events and is invalid
+as negative evidence; plain logcat absence alone is not treated as a route failure. Evidence:
+.tmp/qq-scale-109-after-module-restart-20261130/
+
 Diagnostic markers, workload evidence, runtime timeline, and structured versus raw logs.
 
 ### 2026-11-09 Diagnostic workload markers

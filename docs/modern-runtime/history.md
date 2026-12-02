@@ -58,6 +58,37 @@ not prove a measured 119.0% scale or a jank improvement.
 | Remove `system_owner_no_app_write` alone                                                                       | Did not reach a reader; only worked with the stored mMetrics write                                |
 | Write into the `DisplayMetrics` argument to `updateConfiguration`                                              | The argument is scratch state; stored `mMetrics` remained unchanged                               |
 
+### 2026-11-02 Marker user scope and system_server hook selection
+
+Two route-boundary defects found during review of the floating-window work are
+corrected here.
+
+`RelativeViewport.publish()` already received the target Activity user ID but
+read the shared marker through the three-argument `read()` overload, which falls
+back to the calling process user. In `system_server` that user is always 0, so a
+work-profile or secondary-user launch gated its publish on user 0's marker. The
+read now uses the same `userId` that the surrounding publish path resolved.
+Marker ownership is user-scoped by design (`debug.dpis.vprtm.<userId>.<hash>`),
+so this was an internal inconsistency rather than an intentional fallback.
+
+`HookInstaller.installTargetHooks()` now hooks only the first class in a hook
+spec that yields a matching method. Several `HookCatalog` entries list both the
+legacy and the modern system_server class name for one entry; hooking every
+matching class in every candidate class loader runs the same entry callback more
+than once per framework operation, duplicating marker reads, environment
+resolution, and mutation attempts. Method-level overloads of a matched class are
+still hooked, which is unchanged behavior.
+
+Marker values are now `v3` and carry a scope field. `v1` and `v2` remain
+parseable, but a parsed `v1`/`v2` record has `scope == null` and is therefore not
+a display-scope record. Consumers that require a display baseline ignore those
+records, so a pre-upgrade persisted marker is inert until system_server
+publishes a `v3` record again. That is the intended migration shape: the marker
+is a short-lived cross-process hint, not durable state.
+
+Scoped marker publication is also deduplicated by result rather than by source
+signature, and hot reload clears the process-local marker, virtual-display,
+projection, resolver, and Resources font state.
 ### 2026-11-01 Launch configuration ownership repair
 
 The first repair kept a smaller actual-window result in the Activity override
@@ -222,6 +253,320 @@ does not do this, because the app process keeps one absolute width. The animatio
 never changes Configuration or WindowMetrics, so the shared viewport hooks cannot
 see those frames. A Chrome-only snapshot route was not added.
 
+### 7. 2026-11-26 Modern mMetrics no-op write candidate
+
+The r1631 marker-backed Modern cold-mini capture remains the causal baseline for this
+candidate. Its valid workload window was 4.729 seconds. QQ had 944 target frames,
+p50 17.540 ms, p95 25.770 ms, and a 1461.629 ms maximum FrameTimeline frame.
+The long frame overlapped QQ async inflate, traversal/layout, GC, image work, and
+Resources TypedArray monitor contention. No DPIS slice occupied the long frame at a
+comparable duration; a single `AppProcessDensityProjection.routeSnapshot` JIT slice
+was 40.568 ms. This does not establish DPIS as the primary CPU cause.
+
+The same interval contained high-frequency `viewport_effect/effect_applied` events
+for a stable window result. CodeGraph/source inspection showed that
+`ResourcesImplProjectionWriter.applyMain` reached `ResourcesImplStoredMetrics.apply`
+and rewrote the stored metrics fields on every call, even when the same
+`ResourcesImpl` already held the target density and window pixels. The candidate now
+returns without field writes for that same-object, same-target case; a changed target
+still writes. It does not share state across `ResourcesImpl` identities, generations,
+or scopes.
+
+The focused `ResourcesImplStoredMetricsTest` passes. Both Modern and Legacy debug APKs
+assembled and were installed, with Modern left installed as r1634. The full debug unit
+suite remains red only at the pre-existing `ForceTextSizeRegressionReferenceTest`
+assertion (`replacementHookKeepsCurrentPxFallbackBehindDomainPlan`, line 189); this
+candidate does not touch that route.
+
+The r1634 cold-mini attempt reached `workload_started` but remained on
+`SplashActivity`, returned no mini frame, and did not emit `workload_ended` before the
+runner deadline. It is an invalid performance sample and is retained as a startup/
+transport failure, not evidence for or against the no-op writer. A separate explicit
+`am start -W` observation kept the same r1634 process on `SplashActivity` for 60 seconds;
+raw logcat showed no `checkChangeOfSysDensity`, DPIS exception, or ANR, and the later
+process exit was caused by the validation force-stop. The device property cleanup was
+read back empty, and the final device state was returned to Home. A same-device Legacy
+r1634 interval was also tested after reboot; QQ remained on `SplashActivity` for 40 seconds
+there as well. Legacy was then replaced by Modern r1634, followed by another reboot and
+Home cleanup. This localizes the current startup blocker to QQ/device state rather than
+the Modern-only mMetrics candidate, but it does not provide a valid performance workload.
+
+Remaining proof: rerun a fresh r1634 Modern cold-mini/resize/restore interval after a
+usable QQ startup, then compare marker-bounded frame, traversal/layout, GC, and
+ResourcesImpl write evidence against r1631 or a controlled no-op baseline. The overall
+QQ Modern loading/scrolling/interaction jank objective remains open.
+
+#### 2026-11-26 relative-scale source ladder candidate
+
+The r1634 diagnostic also contains an app-process `viewport_effect` ladder in which
+relative COMPAT input advances from `360 -> 396 -> 436 -> 480 -> 528 -> 581`
+within milliseconds, followed by `1137 -> 1252` and later values. This is distinct
+from the valid r1631 performance window and is not itself a jank measurement, but it
+is a concrete projection invariant failure: an already projected display
+Configuration was accepted as another relative-scale source.
+
+The current candidate changes `TargetViewportWidthResolver` so a display-scoped
+source that exactly matches the process-local first relative result reuses that
+canonical target before mutable marker/record candidates are consulted. Window and
+inset sources keep their existing ownership/borrow path. A regression test models a
+published `432 -> 518` compounding record and requires the original `432` target to
+remain stable. The focused Modern resolver command reached Gradle configuration but
+could not execute because AGP `9.5.2` was unavailable from the configured plugin
+repositories; no compile or test pass is claimed. Dual-flavor/device validation of
+this unbuilt candidate remains pending. Existing startup and workload evidence does
+not prove loading, scrolling, interaction, or overall jank recovery.
+
+#### 2026-11-26 r1645 runtime evidence: minimum fix did not close the source boundary
+
+The r1645 Modern build was installed on the authorized `192.168.5.130:5555` device and exercised
+through the QQ diagnostic automation interval. The package identifies QQ 9.3.80, DPIS
+`2.3.3-debug.r1645`, Modern flavor, and the configured 110% COMPAT viewport route. The local and
+installed APK hashes matched before this interval.
+
+The minimum resolver change did not establish a process-wide source/result boundary. The exported
+LSPosed log still contains app-process `viewport_effect` ladders such as
+`360 -> 396 -> 436 -> 480 -> 528 -> 581`, and later `396 -> 436 -> 480` in
+`com.tencent.mobileqq:wxa_container1`. This is cross-process evidence that a process-local baseline
+and a shortcut-order change cannot be the sole owner of the projection identity. The same published
+display result can still be accepted by another process or resource identity as the next relative
+source. This is a structural failure, not a reason to add another resolver condition.
+
+The trace package is intact, but it has no exported workload marker stream: `state=unavailable`,
+`reason=no_marker_stream`. Therefore its frame statistics cover the full capture and cannot prove a
+bounded loading, scrolling, or interaction comparison. The full-trace target process statistics
+report 1009 frames, p50 16.219 ms, p95 23.282 ms, p99 36.850 ms, max 2020.861 ms, 452 frames over 16
+ms, 14 over 33 ms, 6 over 100 ms, and 5 over 500 ms. The longest FrameTimeline frame is
+`SplashActivity`, 2020.861 ms, with App Deadline Missed/App Resynced Jitter.
+
+The long-frame overlap points primarily to QQ-side work: the QQ main thread has 2007 ms
+`Choreographer#doFrame`, 2007 ms traversal, and 1984 ms layout; asynchronous inflate reaches 912 ms;
+`HeapTaskDaemon` reaches 620 ms; and the report counts 274 GC overlaps totaling 6589.584 ms, 858
+lock overlaps totaling 2878.559 ms, and 1173 image overlaps totaling 1264.929 ms. This supports QQ
+main-thread layout/inflate/GC/lock pressure as the direct cause of the observed long frames in this
+capture. DPIS remains responsible for a confirmed projection invariant failure, but this package
+does not establish that DPIS caused the entire two-second frame.
+
+Decision: stop adding minimum resolver shortcuts. Keep the current behavior candidate only as a
+regression guard, then execute the responsibility-boundary plan. First make the source/result
+identity explicit across process, resource identity, route generation, scope episode, and
+publication; then make every entry consume one resolution and one effect set. Preserve cold-mini,
+first window resize, in-window resize, restore, Modern/Legacy attribution, and marker-backed
+workload validation. Do not claim QQ jank improvement until a new package contains a valid
+marker-bounded loading, scrolling, and interaction interval.
+
+### 8. 2026-11-27 r1659 evidence and immutable identity baseline correction
+
+The user-provided dpis-diagnostic-com.tencent.mobileqq-20261127-0255.zip records QQ 9.3.80, Android
+17, Modern DPIS 2.3.3-debug.r1659-eb966582, 110% COMPAT, and a 28.690-second capture. It has no
+usable workload marker stream: runtime transport reports AccessDeniedException and automation
+reports state=unavailable/no_marker_stream. The trace is evidence for route invariants and
+whole-capture jank only, not a bounded loading, scrolling, or interaction A/B.
+
+The source ladder remains present: 360 -> 396 -> 436 -> 480 -> 528 -> 581 -> 640 -> 705 -> 776 ->
+854 -> 938 -> 1033 -> 1137. ResourcesImpl entries show 360 -> 396 and later 396 -> 436. The package
+contains zero already_applied_display_result events. The main process reports STABLE_REUSE=614079,
+APPLIED=441746, STABLE_REWRITE=1048, and SOURCE_INVARIANT_FAILURE=509; these are audit
+classifications, not physical mMetrics write counts.
+
+Perfetto reports 783 target frames, 451 over 16.67 ms, 32 over 33.3 ms, p50 17.304 ms, p95 30.925
+ms, p99 114.614 ms, and a 2114.813 ms maximum. QQ main-thread traversal, layout, inflate, and QQ GC
+overlap the longest frames. No DPIS CPU slice is available that attributes the whole jank to DPIS.
+The direct QQ workload bottleneck remains open, while the source ladder is a confirmed DPIS
+projection invariant failure.
+
+The follow-up production correction changes ResourceProjectionCoordinator so a display-scoped
+ResourcesImpl callback with a real resource identity and generation constructs its source from the
+immutable ResourceProjectionRegistry baseline. Window-scoped callbacks retain their current source
+path. Unknown generations no longer become 0L in ResourcesImplHookInstaller; the identity baseline
+is absent and the route passes through instead. Both Modern and Legacy Kotlin compilation passed
+after this correction. No tests or new device diagnostic were run, per the current investigation
+constraint.
+
+Status: source-boundary correction is code-compiled but not device-verified; QQ jank improvement is
+not claimed. The next required evidence is an explicitly authorized valid marker-bounded workload
+covering cold-mini, in-mini resize, restore, loading, scrolling, and interaction.
+
+### 9. 2026-11-27 structural viewport/resource consolidation
+
+The production tree now uses one viewport domain root for viewport-specific model, policy, state,
+runtime orchestration, and Android platform adapters. ResourceProjection model/state owners moved
+from `resources/model` and `resources/state` into `viewport/model` and `viewport/state`; projection
+orchestration moved from `resources/projection` into `viewport/runtime`; ResourcesImpl,
+ResourcesManager, ResourcesRead, and display adapters moved into `viewport/platform/resources` and
+`viewport/platform/display`. The old viewport-specific `resources/model`, `resources/state`,
+`resources/projection`, `resources/hooks`, `resources/fallback`, and `runtime/display` production
+directories are empty.
+
+Font remains a sibling feature domain. `runtime/font` was not made a child of viewport. Shared
+resource-read components that serve both font and viewport, `FontMetricsRead` and
+`ResourcesReadHookPolicy`, remain under generic `runtime/resources`. Legacy `ResourceReadHooks` and
+`ResourceWriteHooks` remain flavor bridges and delegate to the shared/platform adapters; they are
+not treated as Modern fallback. Mixed generic application/planning classes remain under generic
+`runtime/application` and `runtime/planning` because they also install font, Flutter, WebView, or
+other non-viewport hooks.
+
+Verification: `:app:compileModernDebugKotlin` and `:app:compileLegacyDebugKotlin` passed, followed
+by `:app:assembleModernDebug` and `:app:assembleLegacyDebug`. No unit tests, device installation, QQ
+diagnostic, or runtime behavior validation was run in this structural phase. The APK metadata was
+inspected from generated KSP output and both APKs; this proves build/metadata integrity only, not
+hook loading or viewport behavior.
+
+### 10. 2026-11-27 r1676 workload and resource-hot-path contention
+
+The user-provided `dpis-diagnostic-com.tencent.mobileqq-20261127-1402.zip` records QQ 9.3.80 with
+Modern DPIS `2.3.3-debug.r1676-eb966582`, 110% COMPAT, viewport and both `ResourcesImpl`/
+`ResourcesRead` routes enabled, and no system-server mutation. The package still has no
+marker-bounded workload stream, so its trace is whole-capture evidence rather than a valid
+cold-mini, resize, restore, loading, scrolling, or interaction A/B.
+
+Perfetto provides a direct attribution boundary. QQ `SplashActivity` has 800 actual frames, 280 late
+frames, and a maximum frame duration of 2011.402 ms. In the longest frame, QQ's main thread is
+Running for about 1904.946 ms; `Choreographer#doFrame`/traversal/layout occupy about
+1999.658/1999.505/1973.856 ms. QQ's `HeapTaskDaemon` runs about 705.840 ms, including concurrent
+mark-compact GC slices totaling about 8340 ms across the capture. The same window contains QQ
+inflate and image decoding work. This is QQ-side layout/inflate/GC pressure and is not evidence that
+the DPIS projection body consumed the two-second frame.
+
+The trace also exposes a DPIS performance boundary that the previous structural migration did not
+address: resource callbacks contend on synchronized shared-state reads.
+`ResourceProjectionRegistry.IdentityWeakMap.get` contributes about 29 ms of lock contention,
+`VirtualDisplayState` reads about 27 ms, and `WindowScopeResolver.resolve` about 20 ms. Additional
+DPIS-related slices include `ResourcesManager#getResources` and first-use JIT compilation. These are
+hot-path costs worth removing, but they do not justify claiming that DPIS caused all observed QQ
+jank.
+
+A targeted attempt to remove these read locks with immutable snapshots was reverted. The focused
+state/scope tests passed in isolation, but the broader Modern suite reported 30 behavior failures,
+including ResourcesImpl and resolver expectations; the snapshot timing changed existing
+publication/lookup semantics. No unvalidated hot-path optimization remains in production. The
+measured lock contention is therefore an open performance lead, not a completed fix. The next
+runtime evidence must use an authorized marker-bounded workload and include loading, scrolling,
+interaction, cold-mini, resize, restore, and the full QQ main-thread/GC workload.
+
+### 11. Source gate correction after r1676
+
+The next correction closes the three measured write-side bypasses without changing target
+mathematics. The Modern `ResourcesImpl` path remains the only app-process resolution/publication
+owner; its after-update path reasserts the recorded decision instead of resolving a second target.
+`ResourcesManager` APP_PROCESS configuration and ResourcesKey callbacks now require a bound resource
+identity and non-null ProcessRuntime generation, consume only a same-generation published display
+record, and pass through on a display miss. Window/inset and system-owned compatibility paths remain
+active; a focused ownership regression passed after the gate was narrowed to display callbacks.
+`ResourcesRead` display configuration/metrics misses now pass through (font-only work may remain),
+while window/inset callbacks retain their compatibility path; display fallback no longer derives or
+publishes a new viewport result without a decision/settled authority.
+
+Verification completed: Modern and Legacy production Kotlin compilation passed; Modern and Legacy
+Debug APK assembly passed; the Modern focused source-gate tests passed (12 tests, including
+ResourcesRead display pass-through, selector precedence, and Manager ownership). The authorized
+device `192.168.5.130:5555` was offline and reconnect timed out, so the new Modern APK was not
+installed and no QQ runtime validation was performed. Per the validation order, full-suite testing
+remains deferred until device validation is available.
+
+The three resolver tests that expect standalone canonical baseline reuse still expose the unresolved
+model gap: `TargetViewportWidthResolver` has no confirmed display episode/context at its direct call
+boundary, while `ViewportBaselineStore` intentionally rejects unknown episodes. They remain evidence
+for the next episode-aware route-context change, not tests to silence by changing expected values.
+
+### 12. Static metrics source gate
+
+The static follow-up closes the remaining package-level MetricsProjection fallback identified by
+r1676. When a display-scope metrics callback has no same-identity baseline and no prior projection,
+it now records `metrics_display_baseline_missing` and returns without deriving a target from the
+callback's current density/smallest-width values. Window and inset scopes retain their existing
+geometry path. This specifically prevents an unbound `441/392` callback from becoming a new source
+for a `356` result.
+
+The post-change Modern and Legacy production Kotlin compilation passed, and `git diff --check`
+passed. Device installation, QQ workload validation, focused test execution after this final Metrics
+gate, and the full suite remain intentionally deferred until the user resumes device validation.
+
+### 13. 2026-11-27 r1816 Modern evidence and read-contention correction
+
+The user-provided `dpis-diagnostic-com.tencent.mobileqq-20261127-1816.zip` contains Modern DPIS
+`2.3.3-debug.r1694-eb966582`, QQ 9.3.80, 110% COMPAT, and a complete available diagnostic interval
+from `18:16:42.800` to `18:17:23.411`. The runtime evidence confirms the source gates are active:
+`ResourcesRead(getConfiguration)` and `ResourcesRead(getDisplayMetrics)` both record
+`display_decision_miss_passthrough`; `ResourcesManager` records no-configuration/observation paths
+rather than an APP_PROCESS derive/publish; the primary `ResourcesImpl` result is `360->396` with
+target metrics density `436`.
+
+The package still shows 52 `viewport.display_density` corrections from 480 to 436 and 228
+`viewport.read_assert` corrections from 441/392/480 to 436. These are repeated
+Display/settled-result consumers, not the old ResourcesRead/ResourcesManager source ladder. Perfetto
+identifies a direct DPIS hot-path cost: `ResourceProjectionRegistry.IdentityWeakMap.get` monitor
+contention appears repeatedly, with individual waits up to about 16.9 ms and many waits across async
+inflate/resource threads. `ResourcesImpl#updateConfiguration` totals about 3.3 ms in the trace. The
+longest visible frame is 1.614 s and is dominated by QQ `Choreographer#doFrame`, traversal/layout
+and inflate; QQ GC and image work remain independent major load: 6.25 s young concurrent
+mark-compact GC, 2.405 s native-allocation GC suppression, and 405.8 ms ImageDecoder work across the
+trace. The diagnostic is not a marker-bounded loading/scroll/interaction A/B, so it does not prove
+overall jank recovery.
+
+The next shared correction changes only `ResourceProjectionRegistry.IdentityWeakMap`: reads use a
+read lock and no longer perform weak-reference queue cleanup under the reader lock;
+writes/removes/clear use the write lock and perform cleanup there. This preserves identity lookup,
+weak-key lifetime, generation checks and publication ordering while allowing concurrent hot-path
+reads. The first implementation was compiled for Modern and Legacy; focused resource-projection
+tests passed after narrowing the display no-baseline gate to reject only unknown display identity
+while preserving known-identity first physical source establishment. Device validation after this
+correction remains pending.
+
+### 14. 2026-11-27 final static verification
+
+The final shared corrections are complete in the JVM contract: stale published display geometry is
+rejected before it can write a mismatched density; stable same-density records may refresh their
+current physical pixels; `ResourcesRead` production display misses remain pass-through, while the
+explicit ForTest entry is isolated to test orchestration. Relative-scale resolver memoization reuses
+only a same-package, same-target, short-lived canonical display result when the projected source dp
+and physical display rectangle agree; it never publishes the projected source as a fresh baseline.
+
+Final verification passed: `:app:testAllDebugUnitTests` completed 2,278 Modern tests and 2,285
+Legacy tests with zero failures/skips; `:app:assembleModernDebug :app:assembleLegacyDebug` passed;
+`git diff --check` returned no actionable whitespace errors. The authorized device
+`192.168.5.130:5555` remained absent from `adb devices -l`, so install, marker-bounded QQ
+loading/scrolling/interaction, and runtime A/B remain unverified. The r1816 trace therefore still
+does not support a claim that QQ jank is fixed.
+
+### 2026-11-29 settled target identity cleanup
+
+The recent resource/viewport directory migration and Legacy prefix cleanup are already established
+by commits `af6f827e` and `eb966582`; this pass does not rename or move those files again.
+
+The first logic-only cleanup removes the process-wide `SettledResourceState.cachedSettledTarget`
+fallback. `ResourcesImplHookInstaller` now accepts only `settledTargetFor(packageName, generation)`.
+`SettledMetricsRead` uses the same keyed lookup and refuses to record display density when the
+current package generation is unknown; unknown generation is no longer represented as `0L`. The
+global display-density fast path remains separate and is unchanged.
+`ResourcesReadHooker.projectionDecisionFor` now also requires the current package generation before
+querying `ResourceProjectionRegistry`; the package-only overload is no longer used by this read
+path.
+The same generation-bound fast path now copies `ResourcesImpl.mMetrics` owner pixels when it
+normalizes getter density/font fields; this preserves the stored resource rectangle instead of
+leaving a framework scratch metrics object at `0x0`. The corresponding Modern/Legacy resource-read
+tests establish a real snapshot generation and no longer use `0L` as an unknown-generation
+placeholder.
+
+This preserves the existing ResourcesImpl/ResourcesManager/ResourcesRead call structure while
+preventing a settled target from crossing package or resource generation boundaries. Device behavior
+was not run in this structural pass; Modern/Legacy assembly remains the required validation after
+the code change.
+
+The follow-up route correction separates ResourcesRead hook registration by capability:
+configuration-font-only plans register `getConfiguration()`, metrics-font-only plans register
+`getDisplayMetrics()`, and viewport plans register both. Legacy secondary-process suppression now
+passes `executionPlan.viewportEnabled` through both ResourcesImpl and ResourcesManager write hooks.
+ResourcesManager creation hooks retain named creation methods and ResourcesKey/Configuration-bearing
+return methods, but no longer seed a returned Resources object from manager-global configuration
+when no creation identity is available.
+
+Current post-fix verification: the Modern XML report directory
+`app/build/test-results/testModernDebugUnitTest` contains 2,287 tests with zero failures/skips;
+Legacy contains 2,294 tests with zero failures/skips. Both Debug APK assemblies passed. The current
+APK hashes are Modern `7c2f2ebd08d57e9853548c65c2d5b543136253ce5c7ab6e64c78fd549f1a83e5` and Legacy
+`5a0ef7e5ed4339b907577f6deb2bbce7585c21a3bdbb8d0171d3072bd0ef14d6`. No authorized `192.168.5.*`
+device is online, so installation and QQ loading/scrolling/interaction performance remain
+unverified.
 ## Appendix A. Change Log
 
 Historical implementation changes. Entry order is not an event chronology.

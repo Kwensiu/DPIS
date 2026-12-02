@@ -44,7 +44,7 @@ existing JUnit4 behavior suites.
 ## Task 1: Legacy registration and old aggregate removal
 
 - [x] Evaluate public Yuki registration for the Legacy callback families. It cannot preserve
-  synchronous failure/retry receipts, so the minimal flavor-owned native `LegacyHookRegistration`
+  synchronous failure/retry receipts, so the minimal flavor-owned native `Xposed82HookRegistration`
   boundary remains intentionally in place with before/after ordering and original exception handling
   preserved.
 - [x] Put framework adaptation in `app/src/legacy/java/com/dpis/module/entry/`; keep package

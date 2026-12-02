@@ -103,11 +103,36 @@ Stable or candidate route rules. Source status and verification limits remain in
 
 ### Frozen owner, baseline, and scope contract
 
-The Resources getter hooks now capture one immutable viewport route context at installation: package, process generation, owner, mode, and target. Established callbacks no longer resolve owner or compatibility mode from the store, probe system ownership, or switch writer after a callback. SYSTEM is system-server-owned and the app projection path fails closed; COMPAT is app-process-owned. A new process generation installs a new context.
+The Resources getter hooks now capture one immutable viewport route context at installation:
+package, process generation, owner, requested mode, mode, and target. Established callbacks no
+longer resolve owner or compatibility mode from the store, probe system ownership, or switch writer
+after a callback. SYSTEM is system-server-owned and explicit SYSTEM remains fail-closed; COMPAT is
+app-process-owned. AUTO may retain an unresolved app-process compat candidate until a matching
+system marker proves system ownership. The resolver follows the frozen `autoFallbackAllowed` bit for
+that fallback instead of re-evaluating marker state. A new process generation installs a new context.
+
+A display-scoped system record may resolve an unresolved SYSTEM owner for the callback that consumes
+it. ResourcesImpl and ResourcesManager authorize that write from the validated record or manager
+route and do not republish it as APP_PROCESS provenance; without a matching record, explicit SYSTEM
+remains fail-closed.
 
 Process-start display seeding registers an immutable source baseline bound to that generation and target. The projection accepts the baseline or the exact expected target output; a density/geometry input that is only a prior projected output is rejected instead of being used to reconstruct a source. Metrics reuse entries carry DISPLAY/WINDOW scope and strict source/generation checks; UNKNOWN never reuses or writes. Package-aware virtual-display reads no longer consume another package's global current result.
 
 `WindowScopeKind.UNKNOWN` is preserved through `ViewportSourceSnapshot`; system mutation gates allow DISPLAY configuration/DisplayInfo fields, WINDOW frame fields, and no viewport mutation for UNKNOWN. JVM transition tests cover target freezing, projected-output rejection, package isolation, and DISPLAY/WINDOW/UNKNOWN cache transitions. These tests establish state-machine invariants only; device A/B remains required for any performance claim.
+For an app-process viewport callback, a rejected rectangle gate is terminal for the viewport effect:
+it does not publish a marker, settle a target, write `ResourcesImpl.mMetrics`, or mutate callback
+metrics. Font-only scaled-density work may still complete. QQ COMPAT keeps viewport ownership in
+`ResourcesImpl`; its package-aware plan disables the viewport `ResourcesRead` hook.
+The rejected state must still reach the `ResourcesImpl.updateConfiguration` after-hook when a
+system-marker mismatch clears the selected result; otherwise a cached decision can restore viewport
+metrics after the framework update.
+When COMPAT has a generation-bound settled target but a ResourcesManager creation callback has no
+resource identity, the manager may apply that settled target to Configuration for non-window
+callbacks. Without the settled target it remains fail-closed.
+The rectangle gate decision is authoritative: `REJECT` never enters viewport apply, even when the
+callback can be reshaped as inset content. Diagnostic host plan evidence uses the effective
+system-scope state, so AUTO with system scope unavailable reports COMPAT and does not advertise the
+QQ viewport `ResourcesRead` hook.
 
 ### Reuse the resolved Resources viewport route
 
@@ -134,66 +159,6 @@ consistency check; it does not accept an arbitrary stale marker. This JVM test
 covers resolver convergence and does not replace device evidence for actual
 hook callback loops.
 
-### 2026-11-13 System-server owner identity evidence
-
-Device capture `533c25ed-7449-4303-b536-6e91010afe07` showed that QQ
-`config-dispatch` and `relayout-dispatch` callbacks could identify the package
-but previously lost the UID/user identity before config lookup, producing
-`config_unresolved` without a mutation attempt. The shared package resolver now
-follows `info`, `mInfo`, `mActivityRecord`, and `activityRecord` object links
-when collecting UID evidence, while still requiring a matching
-`ApplicationInfo`/`ActivityInfo` package and a positive UID. After rebuilding
-and launching QQ explicitly, the same routes resolved `userId=0` and emitted
-system-server `mutation_attempt`/`mutation_result` events; no user-0 guessing
-or relayout text fallback was added. One `activity-start` callback remained
-unresolved, while `launch-activity-item` published the display marker and later
-configuration/relayout routes applied successfully. This proves the identity
-resolution fix for the observed callbacks, not a general QQ performance fix.
-
-ViewportWorkloadInvariantTest adds the observable workload contracts: 100
-replays of one stable target produce one effective Configuration write, a
-write aligns all four viewport fields, fontScale is untouched, and a marker
-for a different target fingerprint is rejected even when its result dimensions
-are identical. These assertions cover effective work, not hidden computation or
-system-property read counts.
-
-ViewportRectangleModeTest covers the route ownership matrix without device state:
-SYSTEM and AUTO select the system-server viewport route, while COMPAT and OFF
-stay out of it. A smaller actual rectangle is window-local and must not replace
-launch configuration fields; an unknown or invalid rectangle cannot claim
-DISPLAY ownership. A fullscreen return is modeled by removing actualWindowBounds
-while retaining the physical display pixels, after which the display-owned
-result converges across repeated launches. This is the JVM model of rectangle
-ownership; it does not prove framework callback frequency or platform bounds
-quality on a real device.
-
-CrossFeatureRouteMatrixTest covers the independent feature matrix. Viewport
-SYSTEM/AUTO and font SYSTEM_EMULATION are system_server-owned fields; viewport
-COMPAT and font FIELD_REWRITE remain app-process-owned. The matrix includes
-viewport-only, font-only, both system-owned, both compat-owned, and mixed
-system/compat cases. Selecting a system config because one field is system-owned
-must not promote the other field: each field is checked against its own route
-owner.
-
-CrossFeatureLifecycleStateMachineTest escalates this from a static matrix to
-64 deterministic seeds with 72 interleaved events each. Every sequence visits
-all 12 viewport/font mode combinations while independently changing target
-scale, font percent, Android user, orientation, window evidence, and the
-system_server entry (launch-activity-item versus config-dispatch). Each event
-resolves and applies twice. The assertions require viewport changes only from
-a system-owned viewport, fontScale changes only for a system-owned font on
-launch, config-dispatch to remain font-stable, and the second apply to report no
-new effective write. Failures retain the complete event trace.
-
-CrossFeatureOperationModelTest adds operation-level differential coverage. It
-can change the active configuration without dispatching it, switch user and
-orientation, clear runtime markers, replay a historical configuration snapshot,
-or re-enter the same callback. For every callback it compares the callable
-runtime result with an independent field-ownership model, then invokes the
-same callback again and requires zero additional effective work. This catches
-ordering bugs that a fixed input matrix cannot expose, while keeping the seed
-and operation trace reproducible.
-
 ### App-process relative projection uses a stable source baseline
 
 Status: Modern JVM behavior tests pass. Post-fix QQ device A/B is recorded below; it does not show a
@@ -202,35 +167,6 @@ material scrolling regression or improvement.
 `AppProcessDensityProjection` records the source and result for Configuration and DisplayMetrics projections. When the same projected result is read again, the route returns without scaling it a second time. A changed Configuration geometry that still carries the prior projected density is converted back to the recorded source-density basis before calculating the new window result. DisplayMetrics uses the recorded source density with current physical pixel dimensions, so a changed pixel rectangle is recalculated while repeated reads remain at the same target density.
 
 System-owned metrics that match the published relative result continue to stop at the existing ownership check. The source records survive in-process hot reload because framework objects may still contain the old projection; a process restart naturally establishes a fresh baseline. This prevents the observed app-process `404 -> 340 -> 286` ladder for repeated inputs, but does not prove a QQ performance improvement or replace system-server source/marker validation.
-
-### 2026-11-26 QQ reflection-ANR recovery and jank boundary
-
-Status: the measured reflection hot path is fixed and the remaining broad jank question is open.
-
-Two pre-fix QQ API 102 captures recorded real 5-second input-dispatch ANRs while
-`ResourcesImplStoredMetrics` repeatedly resolved absent `mMetrics`/`mResourcesImpl` fields and
-constructed `NoSuchFieldException` objects. The fix adds bounded metadata-only field caches:
-successful fields and only fully confirmed missing fields are memoized; access/lookup failures
-retry; the current `ResourcesImpl` and metrics instances are still fetched on every read.
-`FieldLookupCacheTest` has 7/7 passing cases and `ResourcesImplStoredMetricsTest` has 2/2 passing
-cases in both Modern and Legacy test tasks.
-
-The rebuilt Modern APK (`897fbfc77917ED373CE9BD6ECF7850DEF4AEA42DE9F1BB5B566AB495AF2481EA`) was
-installed and byte-for-byte verified on `192.168.5.130:5555`. With QQ at 110% COMPAT, explicit
-`SplashActivity` cold launch completed in 1460 ms; the process remained alive for 15 seconds, the QQ
-channel feed was visible, and no new ANR appeared in `dumpsys activity exit-info`. A matched
-20-swipe sample then completed with the process alive.
-
-The matched post-fix control was QQ adjustment off versus on at 110% COMPAT, both using the same
-APK, explicit cold launch, 1.5 s settle, 20 alternating 350 ms vertical swipes, 1 s settle,
-foreground screenshot, `gfxinfo`, and Perfetto trace. Off: 1506 frames, 20 janky (1.33%), p95/p99
-17/17 ms, 4 missed vsync. On: 1447 frames, 19 janky (1.31%), p95/p99 17/17 ms, 3 missed vsync.
-FrameTimeline metrics were comparable but not identical (off 1393 process frames/8 missed app
-frames; on 1409/15). These are single controlled samples, so they establish ANR recovery and no
-obvious post-fix regression, not a general claim that QQ or DPIS is now smooth. A custom main-thread
-state query also showed a trace-edge 12.253 s runnable interval in the on trace with no waker,
-inconsistent with the 1460 ms launch timing; that evidence is treated as inconclusive rather than
-attributed to DPIS.
 
 ### Compat mode requires target app scope
 
@@ -755,37 +691,6 @@ requested font mode
         +-- no font route
 ```
 
-### 2026-11-02 Marker user scope and system_server hook selection
-
-Two route-boundary defects found during review of the floating-window work are
-corrected here.
-
-`RelativeViewport.publish()` already received the target Activity user ID but
-read the shared marker through the three-argument `read()` overload, which falls
-back to the calling process user. In `system_server` that user is always 0, so a
-work-profile or secondary-user launch gated its publish on user 0's marker. The
-read now uses the same `userId` that the surrounding publish path resolved.
-Marker ownership is user-scoped by design (`debug.dpis.vprtm.<userId>.<hash>`),
-so this was an internal inconsistency rather than an intentional fallback.
-
-`HookInstaller.installTargetHooks()` now hooks only the first class in a hook
-spec that yields a matching method. Several `HookCatalog` entries list both the
-legacy and the modern system_server class name for one entry; hooking every
-matching class in every candidate class loader runs the same entry callback more
-than once per framework operation, duplicating marker reads, environment
-resolution, and mutation attempts. Method-level overloads of a matched class are
-still hooked, which is unchanged behavior.
-
-Marker values are now `v3` and carry a scope field. `v1` and `v2` remain
-parseable, but a parsed `v1`/`v2` record has `scope == null` and is therefore not
-a display-scope record. Consumers that require a display baseline ignore those
-records, so a pre-upgrade persisted marker is inert until system_server
-publishes a `v3` record again. That is the intended migration shape: the marker
-is a short-lived cross-process hint, not durable state.
-
-Scoped marker publication is also deduplicated by result rather than by source
-signature, and hot reload clears the process-local marker, virtual-display,
-projection, resolver, and Resources font state.
 
 ### Environment write surface matrix
 
@@ -797,19 +702,6 @@ The launch-route oracle is now independently pinned by `ViewportResolverNumericO
 
 Marker-dependent lifecycle, workload, and generated operation tests preflight JVM marker publish/read with an explicit user. This proves only the in-process test harness, not cross-process SystemProperties. The operation model can replay a failing seed and greedily remove events while the failure persists; failure output includes the minimized sequence. A 200x400 window against a 1050x2310 display is checked against the generic geometry rule. The Android JVM Configuration stub cannot provide hidden windowConfiguration evidence, so the resolver remains UNKNOWN; a local launch result is allowed, but no display baseline marker may be published. `LaunchViewportMarkerToleranceTest` exercises the marker through publish and launch resolution: at 600x1320 dp and 280 dpi, reconstructed physical-pixel deltas of 4 px in width and 6 px in height are accepted, while N+1 forces recomputation. It also pins a real quantized result: 658x1448 dp at 262 dpi reconstructs to 1077x2371 px, 3/5 px from the original 1080x2376 px rectangle; this must reuse the marker rather than compound scaling. These cases protect the integer-rounding allowance without bypassing target, user, or configuration-signature checks. Real platform reflection, OEM detection, ResourcesImpl/ResourcesManager mutation, cross-process properties, and callback timing remain device-only evidence.
 
-### 2026-11-25 Hook and resource boundary migration
-
-ADR 0005 freezes the staged ownership migration for Hook infrastructure and resource projection.
-YukiHook is the sole framework boundary; DPIS retains planning, route ownership, generation, scope,
-projection, font semantics, mutation policy, and diagnostics. The target resource baseline is a
-physical source snapshot keyed by resource identity, package, and generation; scope remains
-episode/decision state. Existing behavior remains conservative until device evidence permits the
-semantic tightening.
-
-The migration keeps resource creation/update writes, stored ResourcesImpl.mMetrics ownership,
-Configuration/Metrics density separation, identity/generation checks, scope invalidation, COMPAT
-fallback, and diagnostics. It does not claim a QQ performance fix. The staged plan and ownership map
-are recorded in docs/superpowers/plans/2026-11-25-dpis-hook-resource-boundary-consolidation.md.
 
 ## 3. Active Investigation Index
 
@@ -855,9 +747,9 @@ Living-document, safety, status transition, and shared Modern/Legacy review rule
   app-specific investigation notes (not committed).
 - Date-stamped findings go to the archive file for their topic, not below `Appendix A`;
   this entrypoint keeps only semantics, route maps, and indexes.
-- Record every new route exploration, route detail adjustment, failed attempt,
-  unused path, and important runtime finding here. Treat experiments as
-  accumulated evidence, not disposable notes.
+- Keep the current route contract, route maps, and archive links here. Put complete
+  date-stamped experiments, failed attempts, and evidence limits in the linked topic
+  archive; keep only a short current-state summary in this entrypoint.
 - Do not delete historical route records unless they are duplicated or
   misleading. Prefer marking them `active`, `inactive`, `superseded`,
   `rejected`, or `unknown`, with a short reason and the evidence that changed

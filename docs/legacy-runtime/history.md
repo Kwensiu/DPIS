@@ -365,3 +365,115 @@ The focused same-density WINDOW behavior test passes in Modern Debug; both Moder
 assemblies pass. Post-build adb devices was empty and adb connect 192.168.5.130:5555 timed out
 (10060), so Legacy device validation remains pending. The separate Display callback density consumer
 retains its own default-display semantics and leaves callback pixels unchanged.
+
+## 7. 2026-11-27 shared resource projection correction status
+
+The shared runtime received an identity-bound source correction after the Modern r1659 package still
+showed a relative-scale source ladder. ResourceProjectionCoordinator now reuses the immutable
+ResourceProjectionRegistry baseline for display-scoped ResourcesImpl callbacks with a real resource
+identity and generation; window-scoped callbacks retain their current source path.
+ResourcesImplHookInstaller no longer converts an unknown generation to 0L.
+
+This shared change compiled for both Modern and Legacy. No Legacy device behavior or new diagnostic
+was run in this interval. Legacy remains a required build and runtime attribution surface, but no
+performance or viewport correctness claim is made until the next authorized workload evidence.
+
+## 8. 2026-11-27 structural viewport/resource consolidation
+
+The shared resource projection implementation now has one viewport domain root. Viewport model/state
+owners are under `viewport/model` and `viewport/state`; framework-neutral projection orchestration
+is under `viewport/runtime`; Android/Xposed resource and display adapters are under
+`viewport/platform`. The old viewport-specific `resources/model`, `resources/state`,
+`resources/projection`, `resources/hooks`, `resources/fallback`, and `runtime/display` production
+directories are empty.
+
+Legacy remains a separate Xposed contract. `ResourceReadHooks`, `ResourceWriteHooks`, and the Legacy
+display bridge remain in the Legacy source set and delegate to the new shared/platform owners; no
+Legacy entry was replaced by a Modern-only path. Font remains a sibling domain, while shared
+`FontMetricsRead` and `ResourcesReadHookPolicy` stay in generic `runtime/resources`.
+
+Verification: both Modern and Legacy Kotlin compilation and Debug APK assembly passed. No Legacy
+device run, unit tests, APK installation, QQ diagnostic, or behavior regression was performed during
+this structural phase.
+
+## 9. 2026-11-27 shared resource-hot-path contention correction
+
+The r1676 QQ package identified synchronized reads in shared viewport state as a measurable
+cross-flavor performance concern. The affected shared code is not a Legacy fallback:
+`ResourceProjectionRegistry` keeps identity baselines and decisions, `VirtualDisplayState` keeps
+bounded publication records, and `WindowScopeResolver` keeps detector ordering.
+
+An attempted immutable-snapshot optimization for these shared reads was reverted after the broader
+Modern suite reported behavior failures in ResourcesImpl and resolver lookup expectations. The
+shared production route still uses its original synchronized state containers; the measured
+contention remains an open performance lead. Modern/Legacy compilation and focused state tests had
+passed before the broader-suite failure; no Legacy device behavior claim is made.
+
+## 10. Shared source gate correction after r1676
+
+The shared correction keeps the ResourcesImpl path as the app-process resolution owner, requires
+identity and ProcessRuntime generation for APP_PROCESS ResourcesManager configuration/key callbacks,
+consumes only same-generation published display records, and passes through on display misses.
+ResourcesRead display misses now pass through instead of independently deriving and publishing
+viewport results; window/inset and system-owned compatibility paths remain available. Modern and
+Legacy production Kotlin compilation and Debug APK assembly passed. Modern focused source-gate tests
+passed; no Legacy device behavior claim is made. The authorized device was offline, so installation
+and runtime validation remain pending.
+
+## 11. Static Metrics source gate
+
+The shared MetricsProjection path now fails closed for display-scope callbacks that lack a
+same-identity baseline or prior projection. It no longer treats an unbound callback's current
+density/smallest-width as a fresh physical source; window/inset behavior remains available. Modern
+and Legacy production Kotlin compilation passed. Device and full-suite validation remain pending.
+
+## 12. 2026-11-27 r1816 Modern evidence and shared read-contention correction
+
+The r1816 package is Modern DPIS `2.3.3-debug.r1694-eb966582`. It confirms the shared source gates
+are active and reports the same Perfetto evidence: display ResourcesRead misses pass through;
+ResourcesManager does not independently derive/publish;
+`ResourceProjectionRegistry.IdentityWeakMap.get` still contends in the old package; the shared
+correction now uses concurrent reads with write-side weak-reference cleanup. This shared change
+compiled for Modern and Legacy and the focused resource-projection tests passed after preserving
+known-identity first-source behavior. No Legacy device behavior or performance claim is made.
+
+## 13. 2026-11-27 final static verification
+
+The shared runtime now rejects stale published display geometry before writing a mismatched density,
+preserves same-density stable-record refresh, and keeps production ResourcesRead display misses
+pass-through. The explicit ForTest ResourcesRead route is isolated for callback contract tests.
+Relative-scale resolver memoization is package/target/physical-display/short-TTL bounded and returns
+only an already-applied result; it does not promote a projected result to a fresh baseline.
+
+Final verification passed: Modern report directory `testModernDebugUnitTest` contains 2,278 tests
+with zero failures/skips; Legacy `testLegacyDebugUnitTest` contains 2,285 tests with zero
+failures/skips. Both Debug APK assemblies and `git diff --check` passed. The authorized device
+`192.168.5.130:5555` was not listed by `adb devices -l`; no installation or marker-bounded QQ
+workload was run, and no jank-fix claim is made from the r1816 unbounded trace.
+
+## 2026-11-29 shared COMPAT Configuration density candidate
+
+A 2026-11-29 shared COMPAT Configuration-density candidate was built for both flavors and tested on
+Modern. QQ stayed alive during cold-mini, restore, and in-mini resize; all three functional checks
+passed, but read_assert/from=441_to=436 did not approach zero and the final same-workload result
+reached 618287. The candidate was reverted. No Legacy device behavior claim was made, and no jank
+fix is claimed.
+
+## 2026-11-29 resource route ownership correction
+
+Legacy secondary-process suppression now passes `executionPlan.viewportEnabled` through both
+ResourcesImpl and ResourcesManager write hooks, so a font-only secondary process cannot re-enter
+viewport projection through a hard-coded `true` route. Shared ResourcesRead registration is
+capability-specific: configuration-font-only plans install `getConfiguration()`, metrics-font-only
+plans install `getDisplayMetrics()`, and viewport plans install both. ResourcesManager creation
+seeding requires an explicit Configuration/ResourcesKey identity and does not use manager-global
+configuration for an unscoped Resources return.
+
+Current post-fix verification: the Modern XML report directory
+`app/build/test-results/testModernDebugUnitTest` contains 2,287 tests with zero failures/skips;
+Legacy `app/build/test-results/testLegacyDebugUnitTest` contains 2,294 tests with zero
+failures/skips. Both Debug APK assemblies passed. The current APK hashes are Modern
+`7c2f2ebd08d57e9853548c65c2d5b543136253ce5c7ab6e64c78fd549f1a83e5` and Legacy
+`5a0ef7e5ed4339b907577f6deb2bbce7585c21a3bdbb8d0171d3072bd0ef14d6`. No authorized `192.168.5.*`
+device is online, so installation and QQ loading/scrolling/interaction performance remain
+unverified.

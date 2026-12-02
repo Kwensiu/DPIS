@@ -52,15 +52,16 @@ This phase records boundaries only; it does not claim a runtime or QQ performanc
 
 ## Current Owners
 
-| Current path                                                                         | Current responsibility                                                  | Target responsibility                                                                      |
-|--------------------------------------------------------------------------------------|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| app/src/main/java/com/dpis/module/viewport/runtime/AppProcessDensityProjection.kt    | target, generation, baseline, projection maps                           | remain target/generation source; remove duplicated resource-instance state after migration |
-| app/src/main/java/com/dpis/module/viewport/window/WindowBoundsState.kt               | display baseline and active window geometry                             | geometry evidence provider for scope episodes                                              |
-| app/src/main/java/com/dpis/module/runtime/resources/ResourcesManagerHookInstaller.kt | configuration mutation, resource creation hooks, stored metrics seeding | bind identity and consume ResourceProjectionDecision                                       |
-| app/src/main/java/com/dpis/module/runtime/resources/ResourcesImplOverrideEngine.kt   | independent route/scope resolution and Configuration/mMetrics writes    | consume ResourceProjectionDecision                                                         |
-| app/src/main/java/com/dpis/module/runtime/resources/ResourcesReadHookInstaller.kt    | getter hooks and per-read resolver entry                                | O(1) identity decision consumer during transition                                          |
-| app/src/main/java/com/dpis/module/runtime/resources/ResourcesMetricsRead.kt          | read-side projection and cache reuse                                    | compatibility consumer, then delete obsolete resolver paths                                |
-| app/src/main/java/com/dpis/module/viewport/diagnostics/ViewportRuntimeAudit.kt       | post-decision audit and counters                                        | observe decisions and scope transitions                                                    |
+| Current path                                                                                     | Current responsibility                                        | Target responsibility                                        |
+|--------------------------------------------------------------------------------------------------|---------------------------------------------------------------|--------------------------------------------------------------|
+| app/src/main/java/com/dpis/module/viewport/model/ResourceProjectionDecision.kt                   | target, source, scope and effect decision contract            | single decision object for projection ownership              |
+| app/src/main/java/com/dpis/module/viewport/state/ResourceProjectionRegistry.kt                   | Resources/ResourcesImpl identity baseline and decision lookup | sole identity baseline owner                                 |
+| app/src/main/java/com/dpis/module/viewport/state/ScopeEpisodeCoordinator.kt                      | DISPLAY/WINDOW/UNKNOWN episode state                          | sole scope episode owner                                     |
+| app/src/main/java/com/dpis/module/viewport/runtime/ResourceProjectionCoordinator.kt              | route resolution and effect dispatch                          | consume model/policy decisions; keep side effects explicit   |
+| app/src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesManagerHooker.kt  | resource creation and configuration hook boundary             | reflection/dispatch only; consume ResourceProjectionDecision |
+| app/src/main/java/com/dpis/module/viewport/platform/resources/impl/ResourcesImplHookInstaller.kt | ResourcesImpl update hook boundary                            | reflection/dispatch only; consume ResourceProjectionDecision |
+| app/src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadHooker.kt        | getter hook boundary and read fallback                        | bounded observation/compatibility consumer                   |
+| app/src/main/java/com/dpis/module/viewport/diagnostics/ViewportRuntimeAudit.kt                   | post-decision audit and counters                              | observe decisions and scope transitions                      |
 
 ## Generic Projection Contract
 
@@ -87,7 +88,8 @@ This phase records boundaries only; it does not claim a runtime or QQ performanc
 
 ## Implementation Status
 
-- ResourceProjectionDecision, ResourceProjectionRegistry, and ScopeEpisodeCoordinator exist under
+- ResourceProjectionDecision lives under viewport/model; ResourceProjectionRegistry and
+  ScopeEpisodeCoordinator live under viewport/state; route/effect orchestration lives under
   viewport/runtime.
 - ResourcesImpl.updateConfiguration now snapshots stored mMetrics and binds a pre-projection
   identity baseline, consumes a ResourceProjectionDecision for stored Metrics density/pixels, and

@@ -370,6 +370,66 @@ consistent with a mandatory-access-control denial, but device SELinux labels/sta
 available to prove that. Do not replace the preflight with a filesystem write on each hook callback;
 any diagnostic transport change must keep probing off the QQ callback and be validated on-device.
 
+### 2026-11-13 System-server owner identity evidence
+
+Device capture `533c25ed-7449-4303-b536-6e91010afe07` showed that QQ
+`config-dispatch` and `relayout-dispatch` callbacks could identify the package
+but previously lost the UID/user identity before config lookup, producing
+`config_unresolved` without a mutation attempt. The shared package resolver now
+follows `info`, `mInfo`, `mActivityRecord`, and `activityRecord` object links
+when collecting UID evidence, while still requiring a matching
+`ApplicationInfo`/`ActivityInfo` package and a positive UID. After rebuilding
+and launching QQ explicitly, the same routes resolved `userId=0` and emitted
+system-server `mutation_attempt`/`mutation_result` events; no user-0 guessing
+or relayout text fallback was added. One `activity-start` callback remained
+unresolved, while `launch-activity-item` published the display marker and later
+configuration/relayout routes applied successfully. This proves the identity
+resolution fix for the observed callbacks, not a general QQ performance fix.
+
+ViewportWorkloadInvariantTest adds the observable workload contracts: 100
+replays of one stable target produce one effective Configuration write, a
+write aligns all four viewport fields, fontScale is untouched, and a marker
+for a different target fingerprint is rejected even when its result dimensions
+are identical. These assertions cover effective work, not hidden computation or
+system-property read counts.
+
+ViewportRectangleModeTest covers the route ownership matrix without device state:
+SYSTEM and AUTO select the system-server viewport route, while COMPAT and OFF
+stay out of it. A smaller actual rectangle is window-local and must not replace
+launch configuration fields; an unknown or invalid rectangle cannot claim
+DISPLAY ownership. A fullscreen return is modeled by removing actualWindowBounds
+while retaining the physical display pixels, after which the display-owned
+result converges across repeated launches. This is the JVM model of rectangle
+ownership; it does not prove framework callback frequency or platform bounds
+quality on a real device.
+
+CrossFeatureRouteMatrixTest covers the independent feature matrix. Viewport
+SYSTEM/AUTO and font SYSTEM_EMULATION are system_server-owned fields; viewport
+COMPAT and font FIELD_REWRITE remain app-process-owned. The matrix includes
+viewport-only, font-only, both system-owned, both compat-owned, and mixed
+system/compat cases. Selecting a system config because one field is system-owned
+must not promote the other field: each field is checked against its own route
+owner.
+
+CrossFeatureLifecycleStateMachineTest escalates this from a static matrix to
+64 deterministic seeds with 72 interleaved events each. Every sequence visits
+all 12 viewport/font mode combinations while independently changing target
+scale, font percent, Android user, orientation, window evidence, and the
+system_server entry (launch-activity-item versus config-dispatch). Each event
+resolves and applies twice. The assertions require viewport changes only from
+a system-owned viewport, fontScale changes only for a system-owned font on
+launch, config-dispatch to remain font-stable, and the second apply to report no
+new effective write. Failures retain the complete event trace.
+
+CrossFeatureOperationModelTest adds operation-level differential coverage. It
+can change the active configuration without dispatching it, switch user and
+orientation, clear runtime markers, replay a historical configuration snapshot,
+or re-enter the same callback. For every callback it compares the callable
+runtime result with an independent field-ownership model, then invokes the
+same callback again and requires zero additional effective work. This catches
+ordering bugs that a fixed input matrix cannot expose, while keeping the seed
+and operation trace reproducible.
+
 ### 2026-10-28 System result protection at a 2px display baseline boundary
 
 Status: fixed in shared ownership and projection policy; QQ device effectiveness
@@ -560,3 +620,23 @@ Additional observed limitation: `activity-start`, `config-dispatch`, and
 and display-manager-info routes independently resolve its package-associated UID
 and apply the correct per-user value. Legacy target-process
 `XSharedPreferences` readability remains a separate P4 investigation.
+
+## 2026-12-02 r1924 dual-flavor static verification
+
+The final local run of `:app:testAllDebugUnitTests :app:assembleModernDebug :app:assembleLegacyDebug`
+passed. The Modern XML report directory `app/build/test-results/testModernDebugUnitTest` contains
+2,313 tests with zero failures, errors, or skips. The Legacy directory
+`app/build/test-results/testLegacyDebugUnitTest` contains 2,320 tests with zero failures, errors,
+or skips.
+
+Both APKs are version `2.3.3-debug.r1924`: Modern
+`app/build/outputs/apk/modern/debug/app-modern-debug.apk` (SHA-256
+`b3a41806e0b271ef8c68dbc595f8c793074f4ed3db4af5d77705d57b7766d9ba`) and Legacy
+`app/build/outputs/apk/legacy/debug/app-legacy-debug.apk` (SHA-256
+`654223cc77798ca446060a11e59cee77774f601a100fa00f23bf43326de27175`). The packaged Modern entry is
+`com.dpis.module.entry.ModernHookEntry_YukiHookXposedInit`, with YukiHook min/target API 102,
+`autoHotReload=true`, and scope `system`. The packaged Legacy entry is
+`com.dpis.module.entry.LegacyHookEntry_YukiHookXposedInit`.
+
+No authorized `192.168.5.*` device was online after the build. These results establish JVM, APK build,
+and package-metadata validation only; installation and runtime behavior were not verified.

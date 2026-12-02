@@ -10,6 +10,28 @@
 - Event dates are not treated as document update dates unless the source states that explicitly.
 - Code/JVM evidence does not establish device or performance verification.
 
+## 2026-11-29 Shared app-process lifecycle retry contract
+
+Status: active shared contract; no independent Legacy device route conclusion is claimed by this
+record.
+
+The shared RuntimeCoordinator now distinguishes an app-process install that completed without a
+class loader from one that completed with the target class loader. This matters because framework
+lifecycle adapters can issue MODULE_LOADED before an app class loader exists, while the
+package-ready callback is the first reliable class-loader boundary. The package-ready phase is
+allowed one补装 only for the former case; class-loader-bound installs remain idempotent. This
+preserves the Legacy/Modern shared install semantics without broadening the Legacy hook family or
+changing its native registration ownership.
+
+Modern and Legacy RuntimeCoordinatorTest focused runs passed, as did the complete Debug unit suite
+and both Debug APK assemblies. Device evidence in this record is Modern-only; Legacy still requires
+a fresh flavor-isolated install and route capture before any Legacy runtime conclusion.
+
+The shared seeder fix also applies to Legacy because it lives in the shared viewport runtime. It
+normalizes only an already projected relative-scale source back to the physical baseline before
+calculating the target; absolute-width and normal physical-source behavior remain unchanged. Legacy
+has not received an independent device install/capture for this record.
+
 ## Feedback Diagnostic Runtime Timeline
 
 Status: active first pass.
