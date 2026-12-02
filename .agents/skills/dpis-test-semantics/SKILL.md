@@ -74,99 +74,44 @@ A comment does not change that.
    confirm the test count and that the specific methods ran. Distinguish compile failure, assertion
    failure, and pass, and never report a config-phase or static-check success as a test pass.
 
-8. For a cross-flavor routing or policy change, validate in two phases. First run the affected tests
-   for both Modern and Legacy using the repository's existing Gradle test task and affected test
-   class or method, for example:
+8. Select validation by change risk.
+   - For a test-only or isolated JVM behavior change, run the affected class/method and confirm from JUnit XML that the intended test executed.
+   - For a shared runtime policy, cross-flavor route, or Modern/Legacy contract change, run affected tests in both flavors first:
 
    ```text
    ./gradlew.bat :app:testModernDebugUnitTest :app:testLegacyDebugUnitTest --tests <affected.test.class.or.method> --no-daemon
    ```
 
-   Then run the complete Debug unit suite before treating the change as validated:
+   - Run `:app:testAllDebugUnitTests` when preparing an actual commit (required by `AGENTS.md`), when a shared change's risk requires broad regression coverage, or when the user asks for complete validation. A focused result alone must never be described as a full-suite result.
+   - If Gradle reports a missing class or zero matches, verify the actual package/class and XML method count; task completion is not proof the filter matched.
 
-   ```text
-   ./gradlew.bat :app:testAllDebugUnitTests --no-daemon
-   ```
+9. If a suite was run and fails, read actual XML reports. Extract failing class/method, expected/actual, and count; do not infer from truncated output. Locate each source by its current package and path.
 
-   If Gradle reports the test class is not found or zero tests matched, verify the test's real
-   package and class name and confirm from the report that the methods ran; a completed task is not
-   proof the filter matched. A focused pass is only evidence for those tests. The complete suite's
-   final exit code is authoritative for the full-suite result, and a nonzero exit code must be
-   reported even when every focused route test passes.
+10. Classify each focused or suite failure before editing. Read the assertion and production branch, then label it production regression, test-contract drift, migration path error, or shared-state pollution. Do not call a test stale before checking behavior.
 
-9. If the complete suite fails, read the generated XML test reports under `app/build/test-results`
-   (including the Modern and Legacy reports). Extract from the actual `test-results` directory each
-   failing class, method, `expected`/`actual`, and the failure count. Do not infer the failure list
-   from truncated Gradle output. Locate each reported test by its real path and filename per step 6.
+11. For a production gate regression, make the smallest behavior fix. Preserve explicit `SYSTEM` and `COMPAT` contracts while changing only the intended route/fallback. If a source-smoke failure's production source is unchanged from baseline, report it as baseline/independent unless evidence ties it to this change.
 
-10. Classify each focused and full-suite failure against the change before editing. Read the failing
-    assertion and the relevant production branch or wiring, then say which category it is:
-- **production behavior regression**: the production gate or branch really changed the observable
-  behavior;
-- **test-contract drift**: the test still asserts a pre-migration owner, package, or API that no
-  longer exists;
-- **migration path error**: wrong file path, filename, or import;
-- **shared-state pollution**: an earlier test leaked process state into this one.
+12. For a policy/predicate change, alter only the target case. Add focused assertions for unchanged `OFF`/`null`/`unknown`/other cases and run both flavors when the policy is shared or flavor-routed.
 
-Do not label a test "wrong" before reading its assertion and the production branch, and do not label
-a production regression as a stale test. Check the real package/path, teardown, and shared-state
-cleanup when failures cluster around resource state.
+13. If an edit anchor or command fails, stop and re-read current text/state before retrying. Do not continue blind replacements or widen the change to compensate.
 
-11. For a production gate regression, make the minimal behavior fix. For example, restore a
-    system-owned or window-scoped compatibility branch that the change over-narrowed, without
-    changing target mathematics or unrelated paths. Then rerun only the corresponding focused cases
-    first. For a route regression, reproduce the failing behavior in the affected Modern and Legacy
-    tests, inspect the route's evidence and owner selection, and preserve explicit `SYSTEM` and
-    `COMPAT` contracts while fixing only the changed `AUTO` or fallback behavior. For a source-smoke
-    failure whose source file has no diff from the relevant baseline, label it as a baseline or
-    independent issue and do not modify unrelated production code to make the current change appear
-    green.
+14. After a supported fix, rerun the exact failed tests. If the change crosses Modern/Legacy, run both flavors; if full-suite validation is required by commit scope or user request, rerun it after the final fix. Read fresh XML for remaining failures. Never use stale results.
 
-12. For a policy or predicate change, express the minimal condition that changes only the target
-    case. Do not substitute an expression such as `normalize(mode) != OFF` that silently changes
-    `null`, `unknown`, `OFF`, or other modes when only `COMPAT` should change. Add a focused
-    contract assertion that locks the unchanged cases (`OFF`/`null`/`unknown`/other modes) as well
-    as the changed case, and run the Modern and Legacy focused tests for it.
+15. Use device validation only when the changed claim depends on Android runtime/UI behavior, or a requested fixed-workload comparison requires it. After a failed measured candidate, restore the known-good implementation and verify the final workspace/build/device as required. Device blockage is a separate unverified result; it does not invalidate unrelated JVM evidence.
 
-13. When a batch edit reports `old_string was not found`, or a script or quoted command fails to
-    parse, stop and re-read the actual current text (or fix the quoting) before editing again. Use
-    `grep`/`read`/`glob` to find the real anchor, then make one precise edit. Do not keep applying
-    blind replacements or widen the change to compensate for a missed match.
+16. Apply the smallest sufficient verification:
 
-14. After a supported fix, rerun the exact failed tests in both flavors, then rerun
-    `./gradlew.bat :app:testAllDebugUnitTests --no-daemon`. Read XML again if it remains nonzero and
-    update the attribution from the latest reports. If a focused regression shows a production
-    optimization (for example an unverified lock-free snapshot) changed source/generation behavior,
-    revert that optimization, rerun a clean complete suite, and report the final pass/fail counts
-    and the invariants that still need fixing. Do not claim the full suite passes from an earlier
-    focused result or a stale report.
+   | Change | Required evidence |
+   | --- | --- |
+   | Isolated JVM test/policy | affected test executes; inspect XML when execution/filter is ambiguous |
+   | Shared route or flavor contract | focused Modern and Legacy tests; full suite for commit or requested complete validation |
+   | Shared Java/Kotlin, dependency, R8, or flavor wiring | affected tests plus both flavor builds; release shrink path when signing is available and required by `AGENTS.md` |
+   | Compose/UI behavior | relevant tests, Modern Debug build, and install/visual check on active device when available |
+   | Runtime/device/performance claim | matching authorized-device evidence; unit tests do not substitute |
 
-15. Validate on the device and revert a failed candidate. If a candidate passes focused and
-    functional checks but the fixed-workload device measurement does not improve (or worsens),
-    revert the production change, rebuild both flavors, reinstall the device, and rerun the
-    final-version focused tests so the final workspace, built APK, and installed device all match
-    the reverted code. Do not keep an unverified candidate or report a single A/B run as a fix.
-    Never use unit tests as a substitute for device conclusions.
+   Report only applicable checks. Before a commit, follow `AGENTS.md` even if a narrower risk row would otherwise suffice.
 
-16. Run the relevant verification. For the complete DPIS unit-test and build check, run exactly:
-
-    ```text
-    ./gradlew.bat :app:testAllDebugUnitTests :app:assembleModernDebug :app:assembleLegacyDebug --no-daemon --no-configuration-cache
-    ```
-
-    For a narrower check, use the repository's existing Gradle test task and the affected test class
-    or method, then run the complete command above before reporting the change as verified. Record
-    the exact test/build result, including failures, errors, and skipped tests. If a command cannot
-    run (for example the device is unreachable), report that limitation as its own status instead of
-    claiming success. The final statement must report focused source-gate status,
-    complete-unit-suite exit code, dual-flavor build/assemble status, and device verification status
-    separately.
-
-17. After the behavioral replacement is green, promptly remove obsolete source smoke checks,
-    duplicate assertions, stale helpers, and tests that no longer exercise a distinct product rule.
-    Keep the remaining test small and readable; optimize the fixture setup when that removes real
-    shared-state risk, but do not collapse separate rules into an assertion whose purpose is
-    unclear.
+17. After replacement behavior is green, remove obsolete source-smoke checks/helpers only when the new behavior test covers the same product rule. Keep one minimal source anchor for wiring that cannot be called.
 
 ## Pitfalls
 
@@ -208,36 +153,13 @@ cleanup when failures cluster around resource state.
 
 ## Verification
 
-Confirm all of the following before reporting completion:
+Confirm the rules applicable to this test/change, and report skipped risk tiers as not applicable:
 
-- Every new or touched test has a one-sentence product rule.
-- Callable behavior covers each rule that can be exercised; source inspection is limited to one
-  necessary wiring anchor per uncallable contract.
-- Asynchronous fixtures stop producers, clear the sink, wait for in-flight transport writers, and
-  then drain the bridge before both the next test and fixture teardown complete.
-- The pre-capture non-delivery assertion remains, and its failure message includes the events or
-  bridge lines received.
-- Post-migration test and production classes were located by `glob`/search and their `package`
-  declarations read, not guessed.
-- Each focused run was confirmed to have executed (JUnit XML shows the methods and counts); compile
-  failure, assertion failure, and pass are reported distinctly.
-- For a cross-flavor route or policy change, affected Modern and Legacy tests were run before the
-  complete Debug suite, and a "class not found" result was checked against the real package before
-  being trusted.
-- Every complete-suite failure was taken from XML reports with its exact test name, `expected`/
-  `actual`, and count, and classified as production regression, test-contract drift, migration path
-  error, or state pollution.
-- Route-caused resource regressions were fixed without weakening explicit `SYSTEM` or `COMPAT`
-  behavior; unchanged-source failures were identified as baseline or independent issues.
-- A policy change alters only the intended mode; unchanged `OFF`/`null`/`unknown`/other behavior has
-  an explicit focused assertion and both flavors pass.
-- Any reverted optimization or candidate has final workspace, built APK, and installed device all
-  matching the reverted code, with the final-version focused tests rerun.
-- The final complete-unit-suite exit code, dual-flavor build/assemble status, and device
-  verification status are each reported separately, and no focused pass or device blockage is
-  described as a full or device pass.
-- Obsolete, duplicate, and meaningless assertions or helpers were removed after replacement coverage
-  passed.
-- The affected validation was actually run, the complete DPIS unit-test/build command was run when
-  reporting the change as verified, and the result states test counts plus any failures, errors,
-  skips, or inability to run.
+- Every new or touched test names one product rule; callable rules use behavior tests, with at most one minimal source anchor for uncallable wiring.
+- Asynchronous fixtures stop producers, clear sinks, await in-flight writers, then drain queues; preserve the pre-capture non-delivery assertion and include leaked events in its failure output.
+- Post-migration paths/packages are resolved from current source, not guessed.
+- Focused tests are confirmed from reports; compilation failure, assertion failure, and pass are distinct.
+- Cross-flavor tests/builds, full-suite XML attribution, device verification, and final APK/device matching are checked only when required by the risk matrix or commit/user request.
+- Route fixes preserve unaffected modes such as `SYSTEM`, `COMPAT`, `OFF`, `null`, and `unknown` as applicable.
+- Report focused, full-suite, build, and device status separately; never describe a blocked/unrun tier as passed.
+- Remove obsolete assertions/helpers only after replacement coverage passes.

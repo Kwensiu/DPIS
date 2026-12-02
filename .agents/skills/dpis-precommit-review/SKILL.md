@@ -5,44 +5,18 @@ description: This skill reviews DPIS changes before commit, merge, or pull reque
 
 # DPIS Pre-Commit Review
 
-Use this skill when a DPIS change is ready for commit, when the user asks for a
-review before merging, or when a pull request check needs local validation. It
-is a project workflow, not a replacement for `AGENTS.md`, `CONTEXT.md`, or the
-runtime/localization playbooks. Read those documents first when their scope
-applies.
+Use this skill for a DPIS change being prepared for commit, merge, or PR, or when the user requests a pre-commit review. It orchestrates scope, project rules, risk-matched validation, and Git hygiene; `dpis-test-semantics` owns detailed test design and failure diagnosis. Read `AGENTS.md`, `CONTEXT.md`, and applicable runtime/localization playbooks first. The default path is local review only; push, PR, and cloud Sonar actions require an explicit user request.
 
-## Commit-path decision
+## Validation path
 
-Run this decision once for each logical change, after the local review and
-required validation are complete and before pushing the commit. Do not ask the
-user again for every intermediate commit in the same change.
+Local review is the default and requires no commit-path choice. Complete the applicable review and report any cloud checks not run.
 
-Ask the user to choose one of these paths:
+Only when the user requests a PR or Sonar-only validation, use the corresponding path:
 
-- **Pull request**: push the current branch and create or update a PR. Let the
-  PR workflows provide the authoritative PR checks and Sonar PR analysis.
-- **Sonar-only validation**: push the current branch without opening a PR,
-  manually run the Sonar workflow for that branch, and inspect the uploaded
-  branch analysis through SonarQube MCP. Use this path for small changes when
-  a user wants Sonar feedback but does not need PR review or merge blocking.
+- **Pull request**: push the requested branch and create/update a PR only when asked. PR workflows provide authoritative PR checks and Sonar analysis.
+- **Sonar-only**: requires an explicit request to commit/push, then run `gh workflow run sonarqube.yml --ref <current-branch>` and inspect the completed branch analysis through SonarQube MCP.
 
-Cloud Sonar cannot analyze uncommitted local files. The Sonar-only path still
-requires a commit and push before analysis. It does not grant permission to
-merge or push `main`; those actions still require an explicit user request. If
-the user chooses neither path, finish the local review and report that cloud
-Sonar was not run.
-
-For the Sonar-only path, after the commit is pushed:
-
-```powershell
-gh workflow run sonarqube.yml --ref <current-branch>
-```
-
-Wait for the workflow to finish, then query SonarQube MCP using the branch name.
-Use `list_branches` and pass `branch`, not `pullRequest`, to the measures, issue,
-coverage, and quality-gate queries described below. Report New Code issues,
-new-code coverage, and actionable Bugs, Vulnerabilities, or Code Smells.
-
+Neither path grants permission to push `main`, merge, or perform another unrequested GitHub action. Cloud Sonar cannot analyze uncommitted local files; if no cloud path is requested, finish locally and report that cloud Sonar was not run.
 ## Review order
 
 1. Establish the change boundary.
@@ -197,53 +171,18 @@ new-code coverage, and actionable Bugs, Vulnerabilities, or Code Smells.
   Do not use a failed document marker replacement as evidence that the
   document is current.
 
-3. Validate behavior at the smallest useful level, then at CI level.
-   - Run targeted tests while iterating, then always run the full pre-commit
-     suite before a real commit:
-     `./gradlew :app:testAllDebugUnitTests`.
-   - For Sonar/coverage changes, also run:
-     `./gradlew :app:jacocoModernDebugUnitTestReport`.
-     That is only the local coverage XML CI uploads. After PR Check publishes
-     an analysis, read the Cloud result through SonarQube MCP.
-   - Build both debug flavors for shared, flavor, dependency, R8, or hook
-     changes:
-     `./gradlew :app:assembleModernDebug :app:assembleLegacyDebug`.
-   - For Compose changes, install the successful Modern debug APK on the active
-     device when available and validate the affected flow. Never use `monkey`;
-     use an explicit launcher component with `adb shell am start`.
-   - Run Android CLI supplemental checks sequentially: `android studio check`,
-     then `android studio analyze-file --project=<reported-name> <path>` for
-     touched Java/Kotlin files. Treat findings as optimization leads, not as a
-     replacement for Gradle, tests, lint, or runtime evidence. Record when the
-     bridge/project is unavailable.
+3. Validate at the smallest useful level, then apply gates matching the change and requested path.
+   - `dpis-test-semantics` owns test behavior rules, fixture isolation, focused-test execution, XML interpretation, and changed-vs-baseline failure classification. Do not duplicate that procedure here.
+   - Run narrow checks while iterating. Before an actual commit, `AGENTS.md` requires `:app:testAllDebugUnitTests`; run it after the final edit and report its result. A local review with no commit request does not require the full suite unless the change risk or user request does.
+   - For coverage/Sonar changes, also run `:app:jacocoModernDebugUnitTestReport`; it creates local XML and does not itself run cloud Sonar.
+   - Build both debug flavors for shared runtime, flavor, dependency, R8, or hook changes. For entry/manifest changes inspect generated metadata and final APK.
+   - For Compose changes, run relevant UI/source checks and build the Modern debug APK. Install and validate the affected flow on an active authorized device when available. Never use `monkey`; launch explicitly.
+   - Device/install/runtime checks are required for claims or changes that depend on them. Record unavailable checks as unverified without blocking an unrelated local static review.
+   - Android CLI supplemental checks are optional diagnostics, not project gates. Run only when relevant and available.
 
-3a. Count the final dual-flavor XML reports from disk.
-
-- Use the actual Gradle report directories, not an old handoff total or
-  console log. The expected directories are
-  `app/build/test-results/testModernDebugUnitTest` and
-  `app/build/test-results/testLegacyDebugUnitTest`; first locate them with:
-  `Get-ChildItem app/build/test-results -Recurse -Filter '*.xml'`.
-- Parse every XML file in each flavor directory and sum its root report
-  attributes `tests`, `failures`, and `skipped`. Do not sum nested suites
-  twice. A rerunnable PowerShell check is:
-
-```powershell
-foreach ($flavor in @('testModernDebugUnitTest','testLegacyDebugUnitTest')) {
-  $root = "app/build/test-results/$flavor"
-  if (-not (Test-Path $root)) { Write-Output "$flavor MISSING"; continue }
-  $tests = 0; $failed = 0; $skipped = 0; $files = 0
-  foreach ($file in Get-ChildItem $root -Recurse -Filter '*.xml') {
-    $xml = [xml](Get-Content -LiteralPath $file.FullName -Raw)
-    $node = $xml.DocumentElement
-    $tests += [int]($node.tests -as [int])
-    $failed += [int]($node.failures -as [int])
-    $skipped += [int]($node.skipped -as [int])
-    $files++
-  }
-  Write-Output "$flavor files=$files tests=$tests failed=$failed skipped=$skipped"
-}
-```
+3a. When a validation run executes both Modern and Legacy unit tests, count its final XML reports from disk.
+   - Use the actual flavor report directories and sum root `tests`, `failures`, and `skipped` attributes without double-counting nested suites.
+   - Report totals with the run that produced them; do not require APK hashes or XML parsing for changes that did not build/test those flavors.
 
 - If the report layout differs, inspect one XML root and adapt the parser;
   do not silently fall back to stale totals. Report Modern and Legacy on
@@ -251,84 +190,18 @@ foreach ($flavor in @('testModernDebugUnitTest','testLegacyDebugUnitTest')) {
 
 3b. Attribute build, APK, installation, and device evidence separately.
 
-- Report targeted tests, full tests, Modern/Legacy compilation or assemble,
-  APK existence, APK metadata, local APK hash, installation, package
-  version/path, and runtime behavior as separate results. A passing build
-  does not imply a passing device test.
-- After successful builds, hash both final APK files independently, for
-  example:
+- Separate targeted tests, full-suite status, Modern/Legacy builds, APK existence/hash, installation, and runtime behavior in the report. A successful build does not imply device validation.
+- Only run device/install checks when the change or requested claim depends on Android runtime/UI behavior. Otherwise mark device validation `not applicable`.
+- For a required device check, use only authorized `192.168.5.*` devices in `device` state; do not silently substitute another device. Use the project Gradle install task for the intended flavor. If unavailable, report device validation incomplete.
+- After installing, verify the final package with `dumpsys package` and `pm path`; record serial, flavor/order, version, package path, and device hash when available. A failed install is not a successful build/hash check.
+- A device script that exits nonzero, times out, or captures only a partial sample is not a successful runtime result; report what it observed and what remains unknown.
 
-```powershell
-foreach ($apk in @(
-  'app/build/outputs/apk/modern/debug/app-modern-debug.apk',
-  'app/build/outputs/apk/legacy/debug/app-legacy-debug.apk'
-)) {
-  if (Test-Path $apk) { Get-FileHash -Algorithm SHA256 $apk }
-  else { Write-Output "MISSING $apk" }
-}
-```
 
-     Record the exact path and SHA-256. Do not substitute an older APK or call
-     a failed install a successful hash check.
-
-- For the required authorized-device check, run after a successful build:
-  `adb devices` and filter only `192.168.5.*` serials whose state is
-  `device`; do not install on other serials. A PowerShell probe may use:
-  `$devices = @(adb devices | Select-String '^192\.168\.5\.\d+:\d+\s+device$')`.
-- If automatic filtering misses a known authorized device that is confirmed
-  online, use its explicit `192.168.5.*:5555` serial as a fallback and
-  install in this order:
-  `adb -s <serial> install -r app\build\outputs\apk\legacy\debug\app-legacy-debug.apk`
-  followed by
-  `adb -s <serial> install -r app\build\outputs\apk\modern\debug\app-modern-debug.apk`.
-  Do not silently substitute another device. If the device is unreachable,
-  report the connection failure and leave device validation incomplete.
-- Verify the final installed package independently, for example:
-  `adb -s <serial> shell dumpsys package io.github.kwensiu.dpis`,
-  `adb -s <serial> shell pm path io.github.kwensiu.dpis`, and, when the
-  device exposes it, `adb -s <serial> shell sha256sum <reported-apk-path>`.
-  Report the device serial, installed flavor/order, versionName, package
-  path, and installed SHA-256 when available. Keep a device-install failure
-  separate from a successful build and from unrelated `git diff --check` or
-  documentation EOF failures.
-- A device automation script that exits 1, times out, or records only a
-  partial sample is not a successful runtime fix. Report the exact script
-  result and boundary, including what was and was not observed; do not
-  convert one failed or incomplete run into a green device-validation claim.
-
-4. Read Sonar through MCP; audit boundaries instead of gaming metrics.
-   - Project key: `Kwensiu_DPIS`. MCP talks to the already-uploaded Cloud
-     analysis. It does not run the scanner.
-   - On a PR: `list_pull_requests`, then pass that Sonar PR key to
-     `get_project_quality_gate_status`, `get_component_measures`
-     (`new_coverage`, `new_violations`),
-     `search_sonar_issues_in_projects` (`inNewCodePeriod`), and
-     `search_files_by_coverage` / `get_file_coverage_details`. Never pass a
-     git branch name as `pullRequest`. Do not set both `branch` and
-     `pullRequest`.
-   - Off a PR: `list_branches` (`LONG` for main) and use `branch`.
-   - `sonar.exclusions` removes files from analysis;
-     `sonar.coverage.exclusions` removes only coverage accounting. Do not
-     confuse them.
-   - Keep portable stores, parsers, codecs, policy, and other deterministic
-     domain logic measurable. Exclude only framework-bound UI, lifecycle,
-     Xposed/hooked-process, root, or other code the active JVM harness cannot
-     execute.
-   - Decide coverage ownership before writing the file. Untestable
-     Activity/Compose/dialog/session hosts go in `**/presentation/**` (or
-     `ui/**` / `runtime/**` / `root/**` / flavor trees). Measurable policy stays
-     outside those trees and ships with a behavior test. Do not add a path to
-     `sonar.coverage.exclusions` after the quality gate fails. Do not add a
-     one-off file exclusion; move the file into an excluded directory or
-     extract the policy. `runtime/**` remains a review item: new pure policy
-     there should be lifted out, not used as a dump.
-   - Treat a broad glob such as `app/src/main/java/**/runtime/**` as a review
-     item. New pure policy code under an excluded directory should be audited
-     for extraction or a narrower rule; do not widen exclusions to make the
-     percentage pass.
-   - After a merged PR changes the baseline, wait for the main-branch analysis (`list_branches` /
-     quality gate on `main`) before opening a boundary-audit
-     PR. Keep that audit separate from feature or migration changes.
+4. Cloud Sonar review is conditional on a requested and completed cloud analysis.
+   - Project key: `Kwensiu_DPIS`. MCP reads an uploaded analysis; it does not run the scanner.
+   - On a PR, discover the Sonar PR key and use `pullRequest`. Off a PR, use the branch name with `branch`. Never set both or pass a branch name as `pullRequest`.
+   - Distinguish `sonar.exclusions` from `sonar.coverage.exclusions`. Keep deterministic domain logic measurable; do not add one-off exclusions after a gate failure. Decide coverage ownership before creating a file, following `AGENTS.md`.
+   - Inspect quality gate and new-code issues/measures when analysis is available. If cloud analysis was not requested or has not completed, state that; do not query stale results as current evidence.
 
 5. Finish Git safely.
     - Re-read the final diff after all fixes. For a logic-only change, compare
@@ -367,29 +240,15 @@ foreach ($apk in @(
   or extra blank lines at EOF) as whitespace failures. Remove only the actual
   offending whitespace, then rerun the check; do not hide the warning or call
   a nonzero result clean without explaining its cause.
-
 ## Completion report
 
-End with a concise, auditable record of:
+Summarize only the requested review path and applicable evidence:
 
-- files and behavior changed;
-- files intentionally excluded, including CI, README, docs, scripts, tools,
-  generated files, temporary probes, and other sessions' work;
-- the three noise categories from the handoff audit, with file evidence and
-  the retain/remove decision;
-- whether unfinished entry migration, proof cleanup, duplicate metadata, or an
-  API registrar/adapter blocker remains;
-- Modern and Legacy XML report directories and separate `tests`, `failed`, and
-  `skipped` totals from the final reports;
-- both APK paths, source/generated/APK YukiHook metadata and API declarations,
-  local SHA-256 values, installed package path/version, and installed hash when
-  available;
-- tests/builds/Android CLI/device checks run and their result, with build,
-  installation, and runtime evidence attributed separately;
-- SonarQube MCP quality-gate / new-code measures, plus any exclusion changes;
-- the selected commit path (PR, Sonar-only validation, or local-only review);
-- commit hash and push/PR/check status, if those actions were requested;
-- anything not run, any script/tool failure and its exact boundary, and why.
+- reviewed diff boundary, included/excluded files, and merge-blocking findings;
+- tests/builds actually run with exit codes; for a real commit, include the required full unit-suite result;
+- Modern/Legacy, metadata/APK, installation, device, or runtime evidence only when applicable, reported separately;
+- Sonar results only for a requested, completed cloud analysis; otherwise state it was not run;
+- requested commit/push/PR state and checks, if any;
+- anything not run, tool failure, and its exact boundary.
 
-Never claim that a stale log, a successful compile, a single device script exit,
-or an edited document alone proves the final migration or runtime behavior.
+Never present a stale log, successful compile, single device-script exit, or edited document as proof of migration/runtime behavior. An unavailable device is not a device pass.
