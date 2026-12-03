@@ -75,14 +75,7 @@ class RuntimeConfiguration(private val backend: HookBackend) {
         )
     }
 
-    fun hookedPolicy(store: DpisConfigStore): HookRuntimePolicy {
-        // App-process route ownership follows the actual system scope, not the stored request.
-        // AUTO must resolve to COMPAT when this package is not selected in system scope.
-        return HookRuntimePolicy.fromEffectiveSystemHookState(
-            store,
-            SystemScopeCoordinator.resolveSystemHookEffectiveEnabled(store),
-        )
-    }
+    fun hookedPolicy(store: DpisConfigStore): HookRuntimePolicy = HookRuntimePolicy.fromStore(store)
 
     fun runtimeCapabilities(): RuntimeCapabilities {
         val capabilities = apiCapabilities()

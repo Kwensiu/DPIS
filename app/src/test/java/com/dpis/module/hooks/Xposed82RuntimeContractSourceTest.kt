@@ -42,27 +42,16 @@ class Xposed82RuntimeContractSourceTest {
     @Test
     fun resourcesReadMetricsPreserveResourceAndStoreContextForSettledReuse() {
         val source = read("runtime/resources/ResourceReadHooks.kt")
+
         assertTrue(
-            source.contains(
-                """
-                            thisObject,
-                            result,
-                            config,
-                            activePackage,
-                            activeStore,
-                        """
-            )
+            Regex(
+                """ResourcesReadHooker\.applyMetricsOverride\s*\(\s*thisObject,\s*result,\s*config,\s*activePackage,\s*activeStore,\s*\)""",
+            ).containsMatchIn(source)
         )
         assertTrue(
-            source.contains(
-                """
-                            result,
-                            result.displayMetrics,
-                            config,
-                            activePackage,
-                            activeStore,
-                        """
-            )
+            Regex(
+                """ResourcesReadHooker\.applyMetricsOverride\s*\(\s*result,\s*result\.displayMetrics,\s*config,\s*activePackage,\s*activeStore,\s*\)""",
+            ).containsMatchIn(source)
         )
     }
 
