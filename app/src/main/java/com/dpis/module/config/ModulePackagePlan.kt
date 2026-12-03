@@ -1,11 +1,11 @@
 package com.dpis.module.config
 
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.runtime.application.AppProcessHookInstaller
 import com.dpis.module.runtime.font.DebugFontOverride
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
@@ -120,10 +120,10 @@ class ModulePackagePlan private constructor(
                 )
             }
             val policy = HookRuntimePolicy.fromSnapshot(snapshot)
-            val viewportEnabled = AppProcessHookInstaller.resolveViewportHookEnabled(
+            val viewportEnabled = HookExecutionPlanner.resolveViewportHookEnabled(
                 policy, viewport.isEnabled(), config.targetViewportMode,
             )
-            val fontPlan = AppProcessHookInstaller.resolveFontHookPlan(
+            val fontMode = HookExecutionPlanner.resolveFontMode(
                 policy, fontScaleActive, config.targetFontMode,
             )
             return create(
@@ -137,7 +137,7 @@ class ModulePackagePlan private constructor(
                 viewport.isEnabled(),
                 viewportEnabled,
                 fontScaleActive,
-                fontPlan.emulationEnabled || fontPlan.fieldRewriteEnabled,
+                fontMode == FontMode.EMULATION || fontMode == FontMode.FIELD_REWRITE,
                 typefaceActive,
                 typefaceActive,
                 flutterSettings,

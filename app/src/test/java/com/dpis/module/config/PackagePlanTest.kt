@@ -54,9 +54,33 @@ class PackagePlanTest {
     }
 
     @Test
+    fun explicitSystemViewportRequiresSystemHooksWhileAutoFallsBack() {
+        val packageName = "com.example.app"
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetViewportWidthDp(packageName, 411)
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
+        store.setSystemServerHooksEnabled(true)
+
+        assertTrue(ModulePackagePlan.resolve(store, packageName).viewportEnabled)
+
+        store.setSystemServerHooksEnabled(false)
+        val explicitSystemPlan = ModulePackagePlan.resolve(store, packageName)
+        assertTrue(explicitSystemPlan.viewportConfigured)
+        assertFalse(explicitSystemPlan.viewportEnabled)
+        assertFalse(explicitSystemPlan.shouldInstallHooks())
+        assertFalse(explicitSystemPlan.shouldInstallLegacyHooks())
+
+        store.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
+        val autoPlan = ModulePackagePlan.resolve(store, packageName)
+        assertTrue(autoPlan.viewportEnabled)
+        assertTrue(autoPlan.shouldInstallHooks())
+        assertTrue(autoPlan.shouldInstallLegacyHooks())
+    }
+
+    @Test
     fun compatViewportUsesAppProcessViewportHooks() {
         val store = DpisConfigStore(FakePrefs())
-        store.setSystemServerHooksEnabled(true)
+        store.setSystemServerHooksEnabled(false)
         store.setTargetViewportSpec("com.example.app", ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode("com.example.app", ViewportApplyMode.COMPAT)
 
@@ -182,13 +206,31 @@ class PackagePlanTest {
     }
 
     @Test
-    fun legacyLegacyInstallsFontSystemEmulationPackage() {
+    fun bothFlavorsInstallFontSystemEmulationWhenSystemHooksAreEnabled() {
         val store = DpisConfigStore(FakePrefs())
+        store.setSystemServerHooksEnabled(true)
         store.setTargetFontScalePercent("com.example.app", 120)
         store.setTargetFontApplyMode("com.example.app", FontApplyMode.SYSTEM_EMULATION)
 
         val plan = ModulePackagePlan.resolve(store, "com.example.app")
 
+        assertTrue(plan.shouldInstallHooks())
+        assertTrue(plan.shouldInstallLegacyHooks())
+    }
+
+    @Test
+    fun systemHooksOffDisablesFontEmulationButKeepsLegacyEligibility() {
+        val packageName = "com.example.app"
+        val store = DpisConfigStore(FakePrefs())
+        store.setTargetFontScalePercent(packageName, 120)
+        store.setTargetFontApplyMode(packageName, FontApplyMode.SYSTEM_EMULATION)
+        store.setSystemServerHooksEnabled(false)
+
+        val plan = ModulePackagePlan.resolve(store, packageName)
+
+        assertTrue(plan.fontScaleActive)
+        assertFalse(plan.fontEnabled)
+        assertFalse(plan.shouldInstallHooks())
         assertTrue(plan.shouldInstallLegacyHooks())
     }
 

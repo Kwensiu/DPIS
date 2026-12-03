@@ -5,8 +5,6 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
-import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
@@ -36,10 +34,6 @@ object AppProcessHookInstaller {
         "debug.dpis.font.disable_textview_absolute_rewrite_package"
     private const val PROP_DISABLE_ACTIVITY_THREAD_PACKAGE =
         "debug.dpis.font.disable_activity_thread_package"
-    class FontHookPlan(
-        @JvmField val emulationEnabled: Boolean,
-        @JvmField val fieldRewriteEnabled: Boolean,
-    )
 
     @JvmStatic
     @Throws(Throwable::class)
@@ -168,77 +162,12 @@ object AppProcessHookInstaller {
     }
 
     @JvmStatic
-    fun resolveViewportHookEnabled(
-        policy: HookRuntimePolicy?,
-        viewportConfigured: Boolean,
-        viewportMode: String?,
-    ): Boolean {
-        return HookExecutionPlanner.resolveViewportHookEnabled(
-            policy,
-            viewportConfigured,
-            viewportMode,
-        )
-    }
-
-    @JvmStatic
-    fun resolveFontDomainPlan(fontHookPlan: FontHookPlan?): FontHookArbitration.FontDomainPlan {
-        return resolveFontDomainPlan(fontHookPlan, false)
-    }
-
-    @JvmStatic
-    fun resolveFontDomainPlan(
-        fontHookPlan: FontHookPlan?,
-        hyperOsNativeFlutterEnabled: Boolean,
-    ): FontHookArbitration.FontDomainPlan {
-        return resolveFontDomainPlan(fontHookPlan, false, hyperOsNativeFlutterEnabled)
-    }
-
-    @JvmStatic
-    fun resolveFontDomainPlan(
-        fontHookPlan: FontHookPlan?,
-        flutterSettingsEnabled: Boolean,
-        hyperOsNativeFlutterEnabled: Boolean,
-    ): FontHookArbitration.FontDomainPlan {
-        return FontHookArbitration.resolveDomainPlan(
-            fontHookPlan != null &&
-                    (fontHookPlan.emulationEnabled || fontHookPlan.fieldRewriteEnabled),
-            fontHookPlan != null && fontHookPlan.fieldRewriteEnabled,
-            flutterSettingsEnabled,
-            hyperOsNativeFlutterEnabled,
-        )
-    }
-
-    @JvmStatic
-    fun resolveResourcesHooksEnabled(
-        viewportEnabled: Boolean,
-        fontHookPlan: FontHookPlan?,
-        domainPlan: FontHookArbitration.FontDomainPlan?,
-    ): Boolean {
-        return viewportEnabled ||
-                (fontHookPlan != null && fontHookPlan.emulationEnabled) ||
-                (domainPlan != null && domainPlan.resourcesFontEnabled)
-    }
-
-    @JvmStatic
     fun isDebugPropertyPackageMatchForTest(
         propertyName: String?,
         packageName: String?,
         propertyValue: String?,
     ): Boolean {
         return DebugPackageOverride.matchesForTest(propertyName, packageName, propertyValue)
-    }
-
-    @JvmStatic
-    fun resolveFontHookPlan(
-        policy: HookRuntimePolicy?,
-        fontScaleActive: Boolean,
-        fontMode: String?,
-    ): FontHookPlan {
-        val resolved = HookExecutionPlanner.resolveFontMode(policy, fontScaleActive, fontMode)
-        return FontHookPlan(
-            resolved == FontMode.EMULATION,
-            resolved == FontMode.FIELD_REWRITE,
-        )
     }
 
     @JvmStatic

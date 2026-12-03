@@ -19,9 +19,16 @@ import org.junit.Test
 
 class HookExecutionPlannerTest {
     @Test
-    fun fontOffDisablesFontRoutes() {
-        val plan =
-            build(false, true, false, fontEnabled = false, fontMode = FontApplyMode.FIELD_REWRITE)
+    fun inactiveFontScaleDisablesFontRoutesEvenWithSupplementsRequested() {
+        val plan = build(
+            false,
+            true,
+            false,
+            fontEnabled = false,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+            flutterSettingsEnabled = true,
+            hyperOsFlutterEnabled = true,
+        )
         assertEquals(FontMode.OFF, plan.fontMode)
         assertFalse(plan.resourcesHooksEnabled)
         assertFalse(plan.activityThreadFontEnabled)
@@ -73,6 +80,57 @@ class HookExecutionPlannerTest {
             plan.hookDomains,
         )
         assertEquals("field-rewrite-domain-plan", plan.fontDomainPlan.reason)
+    }
+
+    @Test
+    fun fontSupplementsAreIndependentlyEnabled() {
+        val flutterSettings = build(
+            false,
+            true,
+            false,
+            fontEnabled = true,
+            fontMode = FontApplyMode.SYSTEM_EMULATION,
+            flutterSettingsEnabled = true,
+        )
+        val hyperOs = build(
+            false,
+            true,
+            false,
+            fontEnabled = true,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+            hyperOsFlutterEnabled = true,
+        )
+
+        assertTrue(flutterSettings.flutterSettingsEnabled)
+        assertFalse(flutterSettings.hyperOsNativeFlutterEnabled)
+        assertFalse(hyperOs.flutterSettingsEnabled)
+        assertTrue(hyperOs.hyperOsNativeFlutterEnabled)
+        assertFalse(hyperOs.resourcesHooksEnabled)
+    }
+
+    @Test
+    fun safeModeKeepsFieldRewriteRegardlessOfSystemHookAvailability() {
+        val withSystemHooks = policy(safeMode = true, systemHooksEnabled = true)
+        val withoutSystemHooks = policy(safeMode = true, systemHooksEnabled = false)
+
+        assertEquals(
+            FontMode.FIELD_REWRITE,
+            HookExecutionPlanner.resolveFontMode(withSystemHooks, true, FontApplyMode.FIELD_REWRITE),
+        )
+        assertEquals(
+            FontMode.FIELD_REWRITE,
+            HookExecutionPlanner.resolveFontMode(withoutSystemHooks, true, FontApplyMode.FIELD_REWRITE),
+        )
+    }
+
+    @Test
+    fun safeModeKeepsEmulationWhenSystemHooksAreEnabled() {
+        val withSystemHooks = policy(safeMode = true, systemHooksEnabled = true)
+
+        assertEquals(
+            FontMode.EMULATION,
+            HookExecutionPlanner.resolveFontMode(withSystemHooks, true, FontApplyMode.SYSTEM_EMULATION),
+        )
     }
 
     @Test
