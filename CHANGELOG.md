@@ -1,5 +1,81 @@
 # Changelog
 
+## [2.4.0](https://github.com/Kwensiu/DPIS/compare/v2.3.3...v2.4.0) (2026-12-02)
+
+
+### Features
+
+* add onboarding visual assets ([72f22de](https://github.com/Kwensiu/DPIS/commit/72f22de4b2399126422e50e8dd5213070502a755))
+* add PowerShell diagnostic pack analyzer ([c47d612](https://github.com/Kwensiu/DPIS/commit/c47d612d18b92afa0767dbe2d0a0e3e17710e5ea))
+* **diagnostics:** add standalone runtime probe app ([8df5161](https://github.com/Kwensiu/DPIS/commit/8df51618bc78932dfd6959060a9acc33705ac880))
+* **diagnostics:** rebuild the feedback diagnostic capture pipeline ([806559f](https://github.com/Kwensiu/DPIS/commit/806559f22cc0e428b30dfe71972d23d6cd10afe6))
+* **diagnostics:** trace every densityDpi write so a capture can attribute it ([520b9f0](https://github.com/Kwensiu/DPIS/commit/520b9f065893c434a227fdb8cada48864e0250c7))
+* extend diagnostic pack analysis ([1d553da](https://github.com/Kwensiu/DPIS/commit/1d553da818fed17556632e764b2ce20e91a57334))
+* isolate runtime configuration by Android user ([c47ff2f](https://github.com/Kwensiu/DPIS/commit/c47ff2ff64443847e1e6f1c287d138fa6aabc06f))
+* replace startup disclaimer with onboarding flow ([27afc97](https://github.com/Kwensiu/DPIS/commit/27afc97f9c5e7b2a1aeb475a53909f3cd2e00bcd))
+* streamline backup recovery and settings workflows ([30a6604](https://github.com/Kwensiu/DPIS/commit/30a66041814dc462d9e3474ff56d4873ed46a91a))
+
+
+### Bug Fixes
+
+* anchor editor sheets to primary actions ([8696a77](https://github.com/Kwensiu/DPIS/commit/8696a77c57aec745bd9425aac770ff9a307c6e46))
+* bind configuration reuse to viewport route identity ([43f7fec](https://github.com/Kwensiu/DPIS/commit/43f7fec85c32fd4df9babeb54a4b5ab538d2467f))
+* bind viewport records to route generations ([1a95fd0](https://github.com/Kwensiu/DPIS/commit/1a95fd0ee3a960ce6a270e48411933f24c5ca2dc))
+* capture QQ diagnostics from a cold launch ([1069a00](https://github.com/Kwensiu/DPIS/commit/1069a00d5981073761992429523cadbc4e14856d))
+* close frozen viewport fallback paths ([e3b24ce](https://github.com/Kwensiu/DPIS/commit/e3b24ceea776e900603a6c4a5a11a8fa328eae71))
+* correlate system server evidence to capture ([a92df56](https://github.com/Kwensiu/DPIS/commit/a92df565bec2d175ca716690dd773bb49bca323d))
+* **diagnostics:** flush only after every enqueued line is accounted for ([6371ab3](https://github.com/Kwensiu/DPIS/commit/6371ab395b3e470525378c02e9102d1626ed04df))
+* **diagnostics:** request the sched atrace category so DPIS slices are captured ([200ebee](https://github.com/Kwensiu/DPIS/commit/200ebeee8e3a85d0d8ffd84664a680db094d6f51))
+* **diagnostics:** scope density trace to capture sessions ([a3b2cdc](https://github.com/Kwensiu/DPIS/commit/a3b2cdce1391bc76d5c13acfe94151aba6e9ec65))
+* fail closed on conflicting viewport candidates ([a62a949](https://github.com/Kwensiu/DPIS/commit/a62a949726e3acd2624be15fc841dc6edec319a1))
+* freeze viewport resolver route ownership ([57dd0b2](https://github.com/Kwensiu/DPIS/commit/57dd0b2c0ddf2e5a129584cb0cd35e77ef94e5bf))
+* gate settled metrics by display scope ([6fed9f5](https://github.com/Kwensiu/DPIS/commit/6fed9f5dfe43be60675df852b9eea5d298a7b3c4))
+* harden LSPosed log collection ([22ef060](https://github.com/Kwensiu/DPIS/commit/22ef060863140cf5f5a565db8ff35ac26fb4dcbc))
+* honor frozen viewport ownership in marker reads ([0fc5391](https://github.com/Kwensiu/DPIS/commit/0fc5391b1afeab8464ea589aaa18ccf3c26d4025))
+* isolate font runtime transport by Android user ([4463c4a](https://github.com/Kwensiu/DPIS/commit/4463c4a30b2c91cb1a9e6dced20bbdc38d595428))
+* make system viewport config scope explicit ([5b76a93](https://github.com/Kwensiu/DPIS/commit/5b76a931b78936f4ba395025a14ee8752e699574))
+* normalize hook reset dirty state ([eb1c19d](https://github.com/Kwensiu/DPIS/commit/eb1c19df7a389b2a80ca02f5c347e639173b9917))
+* prevent retrying proceeded system hooks ([009c960](https://github.com/Kwensiu/DPIS/commit/009c960bfd8715b7ff800275abc9448517b05b1b))
+* project the viewport where the application reads it ([241ccb0](https://github.com/Kwensiu/DPIS/commit/241ccb09285b9b8fa875d698b82f24871ffed2bf))
+* recover system server package uid evidence ([b11e1a2](https://github.com/Kwensiu/DPIS/commit/b11e1a256231f693e11b414c2e4cc9477fb06166))
+* reduce viewport audit lock contention ([49dd4c0](https://github.com/Kwensiu/DPIS/commit/49dd4c02e78be45fb3410ac4229f4020650cdad0))
+* refresh persisted app config before editing ([9de5708](https://github.com/Kwensiu/DPIS/commit/9de570862a8549a113bf9ac1028ab5337cabdee5))
+* remove system viewport resources read hook ([b05d2af](https://github.com/Kwensiu/DPIS/commit/b05d2af865897bd426aa3c6c55ed8cca3bd56503))
+* report effective diagnostic route state ([a451599](https://github.com/Kwensiu/DPIS/commit/a451599e87708011886199659e50dd12cddde33e))
+* reset transport diagnostic cap per session ([39114ae](https://github.com/Kwensiu/DPIS/commit/39114ae67794be433885170f75031e73d465e583))
+* resolve Android lint failures ([0aab7f9](https://github.com/Kwensiu/DPIS/commit/0aab7f906aea7a5c477f4b1aaee21ebfa95d5081))
+* restore the app-process viewport and font runtime routes ([797320d](https://github.com/Kwensiu/DPIS/commit/797320d808c9415ee65e85707aa0887071eff8ee))
+* satisfy onboarding lint and smoke checks ([591dd64](https://github.com/Kwensiu/DPIS/commit/591dd64c00244a027e7f5b0a0d7b5bac7562f174))
+* stabilize app-process viewport projection ([9afc982](https://github.com/Kwensiu/DPIS/commit/9afc9821bb8b910711640e85055469675a79a068))
+* stabilize viewport ownership and projection inputs ([b7dbdeb](https://github.com/Kwensiu/DPIS/commit/b7dbdeb044a68e902d1924448b643488c70b1a04))
+* **system:** bound viewport frame and marker reuse ([20c251d](https://github.com/Kwensiu/DPIS/commit/20c251d3a219402c71d92ad7c65e3036b975945e))
+* unify compat viewport writer ownership ([c5d5d2d](https://github.com/Kwensiu/DPIS/commit/c5d5d2dee1d223768c593cae487c716051b1c642))
+* unify root access refresh and runtime recovery ([21c09ae](https://github.com/Kwensiu/DPIS/commit/21c09ae6a3de6bb55384eb2d3bb6731581f52b78))
+* Use the exact Android 37.0 SDK platform package name ([adb741f](https://github.com/Kwensiu/DPIS/commit/adb741fa14f834dc58464f097240867e07d2683f))
+* **viewport:** make app process projection idempotent ([d124db3](https://github.com/Kwensiu/DPIS/commit/d124db3e7864ac8bf7c9d9c2cc857782e90bdd5e))
+
+
+### Performance
+
+* install the resources read hook only when a gate can pass ([bcfef7f](https://github.com/Kwensiu/DPIS/commit/bcfef7fa80424282f5368cbe4c43ea76486e02d5))
+* sample initial display metrics calls ([b8f72cd](https://github.com/Kwensiu/DPIS/commit/b8f72cd6fe97bd443b7cd66af93f63bd379997a8))
+* trace display metrics on any thread ([10484d8](https://github.com/Kwensiu/DPIS/commit/10484d8fc5c8184821db1f9f6bb1d126878aba75))
+* trace display metrics route ([0f78ecb](https://github.com/Kwensiu/DPIS/commit/0f78ecbde7dbe4a8e7989037149cebf6634372ca))
+* trace resources metrics projection ([085804a](https://github.com/Kwensiu/DPIS/commit/085804adf538007320f783316edef2100e2fa6bd))
+* **viewport:** reuse published process route decision ([03c9f9b](https://github.com/Kwensiu/DPIS/commit/03c9f9b52e544a8a2ad14b7112e928de0e098730))
+
+
+### Refactoring
+
+* clarify resource projection ownership ([496b1f5](https://github.com/Kwensiu/DPIS/commit/496b1f58f26251ccbd8c76d8ee66e29be659d52a))
+* consolidate viewport resource ownership ([7659138](https://github.com/Kwensiu/DPIS/commit/76591388aabfdafc3735491ab5c6169105fcf5b7))
+* finish runtime state package migration ([8a9f930](https://github.com/Kwensiu/DPIS/commit/8a9f93041597e6f56e5ee88d4ccb00dbb8470386))
+* make viewport ownership and diagnostics route-aware ([dbc434b](https://github.com/Kwensiu/DPIS/commit/dbc434bba1a3b9b782cda5e6fa06284812b0119e))
+* name the viewport ownership predicates for what they answer ([91e7357](https://github.com/Kwensiu/DPIS/commit/91e73572a9badd6d43c665f4ad9906f1598de999))
+* split viewport ownership into runtime layers ([dbcc023](https://github.com/Kwensiu/DPIS/commit/dbcc02345be4e128da06d10cde06d1a128a2d2a9))
+* strip legacy prefixes from runtime classes and hooks ([eb96658](https://github.com/Kwensiu/DPIS/commit/eb966582abee6a6eb55997620180970bc189ec80))
+* transition flavors to YukiHook entries and consolidate resource projection boundaries ([af6f827](https://github.com/Kwensiu/DPIS/commit/af6f827eae49e14f56dc5ba9c0a245c8315316cd))
+
 ## [2.3.3](https://github.com/Kwensiu/DPIS/compare/v2.3.2...v2.3.3) (2026-10-17)
 
 
