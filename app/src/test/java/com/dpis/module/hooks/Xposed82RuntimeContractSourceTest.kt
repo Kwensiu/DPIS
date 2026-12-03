@@ -111,6 +111,17 @@ class Xposed82RuntimeContractSourceTest {
         )
     }
 
+    @Test
+    fun appProcessPlannerUsesTheLegacyStoreOwnerUser() {
+        val source = read("entry/Xposed82Runtime.kt")
+
+        assertTrue(
+            source.contains(
+                "ownerUserId = store.packageConfigOwnerUserId(),",
+            )
+        )
+    }
+
     private fun read(path: String): String =
         SourceSmokeTestPaths.read("src/legacy/java/com/dpis/module/$path")
 }

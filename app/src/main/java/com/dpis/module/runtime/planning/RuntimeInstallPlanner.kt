@@ -21,16 +21,12 @@ object RuntimeInstallPlanner {
     fun appProcessPlan(
         snapshot: ConfigSnapshot,
         requestedPackageName: String?,
-        ownerUserId: Int? = null,
+        ownerUserId: Int,
         processName: String? = null,
     ): AppProcessInstallPlan {
         var plan = ModulePackagePlan.resolve(snapshot, requestedPackageName)
         val planBeforeSecondarySuppression = plan
-        if (ownerUserId == null) {
-            if (!snapshot.isConfigured(plan.packageName)) {
-                return AppProcessInstallPlan(plan, SkipReason.UNCONFIGURED)
-            }
-        } else if (!snapshot.isConfigured(plan.packageName, ownerUserId)) {
+        if (!snapshot.isConfigured(plan.packageName, ownerUserId)) {
             return AppProcessInstallPlan(plan, SkipReason.UNCONFIGURED)
         }
         if (!plan.targetDpisEnabled) {

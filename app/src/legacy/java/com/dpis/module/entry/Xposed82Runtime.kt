@@ -74,7 +74,7 @@ internal class Xposed82Runtime {
             snapshot = snapshot,
             requestedPackageName = packageName,
             processName = param.processName,
-            ownerUserId = null,
+            ownerUserId = store.packageConfigOwnerUserId(),
         )
         var plan = installPlan.packagePlanBeforeSecondarySuppression
         if (installPlan.skipReason == RuntimeInstallPlanner.SkipReason.UNCONFIGURED) {

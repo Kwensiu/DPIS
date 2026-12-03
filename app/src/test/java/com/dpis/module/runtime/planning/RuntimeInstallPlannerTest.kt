@@ -13,32 +13,39 @@ import org.junit.Test
 
 class RuntimeInstallPlannerTest {
     @Test
-    fun rejectsUnconfiguredPackagesAndModernOwnerUserMismatch() {
+    fun appliesConfiguredPackageOnlyForItsOwnerUser() {
         val unconfigured = RuntimeInstallPlanner.appProcessPlan(
             ConfigSnapshotLoader.fromStore(DpisConfigStore(FakePrefs())),
             "com.example.app",
             0,
             "com.example.app",
         )
-        val userTenStore = DpisConfigStore(FakePrefs(), 10).apply {
+        val ownerStore = DpisConfigStore(FakePrefs(), 10).apply {
             setTargetFontScalePercent("com.example.app", 120)
         }
-        val packageOnly = RuntimeInstallPlanner.appProcessPlan(
-            ConfigSnapshotLoader.fromStore(userTenStore),
+        val snapshot = ConfigSnapshotLoader.fromStore(ownerStore)
+        val plan = RuntimeInstallPlanner.appProcessPlan(
+            snapshot,
             "com.example.app",
-            processName = "com.example.app",
+            ownerStore.packageConfigOwnerUserId(),
+            "com.example.app:worker",
         )
-        val wrongUser = RuntimeInstallPlanner.appProcessPlan(
-            ConfigSnapshotLoader.fromStore(userTenStore),
+        val wrongOwner = RuntimeInstallPlanner.appProcessPlan(
+            snapshot,
             "com.example.app",
             0,
-            "com.example.app",
+            "com.example.app:worker",
         )
 
         assertEquals(RuntimeInstallPlanner.SkipReason.UNCONFIGURED, unconfigured.skipReason)
-        assertEquals(null, packageOnly.skipReason)
-        assertEquals(RuntimeInstallPlanner.SkipReason.UNCONFIGURED, wrongUser.skipReason)
+        assertEquals(null, plan.skipReason)
+        assertEquals("com.example.app", plan.packagePlan.packageName)
+        assertEquals(120, plan.packagePlan.targetFontScalePercent)
+        assertTrue(plan.packagePlan.shouldInstallHooks())
+        assertFalse(plan.secondaryViewportSuppressed)
+        assertEquals(RuntimeInstallPlanner.SkipReason.UNCONFIGURED, wrongOwner.skipReason)
     }
+
     @Test
     fun plannerLeavesFinalRouteEligibilityToModernAdapter() {
         val store = DpisConfigStore(FakePrefs()).apply {
