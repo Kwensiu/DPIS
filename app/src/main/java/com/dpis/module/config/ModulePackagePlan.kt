@@ -82,9 +82,6 @@ class ModulePackagePlan private constructor(
         if (targetViewportSpec.isAbsoluteDp()) targetViewportSpec.absoluteWidthDp() else null
 
     companion object {
-        @JvmStatic
-        fun resolve(store: ConfigSnapshotStore?, packageName: String?): ModulePackagePlan =
-            resolve(ConfigSnapshotLoader.fromStore(store), packageName)
 
         @JvmStatic
         fun resolve(snapshot: ConfigSnapshot?, packageName: String?): ModulePackagePlan {

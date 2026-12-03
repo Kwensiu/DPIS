@@ -20,7 +20,7 @@ class PackagePlanTest {
     fun skipsPackagesWithoutConfiguration() {
         val store = DpisConfigStore(FakePrefs())
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertFalse(plan.shouldInstallHooks())
     }
@@ -31,7 +31,7 @@ class PackagePlanTest {
         store.setTargetViewportWidthDp("com.example.app", 411)
         store.setTargetViewportApplyMode("com.example.app", ViewportApplyMode.COMPAT)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.shouldInstallHooks())
         assertTrue(plan.viewportConfigured)
@@ -46,7 +46,7 @@ class PackagePlanTest {
         store.setTargetViewportSpec("com.example.app", ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode("com.example.app", ViewportApplyMode.AUTO)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.viewportConfigured)
         assertTrue(plan.viewportEnabled)
@@ -61,17 +61,17 @@ class PackagePlanTest {
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
         store.setSystemServerHooksEnabled(true)
 
-        assertTrue(ModulePackagePlan.resolve(store, packageName).viewportEnabled)
+        assertTrue(ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName).viewportEnabled)
 
         store.setSystemServerHooksEnabled(false)
-        val explicitSystemPlan = ModulePackagePlan.resolve(store, packageName)
+        val explicitSystemPlan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName)
         assertTrue(explicitSystemPlan.viewportConfigured)
         assertFalse(explicitSystemPlan.viewportEnabled)
         assertFalse(explicitSystemPlan.shouldInstallHooks())
         assertFalse(explicitSystemPlan.shouldInstallLegacyHooks())
 
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.AUTO)
-        val autoPlan = ModulePackagePlan.resolve(store, packageName)
+        val autoPlan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName)
         assertTrue(autoPlan.viewportEnabled)
         assertTrue(autoPlan.shouldInstallHooks())
         assertTrue(autoPlan.shouldInstallLegacyHooks())
@@ -84,7 +84,7 @@ class PackagePlanTest {
         store.setTargetViewportSpec("com.example.app", ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode("com.example.app", ViewportApplyMode.COMPAT)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.viewportConfigured)
         assertTrue(plan.viewportEnabled)
@@ -97,7 +97,7 @@ class PackagePlanTest {
         store.setTargetViewportSpec("com.example.app", ViewportTargetSpec.relativeScale(150000))
         store.setTargetViewportApplyMode("com.example.app", ViewportApplyMode.COMPAT)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app").withoutViewportRoute()
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app").withoutViewportRoute()
 
         assertFalse(plan.viewportConfigured)
         assertFalse(plan.viewportEnabled)
@@ -113,7 +113,7 @@ class PackagePlanTest {
         store.setTargetFontScalePercent("com.example.app", 120)
         store.setTargetFontApplyMode("com.example.app", FontApplyMode.FIELD_REWRITE)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app").withoutViewportRoute()
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app").withoutViewportRoute()
 
         assertFalse(plan.viewportConfigured)
         assertFalse(plan.viewportEnabled)
@@ -128,7 +128,7 @@ class PackagePlanTest {
         store.setTargetFontScalePercent("com.example.app", 120)
         store.setTargetFontApplyMode("com.example.app", FontApplyMode.FIELD_REWRITE)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.shouldInstallHooks())
         assertFalse(plan.viewportConfigured)
@@ -144,7 +144,7 @@ class PackagePlanTest {
         store.setFlutterFontHookEnabled(true)
         store.setHyperOsFlutterFontHookEnabled(true)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.fontEnabled)
         assertFalse(plan.hyperOsNativeFlutterFontEnabled)
@@ -158,7 +158,7 @@ class PackagePlanTest {
         store.setFlutterFontHookEnabled(true)
         store.setFlutterSettingsFontHookEnabled(true)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.fontEnabled)
         assertFalse(plan.flutterSettingsFontEnabled)
@@ -173,7 +173,7 @@ class PackagePlanTest {
         store.setFlutterFontHookEnabled(false)
         store.setFlutterSettingsFontHookEnabled(true)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.fontEnabled)
         assertFalse(plan.flutterSettingsFontEnabled)
@@ -187,7 +187,7 @@ class PackagePlanTest {
         store.setFlutterFontHookEnabled(false)
         store.setHyperOsFlutterFontHookEnabled(true)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.fontEnabled)
         assertFalse(plan.hyperOsNativeFlutterFontEnabled)
@@ -199,7 +199,7 @@ class PackagePlanTest {
         store.setTargetFontScalePercent("com.example.app", 120)
         store.setTargetFontApplyMode("com.example.app", FontApplyMode.FIELD_REWRITE)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.shouldInstallHooks())
         assertTrue(plan.shouldInstallLegacyHooks())
@@ -212,7 +212,7 @@ class PackagePlanTest {
         store.setTargetFontScalePercent("com.example.app", 120)
         store.setTargetFontApplyMode("com.example.app", FontApplyMode.SYSTEM_EMULATION)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.shouldInstallHooks())
         assertTrue(plan.shouldInstallLegacyHooks())
@@ -226,7 +226,7 @@ class PackagePlanTest {
         store.setTargetFontApplyMode(packageName, FontApplyMode.SYSTEM_EMULATION)
         store.setSystemServerHooksEnabled(false)
 
-        val plan = ModulePackagePlan.resolve(store, packageName)
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName)
 
         assertTrue(plan.fontScaleActive)
         assertFalse(plan.fontEnabled)
@@ -239,7 +239,7 @@ class PackagePlanTest {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetTypefaceId("com.example.app", "font_abcd1234")
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.shouldInstallHooks())
         assertFalse(plan.viewportConfigured)
@@ -254,7 +254,7 @@ class PackagePlanTest {
         val store = DpisConfigStore(FakePrefs())
         store.setTargetTypefaceId("com.example.app", "font_abcd1234")
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertTrue(plan.shouldInstallHooks())
         assertTrue(plan.shouldInstallLegacyHooks())
@@ -266,7 +266,7 @@ class PackagePlanTest {
         store.setTargetTypefaceId("com.example.app", "font_abcd1234")
         store.setTargetDpisEnabled("com.example.app", false)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertFalse(plan.shouldInstallHooks())
         assertTrue(plan.typefaceActive)
@@ -279,7 +279,7 @@ class PackagePlanTest {
         store.setTargetViewportWidthDp("com.example.app", 411)
         store.setTargetDpisEnabled("com.example.app", false)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertFalse(plan.shouldInstallHooks())
     }
@@ -293,7 +293,7 @@ class PackagePlanTest {
         store.setFlutterSettingsFontHookEnabled(true)
         store.setTargetDpisEnabled("com.example.app", false)
 
-        val plan = ModulePackagePlan.resolve(store, "com.example.app")
+        val plan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
 
         assertFalse(plan.targetDpisEnabled)
         assertTrue(plan.fontScaleActive)
@@ -314,7 +314,7 @@ class PackagePlanTest {
             ),
         )
 
-        val packagePlan = ModulePackagePlan.resolve(store, "com.example.app")
+        val packagePlan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
         val executionPlan = packagePlan.buildExecutionPlan(
             HookRuntimePolicy.fromStore(store),
             DebugFontOverride.none(),
@@ -333,7 +333,7 @@ class PackagePlanTest {
         store.setTargetFontScalePercent("com.example.app", 120)
         store.setTargetFontApplyMode("com.example.app", FontApplyMode.FIELD_REWRITE)
 
-        val packagePlan = ModulePackagePlan.resolve(store, "com.example.app")
+        val packagePlan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), "com.example.app")
         val executionPlan = packagePlan.buildExecutionPlan(
             HookRuntimePolicy.fromStore(store),
             DebugFontOverride.of(false, false, true),
