@@ -124,7 +124,7 @@ class RuntimeHookInstallation(
         source: String,
         classLoader: ClassLoader? = null,
     ): RuntimeInstallOutcome {
-        val plan = RuntimeInstallPlanner.appPlan(
+        val plan = RuntimeInstallPlanner.appProcessPlan(
             snapshot,
             requestedPackageName,
             store.packageConfigOwnerUserId(),
@@ -144,10 +144,13 @@ class RuntimeHookInstallation(
             RuntimeInstallPlanner.SkipReason.NO_SAFE_SECONDARY_ROUTE ->
                 DpisLog.i("target app disabled after secondary process viewport suppression: process=$currentProcessName, package=$packageName")
 
-            RuntimeInstallPlanner.SkipReason.NO_ROUTE -> DpisLog.i("target app disabled: package=$packageName")
             null -> Unit
         }
         if (plan.skipReason != null) return RuntimeInstallOutcome.SKIPPED
+        if (!packagePlan.shouldInstallHooks()) {
+            DpisLog.i("target app disabled: package=$packageName")
+            return RuntimeInstallOutcome.SKIPPED
+        }
         DpisLog.i(
             "target app matched: package=$packageName, source=$source, " +
                     "targetViewportSpec=${packagePlan.targetViewportSpec}, " +

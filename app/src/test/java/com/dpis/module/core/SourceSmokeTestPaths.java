@@ -12,7 +12,9 @@ public final class SourceSmokeTestPaths {
     }
 
     public static String read(String relativePath) throws IOException {
-        return new String(Files.readAllBytes(resolve(relativePath)), StandardCharsets.UTF_8);
+        return new String(Files.readAllBytes(resolve(relativePath)), StandardCharsets.UTF_8)
+                .replace("\r\n", "\n")
+                .replace('\r', '\n');
     }
 
     public static InputStream open(String relativePath) throws IOException {

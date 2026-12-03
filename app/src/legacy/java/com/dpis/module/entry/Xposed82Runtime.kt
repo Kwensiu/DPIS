@@ -1,9 +1,9 @@
 package com.dpis.module.entry
 
+import com.dpis.module.runtime.planning.RuntimeInstallPlanner
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.fonts.FontApplyMode
@@ -70,25 +70,28 @@ internal class Xposed82Runtime {
             return
         }
         val snapshot: ConfigSnapshot = ConfigSnapshotLoader.fromStore(store)
-        var plan: ModulePackagePlan = ModulePackagePlan.resolve(snapshot, packageName)
-        if (!plan.shouldInstallLegacyHooks()) {
+        val installPlan = RuntimeInstallPlanner.appProcessPlan(
+            snapshot = snapshot,
+            requestedPackageName = packageName,
+            processName = param.processName,
+            ownerUserId = null,
+        )
+        var plan = installPlan.packagePlanBeforeSecondarySuppression
+        if (installPlan.skipReason == RuntimeInstallPlanner.SkipReason.UNCONFIGURED) {
             debug(
                 ("legacy package skipped: package=" + packageName
                         + ", configuredPackages=" + snapshot.getConfiguredPackages())
             )
             return
         }
-        if (shouldSuppressSecondaryProcessViewport(
-                param.processName,
-                plan
-            )
-        ) {
+        if (!plan.shouldInstallLegacyHooks()) return
+        plan = installPlan.packagePlan
+        if (installPlan.secondaryViewportSuppressed) {
             debug(
                 ("legacy secondary process viewport route suppressed: process="
                         + param.processName + ", package=" + packageName
-                        + ", viewportMode=" + plan.targetViewportMode)
+                        + ", viewportMode=" + installPlan.suppressedViewportMode)
             )
-            plan = plan.withoutViewportRoute()
             if (!plan.shouldInstallLegacyHooks()) {
                 debug(
                     ("legacy package skipped after secondary process"
@@ -163,13 +166,6 @@ internal class Xposed82Runtime {
             return XSharedPreferencesConfigStoreFactory.createMainProcess(packageName)
         }
         return XSharedPreferencesConfigStoreFactory.create(packageName)
-    }
-
-    private fun shouldSuppressSecondaryProcessViewport(
-        processName: String?,
-        plan: ModulePackagePlan?
-    ): Boolean {
-        return !(processName == null || processName.isBlank() || plan == null || plan.packageName == null || plan.packageName.isBlank()) && !processName.equals(plan.packageName) && !processName.startsWith(plan.packageName + ":") && plan.viewportEnabled
     }
 
     private fun installSystemHooks(registration: Xposed82HookRegistration) {
