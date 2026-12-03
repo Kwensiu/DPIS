@@ -27,6 +27,21 @@ HookBackend/HookCapabilities. ModernRuntime converts lifecycle events while shar
 owns configuration, pure install selection, execution and package-ready supplements;
 ModernReloadSession owns saved-state conversion and old-handle handoff.
 
+The Home Hook reload action uses the libxposed service 102 running-target query, then submits a
+hot reload to each returned target. The service exposes no separate framework hot-reload bit.
+Its query and per-target callback provide capability and completion evidence. The `ModernHookEntry`
+and `ModernReloadSession` lifecycle still own the runtime handoff. Check the result on supported
+API 102 frameworks, including a target refusal and a service disconnect, before treating the Home
+action as device-verified.
+
+For batch process restarts, the LSPosed public scope response loses `user_id`. The shared root entry
+reads the enabled module's user-qualified selection from the compatible LSPosed configuration
+database, then revalidates the confirmed targets before issuing Android activity manager commands.
+Device validation requires a root domain that can open the live database and start `app_process`.
+The SystemUI sheet follows AOSP's persistent system-user process behavior. Its separate command
+checks the foreground user, package identity, UID and Linux process start time, then requires a
+verified replacement instance. ROMs with a different SystemUI identity or lifecycle remain unverified.
+
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
 returned handle cannot satisfy installed/once/retry semantics, even after a real PackageParam

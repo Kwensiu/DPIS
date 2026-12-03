@@ -70,6 +70,7 @@ import com.dpis.module.applist.presentation.StatusFormatter
 import com.dpis.module.applist.presentation.rememberInstalledAppIcon
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.quirks.presentation.WechatDpiHelp
+import com.dpis.module.root.SystemUiRestart
 import com.dpis.module.ui.ConfigEditorDestination
 import com.dpis.module.ui.presentation.editor.AppIdentityMarqueeText
 import com.dpis.module.ui.presentation.editor.CompactEditorTextField
@@ -418,6 +419,20 @@ fun AppConfigEditorContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(AppConfigSheetUiTokens.ProcessActionGap)
         ) {
+            if (state.item.packageName == SystemUiRestart.PACKAGE_NAME) {
+                FeedbackButton(
+                    onClick = {
+                        completeInput()
+                        state.actions.restartProcess()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(rememberEditorControlHeight()),
+                    shape = AppConfigSheetUiTokens.ActionShape,
+                    colors = warningButtonColors(),
+                ) {
+                    Text(stringResource(R.string.restart_system_ui_title), style = MaterialTheme.typography.labelLarge)
+                }
+                return@Row
+            }
             FeedbackButton(
                 onClick = {
                     completeInput()
