@@ -13,7 +13,11 @@ import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
 
-class AppConfigSaveHandler {
+class AppConfigSaveHandler internal constructor(
+    private val publishFontHookDomains: (String?, DpisConfigStore?) -> Unit,
+) {
+    constructor() : this(Companion::publishFontHookDomainsAfterSave)
+
     fun saveResolved(
         item: AppListItem,
         viewportTargetSpec: ViewportTargetSpec?,
@@ -58,54 +62,34 @@ class AppConfigSaveHandler {
                 ))
             val emulationRequestedWithoutSystemScope =
                 viewportEmulationIneffective || fontEmulationIneffective
-            var saved = true
-            var hint = 0
-            saved = persistPreviewOnlyConfig(
-                store, item, draftFontHookDomainsRaw, fontHookDomainsResetRequested
+            val packageConfig = packageConfigValueForSave(
+                viewportTargetSpec,
+                viewportTargetType,
+                viewportApplyMode,
+                fontScalePercent,
+                fontMode,
+                selectedTypefaceId,
+                draftFontHookDomainsRaw,
+                fontHookDomainsResetRequested,
+                originalPackageConfig,
             )
-                    && saved
+            var saved = store.writePackageConfig(identity, packageConfig)
             if (viewportTargetSpec == null || !viewportTargetSpec.isEnabled()) {
-                saved = store.clearTargetViewportValue(item.packageName) && saved
                 saved = store.setTargetViewportTypeDraft(
                     item.packageName,
-                    DraftSavePolicy.viewportTargetTypeForSave(viewportTargetType)
-                )
-                        && saved
-                saved = store.setTargetViewportApplyMode(item.packageName, ViewportApplyMode.OFF)
-                        && saved
+                    DraftSavePolicy.viewportTargetTypeForSave(viewportTargetType),
+                ) && saved
             } else {
-                saved = store.setTargetViewportSpec(item.packageName, viewportTargetSpec) && saved
                 saved = saveInactiveViewportDraft(
                     store,
                     item.packageName,
                     viewportTargetSpec,
                     viewportScaleInput,
-                    viewportAbsoluteInput
+                    viewportAbsoluteInput,
                 ) && saved
-                saved = store.setTargetViewportApplyMode(item.packageName, viewportApplyMode)
-                        && saved
             }
-            if (fontScalePercent == null) {
-                saved = store.clearTargetFontScalePercent(item.packageName) && saved
-                saved = store.setTargetFontApplyMode(
-                    item.packageName,
-                    DraftSavePolicy.fontApplyModeForSave(fontMode)
-                ) && saved
-            } else {
-                saved = store.setTargetFontScalePercent(item.packageName, fontScalePercent) && saved
-                saved = store.setTargetFontApplyMode(item.packageName, fontMode) && saved
-            }
-            if (selectedTypefaceId == null || selectedTypefaceId.isBlank()) {
-                saved = store.clearTargetTypefaceId(item.packageName) && saved
-            } else {
-                saved = store.setTargetTypefaceId(item.packageName, selectedTypefaceId) && saved
-            }
-            publishFontHookDomainsAfterSave(item.packageName, store)
             val convertingPrefillPreview = item.previewFromGlobalPrefill
             if (isDefaultPackageState(item, store) && !convertingPrefillPreview) {
-                // A disabled target type or mode can be left behind by older saves. These
-                // values have no runtime effect, but they must not keep the app in the
-                // configured-app list after the user resets every visible field.
                 saved = store.clearTargetPackageConfig(item.packageName) && saved
             } else if (!convertingPrefillPreview) {
                 saved = store.prunePackageIfOnlyDefaultConfigRemains(item.packageName) && saved
@@ -118,30 +102,14 @@ class AppConfigSaveHandler {
             if (!saved) {
                 return Result.Companion.failure(R.string.system_settings_save_failed)
             }
-            val expectedPackageConfig: PackageConfigValue = expectedPackageConfigAfterSave(
-                viewportTargetSpec,
-                viewportTargetType,
-                viewportApplyMode,
-                fontScalePercent,
-                fontMode,
-                selectedTypefaceId,
-                draftFontHookDomainsRaw,
-                fontHookDomainsResetRequested,
-                originalPackageConfig
-            )
-            if (!didPersistExpectedPackageConfig(
-                    store,
-                    item.packageName,
-                    expectedPackageConfig
-                )
-            ) {
-                return Result.Companion.failure(R.string.system_settings_save_failed)
-            }
-            if (saved && onChanged != null) {
+            publishFontHookDomains(item.packageName, store)
+            if (onChanged != null) {
                 onChanged.run()
             }
-            if (saved && emulationRequestedWithoutSystemScope) {
-                hint = R.string.system_mode_requires_system_scope_hint
+            val hint = if (emulationRequestedWithoutSystemScope) {
+                R.string.system_mode_requires_system_scope_hint
+            } else {
+                0
             }
             return Result.Companion.success(hint)
         } catch (exception: NumberFormatException) {
@@ -201,7 +169,7 @@ class AppConfigSaveHandler {
             return store.setPackageFontHookDomainsRaw(item.packageName, normalizedRaw)
         }
 
-        private fun expectedPackageConfigAfterSave(
+        private fun packageConfigValueForSave(
             viewportTargetSpec: ViewportTargetSpec?,
             viewportTargetType: String?,
             viewportApplyMode: String?,
@@ -212,33 +180,27 @@ class AppConfigSaveHandler {
             fontHookDomainsResetRequested: Boolean,
             originalPackageConfig: PackageConfigValue?
         ): PackageConfigValue {
-            val original = if (originalPackageConfig != null)
-                originalPackageConfig
-            else
-                PackageConfigValue.EMPTY
-            val normalizedViewportSpec = if (viewportTargetSpec != null)
-                viewportTargetSpec
-            else
-                ViewportTargetSpec.off()
+            val original = originalPackageConfig ?: PackageConfigValue.EMPTY
+            val normalizedViewportSpec = viewportTargetSpec ?: ViewportTargetSpec.off()
             var savedViewportType = if (normalizedViewportSpec.isEnabled())
                 normalizedViewportSpec.type()
             else
                 ViewportTargetType.OFF
             var savedViewportMode = DraftSavePolicy.viewportApplyModeForSave(
                 viewportApplyMode,
-                normalizedViewportSpec
+                normalizedViewportSpec,
             )
             var savedFontMode = if (fontScalePercent != null)
                 FontApplyMode.normalize(fontMode)
             else
                 DraftSavePolicy.fontApplyModeForSave(fontMode)
-            if (ViewportTargetType.ABSOLUTE_DP != savedViewportType) {
+            if (savedViewportType != ViewportTargetType.ABSOLUTE_DP) {
                 savedViewportType = ViewportTargetType.OFF
             }
-            if (ViewportApplyMode.SYSTEM != savedViewportMode && ViewportApplyMode.COMPAT != savedViewportMode) {
+            if (savedViewportMode != ViewportApplyMode.SYSTEM && savedViewportMode != ViewportApplyMode.COMPAT) {
                 savedViewportMode = ViewportApplyMode.OFF
             }
-            if (FontApplyMode.FIELD_REWRITE != savedFontMode) {
+            if (savedFontMode != FontApplyMode.FIELD_REWRITE) {
                 savedFontMode = FontApplyMode.OFF
             }
             return PackageConfigValue(
@@ -248,86 +210,26 @@ class AppConfigSaveHandler {
                 fontScalePercent,
                 savedFontMode,
                 selectedTypefaceId,
-                expectedFontHookDomainsRawAfterSave(
+                fontHookDomainsRawForSave(
                     draftFontHookDomainsRaw,
                     fontHookDomainsResetRequested,
-                    original.fontHookDomainsRaw()
+                    original.fontHookDomainsRaw(),
                 ),
                 original.dpisEnabled(),
-                original.wechatDpi()
+                original.wechatDpi(),
             )
         }
 
-        private fun expectedFontHookDomainsRawAfterSave(
+        private fun fontHookDomainsRawForSave(
             draftFontHookDomainsRaw: String?,
             fontHookDomainsResetRequested: Boolean,
-            currentFontHookDomainsRaw: String?
+            currentFontHookDomainsRaw: String?,
         ): String? {
-            if (fontHookDomainsResetRequested) {
-                return null
-            }
-            if (draftFontHookDomainsRaw == null) {
-                return currentFontHookDomainsRaw
-            }
-            val presentation = FontHookDomainPresentation
+            if (fontHookDomainsResetRequested) return null
+            if (draftFontHookDomainsRaw == null) return currentFontHookDomainsRaw
+            return FontHookDomainPresentation
                 .forAutomaticDomainsRaw(draftFontHookDomainsRaw)
-            return presentation.normalizedRawOrNull()
-        }
-
-        private fun didPersistExpectedPackageConfig(
-            store: DpisConfigStore?,
-            packageName: String?,
-            expectedPackageConfig: PackageConfigValue?
-        ): Boolean {
-            if (store == null || packageName == null || packageName.isBlank()) {
-                return false
-            }
-            val expected = if (expectedPackageConfig != null)
-                expectedPackageConfig
-            else
-                PackageConfigValue.EMPTY
-            val actual: PackageConfigValue = normalizePersistedPackageConfigForVerification(
-                store.readPackageConfig(packageName)
-            )
-            if (expected != actual) {
-                return false
-            }
-            return if (expected.hasAnyValue())
-                store.hasRealPackageConfig(packageName)
-            else
-                !store.hasRealPackageConfig(packageName)
-        }
-
-        private fun normalizePersistedPackageConfigForVerification(
-            value: PackageConfigValue?
-        ): PackageConfigValue {
-            val actual = if (value != null) value else PackageConfigValue.EMPTY
-            val viewportTargetType =
-                if (ViewportTargetType.ABSOLUTE_DP == actual.viewportTargetType())
-                    actual.viewportTargetType()
-                else
-                    ViewportTargetType.OFF
-            val viewportApplyMode = if (ViewportApplyMode.SYSTEM == actual.viewportApplyMode()
-                || ViewportApplyMode.COMPAT == actual.viewportApplyMode()
-            )
-                actual.viewportApplyMode()
-            else
-                ViewportApplyMode.OFF
-            val fontApplyMode = if (FontApplyMode.FIELD_REWRITE == actual.fontApplyMode())
-                actual.fontApplyMode()
-            else
-                FontApplyMode.OFF
-            return PackageConfigValue(
-                actual.viewportTargetSpec(),
-                viewportTargetType,
-                viewportApplyMode,
-                actual.fontScalePercent(),
-                fontApplyMode,
-                actual.typefaceId(),
-                actual.fontHookDomainsRaw(),
-                actual.dpisEnabled(),
-                actual.wechatDpi()
-            )
+                .normalizedRawOrNull()
         }
 
         private fun publishFontHookDomainsAfterSave(packageName: String?, store: DpisConfigStore?) {
@@ -343,23 +245,21 @@ class AppConfigSaveHandler {
             }
             FontHookDomainPropertySyncer.clearTargetAsync(
                 packageName,
-                store.packageConfigOwnerUserId()
+                store.packageConfigOwnerUserId(),
             )
         }
 
-        private fun isDefaultPackageState(
-            item: AppListItem?,
-            store: DpisConfigStore?
-        ): Boolean {
+        private fun isDefaultPackageState(item: AppListItem?, store: DpisConfigStore?): Boolean {
             if (item == null || store == null || !store.isTargetDpisEnabled(item.packageName)) {
                 return false
             }
-            return !store.getTargetViewportSpec(item.packageName)
-                .isEnabled() && store.getTargetFontScalePercent(item.packageName) == null && (FontApplyMode.FIELD_REWRITE != FontApplyMode.normalize(
-                store.getTargetFontApplyMode(item.packageName)
-            )) && store.getTargetTypefaceId(item.packageName) == null && store.getTargetFontHookDomainsRaw(
-                item.packageName
-            ) == null && store.getWechatDpi(item.packageName) == null
+            return !store.getTargetViewportSpec(item.packageName).isEnabled() &&
+                store.getTargetFontScalePercent(item.packageName) == null &&
+                FontApplyMode.FIELD_REWRITE != FontApplyMode.normalize(
+                    store.getTargetFontApplyMode(item.packageName),
+                ) && store.getTargetTypefaceId(item.packageName) == null &&
+                store.getTargetFontHookDomainsRaw(item.packageName) == null &&
+                store.getWechatDpi(item.packageName) == null
         }
 
         @JvmStatic
@@ -368,26 +268,17 @@ class AppConfigSaveHandler {
             packageName: String?,
             itemViewportMode: String?,
             viewportApplyModeResetRequested: Boolean,
-            viewportTargetSpec: ViewportTargetSpec?
+            viewportTargetSpec: ViewportTargetSpec?,
         ): String? {
-            if (viewportTargetSpec == null || !viewportTargetSpec.isEnabled()) {
-                return ViewportApplyMode.OFF
-            }
-            if (viewportApplyModeResetRequested) {
-                return ViewportApplyMode.OFF
-            }
+            if (viewportTargetSpec == null || !viewportTargetSpec.isEnabled()) return ViewportApplyMode.OFF
+            if (viewportApplyModeResetRequested) return ViewportApplyMode.OFF
             val draftMode = ViewportApplyMode.normalize(itemViewportMode)
-            if (ViewportApplyMode.isEnabled(draftMode)) {
-                return draftMode
-            }
+            if (ViewportApplyMode.isEnabled(draftMode)) return draftMode
             val persistedMode = if (store != null && packageName != null)
                 store.getTargetViewportApplyMode(packageName)
             else
                 ViewportApplyMode.OFF
-            return if (ViewportApplyMode.isEnabled(persistedMode))
-                persistedMode
-            else
-                ViewportApplyMode.AUTO
+            return if (ViewportApplyMode.isEnabled(persistedMode)) persistedMode else ViewportApplyMode.AUTO
         }
 
         private fun saveInactiveViewportDraft(
@@ -395,49 +286,32 @@ class AppConfigSaveHandler {
             packageName: String?,
             activeSpec: ViewportTargetSpec?,
             viewportScaleInput: String?,
-            viewportAbsoluteInput: String?
+            viewportAbsoluteInput: String?,
         ): Boolean {
-            if (store == null || packageName == null || packageName.isBlank()
-                || activeSpec == null || !activeSpec.isEnabled()
-            ) {
-                return true
-            }
+            if (store == null || packageName.isNullOrBlank() || activeSpec == null || !activeSpec.isEnabled()) return true
             if (activeSpec.isRelativeScale()) {
-                val draft: ViewportDraftValue = parseViewportWidthDraft(viewportAbsoluteInput)
-                if (!draft.valid) {
-                    return true
-                }
-                return store.setTargetViewportWidthDraft(
-                    packageName, draft.value
-                )
+                val draft = parseViewportWidthDraft(viewportAbsoluteInput)
+                if (!draft.valid) return true
+                return store.setTargetViewportWidthDraft(packageName, draft.value)
             }
             if (activeSpec.isAbsoluteDp()) {
-                val draft: ViewportDraftValue =
-                    parseViewportScaleMilliPercentDraft(viewportScaleInput)
-                if (!draft.valid) {
-                    return true
-                }
-                return store.setTargetViewportScaleMilliPercentDraft(
-                    packageName, draft.value
-                )
+                val draft = parseViewportScaleMilliPercentDraft(viewportScaleInput)
+                if (!draft.valid) return true
+                return store.setTargetViewportScaleMilliPercentDraft(packageName, draft.value)
             }
             return true
         }
 
         private fun parseViewportWidthDraft(rawInput: String?): ViewportDraftValue {
-            val raw = if (rawInput != null) rawInput.trim { it <= ' ' } else ""
-            if (raw.isEmpty()) {
-                return ViewportDraftValue.valid(null)
-            }
+            val raw = rawInput?.trim() ?: ""
+            if (raw.isEmpty()) return ViewportDraftValue.valid(null)
             val value = AppConfigInput.parsePositiveIntOrNull(raw)
             return if (value != null) ViewportDraftValue.valid(value) else ViewportDraftValue.invalid()
         }
 
         private fun parseViewportScaleMilliPercentDraft(rawInput: String?): ViewportDraftValue {
-            val raw = if (rawInput != null) rawInput.trim { it <= ' ' } else ""
-            if (raw.isEmpty()) {
-                return ViewportDraftValue.valid(null)
-            }
+            val raw = rawInput?.trim() ?: ""
+            if (raw.isEmpty()) return ViewportDraftValue.valid(null)
             val value = AppConfigInput.parseViewportScaleMilliPercentOrNull(raw)
             return if (value != null) ViewportDraftValue.valid(value) else ViewportDraftValue.invalid()
         }
