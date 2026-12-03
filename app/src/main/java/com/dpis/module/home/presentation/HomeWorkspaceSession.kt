@@ -12,6 +12,7 @@ import com.dpis.module.home.HomeWorkspaceActions
 import com.dpis.module.home.HomeWorkspaceLayout
 import com.dpis.module.home.HomeWorkspaceLayoutStore
 import com.dpis.module.home.HomeWorkspaceState
+import com.dpis.module.process.presentation.RestartActionDialogs
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.settings.PageSettingsStore
@@ -36,6 +37,8 @@ class HomeWorkspaceSession(
     private val bindHomeWorkspace: () -> Unit,
     private val secondaryNavigation: SecondaryNavigation,
 ) {
+    private val restartDialogs = RestartActionDialogs(activity)
+
     fun createState(): HomeWorkspaceState {
         val configStore = activity.hookConfigStore
         val visibleConfiguredAppCount =
@@ -118,6 +121,14 @@ class HomeWorkspaceSession(
                 HomeWorkspaceLayoutStore(activity).save(layout)
                 bindHomeWorkspace()
             }
+
+            override fun rebootDevice() = restartDialogs.rebootDevice()
+
+            override fun reloadHook() = restartDialogs.reloadHook()
+
+            override fun restartScope() = restartDialogs.restartScope(
+                activity.runtimeLaunchSession::syncRuntimePropertiesForTargetLaunch,
+            )
         }
     }
 }
