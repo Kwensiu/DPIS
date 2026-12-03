@@ -2,6 +2,8 @@ package com.dpis.module.config
 
 import com.dpis.module.FakePrefs
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.HookExecutionPlanner
+import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.viewport.ViewportApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,7 +62,20 @@ class SnapshotTest {
         assertNotNull(packageConfig)
         assertFalse(packageConfig!!.dpisEnabled)
         assertNull(PerAppDisplayConfigSource(snapshot).get("com.example.app", 0))
-        assertFalse(ModulePackagePlan.resolve(snapshot, "com.example.app").shouldInstallHooks())
+        val packagePlan = ModulePackagePlan.resolve(snapshot, "com.example.app")
+        val executionPlan = HookExecutionPlanner.buildPlan(
+            HookRuntimePolicy.fromStore(store),
+            "com.example.app",
+            packagePlan.viewportConfigured,
+            packagePlan.targetViewportMode,
+            packagePlan.fontScaleActive,
+            packagePlan.targetFontMode,
+            packagePlan.flutterSettingsFontEnabled,
+            packagePlan.hyperOsNativeFlutterFontEnabled,
+            packagePlan.hookDomainOverride,
+            null,
+        )
+        assertFalse(packagePlan.shouldInstallHooks(executionPlan))
     }
 
     @Test

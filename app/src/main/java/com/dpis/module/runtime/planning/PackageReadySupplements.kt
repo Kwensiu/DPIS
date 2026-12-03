@@ -6,6 +6,7 @@ import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.FontLibraryStore
 import com.dpis.module.fonts.PublishedFontFileResolver
+import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.RuntimeCoordinator
 import com.dpis.module.runtime.application.AppProcessHookInstaller
@@ -65,7 +66,18 @@ class PackageReadySupplements(
         }
         val policy = HookRuntimePolicy.fromSnapshot(snapshot)
         val debugOverride = AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packageName)
-        val executionPlan = packagePlan.buildExecutionPlan(policy, debugOverride)
+        val executionPlan = HookExecutionPlanner.buildPlan(
+            policy,
+            packageName,
+            packagePlan.viewportConfigured,
+            packagePlan.targetViewportMode,
+            packagePlan.fontScaleActive,
+            packagePlan.targetFontMode,
+            packagePlan.flutterSettingsFontEnabled,
+            packagePlan.hyperOsNativeFlutterFontEnabled,
+            packagePlan.hookDomainOverride,
+            debugOverride,
+        )
         if (!executionPlan.flutterSettingsEnabled) {
             return
         }

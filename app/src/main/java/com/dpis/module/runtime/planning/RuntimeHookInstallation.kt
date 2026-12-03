@@ -1,12 +1,14 @@
 package com.dpis.module.runtime.planning
 
+import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.fonts.FontLibraryStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.AppProcessInstallRequest
 import com.dpis.module.runtime.RuntimeCoordinator
@@ -127,14 +129,45 @@ class RuntimeHookInstallation(
         source: String,
         classLoader: ClassLoader? = null,
     ): RuntimeInstallOutcome {
+        val packagePlan = ModulePackagePlan.resolve(snapshot, requestedPackageName)
+        val debugOverride = AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packagePlan.packageName)
+        val initialExecutionPlan = HookExecutionPlanner.buildPlan(
+            policy,
+            packagePlan.packageName,
+            packagePlan.viewportConfigured,
+            packagePlan.targetViewportMode,
+            packagePlan.fontScaleActive,
+            packagePlan.targetFontMode,
+            packagePlan.flutterSettingsFontEnabled,
+            packagePlan.hyperOsNativeFlutterFontEnabled,
+            packagePlan.hookDomainOverride,
+            debugOverride,
+        )
         val plan = RuntimeInstallPlanner.appProcessPlan(
             snapshot,
-            requestedPackageName,
+            packagePlan,
             store.packageConfigOwnerUserId(),
             currentProcessName,
+            initialExecutionPlan,
         )
-        val packagePlan = plan.packagePlan
-        val packageName = packagePlan.packageName
+        val finalPackagePlan = plan.packagePlan
+        val executionPlan = if (plan.secondaryViewportSuppressed) {
+            HookExecutionPlanner.buildPlan(
+                policy,
+                finalPackagePlan.packageName,
+                finalPackagePlan.viewportConfigured,
+                finalPackagePlan.targetViewportMode,
+                finalPackagePlan.fontScaleActive,
+                finalPackagePlan.targetFontMode,
+                finalPackagePlan.flutterSettingsFontEnabled,
+                finalPackagePlan.hyperOsNativeFlutterFontEnabled,
+                finalPackagePlan.hookDomainOverride,
+                debugOverride,
+            )
+        } else {
+            initialExecutionPlan
+        }
+        val packageName = finalPackagePlan.packageName
         if (plan.secondaryViewportSuppressed) {
             DpisLog.i(
                 "secondary process viewport route suppressed: process=$currentProcessName, " +
@@ -144,13 +177,11 @@ class RuntimeHookInstallation(
         when (plan.skipReason) {
             RuntimeInstallPlanner.SkipReason.UNCONFIGURED -> return RuntimeInstallOutcome.SKIPPED
             RuntimeInstallPlanner.SkipReason.DPIS_DISABLED -> DpisLog.i("target app disabled by dpis toggle: package=$packageName")
-            RuntimeInstallPlanner.SkipReason.NO_SAFE_SECONDARY_ROUTE ->
-                DpisLog.i("target app disabled after secondary process viewport suppression: process=$currentProcessName, package=$packageName")
 
             null -> Unit
         }
         if (plan.skipReason != null) return RuntimeInstallOutcome.SKIPPED
-        if (!packagePlan.shouldInstallHooks()) {
+        if (!finalPackagePlan.shouldInstallHooks(executionPlan)) {
             DpisLog.i("target app disabled: package=$packageName")
             return RuntimeInstallOutcome.SKIPPED
         }
@@ -181,7 +212,8 @@ class RuntimeHookInstallation(
                 backend,
                 store,
                 policy,
-                packagePlan,
+                finalPackagePlan,
+                executionPlan,
                 configuration.apiCapabilities(),
                 classLoader,
                 openFontLibrary,

@@ -2,12 +2,12 @@ package com.dpis.module.runtime.planning
 
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ModulePackagePlan
+import com.dpis.module.hooks.HookExecutionPlan
 
 object RuntimeInstallPlanner {
     enum class SkipReason {
         UNCONFIGURED,
         DPIS_DISABLED,
-        NO_SAFE_SECONDARY_ROUTE,
     }
 
     data class AppProcessInstallPlan(
@@ -20,11 +20,12 @@ object RuntimeInstallPlanner {
 
     fun appProcessPlan(
         snapshot: ConfigSnapshot,
-        requestedPackageName: String?,
+        packagePlan: ModulePackagePlan,
         ownerUserId: Int,
         processName: String? = null,
+        effectiveExecutionPlan: HookExecutionPlan,
     ): AppProcessInstallPlan {
-        var plan = ModulePackagePlan.resolve(snapshot, requestedPackageName)
+        var plan = packagePlan
         val planBeforeSecondarySuppression = plan
         if (!snapshot.isConfigured(plan.packageName, ownerUserId)) {
             return AppProcessInstallPlan(plan, SkipReason.UNCONFIGURED)
@@ -36,25 +37,13 @@ object RuntimeInstallPlanner {
                 packagePlanBeforeSecondarySuppression = planBeforeSecondarySuppression,
             )
         }
-
         val suppressViewport = !processName.isNullOrBlank() &&
                 !plan.packageName.isNullOrBlank() &&
                 processName != plan.packageName &&
                 !processName.startsWith(plan.packageName + ":") &&
-                plan.viewportEnabled
+                effectiveExecutionPlan.viewportEnabled
         val suppressedMode = plan.targetViewportMode.takeIf { suppressViewport }
-        if (suppressViewport) {
-            plan = plan.withoutViewportRoute()
-            if (!plan.hasSecondaryProcessSafeRoute()) {
-                return AppProcessInstallPlan(
-                    plan,
-                    SkipReason.NO_SAFE_SECONDARY_ROUTE,
-                    true,
-                    suppressedMode,
-                    planBeforeSecondarySuppression,
-                )
-            }
-        }
+        if (suppressViewport) plan = plan.withoutViewportRoute()
         return AppProcessInstallPlan(
             plan,
             secondaryViewportSuppressed = suppressViewport,

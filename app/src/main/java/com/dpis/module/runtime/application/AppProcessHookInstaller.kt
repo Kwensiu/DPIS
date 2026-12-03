@@ -42,14 +42,14 @@ object AppProcessHookInstaller {
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
         packagePlan: ModulePackagePlan,
+        executionPlan: HookExecutionPlan,
         apiCapabilities: HookCapabilities,
         classLoader: ClassLoader?,
         openFontLibrary: () -> FontLibraryStore,
     ) {
         val packageName = packagePlan.packageName
-        val debugOverride = resolveDebugFontOverrideForPackage(packageName)
-        val runtimePolicy = policy
-        val plan = packagePlan.buildExecutionPlan(requireNotNull(runtimePolicy), debugOverride)
+        val plan = executionPlan
+        val runtimePolicy = requireNotNull(policy)
         val confirmedSystemViewportOwnership =
             hasConfirmedSystemViewportOwnership(packageName, store, policy, plan)
         val runtimeSnapshot = ProcessRuntimeSnapshotRegistry.install(
@@ -82,7 +82,7 @@ object AppProcessHookInstaller {
                     ", unknownCustomDomains=" + plan.unknownCustomDomains +
                     ", reason={" + plan.reason.formatForLog() + "}",
         )
-        if (packagePlan.typefaceEnabled) {
+        if (packagePlan.typefaceActive) {
             installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId, openFontLibrary)
             HyperOsFlutterFontHookInstaller.installTypefaceProbe(xposed, packageName, store)
         }

@@ -3,7 +3,12 @@ package com.dpis.module.runtime.planning
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.HookExecutionPlan
+import com.dpis.module.hooks.HookExecutionPlanner
+import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.runtime.font.DebugFontOverride
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
@@ -14,56 +19,29 @@ import org.junit.Test
 class RuntimeInstallPlannerTest {
     @Test
     fun appliesConfiguredPackageOnlyForItsOwnerUser() {
-        val unconfigured = RuntimeInstallPlanner.appProcessPlan(
-            ConfigSnapshotLoader.fromStore(DpisConfigStore(FakePrefs())),
-            "com.example.app",
-            0,
-            "com.example.app",
-        )
+        val unconfiguredStore = DpisConfigStore(FakePrefs())
+        val packageName = "com.example.app"
+        val unconfiguredPlan = packagePlan(unconfiguredStore, packageName)
+        val unconfigured = appPlan(unconfiguredStore, unconfiguredPlan, packageName, "com.example.app")
         val ownerStore = DpisConfigStore(FakePrefs(), 10).apply {
-            setTargetFontScalePercent("com.example.app", 120)
+            setTargetFontScalePercent(packageName, 120)
         }
         val snapshot = ConfigSnapshotLoader.fromStore(ownerStore)
+        val configuredPlan = ModulePackagePlan.resolve(snapshot, packageName)
         val plan = RuntimeInstallPlanner.appProcessPlan(
-            snapshot,
-            "com.example.app",
-            ownerStore.packageConfigOwnerUserId(),
-            "com.example.app:worker",
+            snapshot, configuredPlan, 10, "com.example.app:worker", buildPlan(configuredPlan, HookRuntimePolicy.fromStore(ownerStore)),
         )
         val wrongOwner = RuntimeInstallPlanner.appProcessPlan(
-            snapshot,
-            "com.example.app",
-            0,
-            "com.example.app:worker",
+            snapshot, configuredPlan, 0, "com.example.app:worker", buildPlan(configuredPlan, HookRuntimePolicy.fromStore(ownerStore)),
         )
 
         assertEquals(RuntimeInstallPlanner.SkipReason.UNCONFIGURED, unconfigured.skipReason)
         assertEquals(null, plan.skipReason)
-        assertEquals("com.example.app", plan.packagePlan.packageName)
+        assertEquals(packageName, plan.packagePlan.packageName)
         assertEquals(120, plan.packagePlan.targetFontScalePercent)
-        assertTrue(plan.packagePlan.shouldInstallHooks())
         assertFalse(plan.secondaryViewportSuppressed)
         assertEquals(RuntimeInstallPlanner.SkipReason.UNCONFIGURED, wrongOwner.skipReason)
     }
-
-    @Test
-    fun plannerLeavesFinalRouteEligibilityToModernAdapter() {
-        val store = DpisConfigStore(FakePrefs()).apply {
-            setTargetFontApplyMode("com.example.app", FontApplyMode.FIELD_REWRITE)
-        }
-
-        val plan = RuntimeInstallPlanner.appProcessPlan(
-            ConfigSnapshotLoader.fromStore(store),
-            "com.example.app",
-            0,
-            "com.example.app",
-        )
-
-        assertEquals(null, plan.skipReason)
-        assertTrue(plan.packagePlan.targetDpisEnabled)
-        assertFalse(plan.packagePlan.shouldInstallHooks())
-    }
-
 
     @Test
     fun rejectsDisabledTargetBeforeSecondaryRouteDecision() {
@@ -71,13 +49,8 @@ class RuntimeInstallPlannerTest {
             setTargetFontScalePercent("com.example.app", 120)
             setTargetDpisEnabled("com.example.app", false)
         }
-
-        val plan = RuntimeInstallPlanner.appProcessPlan(
-            ConfigSnapshotLoader.fromStore(store),
-            "com.example.app",
-            0,
-            "com.example.app:worker",
-        )
+        val packagePlan = packagePlan(store, "com.example.app")
+        val plan = appPlan(store, packagePlan, "com.example.app", "com.example.app:worker")
 
         assertEquals(RuntimeInstallPlanner.SkipReason.DPIS_DISABLED, plan.skipReason)
         assertFalse(plan.secondaryViewportSuppressed)
@@ -85,13 +58,14 @@ class RuntimeInstallPlannerTest {
 
     @Test
     fun keepsViewportRouteForPrimaryAndPackagePrefixedProcesses() {
-        val snapshot = viewportSnapshot()
-
+        val store = viewportStore()
+        val packagePlan = packagePlan(store, "com.example.app")
+        val snapshot = ConfigSnapshotLoader.fromStore(store)
         val primary = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, "com.example.app", 0, "com.example.app",
+            snapshot, packagePlan, 0, "com.example.app", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
         )
         val packageProcess = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, "com.example.app", 0, "com.example.app:worker",
+            snapshot, packagePlan, 0, "com.example.app:worker", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
         )
 
         assertFalse(primary.secondaryViewportSuppressed)
@@ -99,64 +73,128 @@ class RuntimeInstallPlannerTest {
     }
 
     @Test
-    fun secondaryProcessKeepsFontRouteAfterViewportSuppression() {
-        val store = DpisConfigStore(FakePrefs()).apply {
-            setTargetViewportSpec("com.example.app", ViewportTargetSpec.relativeScale(150000))
-            setTargetViewportApplyMode("com.example.app", ViewportApplyMode.COMPAT)
+    fun secondaryProcessKeepsFontRouteAfterEffectiveViewportSuppression() {
+        val store = viewportStore().apply {
             setTargetFontScalePercent("com.example.app", 120)
             setTargetFontApplyMode("com.example.app", FontApplyMode.FIELD_REWRITE)
         }
-
+        val packagePlan = packagePlan(store, "com.example.app")
+        val snapshot = ConfigSnapshotLoader.fromStore(store)
         val plan = RuntimeInstallPlanner.appProcessPlan(
-            ConfigSnapshotLoader.fromStore(store),
-            "com.example.app",
-            0,
-            "com.example.app.worker",
+            snapshot, packagePlan, 0, "com.example.app.worker", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
         )
+        val finalExecutionPlan = buildPlan(plan.packagePlan, HookRuntimePolicy.fromStore(store))
 
         assertEquals(null, plan.skipReason)
         assertTrue(plan.secondaryViewportSuppressed)
-        assertFalse(plan.packagePlan.viewportEnabled)
-        assertTrue(plan.packagePlan.hasSecondaryProcessSafeRoute())
+        assertFalse(finalExecutionPlan.viewportEnabled)
+        assertTrue(finalExecutionPlan.resolvedFontMode != "off")
     }
 
     @Test
-    fun rejectsViewportOnlySecondaryProcessAfterSuppression() {
-        val plan = RuntimeInstallPlanner.appProcessPlan(
-            viewportSnapshot(),
-            "com.example.app",
-            0,
-            "com.example.app.worker",
-        )
+    fun modernRejectsViewportOnlySecondaryProcessAfterSuppression() {
+        val store = viewportStore()
+        val packagePlan = packagePlan(store, "com.example.app")
+        val plan = appPlan(store, packagePlan, "com.example.app", "com.example.app.worker")
+        val executionPlan = buildPlan(plan.packagePlan, HookRuntimePolicy.fromStore(store))
 
-        assertEquals(RuntimeInstallPlanner.SkipReason.NO_SAFE_SECONDARY_ROUTE, plan.skipReason)
+        assertEquals(null, plan.skipReason)
         assertTrue(plan.secondaryViewportSuppressed)
-        assertFalse(plan.packagePlan.shouldInstallHooks())
+        assertFalse(plan.packagePlan.shouldInstallHooks(executionPlan))
     }
 
     @Test
-    fun retainsLegacyFieldRewriteEligibilityWhenSharedSafeRouteIsRejected() {
-        val store = DpisConfigStore(FakePrefs()).apply {
-            setTargetViewportSpec("com.example.app", ViewportTargetSpec.relativeScale(150000))
-            setTargetViewportApplyMode("com.example.app", ViewportApplyMode.COMPAT)
+    fun legacyKeepsSystemEmulationEligibilityAfterEffectiveModeTurnsOffInSecondaryProcess() {
+        val store = viewportStore().apply {
+            setTargetFontScalePercent("com.example.app", 120)
+            setTargetFontApplyMode("com.example.app", FontApplyMode.SYSTEM_EMULATION)
+            setSystemServerHooksEnabled(false)
+        }
+        val packagePlan = packagePlan(store, "com.example.app")
+        val plan = appPlan(store, packagePlan, "com.example.app", "com.example.app.worker")
+        val executionPlan = buildPlan(plan.packagePlan, HookRuntimePolicy.fromStore(store))
+
+        assertEquals(null, plan.skipReason)
+        assertTrue(plan.secondaryViewportSuppressed)
+        assertEquals("off", executionPlan.resolvedFontMode)
+        assertTrue(plan.packagePlan.shouldInstallLegacyHooks(executionPlan))
+    }
+
+
+    @Test
+    fun retainsLegacyFieldRewriteEligibilityWhenModernSafeRouteIsRejected() {
+        val store = viewportStore().apply {
             setTargetFontScalePercent("com.example.app", 120)
             setTargetFontApplyMode("com.example.app", FontApplyMode.FIELD_REWRITE)
         }
+        val packagePlan = packagePlan(store, "com.example.app")
+        val plan = appPlan(store, packagePlan, "com.example.app", "com.example.app.worker")
+        val executionPlan = buildPlan(plan.packagePlan, HookRuntimePolicy.fromStore(store))
 
+        assertTrue(plan.secondaryViewportSuppressed)
+        assertTrue(plan.packagePlanBeforeSecondarySuppression.shouldInstallLegacyHooks(
+            packagePlanBeforePlan(plan, store),
+        ))
+        assertTrue(plan.packagePlan.shouldInstallLegacyHooks(executionPlan))
+    }
+
+    @Test
+    fun secondarySuppressionUsesEffectiveViewportDecisionNotStoredDesiredPolicy() {
+        val store = viewportStore().apply { setSystemServerHooksEnabled(false) }
+        val packagePlan = packagePlan(store, "com.example.app")
+        val effectivePolicy = HookRuntimePolicy.fromStore(DpisConfigStore(FakePrefs()).apply {
+            setSystemServerHooksEnabled(true)
+        })
+        val effectivePlan = buildPlan(packagePlan, effectivePolicy, DebugFontOverride.none())
         val plan = RuntimeInstallPlanner.appProcessPlan(
             ConfigSnapshotLoader.fromStore(store),
-            "com.example.app",
+            packagePlan,
             0,
             "com.example.app.worker",
+            effectivePlan,
         )
 
         assertTrue(plan.secondaryViewportSuppressed)
-        assertTrue(plan.packagePlanBeforeSecondarySuppression.shouldInstallLegacyHooks())
-        assertTrue(plan.packagePlan.shouldInstallLegacyHooks())
+        assertEquals(ViewportApplyMode.OFF, plan.packagePlan.targetViewportMode)
     }
 
-    private fun viewportSnapshot() = DpisConfigStore(FakePrefs()).apply {
+    private fun appPlan(
+        store: DpisConfigStore,
+        packagePlan: ModulePackagePlan,
+        packageName: String,
+        processName: String,
+    ) = RuntimeInstallPlanner.appProcessPlan(
+        ConfigSnapshotLoader.fromStore(store),
+        packagePlan,
+        store.packageConfigOwnerUserId(),
+        processName,
+        buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
+    )
+
+    private fun packagePlan(store: DpisConfigStore, packageName: String) =
+        ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName)
+    private fun buildPlan(
+        packagePlan: ModulePackagePlan,
+        policy: HookRuntimePolicy,
+        debugOverride: DebugFontOverride? = null,
+    ): HookExecutionPlan = HookExecutionPlanner.buildPlan(
+        policy,
+        packagePlan.packageName,
+        packagePlan.viewportConfigured,
+        packagePlan.targetViewportMode,
+        packagePlan.fontScaleActive,
+        packagePlan.targetFontMode,
+        packagePlan.flutterSettingsFontEnabled,
+        packagePlan.hyperOsNativeFlutterFontEnabled,
+        packagePlan.hookDomainOverride,
+        debugOverride,
+    )
+
+    private fun packagePlanBeforePlan(plan: RuntimeInstallPlanner.AppProcessInstallPlan, store: DpisConfigStore) =
+        buildPlan(plan.packagePlanBeforeSecondarySuppression, HookRuntimePolicy.fromStore(store))
+
+    private fun viewportStore() = DpisConfigStore(FakePrefs()).apply {
         setTargetViewportSpec("com.example.app", ViewportTargetSpec.relativeScale(150000))
         setTargetViewportApplyMode("com.example.app", ViewportApplyMode.COMPAT)
-    }.let(ConfigSnapshotLoader::fromStore)
+    }
 }

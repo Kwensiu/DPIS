@@ -1,12 +1,14 @@
 package com.dpis.module.entry
 
 import com.dpis.module.runtime.planning.RuntimeInstallPlanner
+import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ConfigSnapshotLoader
+import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.FieldRewriteHooks
@@ -70,13 +72,27 @@ internal class Xposed82Runtime {
             return
         }
         val snapshot: ConfigSnapshot = ConfigSnapshotLoader.fromStore(store)
+        val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
+        val policy = HookRuntimePolicy.fromStore(store)
+        val initialExecutionPlan = HookExecutionPlanner.buildPlan(
+            policy,
+            packageName,
+            packagePlan.viewportConfigured,
+            packagePlan.targetViewportMode,
+            packagePlan.fontScaleActive,
+            packagePlan.targetFontMode,
+            packagePlan.flutterSettingsFontEnabled,
+            packagePlan.hyperOsNativeFlutterFontEnabled,
+            packagePlan.hookDomainOverride,
+            null,
+        )
         val installPlan = RuntimeInstallPlanner.appProcessPlan(
             snapshot = snapshot,
-            requestedPackageName = packageName,
+            packagePlan = packagePlan,
             processName = param.processName,
             ownerUserId = store.packageConfigOwnerUserId(),
+            effectiveExecutionPlan = initialExecutionPlan,
         )
-        var plan = installPlan.packagePlanBeforeSecondarySuppression
         if (installPlan.skipReason == RuntimeInstallPlanner.SkipReason.UNCONFIGURED) {
             debug(
                 ("legacy package skipped: package=" + packageName
@@ -84,22 +100,40 @@ internal class Xposed82Runtime {
             )
             return
         }
-        if (!plan.shouldInstallLegacyHooks()) return
-        plan = installPlan.packagePlan
+        if (installPlan.skipReason != null) return
+        val plan = installPlan.packagePlan
+        val executionPlan = if (installPlan.secondaryViewportSuppressed) {
+            HookExecutionPlanner.buildPlan(
+                policy,
+                plan.packageName,
+                plan.viewportConfigured,
+                plan.targetViewportMode,
+                plan.fontScaleActive,
+                plan.targetFontMode,
+                plan.flutterSettingsFontEnabled,
+                plan.hyperOsNativeFlutterFontEnabled,
+                plan.hookDomainOverride,
+                null,
+            )
+        } else {
+            initialExecutionPlan
+        }
         if (installPlan.secondaryViewportSuppressed) {
             debug(
                 ("legacy secondary process viewport route suppressed: process="
                         + param.processName + ", package=" + packageName
                         + ", viewportMode=" + installPlan.suppressedViewportMode)
             )
-            if (!plan.shouldInstallLegacyHooks()) {
+        }
+        if (!plan.shouldInstallLegacyHooks(executionPlan)) {
+            if (installPlan.secondaryViewportSuppressed) {
                 debug(
                     ("legacy package skipped after secondary process"
                             + " viewport suppression: package=" + packageName
                             + ", process=" + param.processName)
                 )
-                return
             }
+            return
         }
         debug(
             ("legacy package matched: package=" + packageName
@@ -107,21 +141,17 @@ internal class Xposed82Runtime {
                     + ", targetFontScalePercent=" + plan.targetFontScalePercent
                     + ", targetTypefaceId=" + plan.targetTypefaceId)
         )
-        val executionPlan = plan.buildExecutionPlan(
-            HookRuntimePolicy.fromStore(store),
-            null,
-        )
         ProcessRuntimeSnapshotRegistry.installLegacy(
             packageName,
             plan.targetViewportSpec,
             plan.targetViewportMode,
             plan.targetFontScalePercent,
             plan.targetFontMode,
-            plan.viewportEnabled,
+            executionPlan.viewportEnabled,
             store.isSystemServerHooksEnabled(),
         )
-        val resourceHooksNeeded = plan.viewportEnabled
-                || (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))
+        val resourceHooksNeeded = executionPlan.viewportEnabled ||
+                (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))
         if (resourceHooksNeeded) {
             ResourceWriteHooks(registration).installResourcesImplHook(
                 packageName,
@@ -141,7 +171,7 @@ internal class Xposed82Runtime {
                 )
             }
         }
-        if (plan.typefaceEnabled) {
+        if (plan.typefaceActive) {
             installTypefaceHooks(
                 registration,
                 packageName,
@@ -149,7 +179,7 @@ internal class Xposed82Runtime {
                 store
             )
         }
-        if (plan.viewportEnabled) {
+        if (executionPlan.viewportEnabled) {
             DisplayHooks(registration).installDisplayHooks(packageName, store)
             DisplayHooks(registration).installWindowMetricsHook()
         }
