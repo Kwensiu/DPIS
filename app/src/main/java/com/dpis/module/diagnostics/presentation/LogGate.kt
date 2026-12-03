@@ -1,11 +1,13 @@
 package com.dpis.module.diagnostics.presentation
 
 import android.widget.Toast
-import com.dpis.module.runtime.ConfigStoreFactory
-import com.dpis.module.settings.LocalizedActivity
+import com.dpis.module.DpisApplication
 import com.dpis.module.R
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.runtime.delivery.RuntimeDebugPropertySyncer
+import com.dpis.module.settings.LocalizedActivity
 import com.dpis.module.ui.dialog.ConfirmDialog
 
 object LogGate {
@@ -14,17 +16,33 @@ object LogGate {
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
             return false
         }
-        return ConfigStoreFactory.createDiagnosticLogGateConfigStore(activity).isGlobalLogEnabled()
+        return DpisApplication.getActiveHookConfigStore(activity)?.isGlobalLogEnabled() ?: false
     }
 
     @JvmStatic
-    fun enable(activity: LocalizedActivity): Boolean {
-        val store = ConfigStoreFactory.createDiagnosticLogGateConfigStore(activity)
-        if (!ConfigStoreFactory.enableDiagnosticLogs(activity)) {
+    fun enable(activity: LocalizedActivity): Boolean =
+        enableWithStoreResolver(
+            resolveStore = { DpisApplication.getActiveHookConfigStore(activity) },
+            enableLogging = { DpisLog.setLoggingEnabled(true) },
+            publishDebugProperty = { overlayEnabled ->
+                RuntimeDebugPropertySyncer.publishAsync(true, overlayEnabled)
+            },
+            publishSnapshot = RuntimeConfigDelivery::publishLocalSnapshotAfterSave,
+        )
+
+    internal fun enableWithStoreResolver(
+        resolveStore: () -> DpisConfigStore?,
+        enableLogging: () -> Unit,
+        publishDebugProperty: (Boolean) -> Unit,
+        publishSnapshot: () -> Unit,
+    ): Boolean {
+        val store = resolveStore() ?: return false
+        if (!store.setGlobalLogEnabled(true)) {
             return false
         }
-        RuntimeDebugPropertySyncer.publishAsync(true, store.isFontDebugOverlayEnabled)
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        enableLogging()
+        publishDebugProperty(store.isFontDebugOverlayEnabled)
+        publishSnapshot()
         return true
     }
 

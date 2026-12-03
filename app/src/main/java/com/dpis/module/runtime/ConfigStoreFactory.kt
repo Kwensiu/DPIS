@@ -3,7 +3,6 @@ package com.dpis.module.runtime
 import android.content.Context
 import android.os.Process
 import com.dpis.module.BuildConfig
-import com.dpis.module.DpisApplication
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.FontLibraryConfigStore
@@ -36,22 +35,6 @@ object ConfigStoreFactory {
     fun createPackageLifecycleConfigStore(context: Context): DpisConfigStore =
         createLocalModuleConfigStore(context)
 
-    @JvmStatic
-    fun createDiagnosticLogGateConfigStore(context: Context): DpisConfigStore {
-        // Log pages must gate against the same active store as the UI, not a stale local copy.
-        return DpisApplication.getActiveHookConfigStore(context)
-            ?: createLocalModuleConfigStore(context)
-    }
-
-    @JvmStatic
-    fun enableDiagnosticLogs(context: Context): Boolean {
-        val store = createDiagnosticLogGateConfigStore(context)
-        if (!store.setGlobalLogEnabled(true)) {
-            return false
-        }
-        DpisLog.setLoggingEnabled(true)
-        return true
-    }
 
     private fun legacySharedPrefsFile(context: Context): File =
         File(

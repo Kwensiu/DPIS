@@ -213,14 +213,20 @@ class DpisApplication : Application(), OnServiceListener {
 
         @JvmStatic
         fun getActiveHookConfigStore(context: Context?): DpisConfigStore? {
-            val sharedStore: DpisConfigStore? = configStore
-            if (sharedStore != null) {
-                return sharedStore
+            return selectActiveHookConfigStore(configStore, context) {
+                ConfigStoreFactory.createLocalModuleConfigStore(context!!)
             }
-            if (context == null) {
-                return null
+        }
+
+        internal fun selectActiveHookConfigStore(
+            activeStore: DpisConfigStore?,
+            context: Context?,
+            createFallback: () -> DpisConfigStore,
+        ): DpisConfigStore? {
+            if (activeStore != null) {
+                return activeStore
             }
-            return ConfigStoreFactory.createLocalModuleConfigStore(context)
+            return if (context == null) null else createFallback()
         }
 
         fun reloadConfigStore() {
