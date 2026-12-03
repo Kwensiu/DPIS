@@ -41,6 +41,25 @@ object ResourcesImplProjectionWriter {
         heightPx,
         path = "stableTarget",
     )
+    @JvmStatic
+    fun applyMain(resourcesImpl: Any?, densityDpi: Int, fontScale: Float): Boolean =
+        ResourcesImplStoredMetrics.apply(
+            resourcesImpl, densityDpi, fontScale, path = "main",
+        )
+
+    @JvmStatic
+    fun applySettledAfterUpdate(
+        resourcesImpl: Any?,
+        densityDpi: Int,
+        fontScale: Float,
+    ): Boolean = ResourcesImplStoredMetrics.apply(
+        resourcesImpl, densityDpi, fontScale, path = "settledAfterUpdate",
+    )
+
+    @JvmStatic
+    fun applyCreationSeed(resources: Any?, densityDpi: Int, fontScale: Float): Boolean =
+        ResourcesImplStoredMetrics.applyToResources(resources, densityDpi, fontScale)
+
 
     @JvmStatic
     fun applyMain(

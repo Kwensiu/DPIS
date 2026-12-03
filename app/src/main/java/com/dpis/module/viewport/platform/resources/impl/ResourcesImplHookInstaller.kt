@@ -297,10 +297,8 @@ object ResourcesImplHookInstaller {
             generation,
         )
         if (decision != null) {
-            return ResourcesImplStoredMetrics.applyDecision(
-                resourceScope,
-                decision,
-                config.fontScale
+            return ResourcesImplProjectionWriter.applyMain(
+                resourceScope, decision, config.fontScale, null, null,
             )
         }
         /**
@@ -327,15 +325,15 @@ object ResourcesImplHookInstaller {
          */
         val settled = SettledResourceState.settledTargetFor(packageName, generation)
         if (settled != null && settled.densityDpi > 0) {
-            return ResourcesImplStoredMetrics.apply(
-                resourceScope, settled.densityDpi, config.fontScale, path = "settledAfterUpdate",
+            return ResourcesImplProjectionWriter.applySettledAfterUpdate(
+                resourceScope, settled.densityDpi, config.fontScale,
             )
         }
         val compatRoute = viewportHandlingEnabled &&
                 ViewportModePolicy.resolve(policy, store, packageName) == ViewportApplyMode.COMPAT
-        return !compatRoute && ResourcesImplStoredMetrics.apply(
-            resourceScope, config.densityDpi, config.fontScale, path = "main",
-        )
+        return !compatRoute && ResourcesImplProjectionWriter.applyMain(
+            resourceScope, config.densityDpi, config.fontScale,
+         )
     }
 
     @JvmStatic

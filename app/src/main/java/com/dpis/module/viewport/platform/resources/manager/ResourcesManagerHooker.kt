@@ -13,6 +13,7 @@ import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
 import com.dpis.module.runtime.hooks.HookBackend.Hooker
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.viewport.ViewportModePolicy
+import com.dpis.module.viewport.platform.resources.impl.ResourcesImplProjectionWriter
 import com.dpis.module.viewport.platform.resources.impl.ResourcesImplStoredMetrics
 import com.dpis.module.viewport.state.ResourceProjectionRegistry
 import java.lang.reflect.Method
@@ -224,10 +225,8 @@ object ResourcesManagerHooker {
                         "storedDpi=${before?.densityDpi}, mode=${createdRoute.mode}, generation=$generation",
             )
         }
-        val applied = ResourcesImplStoredMetrics.applyToResources(
-            created,
-            targetDensity,
-            config.fontScale,
+        val applied = ResourcesImplProjectionWriter.applyCreationSeed(
+            created, targetDensity, config.fontScale,
         )
         val after = ResourcesImplStoredMetrics.peek(created)
         if (RuntimeTransport.isCaptureActive) {
