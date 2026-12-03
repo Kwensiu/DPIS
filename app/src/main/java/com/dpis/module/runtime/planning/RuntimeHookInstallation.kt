@@ -6,6 +6,7 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.fonts.FontLibraryStore
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.AppProcessInstallRequest
 import com.dpis.module.runtime.RuntimeCoordinator
@@ -25,6 +26,8 @@ class RuntimeHookInstallation(
     private val coordinator: RuntimeCoordinator,
     private val configuration: RuntimeConfiguration,
     private val diagnostics: RuntimeInstallLog,
+    private val openConfigStore: () -> DpisConfigStore,
+    private val openFontLibrary: () -> FontLibraryStore,
 ) {
     private val currentProcessName: String
         get() = coordinator.snapshot().processName ?: "unknown"
@@ -181,6 +184,7 @@ class RuntimeHookInstallation(
                 packagePlan,
                 configuration.apiCapabilities(),
                 classLoader,
+                openFontLibrary,
             )
             RuntimeInstallOutcome.COMPLETE
         } catch (throwable: Throwable) {
@@ -209,6 +213,7 @@ class RuntimeHookInstallation(
                 store,
                 configuration.apiCapabilities(),
                 request.classLoader?.value as? ClassLoader,
+                openConfigStore,
             )
             outcome = if (result.isComplete()) {
                 RuntimeInstallOutcome.COMPLETE
@@ -310,8 +315,7 @@ class RuntimeHookInstallation(
         var replaced = 0
         try {
             replaced = HookInstaller.replaceOldGenerationHooks(
-                backend,
-                store,
+                openConfigStore,
                 configuration.apiCapabilities(),
                 oldHandles,
             )

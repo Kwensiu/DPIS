@@ -107,7 +107,7 @@ class RuntimeConfigDeliverySourceTest {
 
     private fun activeFontLibraryFactoryBlock(source: String): String {
         val start = source.indexOf("fun createLocalUiFontLibraryStore(")
-        return source.substring(start, source.indexOf("fun createForXposedHost", start))
+        return source.substring(start)
     }
 
     private fun occurrences(value: String, needle: String): Int {

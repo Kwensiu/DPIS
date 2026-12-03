@@ -2,7 +2,9 @@ package com.dpis.module.entry
 
 import com.dpis.module.ModernAppSpecificRouteInstaller
 import com.dpis.module.config.ConfigSnapshotLoader
+import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.fonts.FontLibraryStore
 import com.dpis.module.runtime.RuntimeApplicationInfoRef
 import com.dpis.module.runtime.RuntimeClassLoaderRef
 import com.dpis.module.runtime.RuntimeCoordinator
@@ -21,13 +23,17 @@ import com.dpis.module.runtime.systemserver.HookDiagnostics
 import com.dpis.module.runtime.systemserver.HostProcess
 import io.github.libxposed.api.XposedModuleInterface
 
-class ModernRuntime(private val backend: HookBackend) {
+class ModernRuntime(
+    private val backend: HookBackend,
+    openConfigStore: () -> DpisConfigStore,
+    openFontLibrary: () -> FontLibraryStore,
+) {
     private val coordinator = RuntimeCoordinator()
-    private val configuration = RuntimeConfiguration(backend)
+    private val configuration = RuntimeConfiguration(backend, openConfigStore)
     private val diagnostics = RuntimeInstallLog(backend)
     private val installation =
-        RuntimeHookInstallation(backend, coordinator, configuration, diagnostics)
-    private val supplements = PackageReadySupplements(backend, coordinator, diagnostics)
+        RuntimeHookInstallation(backend, coordinator, configuration, diagnostics, openConfigStore, openFontLibrary)
+    private val supplements = PackageReadySupplements(backend, coordinator, diagnostics, openFontLibrary)
     private val reload = ModernReloadSession(
         backend,
         coordinator,

@@ -7,7 +7,6 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.RuntimePropertyConfigPreferences
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.SystemScopeCoordinator
-import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.RuntimeCapabilities
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
@@ -18,22 +17,19 @@ import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 
-class RuntimeConfiguration(private val backend: HookBackend) {
+class RuntimeConfiguration(
+    private val backend: HookBackend,
+    private val openConfigStore: () -> DpisConfigStore,
+) {
     @Volatile
     private var configStore: DpisConfigStore? = null
     @Volatile
     private var capabilities: HookCapabilities? = null
 
     fun reloadStore(): DpisConfigStore =
-        ConfigStoreFactory.createForXposedHost(backend).also { configStore = it }
+        openConfigStore().also { configStore = it }
 
-    fun store(): DpisConfigStore {
-        val local = configStore
-        if (local != null) {
-            return local
-        }
-        return ConfigStoreFactory.createForXposedHost(backend).also { configStore = it }
-    }
+    fun store(): DpisConfigStore = configStore ?: reloadStore()
 
     fun moduleLoadedAppStore(
         fallbackStore: DpisConfigStore,

@@ -1,6 +1,5 @@
 package com.dpis.module.entry
 
-import android.content.SharedPreferences
 import android.util.Log
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.OriginalCallGuard
@@ -15,9 +14,6 @@ class ModernHookBackend(
         get() = api.apiVersion
 
     override fun hook(executable: Executable): HookBackend.HookBuilder = Builder(executable)
-
-    override fun getRemotePreferences(group: String): SharedPreferences =
-        api.getRemotePreferences(group)
 
     override fun log(priority: Int, tag: String, message: String) = api.log(priority, tag, message)
 

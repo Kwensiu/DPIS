@@ -7,7 +7,6 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.FontLibraryConfigStore
 import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.systemserver.PackageUidResolver
 import io.github.libxposed.service.XposedService
 import java.io.File
@@ -102,35 +101,5 @@ object ConfigStoreFactory {
                     )
             },
         )
-    }
-
-    @JvmStatic
-    fun createForXposedHost(xposed: HookBackend?): DpisConfigStore {
-        val remotePreferences = try {
-            xposed?.getRemotePreferences(DpisConfigStore.GROUP)
-        } catch (_: Throwable) {
-            // The Modern runtime has no classic-preferences fallback.
-            null
-        }
-        val userId = PackageUidResolver.userIdFromUid(Process.myUid())
-            ?: throw UnsupportedOperationException("Cannot resolve runtime archive owner")
-        return remotePreferences?.let { DpisConfigStore(it, userId) }
-            ?: throw UnsupportedOperationException(
-                "Modern runtime requires libxposed remote preferences",
-            )
-    }
-
-    @JvmStatic
-    fun createFontLibraryForXposedHost(xposed: HookBackend?): FontLibraryStore {
-        val remotePreferences = try {
-            xposed?.getRemotePreferences(DpisConfigStore.GROUP)
-        } catch (_: Throwable) {
-            // The Modern runtime has no classic-preferences fallback.
-            null
-        }
-        return remotePreferences?.let { FontLibraryStore(it, null) }
-            ?: throw UnsupportedOperationException(
-                "Modern runtime requires libxposed remote preferences",
-            )
     }
 }

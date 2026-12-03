@@ -4,13 +4,13 @@ package com.dpis.module.runtime.application
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.fonts.FontLibraryStore
 import com.dpis.module.fonts.hookdomain.FontHookArbitration
 import com.dpis.module.hooks.FontMode
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.font.DebugFontOverride
 import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.font.TypefaceOverrideHookInstaller
@@ -49,7 +49,8 @@ object AppProcessHookInstaller {
         policy: HookRuntimePolicy?,
         packagePlan: ModulePackagePlan,
         apiCapabilities: HookCapabilities,
-        classLoader: ClassLoader? = null,
+        classLoader: ClassLoader?,
+        openFontLibrary: () -> FontLibraryStore,
     ) {
         val packageName = packagePlan.packageName
         val debugOverride = resolveDebugFontOverrideForPackage(packageName)
@@ -88,7 +89,7 @@ object AppProcessHookInstaller {
                     ", reason={" + plan.reason.formatForLog() + "}",
         )
         if (packagePlan.typefaceEnabled) {
-            installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId)
+            installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId, openFontLibrary)
             HyperOsFlutterFontHookInstaller.installTypefaceProbe(xposed, packageName, store)
         }
         if (plan.viewportEnabled) {
@@ -305,6 +306,7 @@ object AppProcessHookInstaller {
         packageName: String?,
         store: DpisConfigStore?,
         targetTypefaceId: String?,
+        openFontLibrary: () -> FontLibraryStore,
     ) {
         try {
             DpisLog.i(
@@ -315,7 +317,7 @@ object AppProcessHookInstaller {
                 requireNotNull(packageName),
                 targetTypefaceId,
                 store,
-                ConfigStoreFactory.createFontLibraryForXposedHost(xposed),
+                openFontLibrary(),
                 HookCapabilitiesResolver.fromBackend(xposed),
             )
         } catch (throwable: Throwable) {
