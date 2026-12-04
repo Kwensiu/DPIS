@@ -41,6 +41,15 @@ internal class PackageConfigReader(
         )
     }
 
+    fun hasViewportScale(packageName: String): Boolean =
+        containsPackageValue(
+            persistence.keyForViewportScaleMilliPercent(packageName),
+            persistence.keyForPackageViewportScaleMilliPercent(packageName),
+        ) || containsPackageValue(
+            persistence.keyForViewportScalePermille(packageName),
+            persistence.keyForPackageViewportScalePermille(packageName),
+        )
+
     fun viewportType(packageName: String): String {
         val key = persistence.keyForViewportTargetType(packageName)
         val packageKey = persistence.keyForPackageViewportTargetType(packageName)

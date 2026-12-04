@@ -1,11 +1,14 @@
 package com.dpis.module.diagnostics
 
 import com.dpis.module.SourceSmokeTestPaths
+import com.dpis.module.config.PackageIdentity
 import com.dpis.module.viewport.ViewportApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
 
 class DiagnosticViewportConfigAutomationTest {
     @Test
@@ -13,6 +16,9 @@ class DiagnosticViewportConfigAutomationTest {
         val config = FakeConfig().apply {
             scaleByPackage["com.example.other"] = 125_000
             modeByPackage["com.tencent.mobileqq"] = ViewportApplyMode.COMPAT
+            widthByPackage["com.tencent.mobileqq"] = 411
+            configuredMembers += "com.tencent.mobileqq"
+            visibleConfigs += "com.tencent.mobileqq"
         }
 
         val saved = executeSet(config, scalePercent = 110)
@@ -20,6 +26,12 @@ class DiagnosticViewportConfigAutomationTest {
 
         assertEquals("ok", saved.status)
         assertEquals(110, saved.scalePercent)
+        assertEquals(110_000, saved.scaleMilliPercent)
+        assertEquals(true, saved.scaleExplicit)
+        assertEquals(411, saved.viewportWidthDp)
+        assertEquals(PackageIdentity("com.tencent.mobileqq", 0), saved.packageIdentity)
+        assertEquals(true, saved.configuredPackageMember)
+        assertEquals(true, saved.hasUserVisibleConfig)
         assertEquals(ViewportApplyMode.COMPAT, saved.storedMode)
         assertEquals(ViewportApplyMode.COMPAT, saved.effectiveMode)
         assertEquals(saved, readBack)
@@ -27,6 +39,22 @@ class DiagnosticViewportConfigAutomationTest {
         assertEquals(ViewportApplyMode.COMPAT, config.modeByPackage["com.tencent.mobileqq"])
     }
 
+
+
+    @Test
+    fun reportsExplicitScalePresenceSeparatelyFromNormalizedScale() {
+        val config = FakeConfig().apply {
+            scaleByPackage["com.tencent.mobileqq"] = 110_500
+            explicitScalePackages += "com.tencent.mobileqq"
+        }
+
+        val result = executeGet(config)
+
+        assertEquals("ok", result.status)
+        assertNull(result.scalePercent)
+        assertEquals(110_500, result.scaleMilliPercent)
+        assertEquals(true, result.scaleExplicit)
+    }
 
     @Test
     fun rejectsMissingOrOutOfRangeScaleWithoutChangingConfig() {
@@ -108,22 +136,32 @@ class DiagnosticViewportConfigAutomationTest {
     private class FakeConfig : DiagnosticViewportConfigAutomation.ConfigAccess {
         val scaleByPackage = mutableMapOf<String, Int>()
         val modeByPackage = mutableMapOf<String, String>()
+        val widthByPackage = mutableMapOf<String, Int>()
+        val explicitScalePackages = mutableSetOf<String>()
+        val configuredMembers = mutableSetOf<String>()
+        val visibleConfigs = mutableSetOf<String>()
         var writeCalled = false
 
         override fun setViewportScale(packageName: String, scaleMilliPercent: Int): Boolean {
             writeCalled = true
             scaleByPackage[packageName] = scaleMilliPercent
+            explicitScalePackages += packageName
             return true
         }
 
-        override fun viewportScaleMilliPercent(packageName: String): Int? =
-            scaleByPackage[packageName]
-
-        override fun storedViewportMode(packageName: String): String? =
-            modeByPackage[packageName]
-
-        override fun effectiveViewportMode(packageName: String): String? =
-            modeByPackage[packageName]
+        override fun readViewportConfig(
+            packageName: String,
+        ) = DiagnosticViewportConfigAutomation.ViewportConfigSnapshot(
+            packageIdentity = PackageIdentity(packageName, 0),
+            viewportWidthDp = widthByPackage[packageName],
+            scaleMilliPercent = scaleByPackage[packageName],
+            scaleExplicit = packageName in explicitScalePackages,
+            storedMode = modeByPackage[packageName] ?: ViewportApplyMode.OFF,
+            effectiveMode = modeByPackage[packageName] ?: ViewportApplyMode.OFF,
+            configuredPackageMember = packageName in configuredMembers,
+            hasUserVisibleConfig = packageName in visibleConfigs,
+        )
     }
+
 
 }

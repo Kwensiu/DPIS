@@ -117,6 +117,10 @@ open class PackageConfigStore internal constructor(
         return packageReader.viewportScaleMilliPercent(packageName)
     }
 
+    fun hasTargetViewportScale(packageName: String): Boolean {
+        return packageReader.hasViewportScale(packageName)
+    }
+
     fun getTargetViewportType(packageName: String): String {
         return packageReader.viewportType(packageName)
     }

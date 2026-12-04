@@ -1,5 +1,6 @@
 package com.dpis.module.diagnostics
 
+import com.dpis.module.config.PackageIdentity
 import com.dpis.module.viewport.ViewportTargetSpec
 
 /** Narrow debug automation contract for repeatable per-package viewport scale checks. */
@@ -14,11 +15,20 @@ internal object DiagnosticViewportConfigAutomation {
     const val OP_SET = "set"
     const val OP_GET = "get"
 
+    data class ViewportConfigSnapshot(
+        val packageIdentity: PackageIdentity,
+        val viewportWidthDp: Int?,
+        val scaleMilliPercent: Int?,
+        val scaleExplicit: Boolean,
+        val storedMode: String,
+        val effectiveMode: String?,
+        val configuredPackageMember: Boolean,
+        val hasUserVisibleConfig: Boolean,
+    )
+
     interface ConfigAccess {
         fun setViewportScale(packageName: String, scaleMilliPercent: Int): Boolean
-        fun viewportScaleMilliPercent(packageName: String): Int?
-        fun storedViewportMode(packageName: String): String?
-        fun effectiveViewportMode(packageName: String): String?
+        fun readViewportConfig(packageName: String): ViewportConfigSnapshot
     }
 
     data class Result(
@@ -27,7 +37,14 @@ internal object DiagnosticViewportConfigAutomation {
         val scalePercent: Int? = null,
         val storedMode: String? = null,
         val effectiveMode: String? = null,
+        val scaleMilliPercent: Int? = null,
+        val scaleExplicit: Boolean? = null,
+        val viewportWidthDp: Int? = null,
+        val packageIdentity: PackageIdentity? = null,
+        val configuredPackageMember: Boolean? = null,
+        val hasUserVisibleConfig: Boolean? = null,
     )
+
 
     fun execute(
         debugBuild: Boolean,
@@ -58,15 +75,24 @@ internal object DiagnosticViewportConfigAutomation {
     }
 
     private fun readBack(config: ConfigAccess, packageName: String): Result {
-        val scale = config.viewportScaleMilliPercent(packageName)
+        val snapshot = config.readViewportConfig(packageName)
         return Result(
             status = "ok",
             packageName = packageName,
-            scalePercent = scale?.takeIf { it % 1_000 == 0 }?.div(1_000),
-            storedMode = config.storedViewportMode(packageName),
-            effectiveMode = config.effectiveViewportMode(packageName),
+            scalePercent = snapshot.scaleMilliPercent
+                ?.takeIf { it % 1_000 == 0 }
+                ?.div(1_000),
+            storedMode = snapshot.storedMode,
+            effectiveMode = snapshot.effectiveMode,
+            scaleMilliPercent = snapshot.scaleMilliPercent,
+            scaleExplicit = snapshot.scaleExplicit,
+            viewportWidthDp = snapshot.viewportWidthDp,
+            packageIdentity = snapshot.packageIdentity,
+            configuredPackageMember = snapshot.configuredPackageMember,
+            hasUserVisibleConfig = snapshot.hasUserVisibleConfig,
         )
     }
+
 
     private val PACKAGE_NAME = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")
 }

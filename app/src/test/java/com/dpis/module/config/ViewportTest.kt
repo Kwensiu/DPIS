@@ -34,6 +34,22 @@ class ViewportTest {
         )
         assertEquals(ViewportApplyMode.SYSTEM, store.getTargetViewportApplyMode("com.example.app"))
     }
+    @Test
+    fun explicitScalePresenceSurvivesNormalizationAndChecksBothStorageNamespaces() {
+        val prefs = FakePrefs()
+        prefs.edit()
+            .putInt("package_config.com.example.app.viewport.scale_milli_percent", 1)
+            .putInt("viewport.com.example.legacy.scale_permille", 1_000)
+            .commit()
+        val store = DpisConfigStore(prefs)
+
+        assertNull(store.getTargetViewportScaleMilliPercent("com.example.app"))
+        assertTrue(store.hasTargetViewportScale("com.example.app"))
+        assertEquals(100_000, store.getTargetViewportScaleMilliPercent("com.example.legacy"))
+        assertTrue(store.hasTargetViewportScale("com.example.legacy"))
+        assertFalse(store.hasTargetViewportScale("com.example.missing"))
+    }
+
 
     @Test
     fun viewportSetterWritesLegacyAndAggregatedKeys() {

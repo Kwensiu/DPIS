@@ -28,15 +28,26 @@ class DiagnosticViewportConfigReceiver : BroadcastReceiver() {
                 return saved
             }
 
-            override fun viewportScaleMilliPercent(packageName: String): Int? =
-                store.getTargetViewportScaleMilliPercent(packageName)
-
-            override fun storedViewportMode(packageName: String): String? =
-                store.getTargetViewportApplyMode(packageName)
-
-            override fun effectiveViewportMode(packageName: String): String? =
-                DiagnosticHookPlanResolver.resolve(store, packageName)?.resolvedViewportMode
+            override fun readViewportConfig(
+                packageName: String,
+            ): DiagnosticViewportConfigAutomation.ViewportConfigSnapshot {
+                val identity = store.packageIdentity(packageName)
+                val value = store.readPackageConfig(identity)
+                return DiagnosticViewportConfigAutomation.ViewportConfigSnapshot(
+                    packageIdentity = identity,
+                    viewportWidthDp = store.getTargetViewportWidthDp(packageName),
+                    scaleMilliPercent = store.getTargetViewportScaleMilliPercent(packageName),
+                    scaleExplicit = store.hasTargetViewportScale(packageName),
+                    storedMode = value.viewportApplyMode(),
+                    effectiveMode = DiagnosticHookPlanResolver.resolve(store, packageName)
+                        ?.resolvedViewportMode,
+                    configuredPackageMember =
+                        packageName in store.getConfiguredPackages(),
+                    hasUserVisibleConfig = store.hasUserVisiblePackageConfig(identity),
+                )
+            }
         }
+
         val response = DiagnosticViewportConfigAutomation.execute(
             debugBuild = BuildConfig.DEBUG,
             action = intent?.action,
@@ -52,9 +63,16 @@ class DiagnosticViewportConfigReceiver : BroadcastReceiver() {
             .put("status", response.status)
             .put("packageName", response.packageName)
             .put("scalePercent", response.scalePercent)
+            .put("scaleMilliPercent", response.scaleMilliPercent)
+            .put("scaleExplicit", response.scaleExplicit)
+            .put("viewportWidthDp", response.viewportWidthDp)
             .put("storedViewportMode", response.storedMode)
             .put("effectiveViewportMode", response.effectiveMode)
+            .put("packageConfigOwnerUserId", response.packageIdentity?.userId)
+            .put("configuredPackageMember", response.configuredPackageMember)
+            .put("hasUserVisibleConfig", response.hasUserVisibleConfig)
             .toString()
+
         Log.i(TAG, payload)
         runCatching { File(context.cacheDir, RESULT_FILE_NAME).writeText(payload) }
             .onFailure { Log.w(TAG, "could not write response file", it) }
