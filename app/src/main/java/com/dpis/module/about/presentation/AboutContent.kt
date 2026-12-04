@@ -50,7 +50,9 @@ fun AboutContent(
     onOpenSource: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenLicenses: () -> Unit,
-    modifier: Modifier = Modifier
+    showDebugViewportConfigEntry: Boolean = false,
+    onOpenDebugViewportConfig: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     SecondaryPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -88,14 +90,18 @@ fun AboutContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                 ) {
-                    val total = if (showDebugUpdateEntry) 5 else 4
+                    val debugEntryCount =
+                        (if (showDebugUpdateEntry) 1 else 0) +
+                            (if (showDebugViewportConfigEntry) 1 else 0)
+                    val total = 4 + debugEntryCount
+                    var debugEntryIndex = 2
                     AboutEntry(
                         R.drawable.ic_refresh_24,
                         R.string.about_link_update_title,
                         R.string.about_link_update_desc,
                         index = 0,
                         total = total,
-                        onCheckUpdates
+                        onCheckUpdates,
                     )
                     AboutEntry(
                         R.drawable.ic_code_24,
@@ -103,16 +109,26 @@ fun AboutContent(
                         R.string.about_link_source_desc,
                         index = 1,
                         total = total,
-                        onOpenSource
+                        onOpenSource,
                     )
                     if (showDebugUpdateEntry) {
                         AboutEntry(
                             R.drawable.ic_refresh_24,
                             R.string.about_link_update_dialog_debug_only_title,
                             R.string.about_link_update_dialog_debug_only_desc,
-                            index = 2,
+                            index = debugEntryIndex++,
                             total = total,
-                            onShowDebugUpdate
+                            onShowDebugUpdate,
+                        )
+                    }
+                    if (showDebugViewportConfigEntry) {
+                        AboutEntry(
+                            R.drawable.ic_adjust_24,
+                            R.string.about_link_viewport_config_debug_only_title,
+                            R.string.about_link_viewport_config_debug_only_desc,
+                            index = debugEntryIndex,
+                            total = total,
+                            onOpenDebugViewportConfig,
                         )
                     }
                     AboutEntry(
@@ -121,7 +137,7 @@ fun AboutContent(
                         R.string.about_link_feedback_desc,
                         index = total - 2,
                         total = total,
-                        onOpenFeedback
+                        onOpenFeedback,
                     )
                     AboutEntry(
                         R.drawable.ic_license_24,
@@ -129,7 +145,7 @@ fun AboutContent(
                         R.string.open_source_license_settings_description,
                         index = total - 1,
                         total = total,
-                        onOpenLicenses
+                        onOpenLicenses,
                     )
                 }
             }
@@ -191,6 +207,8 @@ fun ComponentActivity.installAbout(
     onOpenSource: Runnable,
     onOpenFeedback: Runnable,
     onOpenLicenses: Runnable,
+    showDebugViewportConfigEntry: Boolean = false,
+    onOpenDebugViewportConfig: Runnable = Runnable {},
 ) {
     setFeatureContent {
         if (WatchUiMode.shouldUseCompactUi(this@installAbout)) {
@@ -202,6 +220,8 @@ fun ComponentActivity.installAbout(
                 onOpenSource = onOpenSource::run,
                 onOpenFeedback = onOpenFeedback::run,
                 onOpenLicenses = onOpenLicenses::run,
+                showDebugViewportConfigEntry = showDebugViewportConfigEntry,
+                onOpenDebugViewportConfig = onOpenDebugViewportConfig::run,
             )
         } else {
             AboutContent(
@@ -213,6 +233,8 @@ fun ComponentActivity.installAbout(
                 onOpenSource = onOpenSource::run,
                 onOpenFeedback = onOpenFeedback::run,
                 onOpenLicenses = onOpenLicenses::run,
+                showDebugViewportConfigEntry = showDebugViewportConfigEntry,
+                onOpenDebugViewportConfig = onOpenDebugViewportConfig::run,
             )
         }
     }

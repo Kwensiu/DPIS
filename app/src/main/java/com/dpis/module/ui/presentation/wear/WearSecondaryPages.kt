@@ -139,11 +139,15 @@ internal fun WearAboutContent(
     onOpenSource: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenLicenses: () -> Unit,
+    showDebugViewportConfigEntry: Boolean,
+    onOpenDebugViewportConfig: () -> Unit,
 ) {
     val appName = stringResource(R.string.app_name)
     val updateLabel = stringResource(R.string.about_link_update_title)
     val sourceLabel = stringResource(R.string.about_link_source_title)
     val debugUpdateLabel = stringResource(R.string.about_link_update_dialog_debug_only_title)
+    val debugViewportConfigLabel =
+        stringResource(R.string.about_link_viewport_config_debug_only_title)
     val feedbackLabel = stringResource(R.string.about_link_feedback_title)
     val licensesLabel = stringResource(R.string.open_source_license)
     WearWorkspaceList(title = R.string.about_title) {
@@ -171,6 +175,14 @@ internal fun WearAboutContent(
                 label = debugUpdateLabel,
                 icon = R.drawable.ic_refresh_24,
                 onClick = onShowDebugUpdate,
+            )
+        }
+        if (showDebugViewportConfigEntry) {
+            wearButton(
+                key = "debug-viewport-config-debug-only",
+                label = debugViewportConfigLabel,
+                icon = R.drawable.ic_adjust_24,
+                onClick = onOpenDebugViewportConfig,
             )
         }
         wearButton(

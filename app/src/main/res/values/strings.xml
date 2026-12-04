@@ -742,6 +742,13 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="about_link_update_desc">Get the latest version</string>
     <string name="about_link_update_dialog_debug_only_title">Debug only: update dialog</string>
     <string name="about_link_update_dialog_debug_only_desc">Development entry. Opens the dialog without version gate.</string>
+    <string name="about_link_viewport_config_debug_only_title">Debug only: viewport config</string>
+    <string name="about_link_viewport_config_debug_only_desc">Read or set a package viewport scale. Set saves config and syncs viewport properties.</string>
+    <string name="diagnostic_viewport_config_title_debug_only">Viewport config diagnostic</string>
+    <string name="diagnostic_viewport_config_package_debug_only">Target package</string>
+    <string name="diagnostic_viewport_config_scale_debug_only">Scale percentage</string>
+    <string name="diagnostic_viewport_config_get_debug_only">Read config</string>
+    <string name="diagnostic_viewport_config_set_debug_only">Save scale</string>
     <string name="about_link_feedback_title">Feedback</string>
     <string name="about_link_feedback_desc">Report issues or view known ones</string>
     <string name="donate_title">Buy me a coffee</string>

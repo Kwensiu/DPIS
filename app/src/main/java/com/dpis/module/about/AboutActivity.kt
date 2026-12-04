@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.dpis.module.BuildConfig
 import com.dpis.module.settings.LocalizedActivity
 import com.dpis.module.R
+import com.dpis.module.diagnostics.DiagnosticViewportConfigActivity
 import com.dpis.module.about.presentation.installAbout
 import com.dpis.module.updates.GitHubReleaseNotesFetcher
 import com.dpis.module.updates.ReleaseNotesCacheStore
@@ -80,13 +81,23 @@ class AboutActivity : LocalizedActivity() {
         )
 
         installAbout(
-            getString(R.string.about_version_format, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-            BuildConfig.DEBUG,
-            { checkForUpdates(false) },
-            { checkForUpdates(true) },
-            { openUrl(getString(R.string.about_source_url)) },
-            { openUrl(getString(R.string.about_issues_url)) },
-            { startActivity(Intent(this, OpenSourceLicenseActivity::class.java)) },
+            versionText = getString(
+                R.string.about_version_format,
+                BuildConfig.VERSION_NAME,
+                BuildConfig.VERSION_CODE,
+            ),
+            showDebugUpdateEntry = BuildConfig.DEBUG,
+            onCheckUpdates = { checkForUpdates(false) },
+            onShowDebugUpdate = { checkForUpdates(true) },
+            onOpenSource = { openUrl(getString(R.string.about_source_url)) },
+            onOpenFeedback = { openUrl(getString(R.string.about_issues_url)) },
+            onOpenLicenses = { startActivity(Intent(this, OpenSourceLicenseActivity::class.java)) },
+            showDebugViewportConfigEntry = BuildConfig.DEBUG,
+            onOpenDebugViewportConfig = {
+                if (BuildConfig.DEBUG) {
+                    startActivity(Intent(this, DiagnosticViewportConfigActivity::class.java))
+                }
+            },
         )
 
         showPendingUpdatePrompt()
