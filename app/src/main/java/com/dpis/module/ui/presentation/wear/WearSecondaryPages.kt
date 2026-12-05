@@ -296,10 +296,21 @@ internal fun WearExperimentalSettingsContent() {
                 .padding(LocalWearWorkspaceContentPadding.current),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = stringResource(R.string.settings_experimental_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SwitchButton(
+                label = { Text(stringResource(R.string.settings_debug_agent_adapter_label)) },
+                secondaryLabel = { Text(stringResource(R.string.settings_debug_agent_adapter_summary)) },
+                checked = debugEnabled,
+                onCheckedChange = { enabled ->
+                    if (onDebugAdapterChanged(enabled)) debugEnabled = enabled
+                },
+            )
+            SwitchButton(
+                label = { Text(stringResource(R.string.settings_mcp_agent_adapter_label)) },
+                secondaryLabel = { Text(stringResource(R.string.settings_mcp_agent_adapter_summary)) },
+                checked = mcpEnabled,
+                onCheckedChange = { enabled ->
+                    if (onMcpAdapterChanged(enabled)) mcpEnabled = enabled
+                },
             )
         }
     }

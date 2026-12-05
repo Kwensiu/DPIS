@@ -40,6 +40,20 @@ internal class GlobalConfigStore(
         putBoolean(ConfigPreferenceKeys.GLOBAL_LOG_ENABLED, enabled)
     }
 
+    fun debugAgentAdapterEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DEBUG_AGENT_ADAPTER_ENABLED, false)
+
+    fun setDebugAgentAdapterEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DEBUG_AGENT_ADAPTER_ENABLED, enabled)
+    }
+
+    fun mcpAgentAdapterEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.MCP_AGENT_ADAPTER_ENABLED, false)
+
+    fun setMcpAgentAdapterEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.MCP_AGENT_ADAPTER_ENABLED, enabled)
+    }
+
     fun interfaceScalePercent(): Int = AppUiScaleManager.normalizeScalePercent(
         getLocalOnlyInt(KEY_INTERFACE_SCALE_PERCENT, AppUiScaleManager.DEFAULT_SCALE_PERCENT)
     )

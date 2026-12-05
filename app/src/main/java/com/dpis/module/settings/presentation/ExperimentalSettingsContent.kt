@@ -34,10 +34,21 @@ fun ExperimentalSettingsContent(
                 modifier = Modifier.fillParentMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = stringResource(R.string.settings_experimental_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                AdapterToggle(
+                    title = R.string.settings_debug_agent_adapter_label,
+                    summary = R.string.settings_debug_agent_adapter_summary,
+                    checked = debugEnabled,
+                    onChanged = { enabled ->
+                        if (onDebugAdapterChanged(enabled)) debugEnabled = enabled
+                    },
+                )
+                AdapterToggle(
+                    title = R.string.settings_mcp_agent_adapter_label,
+                    summary = R.string.settings_mcp_agent_adapter_summary,
+                    checked = mcpEnabled,
+                    onChanged = { enabled ->
+                        if (onMcpAdapterChanged(enabled)) mcpEnabled = enabled
+                    },
                 )
             }
         }

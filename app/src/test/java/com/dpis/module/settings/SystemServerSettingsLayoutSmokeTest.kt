@@ -26,15 +26,22 @@ class SystemServerSettingsLayoutSmokeTest {
     fun aboutAndExperimentalSettingsUseComposeSurfaces() {
         read("src/main/java/com/dpis/module/about/presentation/AboutContent.kt").assertContainsAll("R.string.about_title", "versionText", "onOpenSource", "onCheckUpdates", "onOpenFeedback", "onOpenLicenses")
         val experimental = read("src/main/java/com/dpis/module/settings/presentation/ExperimentalSettingsContent.kt")
-        experimental.assertContainsAll("SecondaryPageScaffold(", "R.string.settings_experimental_title", "R.string.settings_experimental_empty")
+        experimental.assertContainsAll(
+            "SecondaryPageScaffold(",
+            "R.string.settings_experimental_title",
+            "R.string.settings_debug_agent_adapter_label",
+            "R.string.settings_mcp_agent_adapter_label",
+            "configStore.isDebugAgentAdapterEnabled",
+            "configStore.isMcpAgentAdapterEnabled",
+        )
         experimental.assertNotContainsAll("row_flutter_font_hook", "row_flutter_settings_font_hook", "row_hyperos_flutter_font_hook", "experimental_ttc_import_row", "item_settings_switch")
         read("src/main/java/com/dpis/module/settings/ExperimentalSettingsActivity.kt").apply {
             assertContainsAll("installExperimentalSettings()")
             assertNotContainsAll("setFlutterFontHookEnabled", "setFlutterSettingsFontHookEnabled", "setHyperOsFlutterFontHookEnabled")
         }
         val strings = read("src/main/res/values/strings.xml")
-        strings.assertContainsAll("settings_section_other", "settings_section_about", "settings_experimental_title", "settings_experimental_empty", "settings_about_label", "settings_donate_label", "settings_config_backup_label", "config_backup_confirm_import_action", "settings_hide_launcher_icon_label", "about_source_url", "about_releases_url", "about_issues_url", "open_source_license", "open_source_license_settings_description", "<string name=\"settings_experimental_empty\">No experimental features available</string>")
-        read("src/main/res/values-zh-rCN/strings.xml").assertContainsAll("<string name=\"settings_experimental_empty\">暂无实验功能</string>")
+        strings.assertContainsAll("settings_section_other", "settings_section_about", "settings_experimental_title", "settings_debug_agent_adapter_label", "settings_mcp_agent_adapter_label", "settings_about_label", "settings_donate_label", "settings_config_backup_label", "config_backup_confirm_import_action", "settings_hide_launcher_icon_label", "about_source_url", "about_releases_url", "about_issues_url", "open_source_license", "open_source_license_settings_description")
+        read("src/main/res/values-zh-rCN/strings.xml").assertContainsAll("settings_debug_agent_adapter_label", "settings_mcp_agent_adapter_label")
         read("src/main/AndroidManifest.xml").assertContainsAll(".settings.ExperimentalSettingsActivity")
     }
 

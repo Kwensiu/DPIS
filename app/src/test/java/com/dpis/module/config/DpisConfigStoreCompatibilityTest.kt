@@ -19,6 +19,26 @@ class DpisConfigStoreCompatibilityTest {
     }
 
     @Test
+    fun agentAdapterLabFlagsDefaultOffPersistIndependentlyAndReload() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+
+        assertFalse(store.isDebugAgentAdapterEnabled)
+        assertFalse(store.isMcpAgentAdapterEnabled)
+
+        assertTrue(store.setDebugAgentAdapterEnabled(true))
+        assertTrue(store.isDebugAgentAdapterEnabled)
+        assertFalse(store.isMcpAgentAdapterEnabled)
+
+        assertTrue(store.setMcpAgentAdapterEnabled(true))
+        assertTrue(store.isDebugAgentAdapterEnabled)
+        assertTrue(store.isMcpAgentAdapterEnabled)
+
+        val reloaded = DpisConfigStore(preferences)
+        assertTrue(reloaded.isDebugAgentAdapterEnabled)
+        assertTrue(reloaded.isMcpAgentAdapterEnabled)
+    }
+    @Test
     fun fallbackConstructorReadsSystemServerFlagsFromSecondaryPreferences() {
         val primary = FakePrefs()
         val fallback = FakePrefs()

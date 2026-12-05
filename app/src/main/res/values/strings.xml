@@ -645,7 +645,10 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="font_debug_reason_no_events_hint">Injected, but no font paths hit. Open a text page or view totals.</string>
     <string name="settings_experimental_title">Laboratory</string>
     <string name="settings_experimental_hint">Try unverified features</string>
-    <string name="settings_experimental_empty">No experimental features available</string>
+    <string name="settings_debug_agent_adapter_label">Debug agent adapter</string>
+    <string name="settings_debug_agent_adapter_summary">Allow the app-local debug agent to run laboratory operations.</string>
+    <string name="settings_mcp_agent_adapter_label">MCP agent adapter</string>
+    <string name="settings_mcp_agent_adapter_summary">Advertise the agent through the MCP adapter.</string>
     <string name="settings_font_library_label">Font library</string>
     <string name="settings_font_library_hint">Import and manage fonts for per-app replacement</string>
     <string name="settings_interface_scale_label">Interface scale</string>

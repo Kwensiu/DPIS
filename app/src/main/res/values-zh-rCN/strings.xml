@@ -607,7 +607,10 @@
     <string name="font_debug_reason_no_events_hint">已注入但未命中字体链路，进入文字页面或切到累计窗口观察</string>
     <string name="settings_experimental_title">实验室</string>
     <string name="settings_experimental_hint">可开启未经验证的功能</string>
-    <string name="settings_experimental_empty">暂无实验功能</string>
+    <string name="settings_debug_agent_adapter_label">调试 Agent 适配器</string>
+    <string name="settings_debug_agent_adapter_summary">允许应用内调试 Agent 执行实验室操作。</string>
+    <string name="settings_mcp_agent_adapter_label">MCP Agent 适配器</string>
+    <string name="settings_mcp_agent_adapter_summary">通过 MCP 适配器公开 Agent。</string>
     <string name="settings_font_library_label">字体库</string>
     <string name="settings_font_library_hint">导入并管理用于按应用替换的字体</string>
     <string name="settings_interface_scale_label">界面缩放</string>

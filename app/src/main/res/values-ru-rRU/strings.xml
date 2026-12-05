@@ -379,7 +379,6 @@
     <string name="font_debug_reason_no_events_hint">Внедрено, но пути к шрифтам не обработаны. Откройте текстовую страницу или просмотрите итоги.</string>
     <string name="settings_experimental_title">Лаборатория</string>
     <string name="settings_experimental_hint">Попробуйте непроверенные функции</string>
-    <string name="settings_experimental_empty">Экспериментальные функции отсутствуют.</string>
     <string name="settings_font_library_label">Библиотека шрифтов</string>
     <string name="settings_font_library_hint">Импортируйте шрифты и управляйте ими для замены в отдельных приложениях.</string>
     <string name="settings_interface_scale_label">Масштаб интерфейса</string>

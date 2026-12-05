@@ -196,6 +196,20 @@ open class PackageConfigStore internal constructor(
         return globalConfigStore.setGlobalLogEnabled(enabled)
     }
 
+    val isDebugAgentAdapterEnabled: Boolean
+        get() = globalConfigStore.debugAgentAdapterEnabled()
+
+    fun setDebugAgentAdapterEnabled(enabled: Boolean): Boolean {
+        return globalConfigStore.setDebugAgentAdapterEnabled(enabled)
+    }
+
+    val isMcpAgentAdapterEnabled: Boolean
+        get() = globalConfigStore.mcpAgentAdapterEnabled()
+
+    fun setMcpAgentAdapterEnabled(enabled: Boolean): Boolean {
+        return globalConfigStore.setMcpAgentAdapterEnabled(enabled)
+    }
+
     val interfaceScalePercent: Int
         get() = globalConfigStore.interfaceScalePercent()
 

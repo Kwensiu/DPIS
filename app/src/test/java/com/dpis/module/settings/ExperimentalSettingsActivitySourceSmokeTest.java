@@ -18,10 +18,12 @@ public final class ExperimentalSettingsActivitySourceSmokeTest {
         assertTrue(source.contains("installExperimentalSettings()"));
         assertTrue(content.contains("package com.dpis.module.settings.presentation"));
         assertTrue(content.contains("SecondaryPageScaffold("));
-        assertTrue(content.contains("R.string.settings_experimental_title"));
-        assertTrue(content.contains("contentAlignment = Alignment.Center"));
-        assertTrue(content.contains("R.string.settings_experimental_empty"));
-        assertTrue(strings.contains("settings_experimental_empty"));
+        assertTrue(content.contains("R.string.settings_debug_agent_adapter_label"));
+        assertTrue(content.contains("R.string.settings_mcp_agent_adapter_label"));
+        assertTrue(content.contains("configStore.isDebugAgentAdapterEnabled"));
+        assertTrue(content.contains("configStore.isMcpAgentAdapterEnabled"));
+        assertTrue(strings.contains("settings_debug_agent_adapter_label"));
+        assertTrue(strings.contains("settings_mcp_agent_adapter_label"));
         assertFalse(source.contains("ExperimentalSettingsStore"));
         assertFalse(content.contains("ExperimentalSettingsStore"));
     }
