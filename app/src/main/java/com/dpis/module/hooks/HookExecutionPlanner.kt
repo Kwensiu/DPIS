@@ -11,49 +11,45 @@ import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 
 object HookExecutionPlanner {
-    @JvmStatic
-    fun buildPlan(
-        policy: HookRuntimePolicy?, viewportConfigured: Boolean, viewportMode: String?,
-        fontScaleActive: Boolean, fontMode: String?, flutterSettingsFontEnabled: Boolean,
-        hyperOsNativeFlutterEnabled: Boolean, debugOverride: DebugFontOverride?,
-    ): HookExecutionPlan = buildPlan(
-        policy, null, viewportConfigured, viewportMode, fontScaleActive, fontMode,
-        flutterSettingsFontEnabled, hyperOsNativeFlutterEnabled,
-        HookDomainOverride.automatic(), debugOverride,
+    data class BuildRequest(
+        val policy: HookRuntimePolicy?,
+        val packageName: String?,
+        val viewportConfigured: Boolean,
+        val viewportMode: String?,
+        val fontScaleActive: Boolean,
+        val fontMode: String?,
+        val flutterSettingsFontEnabled: Boolean,
+        val hyperOsNativeFlutterEnabled: Boolean,
+        val hookDomainOverride: HookDomainOverride?,
+        val debugOverride: DebugFontOverride?,
     )
 
     @JvmStatic
-    fun buildPlan(
-        policy: HookRuntimePolicy?, packageName: String?, viewportConfigured: Boolean,
-        viewportMode: String?, fontScaleActive: Boolean, fontMode: String?,
-        flutterSettingsFontEnabled: Boolean, hyperOsNativeFlutterEnabled: Boolean,
-        hookDomainOverride: HookDomainOverride?, debugOverride: DebugFontOverride?,
-    ): HookExecutionPlan = buildPlan(
-        policy, packageName, viewportConfigured, viewportMode, fontScaleActive, fontMode,
-        flutterSettingsFontEnabled, hyperOsNativeFlutterEnabled, hookDomainOverride,
-        debugOverride, PackageFontHookDomainDefaults.resolveExactDefaults(packageName),
+    fun buildPlan(request: BuildRequest): HookExecutionPlan = buildPlan(
+        request,
+        PackageFontHookDomainDefaults.resolveExactDefaults(request.packageName),
     )
 
     @JvmStatic
     fun buildPlanWithBuiltinDomainsForTest(
-        policy: HookRuntimePolicy?, packageName: String?, viewportConfigured: Boolean,
-        viewportMode: String?, fontScaleActive: Boolean, fontMode: String?,
-        flutterSettingsFontEnabled: Boolean, hyperOsNativeFlutterEnabled: Boolean,
-        hookDomainOverride: HookDomainOverride?, debugOverride: DebugFontOverride?,
+        request: BuildRequest,
         builtinDomainsForTest: Set<String>?,
-    ): HookExecutionPlan = buildPlan(
-        policy, packageName, viewportConfigured, viewportMode, fontScaleActive, fontMode,
-        flutterSettingsFontEnabled, hyperOsNativeFlutterEnabled, hookDomainOverride,
-        debugOverride, builtinDomainsForTest,
-    )
+    ): HookExecutionPlan = buildPlan(request, builtinDomainsForTest)
 
     private fun buildPlan(
-        policy: HookRuntimePolicy?, packageName: String?, viewportConfigured: Boolean,
-        viewportMode: String?, fontScaleActive: Boolean, fontMode: String?,
-        flutterSettingsFontEnabled: Boolean, hyperOsNativeFlutterEnabled: Boolean,
-        hookDomainOverride: HookDomainOverride?, debugOverride: DebugFontOverride?,
+        request: BuildRequest,
         packageBuiltinDomains: Set<String>?,
     ): HookExecutionPlan {
+        val policy = request.policy
+        val packageName = request.packageName
+        val viewportConfigured = request.viewportConfigured
+        val viewportMode = request.viewportMode
+        val fontScaleActive = request.fontScaleActive
+        val fontMode = request.fontMode
+        val flutterSettingsFontEnabled = request.flutterSettingsFontEnabled
+        val hyperOsNativeFlutterEnabled = request.hyperOsNativeFlutterEnabled
+        val hookDomainOverride = request.hookDomainOverride
+        val debugOverride = request.debugOverride
         val debug = debugOverride ?: DebugFontOverride.none()
         val systemHooksEnabled = policy?.systemServerHooksEnabled ?: true
         val requestedViewportMode = ViewportApplyMode.normalize(viewportMode)

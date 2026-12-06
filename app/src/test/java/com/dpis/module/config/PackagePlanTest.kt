@@ -136,15 +136,16 @@ class PackagePlanTest {
         policy: HookRuntimePolicy,
         debugOverride: DebugFontOverride? = null,
     ) = HookExecutionPlanner.buildPlan(
-        policy,
-        packagePlan.packageName,
-        packagePlan.viewportConfigured,
-        packagePlan.targetViewportMode,
-        packagePlan.fontScaleActive,
-        packagePlan.targetFontMode,
-        packagePlan.flutterSettingsFontEnabled,
-        packagePlan.hyperOsNativeFlutterFontEnabled,
-        packagePlan.hookDomainOverride,
-        debugOverride,
-    )
+            HookExecutionPlanner.BuildRequest(
+            policy = policy,
+            packageName = packagePlan.packageName,
+            viewportConfigured = packagePlan.viewportConfigured,
+            viewportMode = packagePlan.targetViewportMode,
+            fontScaleActive = packagePlan.fontScaleActive,
+            fontMode = packagePlan.targetFontMode,
+            flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+            hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+            hookDomainOverride = packagePlan.hookDomainOverride,
+            debugOverride = debugOverride,
+        ))
 }

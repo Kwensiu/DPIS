@@ -64,17 +64,18 @@ class SnapshotTest {
         assertNull(PerAppDisplayConfigSource(snapshot).get("com.example.app", 0))
         val packagePlan = ModulePackagePlan.resolve(snapshot, "com.example.app")
         val executionPlan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromStore(store),
-            "com.example.app",
-            packagePlan.viewportConfigured,
-            packagePlan.targetViewportMode,
-            packagePlan.fontScaleActive,
-            packagePlan.targetFontMode,
-            packagePlan.flutterSettingsFontEnabled,
-            packagePlan.hyperOsNativeFlutterFontEnabled,
-            packagePlan.hookDomainOverride,
-            null,
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromStore(store),
+            packageName = "com.example.app",
+            viewportConfigured = packagePlan.viewportConfigured,
+            viewportMode = packagePlan.targetViewportMode,
+            fontScaleActive = packagePlan.fontScaleActive,
+            fontMode = packagePlan.targetFontMode,
+            flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+            hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+            hookDomainOverride = packagePlan.hookDomainOverride,
+            debugOverride = null,
+        ))
         assertFalse(packagePlan.shouldInstallHooks(executionPlan))
     }
 

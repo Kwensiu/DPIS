@@ -60,16 +60,18 @@ object FontHookDomainDecision {
         hookDomainOverride: HookDomainOverride?,
     ): Boolean {
         val plan = HookExecutionPlanner.buildPlan(
-            policy,
-            packageName,
-            targetViewportSpec?.isEnabled == true,
-            targetViewportMode,
-            targetFontScalePercent != null && targetFontScalePercent > 0,
-            targetFontMode,
-            false,
-            false,
-            hookDomainOverride,
-            DebugFontOverride.none(),
+            HookExecutionPlanner.BuildRequest(
+                policy = policy,
+                packageName = packageName,
+                viewportConfigured = targetViewportSpec?.isEnabled == true,
+                viewportMode = targetViewportMode,
+                fontScaleActive = targetFontScalePercent != null && targetFontScalePercent > 0,
+                fontMode = targetFontMode,
+                flutterSettingsFontEnabled = false,
+                hyperOsNativeFlutterEnabled = false,
+                hookDomainOverride = hookDomainOverride,
+                debugOverride = DebugFontOverride.none(),
+            ),
         )
         return plan.hyperOsNativeFlutterEnabled
     }

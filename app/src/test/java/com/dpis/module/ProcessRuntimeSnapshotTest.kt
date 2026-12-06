@@ -25,17 +25,18 @@ class ProcessRuntimeSnapshotTest {
     @Test
     fun systemViewportAndFontKeepIndependentOwners() {
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            "com.example.app",
-            true,
-            ViewportApplyMode.SYSTEM,
-            true,
-            FontApplyMode.SYSTEM_EMULATION,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            com.dpis.module.runtime.font.DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = "com.example.app",
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.SYSTEM_EMULATION,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+        ))
 
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
             "com.example.app",
@@ -55,17 +56,18 @@ class ProcessRuntimeSnapshotTest {
     @Test
     fun compatViewportOwnsResultInAppProcess() {
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            "com.example.app",
-            true,
-            ViewportApplyMode.COMPAT,
-            true,
-            FontApplyMode.FIELD_REWRITE,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            com.dpis.module.runtime.font.DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = "com.example.app",
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.COMPAT,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+        ))
 
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
             "com.example.app",
@@ -84,17 +86,18 @@ class ProcessRuntimeSnapshotTest {
     @Test
     fun unresolvedExplicitSystemViewportKeepsFallbackClosedWithoutClaimingOwnership() {
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            "com.example.app",
-            true,
-            ViewportApplyMode.SYSTEM,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            com.dpis.module.runtime.font.DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = "com.example.app",
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+        ))
 
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
             "com.example.app",
@@ -113,17 +116,18 @@ class ProcessRuntimeSnapshotTest {
     @Test
     fun autoSystemRouteRetainsCompatFallbackWithoutClaimingSystemOwnership() {
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            "com.example.auto-route",
-            true,
-            ViewportApplyMode.AUTO,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            com.dpis.module.runtime.font.DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = "com.example.auto-route",
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.AUTO,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+        ))
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
             "com.example.auto-route",
             ViewportTargetSpec.relativeScale(80000),
@@ -165,17 +169,18 @@ class ProcessRuntimeSnapshotTest {
             FontApplyMode.OFF, true, true,
         )!!.viewport
         val unresolvedPlan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            "com.example.unresolved-route",
-            true,
-            ViewportApplyMode.SYSTEM,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            com.dpis.module.runtime.font.DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = "com.example.unresolved-route",
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+        ))
         val unresolvedSystemRoute = ProcessRuntimeSnapshotRegistry.install(
             "com.example.unresolved-route",
             target,
@@ -192,17 +197,18 @@ class ProcessRuntimeSnapshotTest {
     @Test
     fun unresolvedExplicitSystemViewportDeniesConfigurationFallbackButDoesNotOwnViewport() {
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            "com.example.app",
-            true,
-            ViewportApplyMode.SYSTEM,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            com.dpis.module.runtime.font.DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = "com.example.app",
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+        ))
         ProcessRuntimeSnapshotRegistry.install(
             "com.example.app",
             ViewportTargetSpec.relativeScale(80000),
@@ -232,17 +238,18 @@ class ProcessRuntimeSnapshotTest {
     @Test
     fun systemOwnedDisplayAllowsOnlyWindowLocalConfigurationProjection() {
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            "com.example.app",
-            true,
-            ViewportApplyMode.SYSTEM,
-            true,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            com.dpis.module.runtime.font.DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = "com.example.app",
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+        ))
         ProcessRuntimeSnapshotRegistry.install(
             "com.example.app",
             ViewportTargetSpec.relativeScale(80000),

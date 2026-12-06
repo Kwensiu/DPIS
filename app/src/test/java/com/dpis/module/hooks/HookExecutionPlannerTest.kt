@@ -412,29 +412,33 @@ class HookExecutionPlannerTest {
     fun builtinDomainsAreReplacedByCustomFieldRewritePath() {
         val builtin = setOf(FontHookDomainRegistry.ID_HYPEROS_NATIVE_FLUTTER)
         val automatic = HookExecutionPlanner.buildPlanWithBuiltinDomainsForTest(
-            policy(),
-            "com.example.app",
-            false,
-            ViewportApplyMode.OFF,
-            true,
-            FontApplyMode.FIELD_REWRITE,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
+            HookExecutionPlanner.BuildRequest(
+                policy = policy(),
+                packageName = "com.example.app",
+                viewportConfigured = false,
+                viewportMode = ViewportApplyMode.OFF,
+                fontScaleActive = true,
+                fontMode = FontApplyMode.FIELD_REWRITE,
+                flutterSettingsFontEnabled = false,
+                hyperOsNativeFlutterEnabled = false,
+                hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+                debugOverride = DebugFontOverride.none(),
+            ),
             builtin
         )
         val custom = HookExecutionPlanner.buildPlanWithBuiltinDomainsForTest(
-            policy(),
-            "com.example.app",
-            false,
-            ViewportApplyMode.OFF,
-            true,
-            FontApplyMode.FIELD_REWRITE,
-            false,
-            false,
-            HookDomainOverride(true, setOf(FontHookDomainRegistry.ID_RESOURCES_FONT), emptySet()),
-            DebugFontOverride.none(),
+            HookExecutionPlanner.BuildRequest(
+                policy = policy(),
+                packageName = "com.example.app",
+                viewportConfigured = false,
+                viewportMode = ViewportApplyMode.OFF,
+                fontScaleActive = true,
+                fontMode = FontApplyMode.FIELD_REWRITE,
+                flutterSettingsFontEnabled = false,
+                hyperOsNativeFlutterEnabled = false,
+                hookDomainOverride = HookDomainOverride(true, setOf(FontHookDomainRegistry.ID_RESOURCES_FONT), emptySet()),
+                debugOverride = DebugFontOverride.none(),
+            ),
             builtin
         )
         assertEquals("hyperos_native_flutter", automatic.builtinDomains)
@@ -542,16 +546,18 @@ class HookExecutionPlannerTest {
         override: HookDomainOverride = HookDomainOverride.automatic(),
         debug: DebugFontOverride = DebugFontOverride.none(),
     ): HookExecutionPlan = HookExecutionPlanner.buildPlan(
-        policy(safeMode, systemHooksEnabled, globalLogEnabled),
-        packageName,
-        viewportEnabled,
-        viewportMode,
-        fontEnabled,
-        fontMode,
-        flutterSettingsEnabled,
-        hyperOsFlutterEnabled,
-        override,
-        debug,
+        HookExecutionPlanner.BuildRequest(
+            policy = policy(safeMode, systemHooksEnabled, globalLogEnabled),
+            packageName = packageName,
+            viewportConfigured = viewportEnabled,
+            viewportMode = viewportMode,
+            fontScaleActive = fontEnabled,
+            fontMode = fontMode,
+            flutterSettingsFontEnabled = flutterSettingsEnabled,
+            hyperOsNativeFlutterEnabled = hyperOsFlutterEnabled,
+            hookDomainOverride = override,
+            debugOverride = debug,
+        ),
     )
 
     private fun policy(

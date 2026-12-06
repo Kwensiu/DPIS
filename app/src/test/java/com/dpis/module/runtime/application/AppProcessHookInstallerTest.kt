@@ -32,15 +32,18 @@ class AppProcessHookInstallerTest {
     @Test
     fun absoluteSystemViewportRecordsWindowBounds() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = true),
-            true,
-            ViewportApplyMode.SYSTEM,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = true),
+            packageName = null,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
@@ -62,15 +65,18 @@ class AppProcessHookInstallerTest {
     @Test
     fun autoViewportDoesNotInstallDisplaySupplementHooksWhenSystemUnavailable() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = false),
-            true,
-            ViewportApplyMode.AUTO,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = false),
+            packageName = null,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.AUTO,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertTrue(plan.viewportEnabled)
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
@@ -85,15 +91,18 @@ class AppProcessHookInstallerTest {
     @Test
     fun explicitCompatViewportDoesNotInstallDisplaySupplementHooks() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = true),
-            true,
-            ViewportApplyMode.COMPAT,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = true),
+            packageName = null,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.COMPAT,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertTrue(plan.viewportEnabled)
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
@@ -109,15 +118,18 @@ class AppProcessHookInstallerTest {
     @Test
     fun systemViewportDoesNotInstallCompatDisplayDensityOnlyHooks() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = true),
-            true,
-            ViewportApplyMode.SYSTEM,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = true),
+            packageName = null,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertFalse(HookPlanRunner.shouldInstallCompatDisplayDensityHooksForTest(plan))
     }
@@ -125,15 +137,18 @@ class AppProcessHookInstallerTest {
     @Test
     fun compatViewportKeepsManagerIntegrationButDisablesItsViewportWriter() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = false),
-            true,
-            ViewportApplyMode.COMPAT,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = false),
+            packageName = null,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.COMPAT,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
@@ -159,21 +174,22 @@ class AppProcessHookInstallerTest {
     @Test
     fun customResourcesFontRouteUsesImplSeedAndReadSideResourcesHooks() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = true),
-            "com.example.app",
-            false,
-            ViewportApplyMode.OFF,
-            true,
-            FontApplyMode.FIELD_REWRITE,
-            false,
-            false,
-            HookDomainOverride(
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = true),
+            packageName = "com.example.app",
+            viewportConfigured = false,
+            viewportMode = ViewportApplyMode.OFF,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = HookDomainOverride(
                 true,
                 setOf(FontHookDomainRegistry.ID_RESOURCES_FONT),
                 emptySet(),
             ),
-            DebugFontOverride.none(),
-        )
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertTrue(plan.resourcesHooksEnabled)
         assertFalse(plan.resourcesWriteHooksEnabled)
@@ -189,15 +205,18 @@ class AppProcessHookInstallerTest {
     @Test
     fun fontEmulationDoesNotInstallViewportReadHandling() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = true),
-            false,
-            ViewportApplyMode.OFF,
-            true,
-            FontApplyMode.SYSTEM_EMULATION,
-            false,
-            false,
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = true),
+            packageName = null,
+            viewportConfigured = false,
+            viewportMode = ViewportApplyMode.OFF,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.SYSTEM_EMULATION,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertTrue(plan.resourcesWriteHooksEnabled)
         assertTrue(plan.resourcesReadHooksEnabled)
@@ -211,15 +230,18 @@ class AppProcessHookInstallerTest {
     @Test
     fun relativeSystemViewportRecordsWindowBounds() {
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false, systemHooksEnabled = true),
-            true,
-            ViewportApplyMode.AUTO,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false, systemHooksEnabled = true),
+            packageName = null,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.AUTO,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         assertTrue(plan.viewportEnabled)
         assertTrue(
@@ -242,17 +264,18 @@ class AppProcessHookInstallerTest {
         }
         val policy = HookRuntimePolicy.fromStore(store)
         val viewportOnlyPlan = HookExecutionPlanner.buildPlan(
-            policy,
-            packageName,
-            true,
-            ViewportApplyMode.SYSTEM,
-            false,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = policy,
+            packageName = packageName,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = false,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
 
         // Without the system_server marker the app process keeps its viewport hooks.
         assertFalse(
@@ -288,17 +311,18 @@ class AppProcessHookInstallerTest {
 
         // The same confirmed ownership also keeps the Resources font route.
         val resourcesFontPlan = HookExecutionPlanner.buildPlan(
-            policy,
-            packageName,
-            true,
-            ViewportApplyMode.SYSTEM,
-            true,
-            FontApplyMode.SYSTEM_EMULATION,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = policy,
+            packageName = packageName,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.SYSTEM_EMULATION,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
         assertTrue(resourcesFontPlan.fontDomainPlan.resourcesFontEnabled)
         assertTrue(resourcesFontPlan.fontDomainPlan.resourcesFontEnabled)
         ViewportRuntimeMarkerBridge.clearForTest()
@@ -372,17 +396,18 @@ class AppProcessHookInstallerTest {
     fun debugFlutterSettingsPropertiesAreDebugOnlyAndPackageScoped() {
         val debugOverride = DebugFontOverride.of(true, true)
         val plan = HookExecutionPlanner.buildPlan(
-            createPolicy(safeMode = false),
-            "com.example.app",
-            false,
-            ViewportApplyMode.OFF,
-            true,
-            FontApplyMode.FIELD_REWRITE,
-            true,
-            true,
-            HookDomainOverride.automatic(),
-            debugOverride,
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = createPolicy(safeMode = false),
+            packageName = "com.example.app",
+            viewportConfigured = false,
+            viewportMode = ViewportApplyMode.OFF,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+            flutterSettingsFontEnabled = true,
+            hyperOsNativeFlutterEnabled = true,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = debugOverride,
+        ))
 
         assertTrue(
             AppProcessHookInstaller.isDebugPropertyPackageMatchForTest(

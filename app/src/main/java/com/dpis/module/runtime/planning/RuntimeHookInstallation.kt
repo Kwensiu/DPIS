@@ -132,16 +132,18 @@ class RuntimeHookInstallation(
         val packagePlan = ModulePackagePlan.resolve(snapshot, requestedPackageName)
         val debugOverride = AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packagePlan.packageName)
         val initialExecutionPlan = HookExecutionPlanner.buildPlan(
-            policy,
-            packagePlan.packageName,
-            packagePlan.viewportConfigured,
-            packagePlan.targetViewportMode,
-            packagePlan.fontScaleActive,
-            packagePlan.targetFontMode,
-            packagePlan.flutterSettingsFontEnabled,
-            packagePlan.hyperOsNativeFlutterFontEnabled,
-            packagePlan.hookDomainOverride,
-            debugOverride,
+            HookExecutionPlanner.BuildRequest(
+                policy = policy,
+                packageName = packagePlan.packageName,
+                viewportConfigured = packagePlan.viewportConfigured,
+                viewportMode = packagePlan.targetViewportMode,
+                fontScaleActive = packagePlan.fontScaleActive,
+                fontMode = packagePlan.targetFontMode,
+                flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+                hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+                hookDomainOverride = packagePlan.hookDomainOverride,
+                debugOverride = debugOverride,
+            ),
         )
         val plan = RuntimeInstallPlanner.appProcessPlan(
             snapshot,
@@ -153,16 +155,18 @@ class RuntimeHookInstallation(
         val finalPackagePlan = plan.packagePlan
         val executionPlan = if (plan.secondaryViewportSuppressed) {
             HookExecutionPlanner.buildPlan(
-                policy,
-                finalPackagePlan.packageName,
-                finalPackagePlan.viewportConfigured,
-                finalPackagePlan.targetViewportMode,
-                finalPackagePlan.fontScaleActive,
-                finalPackagePlan.targetFontMode,
-                finalPackagePlan.flutterSettingsFontEnabled,
-                finalPackagePlan.hyperOsNativeFlutterFontEnabled,
-                finalPackagePlan.hookDomainOverride,
-                debugOverride,
+                HookExecutionPlanner.BuildRequest(
+                    policy = policy,
+                    packageName = finalPackagePlan.packageName,
+                    viewportConfigured = finalPackagePlan.viewportConfigured,
+                    viewportMode = finalPackagePlan.targetViewportMode,
+                    fontScaleActive = finalPackagePlan.fontScaleActive,
+                    fontMode = finalPackagePlan.targetFontMode,
+                    flutterSettingsFontEnabled = finalPackagePlan.flutterSettingsFontEnabled,
+                    hyperOsNativeFlutterEnabled = finalPackagePlan.hyperOsNativeFlutterFontEnabled,
+                    hookDomainOverride = finalPackagePlan.hookDomainOverride,
+                    debugOverride = debugOverride,
+                ),
             )
         } else {
             initialExecutionPlan

@@ -67,16 +67,18 @@ class PackageReadySupplements(
         val policy = HookRuntimePolicy.fromSnapshot(snapshot)
         val debugOverride = AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packageName)
         val executionPlan = HookExecutionPlanner.buildPlan(
-            policy,
-            packageName,
-            packagePlan.viewportConfigured,
-            packagePlan.targetViewportMode,
-            packagePlan.fontScaleActive,
-            packagePlan.targetFontMode,
-            packagePlan.flutterSettingsFontEnabled,
-            packagePlan.hyperOsNativeFlutterFontEnabled,
-            packagePlan.hookDomainOverride,
-            debugOverride,
+            HookExecutionPlanner.BuildRequest(
+                policy = policy,
+                packageName = packageName,
+                viewportConfigured = packagePlan.viewportConfigured,
+                viewportMode = packagePlan.targetViewportMode,
+                fontScaleActive = packagePlan.fontScaleActive,
+                fontMode = packagePlan.targetFontMode,
+                flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+                hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+                hookDomainOverride = packagePlan.hookDomainOverride,
+                debugOverride = debugOverride,
+            ),
         )
         if (!executionPlan.flutterSettingsEnabled) {
             return

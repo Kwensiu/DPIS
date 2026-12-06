@@ -332,17 +332,18 @@ class AppProcessDensityProjectionTest {
         store.setTargetViewportSpec(packageName, target)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            packageName,
-            true,
-            ViewportApplyMode.SYSTEM,
-            true,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = packageName,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
         ProcessRuntimeSnapshotRegistry.install(
             packageName,
             target,
@@ -519,17 +520,18 @@ class AppProcessDensityProjectionTest {
             it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(80000))
         }
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            packageName,
-            true,
-            ViewportApplyMode.SYSTEM,
-            true,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = packageName,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
         ProcessRuntimeSnapshotRegistry.install(
             packageName,
             ViewportTargetSpec.relativeScale(80000),

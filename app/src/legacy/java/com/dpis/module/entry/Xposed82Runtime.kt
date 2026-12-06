@@ -75,16 +75,18 @@ internal class Xposed82Runtime {
         val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
         val policy = HookRuntimePolicy.fromStore(store)
         val initialExecutionPlan = HookExecutionPlanner.buildPlan(
-            policy,
-            packageName,
-            packagePlan.viewportConfigured,
-            packagePlan.targetViewportMode,
-            packagePlan.fontScaleActive,
-            packagePlan.targetFontMode,
-            packagePlan.flutterSettingsFontEnabled,
-            packagePlan.hyperOsNativeFlutterFontEnabled,
-            packagePlan.hookDomainOverride,
-            null,
+            HookExecutionPlanner.BuildRequest(
+                policy = policy,
+                packageName = packageName,
+                viewportConfigured = packagePlan.viewportConfigured,
+                viewportMode = packagePlan.targetViewportMode,
+                fontScaleActive = packagePlan.fontScaleActive,
+                fontMode = packagePlan.targetFontMode,
+                flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+                hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+                hookDomainOverride = packagePlan.hookDomainOverride,
+                debugOverride = null,
+            ),
         )
         val installPlan = RuntimeInstallPlanner.appProcessPlan(
             snapshot = snapshot,
@@ -104,16 +106,18 @@ internal class Xposed82Runtime {
         val plan = installPlan.packagePlan
         val executionPlan = if (installPlan.secondaryViewportSuppressed) {
             HookExecutionPlanner.buildPlan(
-                policy,
-                plan.packageName,
-                plan.viewportConfigured,
-                plan.targetViewportMode,
-                plan.fontScaleActive,
-                plan.targetFontMode,
-                plan.flutterSettingsFontEnabled,
-                plan.hyperOsNativeFlutterFontEnabled,
-                plan.hookDomainOverride,
-                null,
+                HookExecutionPlanner.BuildRequest(
+                    policy = policy,
+                    packageName = plan.packageName,
+                    viewportConfigured = plan.viewportConfigured,
+                    viewportMode = plan.targetViewportMode,
+                    fontScaleActive = plan.fontScaleActive,
+                    fontMode = plan.targetFontMode,
+                    flutterSettingsFontEnabled = plan.flutterSettingsFontEnabled,
+                    hyperOsNativeFlutterEnabled = plan.hyperOsNativeFlutterFontEnabled,
+                    hookDomainOverride = plan.hookDomainOverride,
+                    debugOverride = null,
+                ),
             )
         } else {
             initialExecutionPlan

@@ -178,17 +178,18 @@ class RuntimeInstallPlannerTest {
         policy: HookRuntimePolicy,
         debugOverride: DebugFontOverride? = null,
     ): HookExecutionPlan = HookExecutionPlanner.buildPlan(
-        policy,
-        packagePlan.packageName,
-        packagePlan.viewportConfigured,
-        packagePlan.targetViewportMode,
-        packagePlan.fontScaleActive,
-        packagePlan.targetFontMode,
-        packagePlan.flutterSettingsFontEnabled,
-        packagePlan.hyperOsNativeFlutterFontEnabled,
-        packagePlan.hookDomainOverride,
-        debugOverride,
-    )
+            HookExecutionPlanner.BuildRequest(
+            policy = policy,
+            packageName = packagePlan.packageName,
+            viewportConfigured = packagePlan.viewportConfigured,
+            viewportMode = packagePlan.targetViewportMode,
+            fontScaleActive = packagePlan.fontScaleActive,
+            fontMode = packagePlan.targetFontMode,
+            flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+            hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+            hookDomainOverride = packagePlan.hookDomainOverride,
+            debugOverride = debugOverride,
+        ))
 
     private fun packagePlanBeforePlan(plan: RuntimeInstallPlanner.AppProcessInstallPlan, store: DpisConfigStore) =
         buildPlan(plan.packagePlanBeforeSecondarySuppression, HookRuntimePolicy.fromStore(store))

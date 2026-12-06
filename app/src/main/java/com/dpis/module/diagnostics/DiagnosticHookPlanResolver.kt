@@ -30,16 +30,18 @@ object DiagnosticHookPlanResolver {
         if (store == null || packageName.isNullOrBlank()) return null
         val packagePlan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName)
         return HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(store, effectiveSystemHooksEnabled),
-            packageName,
-            packagePlan.viewportConfigured,
-            packagePlan.targetViewportMode,
-            packagePlan.fontScaleActive,
-            packagePlan.targetFontMode,
-            packagePlan.flutterSettingsFontEnabled,
-            packagePlan.hyperOsNativeFlutterFontEnabled,
-            packagePlan.hookDomainOverride,
-            AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packageName),
+            HookExecutionPlanner.BuildRequest(
+                policy = HookRuntimePolicy.fromEffectiveSystemHookState(store, effectiveSystemHooksEnabled),
+                packageName = packageName,
+                viewportConfigured = packagePlan.viewportConfigured,
+                viewportMode = packagePlan.targetViewportMode,
+                fontScaleActive = packagePlan.fontScaleActive,
+                fontMode = packagePlan.targetFontMode,
+                flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+                hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+                hookDomainOverride = packagePlan.hookDomainOverride,
+                debugOverride = AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packageName),
+            ),
         )
     }
 }
