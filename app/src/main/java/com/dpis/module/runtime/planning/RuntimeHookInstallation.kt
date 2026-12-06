@@ -211,6 +211,14 @@ class RuntimeHookInstallation(
             )
         }
         RuntimeBridgeEvents.emitSessionDiscovery(packageName, currentProcessName)
+        RuntimeBridgeEvents.emitSelectedPlan(
+            packageName = packageName,
+            ownerUserId = store.packageConfigOwnerUserId(),
+            processName = currentProcessName,
+            source = source,
+            packagePlan = finalPackagePlan,
+            executionPlan = executionPlan,
+        )
         return try {
             AppProcessHookInstaller.install(
                 backend,

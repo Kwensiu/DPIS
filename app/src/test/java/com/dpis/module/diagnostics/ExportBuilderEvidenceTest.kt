@@ -73,17 +73,17 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
-    fun reportSeparatesRequestedAutoModeFromEffectiveSystemMode() {
+    fun reportSeparatesRequestedAutoModeFromConfigExpectedSystemMode() {
         val text = ExportBuilderFixtures.builder().buildDiagnosticText(
             ExportBuilderFixtures.result(emptyList()),
         )
 
         assertTrue(text.contains("viewport: widthDp=411, mode=auto"))
-        assertTrue(text.contains("viewportEffectiveMode: system"))
+        assertTrue(text.contains("configExpectedViewportMode: system"))
     }
 
     @Test
-    fun reportUsesEffectiveViewportModeFromDiagnosticHookPlan() {
+    fun reportLabelsResolvedDiagnosticHookPlanAsConfigExpected() {
         val text = ExportBuilderFixtures.builder().buildDiagnosticText(
             ExportBuilderFixtures.result(
                 emptyList(),
@@ -98,8 +98,42 @@ class ExportBuilderEvidenceTest {
         )
 
         assertTrue(text.contains("viewport: widthDp=411, mode=auto"))
-        assertTrue(text.contains("viewportEffectiveMode: compat"))
-        assertTrue(text.contains("resourcesReadRouteEnabled: false"))
+        assertTrue(text.contains("configExpectedViewportMode: compat"))
+        assertTrue(text.contains("hookPlanBasis: config-derived/expected"))
+        assertTrue(text.contains("configExpectedResourcesReadRouteEnabled: false"))
+    }
+
+    @Test
+    fun timelineIdentifiesTargetProcessPlanSeparatelyFromConfigExpectedPlan() {
+        val raw = "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
+                "(com.example.app:worker)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
+                "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-hook-plan " +
+                "plane=app-process source=target-process-plan category=hook_plan " +
+                "route=execution_plan stage=selected/pre-install routeName=selected_hook_plan " +
+                "package=com.example.app process=com.example.app:worker " +
+                "message=ownerUserId=10,installSource=legacy-handle-load-package," +
+                "requestedViewportMode=auto,resolvedViewportMode=system,viewportEnabled=true"
+        val result = ExportBuilderFixtures.result(
+            emptyList(),
+            hookPlanDiagnostics = Coordinator.Host.HookPlanDiagnostics(
+                viewportHandlingEnabled = false,
+                fontHandlingEnabled = false,
+                resourcesImplRouteEnabled = false,
+                resourcesReadRouteEnabled = false,
+                resolvedViewportMode = "compat",
+            ),
+        )
+        val builder = ExportBuilderFixtures.builder(rawLog = raw)
+        val report = builder.buildDiagnosticText(result)
+        val timeline = ExportBuilderFixtures.unzip(builder.buildZip(result)).getValue("timeline.tsv")
+
+        assertTrue(report.contains("hookPlanBasis: config-derived/expected"))
+        assertTrue(report.contains("configExpectedViewportMode: compat"))
+        assertTrue(timeline.contains("target-process-plan"))
+        assertTrue(timeline.contains("selected/pre-install"))
+        assertTrue(timeline.contains("com.example.app:worker"))
+        assertTrue(timeline.contains("ownerUserId=10"))
+        assertTrue(timeline.contains("resolvedViewportMode=system"))
     }
 
 

@@ -57,6 +57,11 @@ internal object LsposedTimelineParser {
                 events.add(historyEvent)
                 continue
             }
+            val selectedPlanEvent = formatSelectedPlanEvent(timestampMillis, entry)
+            if (selectedPlanEvent != null) {
+                events.add(selectedPlanEvent)
+                continue
+            }
             val hotPathEvent = formatHotPathEvent(timestampMillis, entry, input)
             if (hotPathEvent != null) {
                 events.add(hotPathEvent)
@@ -109,6 +114,7 @@ internal object LsposedTimelineParser {
     private fun stageRank(event: String?): Int {
         val stage = fieldValue(if (event != null) event else "", "stage", "")
         return when (stage) {
+            "selected/pre-install" -> 1
             "probe" -> 0
             "session_discovered", "hook_ready", "config_resolved", "route_callback_entered" -> 1
             "begin" -> 2
@@ -120,6 +126,38 @@ internal object LsposedTimelineParser {
             "unexpected_route_hit" -> 8
             else -> 9
         }
+    }
+
+    private fun formatSelectedPlanEvent(
+        timestampMillis: Long,
+        entry: DpisLogEntry?,
+    ): String? {
+        if (entry == null) return null
+        val planMessage = selectedPlanMessage(entry.message) ?: return null
+        val detailStart = planMessage.indexOf("message=")
+        val detail = if (detailStart >= 0) {
+            planMessage.substring(detailStart + "message=".length)
+        } else ""
+        return formatTime(timestampMillis) +
+                " source=target-process-plan" +
+                " category=hook_plan" +
+                " route=execution_plan" +
+                " stage=" + fieldValue(planMessage, "stage", "selected/pre-install") +
+                " routeName=selected_hook_plan" +
+                " level=" + valueOrDefault(entry.level, "I") +
+                " package=" + valueOrDefault(fieldValue(planMessage, "package", ""), "unknown") +
+                " process=" + valueOrDefault(fieldValue(planMessage, "process", entry.process), "unknown") +
+                " message=" + sanitize(detail)
+    }
+
+    private fun selectedPlanMessage(message: String?): String? {
+        var normalized = message?.trim { it <= ' ' } ?: return null
+        if (normalized.startsWith("DPIS ")) {
+            normalized = normalized.substring("DPIS ".length).trim { it <= ' ' }
+        }
+        return if (normalized.startsWith("DPIS_DIAG_PLAN ")) {
+            normalized.substring("DPIS_DIAG_PLAN ".length).trim { it <= ' ' }
+        } else null
     }
 
     private fun formatHotPathEvent(

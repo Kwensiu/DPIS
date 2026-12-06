@@ -1,0 +1,130 @@
+package com.dpis.module.diagnostics
+
+import com.dpis.module.FakePrefs
+import com.dpis.module.config.ConfigSnapshotLoader
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.config.ModulePackagePlan
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.hooks.HookExecutionPlan
+import com.dpis.module.hooks.HookExecutionPlanner
+import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.root.RootAppProcessLauncher.ShellResult
+import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportTargetSpec
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class RuntimeBridgePlanEventTest {
+    @Before
+    fun setUp() {
+        RuntimeBridgeEvents.setBridgeSink(null)
+        RuntimeTransport.cancel { ShellResult(0, "") }
+        RuntimeBridgeEvents.flushForTest()
+    }
+
+    @After
+    fun tearDown() {
+        RuntimeBridgeEvents.setBridgeSink(null)
+        RuntimeTransport.cancel { ShellResult(0, "") }
+        RuntimeBridgeEvents.flushForTest()
+    }
+
+    @Test
+    fun emitsFinalPlanIdentityAndRoutesOnlyWhenCaptureAndBridgeAreAvailable() {
+        val (packagePlan, executionPlan) = selectedPlan()
+        val bridgeLines = mutableListOf<String>()
+
+        RuntimeTransport.start(PACKAGE) { ShellResult(0, "") }
+        RuntimeBridgeEvents.emitSelectedPlan(
+            PACKAGE,
+            OWNER_USER_ID,
+            PROCESS,
+            "modern-package-ready",
+            packagePlan,
+            executionPlan,
+        )
+        assertTrue(bridgeLines.isEmpty())
+
+        RuntimeBridgeEvents.setBridgeSink(bridgeLines::add)
+        RuntimeTransport.cancel { ShellResult(0, "") }
+        RuntimeBridgeEvents.emitSelectedPlan(
+            PACKAGE,
+            OWNER_USER_ID,
+            PROCESS,
+            "modern-package-ready",
+            packagePlan,
+            executionPlan,
+        )
+        assertTrue(bridgeLines.isEmpty())
+
+        RuntimeTransport.start(PACKAGE) { ShellResult(0, "") }
+        RuntimeBridgeEvents.emitSelectedPlan(
+            PACKAGE,
+            OWNER_USER_ID,
+            PROCESS,
+            "modern-package-ready",
+            packagePlan,
+            executionPlan,
+        )
+
+        val event = bridgeLines.single()
+        assertTrue(event.contains("DPIS_DIAG_PLAN"))
+        assertTrue(event.contains("source=target-process-plan"))
+        assertTrue(event.contains("stage=selected/pre-install"))
+        assertTrue(event.contains("package=$PACKAGE"))
+        assertTrue(event.contains("process=$PROCESS"))
+        assertTrue(event.contains("ownerUserId=$OWNER_USER_ID"))
+        assertTrue(event.contains("installSource=modern-package-ready"))
+        assertTrue(event.contains("requestedViewportMode=auto"))
+        assertTrue(event.contains("resolvedViewportMode=system"))
+        assertTrue(event.contains("viewportEnabled=true"))
+        assertTrue(event.contains("requestedFontMode=${FontApplyMode.FIELD_REWRITE}"))
+        assertTrue(event.contains("resolvedFontMode=${executionPlan.resolvedFontMode}"))
+        assertTrue(event.contains("fontEnabled=true"))
+        assertTrue(event.contains("resourcesHooksEnabled=${executionPlan.resourcesHooksEnabled}"))
+        assertTrue(event.contains("resourcesWriteHooksEnabled=${executionPlan.resourcesWriteHooksEnabled}"))
+        assertTrue(event.contains("resourcesImplHookEnabled=${executionPlan.resourcesImplHookEnabled}"))
+        assertTrue(event.contains("resourcesReadHooksEnabled=${executionPlan.resourcesReadHooksEnabled}"))
+        assertTrue(event.contains("hookDomains=${executionPlan.hookDomains}"))
+        assertTrue(event.contains("hookDomainSource=${executionPlan.hookDomainSource}"))
+        assertTrue(event.contains("builtinDomains=${executionPlan.builtinDomains}"))
+        assertTrue(event.contains("unknownCustomDomains=${executionPlan.unknownCustomDomains}"))
+        assertTrue(!event.contains("registered=true"))
+    }
+
+    private fun selectedPlan(): Pair<ModulePackagePlan, HookExecutionPlan> {
+        val store = DpisConfigStore(FakePrefs()).apply {
+            setTargetDpisEnabled(PACKAGE, true)
+            setTargetViewportSpec(PACKAGE, ViewportTargetSpec.relativeScale(110_000))
+            setTargetViewportApplyMode(PACKAGE, ViewportApplyMode.AUTO)
+            setTargetFontScalePercent(PACKAGE, 120)
+            setTargetFontApplyMode(PACKAGE, FontApplyMode.FIELD_REWRITE)
+            setSystemServerHooksEnabled(true)
+        }
+        val packagePlan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), PACKAGE)
+        val executionPlan = HookExecutionPlanner.buildPlan(
+            HookExecutionPlanner.BuildRequest(
+                policy = HookRuntimePolicy.fromStore(store),
+                packageName = PACKAGE,
+                viewportConfigured = packagePlan.viewportConfigured,
+                viewportMode = packagePlan.targetViewportMode,
+                fontScaleActive = packagePlan.fontScaleActive,
+                fontMode = packagePlan.targetFontMode,
+                flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+                hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+                hookDomainOverride = packagePlan.hookDomainOverride,
+                debugOverride = null,
+            ),
+        )
+        return packagePlan to executionPlan
+    }
+
+    private companion object {
+        const val PACKAGE = "com.example.selected.plan"
+        const val PROCESS = "$PACKAGE:worker"
+        const val OWNER_USER_ID = 10
+    }
+}

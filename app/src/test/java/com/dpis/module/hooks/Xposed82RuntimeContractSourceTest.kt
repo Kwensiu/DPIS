@@ -122,6 +122,33 @@ class Xposed82RuntimeContractSourceTest {
         )
     }
 
+    @Test
+    fun selectedPlanEventsUseTheFinalFlavorEligiblePlansImmediatelyBeforeRegistration() {
+        val legacy = read("entry/Xposed82Runtime.kt")
+        val legacyEligible = legacy.indexOf("if (!plan.shouldInstallLegacyHooks(executionPlan))")
+        val legacyEvent = legacy.indexOf("RuntimeBridgeEvents.emitSelectedPlan(")
+        val legacyRegistration = legacy.indexOf("ResourceWriteHooks(registration).installResourcesImplHook(")
+
+        assertTrue(legacyEligible >= 0 && legacyEligible < legacyEvent)
+        assertTrue(legacyEvent < legacyRegistration)
+        assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("packagePlan = plan"))
+        assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("executionPlan = executionPlan"))
+
+        val modern = readMain("runtime/planning/RuntimeHookInstallation.kt")
+        val modernEligible = modern.indexOf("if (!finalPackagePlan.shouldInstallHooks(executionPlan))")
+        val modernEvent = modern.indexOf("RuntimeBridgeEvents.emitSelectedPlan(")
+        val modernRegistration = modern.indexOf("AppProcessHookInstaller.install(", modernEvent)
+
+        assertTrue(modernEligible >= 0 && modernEligible < modernEvent)
+        assertTrue(modernEvent < modernRegistration)
+        assertTrue(modern.substring(modernEvent, modernRegistration).contains("packagePlan = finalPackagePlan"))
+        assertTrue(modern.substring(modernEvent, modernRegistration).contains("executionPlan = executionPlan"))
+    }
+
+
     private fun read(path: String): String =
         SourceSmokeTestPaths.read("src/legacy/java/com/dpis/module/$path")
+
+    private fun readMain(path: String): String =
+        SourceSmokeTestPaths.read("src/main/java/com/dpis/module/$path")
 }

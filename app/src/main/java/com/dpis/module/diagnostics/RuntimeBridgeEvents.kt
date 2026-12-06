@@ -1,6 +1,8 @@
 package com.dpis.module.diagnostics
 
+import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.hooks.HookExecutionPlan
 import java.util.ArrayDeque
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -19,6 +21,7 @@ object RuntimeBridgeEvents {
     private const val BRIDGE_PREFIX = "DPIS "
     private const val SESSION_PREFIX = "DPIS_DIAG_SESSION"
     private const val HOT_PATH_PREFIX = "DPIS_DIAG_HOTPATH"
+    private const val PLAN_PREFIX = "DPIS_DIAG_PLAN"
     private const val PERFORMANCE_PREFIX = "DPIS_DIAG_PERF"
     private const val MAX_PENDING_HOT_PATH_EVENTS = 4096
     private const val MAX_RETAINED_APPLIED_EVENTS = 16
@@ -71,6 +74,43 @@ object RuntimeBridgeEvents {
             // Diagnostic discovery must not affect target app startup.
         } finally {
             flushRetainedApplied()
+        }
+    }
+
+    /** Emits the final app-process plan selected by its flavor adapter before registration. */
+    @JvmStatic
+    fun emitSelectedPlan(
+        packageName: String?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+        packagePlan: ModulePackagePlan,
+        executionPlan: HookExecutionPlan,
+    ) {
+        try {
+            if (bridgeSink == null || !RuntimeTransport.isCaptureAdvertised()) return
+            emitBridgeMessage(
+                "$PLAN_PREFIX " + correlationFields("selected-hook-plan", "app-process") +
+                        " source=target-process-plan category=hook_plan route=execution_plan" +
+                        " stage=selected/pre-install process=$processName package=$packageName" +
+                        " message=ownerUserId=$ownerUserId,installSource=$source," +
+                        "requestedViewportMode=${executionPlan.requestedViewportMode}," +
+                        "resolvedViewportMode=${executionPlan.resolvedViewportMode}," +
+                        "viewportEnabled=${executionPlan.viewportEnabled}," +
+                        "requestedFontMode=${packagePlan.targetFontMode}," +
+                        "resolvedFontMode=${executionPlan.resolvedFontMode}," +
+                        "fontEnabled=${executionPlan.resolvedFontMode != "off"}," +
+                        "resourcesHooksEnabled=${executionPlan.resourcesHooksEnabled}," +
+                        "resourcesWriteHooksEnabled=${executionPlan.resourcesWriteHooksEnabled}," +
+                        "resourcesImplHookEnabled=${executionPlan.resourcesImplHookEnabled}," +
+                        "resourcesReadHooksEnabled=${executionPlan.resourcesReadHooksEnabled}," +
+                        "hookDomains=${executionPlan.hookDomains}," +
+                        "hookDomainSource=${executionPlan.hookDomainSource}," +
+                        "builtinDomains=${executionPlan.builtinDomains}," +
+                        "unknownCustomDomains=${executionPlan.unknownCustomDomains}",
+            )
+        } catch (_: Throwable) {
+            // Diagnostic plan publication must never affect hook installation.
         }
     }
 

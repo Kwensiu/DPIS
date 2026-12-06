@@ -156,6 +156,14 @@ internal class Xposed82Runtime {
         )
         val resourceHooksNeeded = executionPlan.viewportEnabled ||
                 (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))
+        RuntimeBridgeEvents.emitSelectedPlan(
+            packageName = packageName,
+            ownerUserId = store.packageConfigOwnerUserId(),
+            processName = param.processName,
+            source = "legacy-handle-load-package",
+            packagePlan = plan,
+            executionPlan = executionPlan,
+        )
         if (resourceHooksNeeded) {
             ResourceWriteHooks(registration).installResourcesImplHook(
                 packageName,
