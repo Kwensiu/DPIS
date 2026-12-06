@@ -3,6 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <provider
+            android:name=".agent.AgentProvider"
+            android:authorities="${applicationId}.agent"
+            android:enabled="true"
+            android:exported="false"
+            android:grantUriPermissions="false" />
         <!-- Internal automation entry point; the activity still requires the debug token. -->
         <activity
             android:name=".diagnostics.DiagnosticAutomationActivity"

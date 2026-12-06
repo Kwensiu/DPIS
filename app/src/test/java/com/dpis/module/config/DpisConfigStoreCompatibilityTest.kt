@@ -3,6 +3,7 @@ package com.dpis.module.config
 import com.dpis.module.FakePrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DpisConfigStoreCompatibilityTest {
@@ -17,6 +18,7 @@ class DpisConfigStoreCompatibilityTest {
             DpisConfigStore.KEY_SYSTEM_SERVER_SAFE_MODE_ENABLED,
         )
     }
+
 
     @Test
     fun agentAdapterLabFlagsDefaultOffPersistIndependentlyAndReload() {

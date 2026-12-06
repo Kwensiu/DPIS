@@ -15,9 +15,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.wear.compose.material3.SwitchButton
 import com.dpis.module.R
 import com.dpis.module.about.OpenSourceLicenseItem
 import com.dpis.module.about.presentation.LicenseDetailDialog
@@ -287,14 +291,21 @@ internal fun WearOpenSourceLicenseContent(
 }
 
 @Composable
-internal fun WearExperimentalSettingsContent() {
+internal fun WearExperimentalSettingsContent(
+    debugAdapterEnabled: Boolean,
+    mcpAdapterEnabled: Boolean,
+    onDebugAdapterChanged: (Boolean) -> Boolean,
+    onMcpAdapterChanged: (Boolean) -> Boolean,
+) {
+    var debugEnabled by remember { mutableStateOf(debugAdapterEnabled) }
+    var mcpEnabled by remember { mutableStateOf(mcpAdapterEnabled) }
     WearMaterialTheme {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(LocalWearWorkspaceContentPadding.current),
-            contentAlignment = Alignment.Center,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SwitchButton(
                 label = { Text(stringResource(R.string.settings_debug_agent_adapter_label)) },

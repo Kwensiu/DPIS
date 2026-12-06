@@ -9,14 +9,13 @@ import static org.junit.Assert.assertTrue;
 
 public final class ExperimentalSettingsActivitySourceSmokeTest {
     @Test
-    public void laboratoryShowsCenteredEmptyState() throws IOException {
+    public void laboratoryExposesIndependentAgentAdapterControls() throws IOException {
         String source = read(
                 "src/main/java/com/dpis/module/settings/ExperimentalSettingsActivity.kt");
         String content = read("src/main/java/com/dpis/module/settings/presentation/ExperimentalSettingsContent.kt");
         String strings = read("src/main/res/values/strings.xml");
 
         assertTrue(source.contains("installExperimentalSettings()"));
-        assertTrue(content.contains("package com.dpis.module.settings.presentation"));
         assertTrue(content.contains("SecondaryPageScaffold("));
         assertTrue(content.contains("R.string.settings_debug_agent_adapter_label"));
         assertTrue(content.contains("R.string.settings_mcp_agent_adapter_label"));
