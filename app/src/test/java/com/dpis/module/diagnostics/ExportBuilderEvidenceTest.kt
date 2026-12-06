@@ -136,6 +136,61 @@ class ExportBuilderEvidenceTest {
         assertTrue(timeline.contains("resolvedViewportMode=system"))
     }
 
+    @Test
+    fun structuredTimelineKeepsAttemptReceiptsAndIndependentEffectCorrelation() {
+        val selectedPlan =
+            "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
+                    "(com.example.app:worker)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
+                    "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-hook-plan " +
+                    "plane=app-process source=target-process-plan category=hook_plan " +
+                    "route=execution_plan stage=selected/pre-install package=com.example.app " +
+                    "process=com.example.app:worker attemptId=attempt-export-59 ownerUserId=10 " +
+                    "installSource=modern-package-ready message=requestedViewportMode=auto"
+        val registrationReceipt =
+            "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
+                    "(com.example.app:worker)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
+                    "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=hook-registration-receipt " +
+                    "plane=app-process source=target-process-plan category=hook_plan " +
+                    "route=execution_plan stage=registration/receipt package=com.example.app " +
+                    "process=com.example.app:worker attemptId=attempt-export-59 ownerUserId=10 " +
+                    "installSource=modern-package-ready registrationFlavor=modern " +
+                    "registrationOutcome=handle_returned hookId=dpis.test.registration " +
+                    "executable=public+int+java.lang.String.length%28%29"
+        val routeEffect =
+            "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
+                    "(com.example.app:worker)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
+                    "DPIS DPIS_DIAG_HOTPATH sessionId=s correlationId=s entry=paint_text_size " +
+                    "plane=app-process route=font stage=mutation_applied " +
+                    "routeName=paint_text_size package=com.example.app detail=applied=true"
+        val builder = ExportBuilderFixtures.builder(
+            rawLog = "$selectedPlan\n$registrationReceipt\n$routeEffect",
+        )
+        val timeline = ExportBuilderFixtures.unzip(
+            builder.buildZip(ExportBuilderFixtures.result(emptyList())),
+        ).getValue("timeline.tsv")
+        val columns = timeline.lineSequence().first().split('\t')
+        val rows = timeline.lineSequence().drop(1).filter { it.isNotBlank() }.toList()
+        val receipt = rows.single { it.contains("\tregistration/receipt\t") }.split('\t')
+        val effect = rows.single { it.contains("\tmutation_applied\t") }.split('\t')
+
+        assertTrue(columns.contains("attemptId"))
+        assertTrue(columns.contains("registrationOutcome"))
+        assertTrue(columns.contains("sessionId"))
+        assertTrue(columns.contains("correlationId"))
+        assertTrue(columns.contains("plane"))
+        assertTrue(receipt[columns.indexOf("attemptId")] == "attempt-export-59")
+        assertTrue(receipt[columns.indexOf("registrationOutcome")] == "handle_returned")
+        assertTrue(receipt[columns.indexOf("hookId")] == "dpis.test.registration")
+        assertTrue(receipt[columns.indexOf("executable")] == "public int java.lang.String.length()")
+        assertTrue(receipt[columns.indexOf("sessionId")] == "s")
+        assertTrue(receipt[columns.indexOf("correlationId")] == "s")
+        assertTrue(effect[columns.indexOf("attemptId")].isEmpty())
+        assertTrue(effect[columns.indexOf("sessionId")] == "s")
+        assertTrue(effect[columns.indexOf("correlationId")] == "s")
+        assertTrue(effect[columns.indexOf("plane")] == "app-process")
+    }
+
+
 
     @Test
     fun emptyRuntimeAnalysisKeepsRawEvidenceNote() {

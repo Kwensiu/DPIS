@@ -114,17 +114,19 @@ internal object LsposedTimelineParser {
     private fun stageRank(event: String?): Int {
         val stage = fieldValue(if (event != null) event else "", "stage", "")
         return when (stage) {
-            "selected/pre-install" -> 1
             "probe" -> 0
-            "session_discovered", "hook_ready", "config_resolved", "route_callback_entered" -> 1
-            "begin" -> 2
-            "mutation_candidate" -> 3
-            "applied", "mutation_applied" -> 4
-            "skipped" -> 5
-            "end" -> 6
-            "repeated_write" -> 7
-            "unexpected_route_hit" -> 8
-            else -> 9
+            "session_discovered", "config_resolved" -> 1
+            "selected/pre-install" -> 2
+            "registration/receipt" -> 3
+            "hook_ready", "route_callback_entered" -> 4
+            "begin" -> 5
+            "mutation_candidate" -> 6
+            "applied", "mutation_applied" -> 7
+            "skipped" -> 8
+            "end" -> 9
+            "repeated_write" -> 10
+            "unexpected_route_hit" -> 11
+            else -> 12
         }
     }
 
@@ -134,6 +136,21 @@ internal object LsposedTimelineParser {
     ): String? {
         if (entry == null) return null
         val planMessage = selectedPlanMessage(entry.message) ?: return null
+        val packageName = fieldValue(planMessage, "package", "").orEmpty()
+        val processName = fieldValue(planMessage, "process", entry.process).orEmpty()
+        val outerProcess = entry.process.orEmpty()
+        val sessionId = fieldValue(planMessage, "sessionId", "").orEmpty()
+        val correlationId = fieldValue(planMessage, "correlationId", "").orEmpty()
+        if (fieldValue(planMessage, "plane", "") != "app-process" ||
+            !isTargetAppProcess(packageName, processName) ||
+            outerProcess != processName ||
+            sessionId.isBlank() || sessionId != correlationId
+        ) {
+            return null
+        }
+        val stage = fieldValue(planMessage, "stage", "selected/pre-install").orEmpty()
+        if (stage != "selected/pre-install" && stage != "registration/receipt") return null
+        val routeName = if (stage == "registration/receipt") "hook_registration" else "selected_hook_plan"
         val detailStart = planMessage.indexOf("message=")
         val detail = if (detailStart >= 0) {
             planMessage.substring(detailStart + "message=".length)
@@ -142,13 +159,23 @@ internal object LsposedTimelineParser {
                 " source=target-process-plan" +
                 " category=hook_plan" +
                 " route=execution_plan" +
-                " stage=" + fieldValue(planMessage, "stage", "selected/pre-install") +
-                " routeName=selected_hook_plan" +
+                " stage=$stage" +
+                " routeName=$routeName" +
                 " level=" + valueOrDefault(entry.level, "I") +
-                " package=" + valueOrDefault(fieldValue(planMessage, "package", ""), "unknown") +
-                " process=" + valueOrDefault(fieldValue(planMessage, "process", entry.process), "unknown") +
+                " plane=app-process" +
+                " package=$packageName" +
+                " process=$processName" +
+                " attemptId=" + fieldValue(planMessage, "attemptId", "").orEmpty() +
+                " ownerUserId=" + fieldValue(planMessage, "ownerUserId", "").orEmpty() +
+                " installSource=" + fieldValue(planMessage, "installSource", "").orEmpty() +
+                " registrationFlavor=" + fieldValue(planMessage, "registrationFlavor", "").orEmpty() +
+                " registrationOutcome=" + fieldValue(planMessage, "registrationOutcome", "").orEmpty() +
+                " hookId=" + fieldValue(planMessage, "hookId", "").orEmpty() +
+                " executable=" + fieldValue(planMessage, "executable", "").orEmpty() +
+                " sessionId=$sessionId correlationId=$correlationId" +
                 " message=" + sanitize(detail)
     }
+
 
     private fun selectedPlanMessage(message: String?): String? {
         var normalized = message?.trim { it <= ' ' } ?: return null
@@ -166,29 +193,27 @@ internal object LsposedTimelineParser {
         input: Input?
     ): String? {
         val message = if (entry != null) entry.message else ""
-        val hotPathMessage = hotPathMessage(message)
-        if (hotPathMessage == null) {
-            return null
-        }
+        val hotPathMessage = hotPathMessage(message) ?: return null
         val route = fieldValue(hotPathMessage, "route", "font")
         val stage = fieldValue(hotPathMessage, "stage", "event")
         val routeName = fieldValue(hotPathMessage, "routeName", "unknown")
-        val packageName = fieldValue(
-            hotPathMessage,
-            "package",
-            if (input != null) input.packageName else "unknown"
-        )
+        val plane = fieldValue(hotPathMessage, "plane", "app-process").orEmpty()
+        val packageName = fieldValue(hotPathMessage, "package", "").orEmpty()
+        val processName = entry?.process.orEmpty()
+        if (plane == "app-process" && !isTargetAppProcess(packageName, processName)) return null
         val detail = detailValue(hotPathMessage)
-        return (formatTime(timestampMillis)
-                + " source=runtime-hotpath"
-                + " category=runtime"
-                + " route=" + route
-                + " stage=" + stage
-                + " routeName=" + routeName
-                + " level=" + valueOrDefault(entry!!.level, "I")
-                + " package=" + valueOrDefault(packageName, "unknown")
-                + " process=" + valueOrDefault(entry.process, "unknown")
-                + " message=" + sanitize(detail))
+        return formatTime(timestampMillis) +
+                " source=runtime-hotpath" +
+                " category=runtime" +
+                " route=$route" +
+                " stage=$stage" +
+                " routeName=$routeName" +
+                " level=" + valueOrDefault(entry?.level, "I") +
+                " plane=$plane" +
+                " package=" + valueOrDefault(packageName, "unknown") +
+                " process=" + valueOrDefault(processName, "unknown") +
+                correlationSuffix(hotPathMessage) +
+                " message=" + sanitize(detail)
     }
 
     private fun formatPerformanceEvent(
@@ -210,11 +235,13 @@ internal object LsposedTimelineParser {
                 + " route=runtime"
                 + " stage=aggregate"
                 + " level=" + valueOrDefault(entry.level, "I")
+                + " plane=" + fieldValue(performanceMessage, "plane", "")
                 + " package=" + valueOrDefault(
             if (input != null) input.packageName else "",
             "unknown"
         )
                 + " process=" + valueOrDefault(entry.process, "unknown")
+                + correlationSuffix(performanceMessage)
                 + " message=" + sanitize(performanceMessage))
     }
 
@@ -244,10 +271,13 @@ internal object LsposedTimelineParser {
                 + " route=app_process"
                 + " stage=session_discovered"
                 + " level=" + valueOrDefault(entry.level, "I")
+                + " plane=app-process"
                 + " package=" + valueOrDefault(packageName, "unknown")
                 + " process=" + valueOrDefault(processName, "unknown")
+                + correlationSuffix(sessionMessage)
                 + " message=" + sanitize(detail))
     }
+
 
     @JvmStatic
     fun windowRawLog(
@@ -371,6 +401,7 @@ internal object LsposedTimelineParser {
             "unknown"
         )
                 + " process=" + valueOrDefault(entry.process, "unknown")
+                + correlationSuffix(entry.message.orEmpty())
                 + " message=" + sanitize(event.message()))
     }
 
@@ -520,6 +551,12 @@ internal object LsposedTimelineParser {
         }
         val value = if (end >= 0) message.substring(start, end) else message.substring(start)
         return if (value.isBlank()) fallback else value
+    }
+    private fun correlationSuffix(message: String): String {
+        val sessionId = fieldValue(message, "sessionId", "").orEmpty()
+        val correlationId = fieldValue(message, "correlationId", "").orEmpty()
+        if (sessionId.isBlank() && correlationId.isBlank()) return ""
+        return " sessionId=$sessionId correlationId=$correlationId"
     }
 
     private fun detailValue(message: String): String {

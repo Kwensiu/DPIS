@@ -3,6 +3,7 @@ package com.dpis.module.diagnostics
 import com.dpis.module.diagnostics.LsposedTimelineParser.sortTimelineEvents
 import com.dpis.module.diagnostics.ProcessPerformanceParser.ProcessSummary
 import com.dpis.module.diagnostics.ProcessPerformanceParser.tokenField
+import java.net.URLDecoder
 import java.util.Locale
 
 /**
@@ -16,7 +17,9 @@ import java.util.Locale
 internal object StructuredEvidenceExporter {
     private const val UNKNOWN = "unknown"
     private const val TIMELINE_HEADER =
-        "time\tsource\tcategory\tmodule\troute\tstage\tprocess\tpackage\tmessage\n"
+        "time\tsource\tcategory\tmodule\troute\tstage\tprocess\tpackage\tmessage" +
+                "\tattemptId\townerUserId\tinstallSource\tregistrationFlavor" +
+                "\tregistrationOutcome\thookId\texecutable\tsessionId\tcorrelationId\tplane\n"
     private const val MODULE_EFFECTS_HEADER =
         "source\tprocess\tpid\tmodule\troute\tcalls\tapplied\tskipped\tkept\tmeasuredCalls" +
                 "\tp50Us\tp95Us\tp99Us\tmaxUs\tnote\n"
@@ -38,7 +41,17 @@ internal object StructuredEvidenceExporter {
                 .append(tsv(valueOrDefault(tokenField(event, "stage="), UNKNOWN))).append('\t')
                 .append(tsv(valueOrDefault(tokenField(event, "process="), UNKNOWN))).append('\t')
                 .append(tsv(valueOrDefault(tokenField(event, "package="), UNKNOWN))).append('\t')
-                .append(tsv(messageFor(event)))
+                .append(tsv(messageFor(event))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "attemptId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "ownerUserId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "installSource=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "registrationFlavor=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "registrationOutcome=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "hookId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "executable=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "sessionId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "correlationId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "plane="))))
                 .append('\n')
         }
         return builder.toString()
@@ -359,6 +372,15 @@ internal object StructuredEvidenceExporter {
         }
         return value.substring(start + prefix.length).trim()
     }
+    private fun decodeToken(value: String): String {
+        if (value.isBlank()) return ""
+        return try {
+            URLDecoder.decode(value, "UTF-8")
+        } catch (_: IllegalArgumentException) {
+            value
+        }
+    }
+
 
     private fun timePrefix(event: String?): String {
         if (event.isNullOrBlank()) {

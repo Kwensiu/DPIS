@@ -156,7 +156,7 @@ internal class Xposed82Runtime {
         )
         val resourceHooksNeeded = executionPlan.viewportEnabled ||
                 (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))
-        RuntimeBridgeEvents.emitSelectedPlan(
+        val registrationAttempt = RuntimeBridgeEvents.emitSelectedPlan(
             packageName = packageName,
             ownerUserId = store.packageConfigOwnerUserId(),
             processName = param.processName,
@@ -164,19 +164,20 @@ internal class Xposed82Runtime {
             packagePlan = plan,
             executionPlan = executionPlan,
         )
+        val routeRegistration = registration.withRegistrationAttempt(registrationAttempt)
         if (resourceHooksNeeded) {
-            ResourceWriteHooks(registration).installResourcesImplHook(
+            ResourceWriteHooks(routeRegistration).installResourcesImplHook(
                 packageName,
                 store,
                 executionPlan.viewportEnabled,
             )
-            ResourceWriteHooks(registration).installResourcesManagerHook(
+            ResourceWriteHooks(routeRegistration).installResourcesManagerHook(
                 packageName,
                 store,
                 executionPlan.viewportEnabled,
             )
             if (executionPlan.resourcesReadHooksEnabled) {
-                ResourceReadHooks(registration).installResourcesReadHooks(
+                ResourceReadHooks(routeRegistration).installResourcesReadHooks(
                     packageName,
                     store,
                     executionPlan.resourcesReadPolicy,
@@ -185,18 +186,18 @@ internal class Xposed82Runtime {
         }
         if (plan.typefaceActive) {
             installTypefaceHooks(
-                registration,
+                routeRegistration,
                 packageName,
                 plan.targetTypefaceId,
                 store
             )
         }
         if (executionPlan.viewportEnabled) {
-            DisplayHooks(registration).installDisplayHooks(packageName, store)
-            DisplayHooks(registration).installWindowMetricsHook()
+            DisplayHooks(routeRegistration).installDisplayHooks(packageName, store)
+            DisplayHooks(routeRegistration).installWindowMetricsHook()
         }
         if (FontApplyMode.FIELD_REWRITE.equals(FontApplyMode.normalize(plan.targetFontMode))) {
-            FieldRewriteHooks(registration).installFontFieldRewriteHooks(
+            FieldRewriteHooks(routeRegistration).installFontFieldRewriteHooks(
                 packageName,
                 store
             )

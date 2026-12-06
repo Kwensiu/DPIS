@@ -30,6 +30,70 @@ class LsposedTimelineRoutingTest {
         assertTrue(events[0].contains("stage=config_resolved"))
         assertTrue(events[0].contains("package=com.example.app"))
     }
+    @Test
+    fun selectedPlanReceiptAndRouteEffectRemainDistinctAndOrdered() {
+        val plan = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-hook-plan " +
+                    "plane=app-process source=target-process-plan category=hook_plan " +
+                    "route=execution_plan stage=selected/pre-install routeName=selected_hook_plan " +
+                    "package=com.example.app process=com.example.app:worker " +
+                    "attemptId=attempt-timeline ownerUserId=10 installSource=modern-package-ready " +
+                    "message=requestedViewportMode=auto",
+            process = "com.example.app:worker",
+        )
+        val receipt = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=hook-registration-receipt " +
+                    "plane=app-process source=target-process-plan category=hook_plan " +
+                    "route=execution_plan stage=registration/receipt routeName=hook_registration " +
+                    "package=com.example.app process=com.example.app:worker " +
+                    "attemptId=attempt-timeline ownerUserId=10 installSource=modern-package-ready " +
+                    "registrationFlavor=modern registrationOutcome=handle_returned " +
+                    "hookId=dpis.test.registration executable=public+int+java.lang.String.length%28%29",
+            process = "com.example.app:worker",
+        )
+        val effect = log(
+            "DPIS DPIS_DIAG_HOTPATH sessionId=s correlationId=s entry=paint_text_size " +
+                    "plane=app-process route=font stage=mutation_applied " +
+                    "routeName=paint_text_size package=com.example.app detail=applied=true",
+            process = "com.example.app:worker",
+        )
+
+        val events = parse("$plan\n$receipt\n$effect")
+
+        assertEquals(3, events.size)
+        val selectedIndex = events.indexOfFirst { it.contains("stage=selected/pre-install") }
+        val receiptIndex = events.indexOfFirst { it.contains("stage=registration/receipt") }
+        val effectIndex = events.indexOfFirst { it.contains("stage=mutation_applied") }
+        assertTrue(selectedIndex >= 0 && selectedIndex < receiptIndex)
+        assertTrue(receiptIndex < effectIndex)
+        assertTrue(events[receiptIndex].contains("attemptId=attempt-timeline"))
+        assertTrue(events[receiptIndex].contains("registrationOutcome=handle_returned"))
+        assertTrue(events[receiptIndex].contains("hookId=dpis.test.registration"))
+        assertTrue(events[effectIndex].contains("sessionId=s"))
+        assertTrue(events[effectIndex].contains("correlationId=s"))
+        assertTrue(!events[effectIndex].contains("attemptId=attempt-timeline"))
+    }
+
+    @Test
+    fun appProcessPlansRejectSystemAndMismatchedCaptureIdentities() {
+        val raw = listOf(
+            "zygote" to "s",
+            "system_server" to "s",
+            "com.example.app:worker" to "other-session",
+        ).joinToString("\n") { (process, correlation) ->
+            log(
+                "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=$correlation " +
+                        "entry=selected-hook-plan plane=app-process source=target-process-plan " +
+                        "category=hook_plan route=execution_plan stage=selected/pre-install " +
+                        "package=com.example.app process=$process attemptId=attempt-invalid " +
+                        "ownerUserId=10 installSource=invalid",
+                process = process,
+            )
+        }
+
+        assertTrue(parse(raw).isEmpty())
+    }
+
 
     @Test
     fun disabledConfigMarksUnexpectedViewportHit() = assertEvent(

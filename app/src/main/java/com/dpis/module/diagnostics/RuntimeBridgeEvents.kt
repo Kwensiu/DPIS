@@ -3,7 +3,11 @@ package com.dpis.module.diagnostics
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.HookExecutionPlan
+import java.lang.reflect.Executable
+import java.lang.reflect.Member
+import java.net.URLEncoder
 import java.util.ArrayDeque
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -86,15 +90,26 @@ object RuntimeBridgeEvents {
         source: String,
         packagePlan: ModulePackagePlan,
         executionPlan: HookExecutionPlan,
-    ) {
+    ): RegistrationAttemptIdentity? {
         try {
-            if (bridgeSink == null || !RuntimeTransport.isCaptureAdvertised()) return
-            emitBridgeMessage(
-                "$PLAN_PREFIX " + correlationFields("selected-hook-plan", "app-process") +
+            val targetPackage = packageName ?: return null
+            if (!isTargetAppProcess(targetPackage, processName)) return null
+            val correlationId = captureCorrelationId() ?: return null
+            val attempt = RegistrationAttemptIdentity(
+                packageName = targetPackage,
+                ownerUserId = ownerUserId,
+                processName = processName,
+                source = source,
+                attemptId = UUID.randomUUID().toString(),
+                correlationId = correlationId,
+            )
+            val message =
+                "$PLAN_PREFIX " + correlationFields("selected-hook-plan", "app-process", correlationId) +
                         " source=target-process-plan category=hook_plan route=execution_plan" +
-                        " stage=selected/pre-install process=$processName package=$packageName" +
-                        " message=ownerUserId=$ownerUserId,installSource=$source," +
-                        "requestedViewportMode=${executionPlan.requestedViewportMode}," +
+                        " stage=selected/pre-install process=${attempt.processName} package=${attempt.packageName}" +
+                        " attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId}" +
+                        " installSource=${encodeToken(attempt.source)}" +
+                        " message=requestedViewportMode=${executionPlan.requestedViewportMode}," +
                         "resolvedViewportMode=${executionPlan.resolvedViewportMode}," +
                         "viewportEnabled=${executionPlan.viewportEnabled}," +
                         "requestedFontMode=${packagePlan.targetFontMode}," +
@@ -107,10 +122,49 @@ object RuntimeBridgeEvents {
                         "hookDomains=${executionPlan.hookDomains}," +
                         "hookDomainSource=${executionPlan.hookDomainSource}," +
                         "builtinDomains=${executionPlan.builtinDomains}," +
-                        "unknownCustomDomains=${executionPlan.unknownCustomDomains}",
-            )
+                        "unknownCustomDomains=${executionPlan.unknownCustomDomains}"
+            return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
         } catch (_: Throwable) {
             // Diagnostic plan publication must never affect hook installation.
+            return null
+        }
+    }
+
+    /** Emits a synchronous framework registration receipt for one selected app-process attempt. */
+    fun emitRegistrationReceipt(
+        attempt: RegistrationAttemptIdentity?,
+        flavor: String,
+        outcome: String,
+        hookId: String,
+        executable: Member,
+    ) {
+        try {
+            val identity = attempt ?: return
+            if (!isTargetAppProcess(identity.packageName, identity.processName) ||
+                captureCorrelationId() != identity.correlationId
+            ) {
+                return
+            }
+            val executableName = when (executable) {
+                is Executable -> executable.toGenericString()
+                else -> executable.toString()
+            }
+            val message =
+                "$PLAN_PREFIX " + correlationFields(
+                    "hook-registration-receipt",
+                    "app-process",
+                    identity.correlationId,
+                ) +
+                        " source=target-process-plan category=hook_plan route=execution_plan" +
+                        " stage=registration/receipt process=${identity.processName} package=${identity.packageName}" +
+                        " attemptId=${identity.attemptId} ownerUserId=${identity.ownerUserId}" +
+                        " installSource=${encodeToken(identity.source)}" +
+                        " registrationFlavor=${encodeToken(flavor)} registrationOutcome=${encodeToken(outcome)}" +
+                        " hookId=${encodeToken(hookId.ifBlank { executableName })}" +
+                        " executable=${encodeToken(executableName)}"
+            emitCaptureGatedBridgeMessage(message, identity.correlationId)
+        } catch (_: Throwable) {
+            // Diagnostic receipt publication must never affect hook installation.
         }
     }
 
@@ -174,6 +228,8 @@ object RuntimeBridgeEvents {
         }
     }
 
+
+
     /** Emits sampled diagnostic evidence even when Java transport writability is unavailable. */
     @JvmStatic
     fun emitDiagnosticHotPath(
@@ -232,6 +288,24 @@ object RuntimeBridgeEvents {
             // Diagnostics must never affect hooked app behavior.
         }
     }
+
+    private fun captureCorrelationId(): String? {
+        if (bridgeSink == null || !RuntimeTransport.isCaptureAdvertised()) return null
+        return RuntimeTransport.activeCorrelationId().takeUnless { it.isBlank() || it == "unknown" }
+    }
+
+    private fun emitCaptureGatedBridgeMessage(message: String, correlationId: String): Boolean {
+        val sink = bridgeSink ?: return false
+        if (bridgeSink !== sink || captureCorrelationId() != correlationId) return false
+        return try {
+            sink.log(BRIDGE_PREFIX + message)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun encodeToken(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun enqueueHotPathMessage(message: String): Boolean {
         if (!pendingHotPathEvents.offer(PendingHotPathEvent.Message(message))) {
@@ -347,8 +421,10 @@ object RuntimeBridgeEvents {
         return if (normalized.isEmpty()) fallback else normalized
     }
 
-    private fun correlationFields(entry: String, plane: String): String {
-        val correlationId = RuntimeTransport.activeCorrelationId()
-        return "sessionId=$correlationId correlationId=$correlationId entry=$entry plane=$plane"
-    }
+    private fun correlationFields(
+        entry: String,
+        plane: String,
+        correlationId: String = RuntimeTransport.activeCorrelationId(),
+    ): String =
+        "sessionId=$correlationId correlationId=$correlationId entry=$entry plane=$plane"
 }

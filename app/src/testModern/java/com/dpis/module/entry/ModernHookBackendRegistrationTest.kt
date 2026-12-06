@@ -1,33 +1,68 @@
 package com.dpis.module.entry
 
+import com.dpis.module.diagnostics.RegistrationAttemptIdentity
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.runtime.hooks.HookBackend
 import io.github.libxposed.api.XposedInterface
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ModernHookBackendRegistrationTest {
+    @Before
+    fun setUp() {
+        RuntimeBridgeEvents.setBridgeSink(null)
+        RuntimeTransport.cancel { ShellResult(0, "") }
+    }
+
+    @After
+    fun tearDown() {
+        RuntimeBridgeEvents.setBridgeSink(null)
+        RuntimeTransport.cancel { ShellResult(0, "") }
+    }
+
     @Test
-    fun registrationFailurePropagatesWithoutReturningAnInstalledHandle() {
+    fun registrationFailurePropagatesAndPublishesTheNativeInterceptOutcome() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
         val failure = IllegalStateException("framework rejected registration")
         val framework = FrameworkRegistration(failure)
-        val backend = ModernHookBackend(framework.api)
+        val attempt = registrationAttempt(PACKAGE, "modern-failure")
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
 
         val thrown = assertThrows(IllegalStateException::class.java) {
-            backend.hook(framework.target).intercept { chain -> chain.proceed() }
+            backend.hook(framework.target)
+                .setId("dpis.test.failure")
+                .intercept { chain -> chain.proceed() }
         }
 
         assertSame(failure, thrown)
         assertEquals(1, framework.registrationCalls)
+        assertTrue(bridgeLines.single().contains("registrationOutcome=intercept_threw"))
+        assertTrue(bridgeLines.single().contains("attemptId=${attempt.attemptId}"))
+        assertTrue(bridgeLines.single().contains("hookId=dpis.test.failure"))
+        assertTrue(bridgeLines.single().contains("correlationId=${attempt.correlationId}"))
     }
 
     @Test
     fun registeredHookPreservesOptionsAndUsesTheFrameworkHandleForReplacementAndRemoval() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
         val framework = FrameworkRegistration()
-        val backend = ModernHookBackend(framework.api)
+        val attempt = registrationAttempt(PACKAGE, "modern-success")
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
 
         val handle = backend.hook(framework.target)
             .setPriority(731)
@@ -42,6 +77,11 @@ class ModernHookBackendRegistrationTest {
         assertEquals("dpis.test.registration", handle.id)
         assertEquals(1, framework.registrationCalls)
         assertNotNull(framework.registeredHooker)
+        assertTrue(bridgeLines.single().contains("registrationOutcome=handle_returned"))
+        assertTrue(bridgeLines.single().contains("attemptId=${attempt.attemptId}"))
+        assertTrue(bridgeLines.single().contains("hookId=dpis.test.registration"))
+        assertTrue(bridgeLines.single().contains("executable="))
+        assertTrue(bridgeLines.single().contains("correlationId=${attempt.correlationId}"))
 
         handle.replaceHook { chain -> chain.proceed() }
         handle.unhook()
@@ -51,8 +91,112 @@ class ModernHookBackendRegistrationTest {
         assertEquals(1, framework.registrationCalls)
         assertNotNull(framework.replacementHooker)
     }
+    @Test
+    fun registrationWithoutAnActiveCaptureStillReturnsTheNativeHandle() {
+        val bridgeLines = mutableListOf<String>()
+        RuntimeBridgeEvents.setBridgeSink(bridgeLines::add)
+        val framework = FrameworkRegistration()
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(
+            registrationAttempt(PACKAGE, "modern-no-capture"),
+        )
 
-    private class FrameworkRegistration(private val failure: RuntimeException? = null) {
+        val handle = backend.hook(framework.target).intercept { chain -> chain.proceed() }
+
+        assertNotNull(handle)
+        assertEquals(1, framework.registrationCalls)
+        assertTrue(bridgeLines.isEmpty())
+    }
+
+    @Test
+    fun builderSetupFailureIsNotReportedAsANativeInterceptFailure() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
+        val failure = IllegalStateException("framework builder setup failed")
+        val framework = FrameworkRegistration(setupFailure = failure)
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(
+            registrationAttempt(PACKAGE, "modern-setup-failure"),
+        )
+
+        val thrown = assertThrows(IllegalStateException::class.java) {
+            backend.hook(framework.target).intercept { chain -> chain.proceed() }
+        }
+
+        assertSame(failure, thrown)
+        assertEquals(0, framework.registrationCalls)
+        assertTrue(bridgeLines.isEmpty())
+    }
+
+    @Test
+    fun concurrentAttemptsKeepTheirPackageAndAttemptIdentitySeparate() {
+        val bridgeLines = Collections.synchronizedList(mutableListOf<String>())
+        startCapture(bridgeLines)
+        val firstAttempt = registrationAttempt("com.example.first", "modern-retry-first")
+        val secondAttempt = registrationAttempt("com.example.second", "modern-retry-second", 999)
+        val firstFramework = FrameworkRegistration()
+        val secondFramework = FrameworkRegistration()
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val first = executor.submit {
+                start.await()
+                ModernHookBackend(firstFramework.api).forInstallAttempt(firstAttempt)
+                    .hook(firstFramework.target)
+                    .setId("dpis.concurrent.first")
+                    .intercept { chain -> chain.proceed() }
+            }
+            val second = executor.submit {
+                start.await()
+                ModernHookBackend(secondFramework.api).forInstallAttempt(secondAttempt)
+                    .hook(secondFramework.target)
+                    .setId("dpis.concurrent.second")
+                    .intercept { chain -> chain.proceed() }
+            }
+            start.countDown()
+            first.get(5, TimeUnit.SECONDS)
+            second.get(5, TimeUnit.SECONDS)
+        } finally {
+            executor.shutdownNow()
+        }
+
+        assertEquals(2, bridgeLines.size)
+        val firstEvent = bridgeLines.single { it.contains("attemptId=${firstAttempt.attemptId}") }
+        val secondEvent = bridgeLines.single { it.contains("attemptId=${secondAttempt.attemptId}") }
+        assertTrue(firstEvent.contains("package=${firstAttempt.packageName}"))
+        assertTrue(firstEvent.contains("process=${firstAttempt.processName}"))
+        assertTrue(firstEvent.contains("ownerUserId=${firstAttempt.ownerUserId}"))
+        assertTrue(firstEvent.contains("installSource=${firstAttempt.source}"))
+        assertTrue(firstEvent.contains("hookId=dpis.concurrent.first"))
+        assertTrue(secondEvent.contains("package=${secondAttempt.packageName}"))
+        assertTrue(secondEvent.contains("process=${secondAttempt.processName}"))
+        assertTrue(secondEvent.contains("ownerUserId=${secondAttempt.ownerUserId}"))
+        assertTrue(secondEvent.contains("installSource=${secondAttempt.source}"))
+        assertTrue(secondEvent.contains("hookId=dpis.concurrent.second"))
+    }
+
+    private fun startCapture(lines: MutableList<String>) {
+        RuntimeTransport.start(PACKAGE) { ShellResult(0, "") }
+        RuntimeBridgeEvents.setBridgeSink(lines::add)
+    }
+
+    private fun registrationAttempt(
+        packageName: String,
+        source: String,
+        ownerUserId: Int = 10,
+    ) =
+        RegistrationAttemptIdentity(
+            packageName = packageName,
+            ownerUserId = ownerUserId,
+            processName = "$packageName:worker",
+            source = source,
+            attemptId = "attempt-$source",
+            correlationId = RuntimeTransport.activeCorrelationId(),
+        )
+
+
+    private class FrameworkRegistration(
+        private val failure: RuntimeException? = null,
+        private val setupFailure: RuntimeException? = null,
+    ) {
         val target = String::class.java.getDeclaredMethod("length")
         var priority: Int? = null
         var id: String? = null
@@ -97,6 +241,7 @@ class ModernHookBackendRegistrationTest {
                     }
 
                     "setExceptionMode" -> {
+                        setupFailure?.let { throw it }
                         exceptionMode = args.single() as XposedInterface.ExceptionMode
                         builder
                     }
@@ -126,6 +271,7 @@ class ModernHookBackendRegistrationTest {
     }
 
     private companion object {
+        const val PACKAGE = "com.example.modern.registration"
         inline fun <reified T> apiProxy(crossinline call: (String, Array<out Any?>) -> Any?): T =
             Proxy.newProxyInstance(
                 T::class.java.classLoader,

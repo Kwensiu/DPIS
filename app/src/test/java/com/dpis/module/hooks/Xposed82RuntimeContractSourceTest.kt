@@ -127,10 +127,13 @@ class Xposed82RuntimeContractSourceTest {
         val legacy = read("entry/Xposed82Runtime.kt")
         val legacyEligible = legacy.indexOf("if (!plan.shouldInstallLegacyHooks(executionPlan))")
         val legacyEvent = legacy.indexOf("RuntimeBridgeEvents.emitSelectedPlan(")
-        val legacyRegistration = legacy.indexOf("ResourceWriteHooks(registration).installResourcesImplHook(")
+        val legacyRegistration = legacy.indexOf("ResourceWriteHooks(routeRegistration).installResourcesImplHook(")
+        val legacyRouteRegistration = legacy.indexOf(
+            "val routeRegistration = registration.withRegistrationAttempt(registrationAttempt)",
+        )
 
         assertTrue(legacyEligible >= 0 && legacyEligible < legacyEvent)
-        assertTrue(legacyEvent < legacyRegistration)
+        assertTrue(legacyEvent < legacyRouteRegistration && legacyRouteRegistration < legacyRegistration)
         assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("packagePlan = plan"))
         assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("executionPlan = executionPlan"))
 

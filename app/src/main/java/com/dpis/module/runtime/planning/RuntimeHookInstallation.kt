@@ -19,6 +19,7 @@ import com.dpis.module.runtime.RuntimeInstallOutcome
 import com.dpis.module.runtime.SystemServerInstallRequest
 import com.dpis.module.runtime.application.AppProcessHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.systemserver.HookInstaller
 import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.systemserver.MutationPolicy
@@ -211,7 +212,7 @@ class RuntimeHookInstallation(
             )
         }
         RuntimeBridgeEvents.emitSessionDiscovery(packageName, currentProcessName)
-        RuntimeBridgeEvents.emitSelectedPlan(
+        val registrationAttempt = RuntimeBridgeEvents.emitSelectedPlan(
             packageName = packageName,
             ownerUserId = store.packageConfigOwnerUserId(),
             processName = currentProcessName,
@@ -219,9 +220,12 @@ class RuntimeHookInstallation(
             packagePlan = finalPackagePlan,
             executionPlan = executionPlan,
         )
+        val attemptBackend = registrationAttempt?.let { attempt ->
+            (backend as? InstallAttemptAwareHookBackend)?.forInstallAttempt(attempt)
+        } ?: backend
         return try {
             AppProcessHookInstaller.install(
-                backend,
+                attemptBackend,
                 store,
                 policy,
                 finalPackagePlan,

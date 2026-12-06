@@ -1,7 +1,10 @@
 package com.dpis.module.entry
 
 import android.util.Log
+import com.dpis.module.diagnostics.RegistrationAttemptIdentity
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.hooks.OriginalCallGuard
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModuleInterface
@@ -9,13 +12,28 @@ import java.lang.reflect.Executable
 
 class ModernHookBackend(
     private val api: XposedInterface,
-) : HookBackend {
+    private val registrationAttempt: RegistrationAttemptIdentity? = null,
+) : HookBackend, InstallAttemptAwareHookBackend {
     override val apiVersion: Int
         get() = api.apiVersion
 
     override fun hook(executable: Executable): HookBackend.HookBuilder = Builder(executable)
 
     override fun log(priority: Int, tag: String, message: String) = api.log(priority, tag, message)
+
+    override fun forInstallAttempt(attempt: RegistrationAttemptIdentity): HookBackend =
+        ModernHookBackend(api, attempt)
+
+    private fun emitRegistrationReceipt(executable: Executable, outcome: String, hookId: String?) {
+        val attempt = registrationAttempt ?: return
+        RuntimeBridgeEvents.emitRegistrationReceipt(
+            attempt = attempt,
+            flavor = "modern",
+            outcome = outcome,
+            hookId = hookId.orEmpty(),
+            executable = executable,
+        )
+    }
 
     fun adoptOldHandles(param: XposedModuleInterface.HotReloadedParam): List<HookBackend.HookHandle> =
         param.oldHookHandles.map { NativeHandle(it, HookBackend.ExceptionMode.PROTECTIVE) }
@@ -44,13 +62,20 @@ class ModernHookBackend(
                 api.hook(executable).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
             priority?.let { builder.setPriority(it) }
             id?.let { builder.setId(it) }
-            return NativeHandle(builder.intercept { chain ->
-                invoke(
-                    hooker,
-                    mode,
-                    NativeChain(chain)
-                )
-            }, mode)
+            val nativeHandle = try {
+                builder.intercept { chain ->
+                    invoke(
+                        hooker,
+                        mode,
+                        NativeChain(chain)
+                    )
+                }
+            } catch (throwable: Throwable) {
+                emitRegistrationReceipt(executable, "intercept_threw", id)
+                throw throwable
+            }
+            emitRegistrationReceipt(executable, "handle_returned", id)
+            return NativeHandle(nativeHandle, mode)
         }
     }
 
