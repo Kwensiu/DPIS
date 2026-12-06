@@ -230,6 +230,53 @@ class LsposedTimelineRoutingTest {
     )
 
     @Test
+    fun flutterSupplementTimelinePreservesLifecycleAttemptIdentityAndRoute() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-63 correlationId=capture-63 " +
+                "entry=flutter-supplement-attempt plane=app-process " +
+                "source=target-process-flutter-supplement category=hook_plan " +
+                "route=flutter_package_ready_supplement stage=supplement/invocation-began " +
+                "process=com.example.app package=com.example.app attemptId=supplement-attempt " +
+                "ownerUserId=10 installSource=hot-reload-replay"
+        assertEvent(
+            message,
+            app(),
+            "source=target-process-flutter-supplement",
+            "route=flutter_package_ready_supplement",
+            "stage=supplement/invocation-began",
+            "package=com.example.app",
+            "process=com.example.app",
+            "attemptId=supplement-attempt",
+            "ownerUserId=10",
+            "installSource=hot-reload-replay",
+            "sessionId=capture-63 correlationId=capture-63",
+        )
+    }
+
+    @Test
+    fun flutterSupplementReceiptTimelinePreservesRegistrationOutcomeAndCorrelation() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-63 correlationId=capture-63 " +
+                "entry=hook-registration-receipt plane=app-process " +
+                "source=target-process-flutter-supplement category=hook_plan " +
+                "route=flutter_package_ready_supplement stage=registration/receipt " +
+                "process=com.example.app package=com.example.app attemptId=supplement-attempt " +
+                "ownerUserId=10 installSource=package-ready registrationFlavor=modern " +
+                "registrationOutcome=handle_returned hookId=dpis.flutter.supplement executable=example"
+        val timeline = parse(log(message)).single()
+        listOf(
+            "source=target-process-flutter-supplement",
+            "route=flutter_package_ready_supplement",
+            "stage=registration/receipt",
+            "attemptId=supplement-attempt",
+            "ownerUserId=10",
+            "installSource=package-ready",
+            "registrationFlavor=modern",
+            "registrationOutcome=handle_returned",
+            "hookId=dpis.flutter.supplement",
+            "sessionId=capture-63 correlationId=capture-63",
+        ).forEach { assertTrue("missing $it in $timeline", timeline.contains(it)) }
+    }
+
+    @Test
     fun diagnosticHotPathKeepsExpandedFontRouteName() = assertEvent(
         "DPIS DPIS_DIAG_HOTPATH route=font stage=applied routeName=textview_sp_rewrite " +
                 "package=com.example.app detail=view=android.widget.TextView,in=20.0,out=10.0",

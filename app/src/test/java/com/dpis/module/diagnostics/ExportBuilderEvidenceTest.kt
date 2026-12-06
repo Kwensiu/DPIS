@@ -59,6 +59,34 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
+    fun flutterSupplementTimelineIdentitySurvivesTsvExport() {
+        val raw = "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
+                "(com.example.app)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
+                "DPIS DPIS_DIAG_PLAN sessionId=capture-63 correlationId=capture-63 " +
+                "entry=flutter-supplement-attempt plane=app-process " +
+                "source=target-process-flutter-supplement category=hook_plan " +
+                "route=flutter_package_ready_supplement stage=supplement/invocation-began " +
+                "process=com.example.app package=com.example.app attemptId=supplement-attempt " +
+                "ownerUserId=10 installSource=hot-reload-replay"
+        val timeline = ExportBuilderFixtures.unzip(
+            ExportBuilderFixtures.builder(rawLog = raw).buildZip(
+                ExportBuilderFixtures.result(emptyList()),
+            ),
+        ).getValue("timeline.tsv")
+
+        listOf(
+            "target-process-flutter-supplement",
+            "flutter_package_ready_supplement",
+            "supplement/invocation-began",
+            "com.example.app",
+            "supplement-attempt",
+            "10",
+            "hot-reload-replay",
+            "capture-63",
+        ).forEach { assertTrue("missing $it in $timeline", timeline.contains(it)) }
+    }
+
+    @Test
     fun moduleEffectsUseObservedTargetAggregate() {
         val entries = ExportBuilderFixtures.unzip(
             ExportBuilderFixtures.builder().buildZip(

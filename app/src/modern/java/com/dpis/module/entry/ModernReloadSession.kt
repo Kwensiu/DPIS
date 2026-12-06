@@ -16,6 +16,7 @@ import com.dpis.module.runtime.RuntimePhase
 import com.dpis.module.runtime.RuntimeReplayState
 import com.dpis.module.runtime.application.AppProcessHotReloadResetter
 import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.planning.FlutterRetryLifecycleSource
 import com.dpis.module.runtime.planning.PackageReadySupplements
 import com.dpis.module.runtime.planning.RuntimeConfiguration
 import com.dpis.module.runtime.planning.RuntimeHookInstallation
@@ -251,7 +252,13 @@ internal class ModernReloadSession(
         supplements.bindQqManagerMetricsOwner(packageName, classLoader)
         supplements.retryTypefaceHooksWithPackageReady(store, snapshot, packageName)
         supplements.installChromiumViewportProbe(packageName, classLoader)
-        supplements.retryFlutterHooksWithAppClassLoader(store, snapshot, classLoader, packageName)
+        supplements.retryFlutterHooksWithAppClassLoader(
+            store,
+            snapshot,
+            classLoader,
+            packageName,
+            FlutterRetryLifecycleSource.HOT_RELOAD_REPLAY,
+        )
         supplements.retryTypefaceFlutterProbe(snapshot, classLoader, packageName)
     }
 

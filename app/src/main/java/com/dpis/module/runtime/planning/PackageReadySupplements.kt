@@ -4,6 +4,7 @@ import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.fonts.FontLibraryStore
 import com.dpis.module.fonts.PublishedFontFileResolver
 import com.dpis.module.hooks.HookExecutionPlanner
@@ -14,10 +15,16 @@ import com.dpis.module.runtime.chromium.ChromiumViewportProbeHookInstaller
 import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller
 import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
+
+enum class FlutterRetryLifecycleSource(val sourceTag: String) {
+    PACKAGE_READY("package-ready"),
+    HOT_RELOAD_REPLAY("hot-reload-replay"),
+}
 
 class PackageReadySupplements(
     private val backend: HookBackend,
@@ -51,6 +58,7 @@ class PackageReadySupplements(
         snapshot: ConfigSnapshot,
         classLoader: ClassLoader?,
         packageName: String?,
+        lifecycleSource: FlutterRetryLifecycleSource,
     ) {
         if (classLoader == null || packageName == null || HostProcess.isSystemServer(
                 currentProcessName,
@@ -89,13 +97,30 @@ class PackageReadySupplements(
                     "classLoader=${classLoader.javaClass.name}, fontPercent=${packagePlan.targetFontScalePercent}, " +
                     "fontMode=${packagePlan.targetFontMode}",
         )
-        FlutterSettingsFontHookInstaller.retryWithAppClassLoader(
-            backend,
+        val attempt = RuntimeBridgeEvents.emitFlutterSupplementAttempt(
             packageName,
-            store,
-            executionPlan.fontDomainPlan,
-            classLoader,
+            store.packageConfigOwnerUserId(),
+            currentProcessName,
+            lifecycleSource.sourceTag,
         )
+        val attemptBackend = attempt?.let { identity ->
+            (backend as? InstallAttemptAwareHookBackend)?.forInstallAttempt(identity)
+        } ?: backend
+        val retry = {
+            FlutterSettingsFontHookInstaller.retryWithAppClassLoader(
+                attemptBackend,
+                packageName,
+                store,
+                executionPlan.fontDomainPlan,
+                classLoader,
+            )
+        }
+        val attemptScope = attemptBackend as? InstallAttemptAwareHookBackend
+        if (attempt != null && attemptScope != null) {
+            attemptScope.withInstallAttemptScope(retry)
+        } else {
+            retry()
+        }
     }
 
     fun retryTypefaceHooksWithPackageReady(

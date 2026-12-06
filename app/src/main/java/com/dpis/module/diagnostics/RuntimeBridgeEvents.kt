@@ -130,7 +130,40 @@ object RuntimeBridgeEvents {
         }
     }
 
-    /** Emits a synchronous framework registration receipt for one selected app-process attempt. */
+    /** Emits the start of one eligible Flutter package-ready supplement invocation. */
+    fun emitFlutterSupplementAttempt(
+        packageName: String?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+    ): RegistrationAttemptIdentity? {
+        try {
+            val targetPackage = packageName ?: return null
+            if (!isTargetAppProcess(targetPackage, processName)) return null
+            val correlationId = captureCorrelationId() ?: return null
+            val attempt = RegistrationAttemptIdentity(
+                packageName = targetPackage,
+                ownerUserId = ownerUserId,
+                processName = processName,
+                source = source,
+                attemptId = UUID.randomUUID().toString(),
+                correlationId = correlationId,
+                route = "flutter_package_ready_supplement",
+            )
+            val message =
+                "$PLAN_PREFIX " + correlationFields("flutter-supplement-attempt", "app-process", correlationId) +
+                        " source=target-process-flutter-supplement category=hook_plan route=${attempt.route}" +
+                        " stage=supplement/invocation-began process=${attempt.processName} package=${attempt.packageName}" +
+                        " attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId}" +
+                        " installSource=${encodeToken(attempt.source)}"
+            return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
+        } catch (_: Throwable) {
+            // Diagnostic publication must never affect supplement installation.
+            return null
+        }
+    }
+
+    /** Emits a synchronous framework registration receipt for one attempt-scoped route. */
     fun emitRegistrationReceipt(
         attempt: RegistrationAttemptIdentity?,
         flavor: String,
@@ -155,7 +188,8 @@ object RuntimeBridgeEvents {
                     "app-process",
                     identity.correlationId,
                 ) +
-                        " source=target-process-plan category=hook_plan route=execution_plan" +
+                        " source=${if (identity.route == "execution_plan") "target-process-plan" else "target-process-flutter-supplement"}" +
+                        " category=hook_plan route=${identity.route}" +
                         " stage=registration/receipt process=${identity.processName} package=${identity.packageName}" +
                         " attemptId=${identity.attemptId} ownerUserId=${identity.ownerUserId}" +
                         " installSource=${encodeToken(identity.source)}" +

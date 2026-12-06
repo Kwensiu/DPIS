@@ -171,6 +171,38 @@ class RuntimeBridgePlanEventTest {
         assertTrue(bridgeLines.size == oldSessionEventCount + 1)
     }
 
+    @Test
+    fun flutterSupplementLifecycleAttemptsHaveDistinctNonPlanIdentityAndCaptureFields() {
+        val bridgeLines = mutableListOf<String>()
+        RuntimeTransport.start(PACKAGE) { ShellResult(0, "") }
+        RuntimeBridgeEvents.setBridgeSink(bridgeLines::add)
+
+        val packageReady = requireNotNull(
+            RuntimeBridgeEvents.emitFlutterSupplementAttempt(
+                PACKAGE, OWNER_USER_ID, PROCESS, "package-ready",
+            ),
+        )
+        val hotReload = requireNotNull(
+            RuntimeBridgeEvents.emitFlutterSupplementAttempt(
+                PACKAGE, OWNER_USER_ID, PROCESS, "hot-reload-replay",
+            ),
+        )
+
+        assertTrue(packageReady.attemptId != hotReload.attemptId)
+        assertTrue(packageReady.attemptId != "execution_plan")
+        assertTrue(packageReady.route == "flutter_package_ready_supplement")
+        assertTrue(packageReady.ownerUserId == OWNER_USER_ID)
+        assertTrue(packageReady.processName == PROCESS)
+        assertTrue(packageReady.correlationId == hotReload.correlationId)
+        assertTrue(bridgeLines[0].contains("stage=supplement/invocation-began"))
+        assertTrue(bridgeLines[0].contains("route=flutter_package_ready_supplement"))
+        assertTrue(bridgeLines[0].contains("source=target-process-flutter-supplement"))
+        assertTrue(bridgeLines[0].contains("installSource=package-ready"))
+        assertTrue(bridgeLines[1].contains("installSource=hot-reload-replay"))
+        assertTrue(bridgeLines.all { it.contains("ownerUserId=$OWNER_USER_ID") })
+        assertTrue(bridgeLines.all { it.contains("process=$PROCESS") && it.contains("package=$PACKAGE") })
+    }
+
     private fun selectedPlan(): Pair<ModulePackagePlan, HookExecutionPlan> {
         val store = DpisConfigStore(FakePrefs()).apply {
             setTargetDpisEnabled(PACKAGE, true)

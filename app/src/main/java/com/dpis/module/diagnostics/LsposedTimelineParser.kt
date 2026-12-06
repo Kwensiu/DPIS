@@ -116,7 +116,7 @@ internal object LsposedTimelineParser {
         return when (stage) {
             "probe" -> 0
             "session_discovered", "config_resolved" -> 1
-            "selected/pre-install" -> 2
+            "selected/pre-install", "supplement/invocation-began" -> 2
             "registration/receipt" -> 3
             "hook_ready", "route_callback_entered" -> 4
             "begin" -> 5
@@ -149,16 +149,27 @@ internal object LsposedTimelineParser {
             return null
         }
         val stage = fieldValue(planMessage, "stage", "selected/pre-install").orEmpty()
-        if (stage != "selected/pre-install" && stage != "registration/receipt") return null
-        val routeName = if (stage == "registration/receipt") "hook_registration" else "selected_hook_plan"
+        val route = fieldValue(planMessage, "route", "execution_plan").orEmpty()
+        val source = fieldValue(planMessage, "source", "target-process-plan").orEmpty()
+        val validPlanEvent = route == "execution_plan" && source == "target-process-plan" &&
+                (stage == "selected/pre-install" || stage == "registration/receipt")
+        val validSupplementEvent = route == "flutter_package_ready_supplement" &&
+                source == "target-process-flutter-supplement" &&
+                (stage == "supplement/invocation-began" || stage == "registration/receipt")
+        if (!validPlanEvent && !validSupplementEvent) return null
+        val routeName = when {
+            route == "flutter_package_ready_supplement" -> route
+            stage == "registration/receipt" -> "hook_registration"
+            else -> "selected_hook_plan"
+        }
         val detailStart = planMessage.indexOf("message=")
         val detail = if (detailStart >= 0) {
             planMessage.substring(detailStart + "message=".length)
         } else ""
         return formatTime(timestampMillis) +
-                " source=target-process-plan" +
+                " source=$source" +
                 " category=hook_plan" +
-                " route=execution_plan" +
+                " route=$route" +
                 " stage=$stage" +
                 " routeName=$routeName" +
                 " level=" + valueOrDefault(entry.level, "I") +

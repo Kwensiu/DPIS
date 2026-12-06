@@ -232,6 +232,73 @@ class ModernHookBackendRegistrationTest {
         assertTrue(bridgeLines.single().contains("hookId=dpis.test.plan"))
     }
 
+    @Test
+    fun flutterSupplementScopeCapturesDirectOutcomesAndSuppressesCallbackAndPostScopeReceipts() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
+        val framework = FrameworkRegistration()
+        val attempt = RegistrationAttemptIdentity(
+            packageName = PACKAGE,
+            ownerUserId = 10,
+            processName = "$PACKAGE:worker",
+            source = "hot-reload-replay",
+            attemptId = "flutter-supplement-attempt",
+            correlationId = RuntimeTransport.activeCorrelationId(),
+            route = "flutter_package_ready_supplement",
+        )
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
+        framework.invokeHookerDuringNextIntercept = true
+
+        withPlanScope(backend) {
+            backend.hook(framework.target)
+                .setId("dpis.flutter.supplement.direct")
+                .intercept { chain ->
+                    backend.hook(framework.target)
+                        .setId("dpis.flutter.supplement.callback")
+                        .intercept { nested -> nested.proceed() }
+                    chain.proceed()
+                }
+        }
+        backend.hook(framework.target)
+            .setId("dpis.flutter.supplement.retained")
+            .intercept { chain -> chain.proceed() }
+
+        assertEquals(3, framework.registrationCalls)
+        assertEquals(1, bridgeLines.size)
+        assertTrue(bridgeLines.single().contains("route=flutter_package_ready_supplement"))
+        assertTrue(bridgeLines.single().contains("installSource=hot-reload-replay"))
+        assertTrue(bridgeLines.single().contains("registrationOutcome=handle_returned"))
+        assertTrue(bridgeLines.single().contains("hookId=dpis.flutter.supplement.direct"))
+
+        val failureLines = mutableListOf<String>()
+        startCapture(failureLines)
+        val failure = RuntimeException("expected native failure")
+        val failingFramework = FrameworkRegistration(failure = failure)
+        val failingAttempt = RegistrationAttemptIdentity(
+            packageName = PACKAGE,
+            ownerUserId = 10,
+            processName = "$PACKAGE:worker",
+            source = "package-ready",
+            attemptId = "flutter-supplement-throw",
+            correlationId = RuntimeTransport.activeCorrelationId(),
+            route = "flutter_package_ready_supplement",
+        )
+        val failingBackend = ModernHookBackend(failingFramework.api).forInstallAttempt(failingAttempt)
+        try {
+            withPlanScope(failingBackend) {
+                failingBackend.hook(failingFramework.target)
+                    .setId("dpis.flutter.supplement.throw")
+                    .intercept { chain -> chain.proceed() }
+            }
+            throw AssertionError("native intercept failure should propagate")
+        } catch (actual: RuntimeException) {
+            assertSame(failure, actual)
+        }
+        assertEquals(1, failureLines.size)
+        assertTrue(failureLines.single().contains("registrationOutcome=intercept_threw"))
+        assertTrue(failureLines.single().contains("attemptId=${failingAttempt.attemptId}"))
+    }
+
     private fun <T> withPlanScope(backend: HookBackend, block: () -> T): T =
         (backend as InstallAttemptAwareHookBackend).withInstallAttemptScope(block)
 
