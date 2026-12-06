@@ -309,3 +309,17 @@ component-enable attempts did not restore Activity launch; both flavors showed t
 failure. The device was left with the Modern APK installed. This is a
 diagnostic-entry/PackageManager blocker, not evidence about viewport behavior; no Modern performance
 conclusion is drawn from the failed post-reboot runs.
+## 2026-12-07 App-process registration receipt evidence
+
+The selected app-process plan carries an immutable capture-attempt identity.
+Modern `registration/receipt` events are emitted only for native
+`HookBuilder.intercept` calls made directly on the selected-plan installation
+thread while `HookPlanRunner.run` is synchronously active. Reentrant
+registrations from hook callbacks, including calls through a captured backend
+after the plan scope closes, do not inherit that parent attempt identity.
+Eligible direct calls preserve the existing `handle_returned` or
+`intercept_threw` outcome and executable identity. A returned handle proves
+only that the native registration call returned. Later callback and mutation
+events remain independent evidence grouped by their own session, package, and
+process fields; they are not attributed to a specific receipt. Zygote and
+system-server registrations are not labeled as target app attempts.

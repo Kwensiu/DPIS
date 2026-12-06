@@ -132,3 +132,14 @@ makes callback and mutation evidence expected; without that config, callback or
 mutation hits are unexpected route activity. The legacy load-package route and
 DisplayMetrics hook emit structured evidence for route entry, install attempt,
 hook ready, callback, applied mutation, and skipped or failed locator paths.
+## 2026-12-07 App-process registration receipt evidence
+
+The selected app-process plan and each synchronous Legacy
+`XposedBridge.hookMethod` result share an immutable capture-attempt identity.
+Timeline stage `selected/pre-install` is plan selection; `registration/receipt`
+records either `unhook_returned` or `hook_method_threw`, with the hooked member
+identity. A returned `Unhook` proves only that the native registration call
+returned. Later callback and mutation events remain independent evidence grouped
+by their own session, package, and process fields; they are not attributed to a
+specific receipt. Zygote and system-server registrations are not labeled as
+target app attempts.

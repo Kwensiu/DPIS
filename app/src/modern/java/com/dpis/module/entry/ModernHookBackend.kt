@@ -14,6 +14,7 @@ class ModernHookBackend(
     private val api: XposedInterface,
     private val registrationAttempt: RegistrationAttemptIdentity? = null,
 ) : HookBackend, InstallAttemptAwareHookBackend {
+    private val registrationScope = registrationAttempt?.let { RegistrationScope() }
     override val apiVersion: Int
         get() = api.apiVersion
 
@@ -24,8 +25,14 @@ class ModernHookBackend(
     override fun forInstallAttempt(attempt: RegistrationAttemptIdentity): HookBackend =
         ModernHookBackend(api, attempt)
 
+    override fun <T> withInstallAttemptScope(block: () -> T): T {
+        val scope = registrationScope ?: return block()
+        return scope.enter(block)
+    }
+
     private fun emitRegistrationReceipt(executable: Executable, outcome: String, hookId: String?) {
         val attempt = registrationAttempt ?: return
+        if (registrationScope?.receiptEligible() != true) return
         RuntimeBridgeEvents.emitRegistrationReceipt(
             attempt = attempt,
             flavor = "modern",
@@ -63,13 +70,7 @@ class ModernHookBackend(
             priority?.let { builder.setPriority(it) }
             id?.let { builder.setId(it) }
             val nativeHandle = try {
-                builder.intercept { chain ->
-                    invoke(
-                        hooker,
-                        mode,
-                        NativeChain(chain)
-                    )
-                }
+                builder.intercept { chain -> invoke(hooker, mode, NativeChain(chain)) }
             } catch (throwable: Throwable) {
                 emitRegistrationReceipt(executable, "intercept_threw", id)
                 throw throwable
@@ -77,6 +78,59 @@ class ModernHookBackend(
             emitRegistrationReceipt(executable, "handle_returned", id)
             return NativeHandle(nativeHandle, mode)
         }
+    }
+
+    private class RegistrationScope {
+        @Volatile
+        private var closed = false
+        @Volatile
+        private var ownerThread: Thread? = null
+        private val activeDepth = ThreadLocal.withInitial { 0 }
+        private val callbackDepth = ThreadLocal.withInitial { 0 }
+
+        fun <T> enter(block: () -> T): T {
+            val currentThread = Thread.currentThread()
+            val shouldTrack = synchronized(this) {
+                when {
+                    closed -> false
+                    ownerThread == null -> {
+                        ownerThread = currentThread
+                        true
+                    }
+                    ownerThread === currentThread -> true
+                    else -> false
+                }
+            }
+            if (!shouldTrack) return block()
+
+            val previousDepth = activeDepth.get()
+            activeDepth.set(previousDepth + 1)
+            return try {
+                block()
+            } finally {
+                if (previousDepth == 0) activeDepth.remove() else activeDepth.set(previousDepth)
+                if (previousDepth == 0) {
+                    synchronized(this) {
+                        closed = true
+                        ownerThread = null
+                    }
+                }
+            }
+        }
+
+        fun <T> withCallback(block: () -> T): T {
+            val previousDepth = callbackDepth.get()
+            callbackDepth.set(previousDepth + 1)
+            return try {
+                block()
+            } finally {
+                if (previousDepth == 0) callbackDepth.remove() else callbackDepth.set(previousDepth)
+            }
+        }
+
+        fun receiptEligible(): Boolean =
+            !closed && ownerThread === Thread.currentThread() &&
+                    activeDepth.get() > 0 && callbackDepth.get() == 0
     }
 
     // Yuki also has no public factory for adopting a previous generation's native handle.
@@ -99,7 +153,16 @@ class ModernHookBackend(
     private fun invoke(
         hooker: HookBackend.Hooker,
         mode: HookBackend.ExceptionMode,
-        chain: HookBackend.Chain
+        chain: HookBackend.Chain,
+    ): Any? {
+        val scope = registrationScope ?: return invokeCallback(hooker, mode, chain)
+        return scope.withCallback { invokeCallback(hooker, mode, chain) }
+    }
+
+    private fun invokeCallback(
+        hooker: HookBackend.Hooker,
+        mode: HookBackend.ExceptionMode,
+        chain: HookBackend.Chain,
     ): Any? {
         if (mode == HookBackend.ExceptionMode.NONE) return hooker.intercept(chain)
         val guard = OriginalCallGuard()

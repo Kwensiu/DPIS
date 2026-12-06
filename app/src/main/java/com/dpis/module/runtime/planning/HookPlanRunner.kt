@@ -11,6 +11,7 @@ import com.dpis.module.runtime.font.ForceTextSizeHookInstaller
 import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.font.WebViewFontHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.window.ViewRootProbeHookInstaller
@@ -44,6 +45,26 @@ object HookPlanRunner {
         plan: HookExecutionPlan,
         apiCapabilities: HookCapabilities,
         classLoader: ClassLoader? = null,
+    ) {
+        val installPlan = {
+            runPlan(xposed, packageName, store, policy, plan, apiCapabilities, classLoader)
+        }
+        val attemptAwareBackend = xposed as? InstallAttemptAwareHookBackend
+        if (attemptAwareBackend == null) {
+            installPlan()
+        } else {
+            attemptAwareBackend.withInstallAttemptScope(installPlan)
+        }
+    }
+
+    private fun runPlan(
+        xposed: HookBackend,
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+        plan: HookExecutionPlan,
+        apiCapabilities: HookCapabilities,
+        classLoader: ClassLoader?,
     ) {
         if (ComposeFontRuntimeDiagnosticsInstaller.shouldInstall(plan)) {
             ComposeFontRuntimeDiagnosticsInstaller.install(

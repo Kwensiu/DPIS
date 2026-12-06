@@ -5,6 +5,7 @@ import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import io.github.libxposed.api.XposedInterface
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,9 +44,11 @@ class ModernHookBackendRegistrationTest {
         val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
 
         val thrown = assertThrows(IllegalStateException::class.java) {
-            backend.hook(framework.target)
-                .setId("dpis.test.failure")
-                .intercept { chain -> chain.proceed() }
+            withPlanScope(backend) {
+                backend.hook(framework.target)
+                    .setId("dpis.test.failure")
+                    .intercept { chain -> chain.proceed() }
+            }
         }
 
         assertSame(failure, thrown)
@@ -64,12 +67,13 @@ class ModernHookBackendRegistrationTest {
         val attempt = registrationAttempt(PACKAGE, "modern-success")
         val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
 
-        val handle = backend.hook(framework.target)
-            .setPriority(731)
-            .setId("dpis.test.registration")
-            .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
-            .intercept { chain -> chain.proceed() }
-
+        val handle = withPlanScope(backend) {
+            backend.hook(framework.target)
+                .setPriority(731)
+                .setId("dpis.test.registration")
+                .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
+                .intercept { chain -> chain.proceed() }
+        }
         assertEquals(731, framework.priority)
         assertEquals("dpis.test.registration", framework.id)
         assertSame(XposedInterface.ExceptionMode.PASSTHROUGH, framework.exceptionMode)
@@ -100,7 +104,9 @@ class ModernHookBackendRegistrationTest {
             registrationAttempt(PACKAGE, "modern-no-capture"),
         )
 
-        val handle = backend.hook(framework.target).intercept { chain -> chain.proceed() }
+        val handle = withPlanScope(backend) {
+            backend.hook(framework.target).intercept { chain -> chain.proceed() }
+        }
 
         assertNotNull(handle)
         assertEquals(1, framework.registrationCalls)
@@ -118,7 +124,9 @@ class ModernHookBackendRegistrationTest {
         )
 
         val thrown = assertThrows(IllegalStateException::class.java) {
-            backend.hook(framework.target).intercept { chain -> chain.proceed() }
+            withPlanScope(backend) {
+                backend.hook(framework.target).intercept { chain -> chain.proceed() }
+            }
         }
 
         assertSame(failure, thrown)
@@ -139,17 +147,21 @@ class ModernHookBackendRegistrationTest {
         try {
             val first = executor.submit {
                 start.await()
-                ModernHookBackend(firstFramework.api).forInstallAttempt(firstAttempt)
-                    .hook(firstFramework.target)
-                    .setId("dpis.concurrent.first")
-                    .intercept { chain -> chain.proceed() }
+                val backend = ModernHookBackend(firstFramework.api).forInstallAttempt(firstAttempt)
+                withPlanScope(backend) {
+                    backend.hook(firstFramework.target)
+                        .setId("dpis.concurrent.first")
+                        .intercept { chain -> chain.proceed() }
+                }
             }
             val second = executor.submit {
                 start.await()
-                ModernHookBackend(secondFramework.api).forInstallAttempt(secondAttempt)
-                    .hook(secondFramework.target)
-                    .setId("dpis.concurrent.second")
-                    .intercept { chain -> chain.proceed() }
+                val backend = ModernHookBackend(secondFramework.api).forInstallAttempt(secondAttempt)
+                withPlanScope(backend) {
+                    backend.hook(secondFramework.target)
+                        .setId("dpis.concurrent.second")
+                        .intercept { chain -> chain.proceed() }
+                }
             }
             start.countDown()
             first.get(5, TimeUnit.SECONDS)
@@ -172,6 +184,57 @@ class ModernHookBackendRegistrationTest {
         assertTrue(secondEvent.contains("installSource=${secondAttempt.source}"))
         assertTrue(secondEvent.contains("hookId=dpis.concurrent.second"))
     }
+
+    @Test
+    fun nestedRegistrationFromHookCallbackDoesNotInheritThePlanAttemptReceipt() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
+        val framework = FrameworkRegistration()
+        val attempt = registrationAttempt(PACKAGE, "modern-nested-callback")
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
+        framework.invokeHookerDuringNextIntercept = true
+
+        withPlanScope(backend) {
+            backend.hook(framework.target)
+                .setId("dpis.test.outer")
+                .intercept {
+                    backend.hook(framework.target)
+                        .setId("dpis.test.nested")
+                        .intercept { chain -> chain.proceed() }
+                    it.proceed()
+                }
+        }
+
+        assertEquals(2, framework.registrationCalls)
+        assertEquals(1, bridgeLines.size)
+        assertTrue(bridgeLines.single().contains("attemptId=${attempt.attemptId}"))
+        assertTrue(bridgeLines.single().contains("hookId=dpis.test.outer"))
+    }
+
+    @Test
+    fun retainedBackendDoesNotPublishReceiptsAfterThePlanScopeEnds() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
+        val framework = FrameworkRegistration()
+        val attempt = registrationAttempt(PACKAGE, "modern-after-scope")
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
+
+        withPlanScope(backend) {
+            backend.hook(framework.target).setId("dpis.test.plan")
+                .intercept { chain -> chain.proceed() }
+        }
+        backend.hook(framework.target).setId("dpis.test.retained")
+            .intercept { chain -> chain.proceed() }
+
+        assertEquals(2, framework.registrationCalls)
+        assertEquals(1, bridgeLines.size)
+        assertTrue(bridgeLines.single().contains("attemptId=${attempt.attemptId}"))
+        assertTrue(bridgeLines.single().contains("hookId=dpis.test.plan"))
+    }
+
+    private fun <T> withPlanScope(backend: HookBackend, block: () -> T): T =
+        (backend as InstallAttemptAwareHookBackend).withInstallAttemptScope(block)
+
 
     private fun startCapture(lines: MutableList<String>) {
         RuntimeTransport.start(PACKAGE) { ShellResult(0, "") }
@@ -206,6 +269,7 @@ class ModernHookBackendRegistrationTest {
         var unhookCalls = 0
         var registeredHooker: XposedInterface.Hooker? = null
         var replacementHooker: XposedInterface.Hooker? = null
+        var invokeHookerDuringNextIntercept = false
 
         private lateinit var frameworkHandle: XposedInterface.HookHandle
         private lateinit var builder: XposedInterface.HookBuilder
@@ -250,6 +314,10 @@ class ModernHookBackendRegistrationTest {
                         registrationCalls++
                         registeredHooker = args.single() as XposedInterface.Hooker
                         failure?.let { throw it }
+                        if (invokeHookerDuringNextIntercept) {
+                            invokeHookerDuringNextIntercept = false
+                            registeredHooker!!.intercept(chainProxy())
+                        }
                         frameworkHandle
                     }
 
@@ -268,6 +336,8 @@ class ModernHookBackendRegistrationTest {
                 }
             }
         }
+        private fun chainProxy(): XposedInterface.Chain = apiProxy { _, _ -> null }
+
     }
 
     private companion object {
