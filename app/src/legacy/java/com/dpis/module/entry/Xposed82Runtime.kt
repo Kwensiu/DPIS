@@ -91,7 +91,7 @@ internal class Xposed82Runtime {
             packagePlan = packagePlan,
             processName = param.processName,
             ownerUserId = store.packageConfigOwnerUserId(),
-            effectiveExecutionPlan = initialExecutionPlan,
+            effectiveViewportEnabled = initialExecutionPlan.viewportEnabled,
         )
         if (installPlan.skipReason == RuntimeInstallPlanner.SkipReason.UNCONFIGURED) {
             debug(

@@ -99,6 +99,67 @@ remains open. The current cold-mini run produced the mini frame (759,144,1020,60
 waiting for package_ready, and the subsequent resize attempt timed out waiting for
 host_backgrounded, so those runs are geometry/diagnostic-boundary evidence only.
 
+### 2026-12-04 authorized cold-mini baseline: route evidence incomplete
+
+Device `192.168.5.130:5555` (PJZ110, Android 17/API 37) ran the repository
+`run_qq_viewport_regression.py` cold-mini scenario from the `68212c4b` worktree
+with `--no-perfetto`. The run reached `workload_started`, `workload_ended`,
+`package_ready`, and `target_stopped`; the exported ZIP was 16,347 bytes with
+SHA-256 `18ca93e5d22c95bbf5416a8fa8d91d0ff10c25c57350ac2e41cea69a5a59f2f1`,
+and `workloadAvailable=true`. QQ reached `onPackageReady`; the saved mini
+caption frame was `(759,144,1020,608)`, and the screenshot showed a visible QQ
+mini window over the launcher.
+
+This is not a ResourcesImpl projection pass. The exported `timeline.tsv` and
+`module-effects.tsv` contained QQ app-process lifecycle and font-route evidence
+but no `viewport`/`ResourcesImpl`/`ResourcesManager` route or stored-metrics
+write event. The post-run top-resumed activity was Launcher, so the capture
+does not establish same-screen QQ content state beyond the visible mini-window
+control. No scale write was performed. Re-run after installing a debug APK
+whose identity matches the current source and after restoring/validating the
+viewport diagnostic GET path; then cover cold start, mini entry, resize, and
+fullscreen restore before changing the ResourcesRead fallback.
+
+### 2026-12-04 Modern writer boundary sample at 150% COMPAT
+
+After the 150% COMPAT cold-mini run, `diagnostic.txt` (not `timeline.tsv`)
+contained repeated `resources_impl.replay_metrics_boundary` records for QQ:
+the incoming Configuration density was 480, the stored metrics density before
+DPIS was 320, `dpis_after` reported `storedMetricsApplied=true` and storedDpi
+320, and `framework_after` reported storedDpi 480. This confirms the centralized
+writer ran at the DPIS callback boundary and the framework subsequently rewrote
+the stored metrics. It does not establish visible content scale: the captured
+activity dump was QQ `SplashActivity`, so this is route/callback evidence only.
+The archive SHA-256 is `0a2301133bd83f267157474c8ea2aebaec7d6f3150d3e5e8937e6a910f46c2b4`;
+its manifest reports a valid workload and mini caption frame.
+
+The device's pre-run `dpi_config.xml` exposed a legacy QQ scale key at 150%
+with no owner-scoped QQ viewport keys; the config GET returned mode `off` and
+omitted scale. The debug setter migrated/saved owner-scoped values for the
+capture. Restoring `off` through that setter clears viewport values by design.
+The final GET verifies effective/stored mode `off`, but the old legacy-key
+storage shape is not restored. No further viewport write was made. Treat the
+runtime policy as restored to off; exact legacy storage-shape restoration is
+unverified and must not be described as lossless. Before more device scenarios,
+use a complete configuration backup/restore or extend the debug GET contract to
+return absolute width, explicit scale presence, owner identity, and package
+membership; do not infer those from the current GET response.
+
+### Hooked Modern app-process policy preserves the configured system route
+
+When Modern app-process hook installation is already executing, that callback is
+evidence that the target process was admitted by the framework scope. The route
+policy must not re-query the UI's `XposedService` handle and downgrade the
+app-process plan merely because the handle is unavailable in that process. The
+bounded `RuntimeConfiguration.hookedPolicy` path therefore preserves the stored
+system-hook enablement for Modern while leaving `SystemScopeCoordinator`'s UI
+and effective-state resolver, and all Legacy behavior, unchanged.
+
+Status: `RuntimeConfigurationTest` and `SystemScopeCoordinatorBehaviorTest` passed
+for Modern and Legacy debug variants under Gradle workflow
+`b277f07abdfe2aa4adf19a62e0f9354a` (sequence 3, `exit_status=0`). This is
+source/JVM evidence only; no device validation or rendered-route claim is made.
+
 Stable or candidate route rules. Source status and verification limits remain inside each record.
 
 ### Frozen owner, baseline, and scope contract

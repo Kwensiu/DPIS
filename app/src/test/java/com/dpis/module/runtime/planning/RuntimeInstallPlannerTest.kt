@@ -29,10 +29,10 @@ class RuntimeInstallPlannerTest {
         val snapshot = ConfigSnapshotLoader.fromStore(ownerStore)
         val configuredPlan = ModulePackagePlan.resolve(snapshot, packageName)
         val plan = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, configuredPlan, 10, "com.example.app:worker", buildPlan(configuredPlan, HookRuntimePolicy.fromStore(ownerStore)),
+            snapshot, configuredPlan, 10, "com.example.app:worker", buildPlan(configuredPlan, HookRuntimePolicy.fromStore(ownerStore)).viewportEnabled,
         )
         val wrongOwner = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, configuredPlan, 0, "com.example.app:worker", buildPlan(configuredPlan, HookRuntimePolicy.fromStore(ownerStore)),
+            snapshot, configuredPlan, 0, "com.example.app:worker", buildPlan(configuredPlan, HookRuntimePolicy.fromStore(ownerStore)).viewportEnabled,
         )
 
         assertEquals(RuntimeInstallPlanner.SkipReason.UNCONFIGURED, unconfigured.skipReason)
@@ -62,10 +62,10 @@ class RuntimeInstallPlannerTest {
         val packagePlan = packagePlan(store, "com.example.app")
         val snapshot = ConfigSnapshotLoader.fromStore(store)
         val primary = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, packagePlan, 0, "com.example.app", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
+            snapshot, packagePlan, 0, "com.example.app", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)).viewportEnabled,
         )
         val packageProcess = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, packagePlan, 0, "com.example.app:worker", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
+            snapshot, packagePlan, 0, "com.example.app:worker", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)).viewportEnabled,
         )
 
         assertFalse(primary.secondaryViewportSuppressed)
@@ -81,7 +81,7 @@ class RuntimeInstallPlannerTest {
         val packagePlan = packagePlan(store, "com.example.app")
         val snapshot = ConfigSnapshotLoader.fromStore(store)
         val plan = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, packagePlan, 0, "com.example.app.worker", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
+            snapshot, packagePlan, 0, "com.example.app.worker", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)).viewportEnabled,
         )
         val finalExecutionPlan = buildPlan(plan.packagePlan, HookRuntimePolicy.fromStore(store))
 
@@ -151,7 +151,7 @@ class RuntimeInstallPlannerTest {
             packagePlan,
             0,
             "com.example.app.worker",
-            effectivePlan,
+            effectivePlan.viewportEnabled,
         )
 
         assertTrue(plan.secondaryViewportSuppressed)
@@ -168,7 +168,7 @@ class RuntimeInstallPlannerTest {
         packagePlan,
         store.packageConfigOwnerUserId(),
         processName,
-        buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)),
+        buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)).viewportEnabled,
     )
 
     private fun packagePlan(store: DpisConfigStore, packageName: String) =

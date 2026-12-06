@@ -3,6 +3,7 @@ package com.dpis.module.runtime.planning
 import android.app.Application
 import android.os.Build
 import android.os.Process
+import com.dpis.module.BuildConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.RuntimePropertyConfigPreferences
 import com.dpis.module.hooks.HookRuntimePolicy
@@ -72,13 +73,16 @@ class RuntimeConfiguration(
     }
 
     fun hookedPolicy(store: DpisConfigStore): HookRuntimePolicy {
-        // App-process route ownership follows the actual system scope, not the stored request.
-        // AUTO must resolve to COMPAT when this package is not selected in system scope.
-        return HookRuntimePolicy.fromEffectiveSystemHookState(
-            store,
-            SystemScopeCoordinator.resolveSystemHookEffectiveEnabled(store),
-        )
+        // An app-process callback proves that Modern scope was selected. Do not
+        // require the UI's XposedService handle to remain available for route planning.
+        val effectiveSystemHooks = if (BuildConfig.FLAVOR == "legacy") {
+            SystemScopeCoordinator.resolveSystemHookEffectiveEnabled(store)
+        } else {
+            store.isSystemServerHooksEnabled()
+        }
+        return HookRuntimePolicy.fromEffectiveSystemHookState(store, effectiveSystemHooks)
     }
+
 
     fun runtimeCapabilities(): RuntimeCapabilities {
         val capabilities = apiCapabilities()

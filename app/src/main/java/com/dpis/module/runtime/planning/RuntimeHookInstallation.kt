@@ -148,7 +148,7 @@ class RuntimeHookInstallation(
             packagePlan,
             store.packageConfigOwnerUserId(),
             currentProcessName,
-            initialExecutionPlan,
+            effectiveViewportEnabled = initialExecutionPlan.viewportEnabled,
         )
         val finalPackagePlan = plan.packagePlan
         val executionPlan = if (plan.secondaryViewportSuppressed) {

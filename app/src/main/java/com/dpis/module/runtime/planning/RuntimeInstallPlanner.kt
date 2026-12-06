@@ -2,7 +2,6 @@ package com.dpis.module.runtime.planning
 
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ModulePackagePlan
-import com.dpis.module.hooks.HookExecutionPlan
 
 object RuntimeInstallPlanner {
     enum class SkipReason {
@@ -23,7 +22,7 @@ object RuntimeInstallPlanner {
         packagePlan: ModulePackagePlan,
         ownerUserId: Int,
         processName: String? = null,
-        effectiveExecutionPlan: HookExecutionPlan,
+        effectiveViewportEnabled: Boolean,
     ): AppProcessInstallPlan {
         var plan = packagePlan
         val planBeforeSecondarySuppression = plan
@@ -41,7 +40,7 @@ object RuntimeInstallPlanner {
                 !plan.packageName.isNullOrBlank() &&
                 processName != plan.packageName &&
                 !processName.startsWith(plan.packageName + ":") &&
-                effectiveExecutionPlan.viewportEnabled
+                effectiveViewportEnabled
         val suppressedMode = plan.targetViewportMode.takeIf { suppressViewport }
         if (suppressViewport) plan = plan.withoutViewportRoute()
         return AppProcessInstallPlan(
