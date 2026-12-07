@@ -18,6 +18,7 @@ import com.dpis.module.runtime.application.AppProcessHotReloadResetter
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.planning.FlutterRetryLifecycleSource
 import com.dpis.module.runtime.planning.PackageReadySupplements
+import com.dpis.module.runtime.planning.TypefaceRetryLifecycleSource
 import com.dpis.module.runtime.planning.RuntimeConfiguration
 import com.dpis.module.runtime.planning.RuntimeHookInstallation
 import com.dpis.module.runtime.planning.RuntimeInstallLog
@@ -139,6 +140,7 @@ internal class ModernReloadSession(
                             val request = decision.request
                             replayPackageReadySupplementsAfterHotReload(
                                 store,
+                                request.processName,
                                 request.packageName,
                                 request.classLoader.value as? ClassLoader,
                                 request.applicationInfo?.value as? ApplicationInfo,
@@ -219,6 +221,7 @@ internal class ModernReloadSession(
 
     private fun replayPackageReadySupplementsAfterHotReload(
         store: DpisConfigStore,
+        processName: String,
         packageName: String?,
         classLoader: ClassLoader?,
         applicationInfo: ApplicationInfo?,
@@ -230,7 +233,7 @@ internal class ModernReloadSession(
             )
             return
         }
-        if (HostProcess.isSystemServer(currentProcessName, packageName)) {
+        if (HostProcess.isSystemServer(processName, packageName)) {
             diagnostics.bridge(
                 "package-ready hot reload replay skipped system process: " +
                         "process=$currentProcessName, package=$packageName",
@@ -250,7 +253,13 @@ internal class ModernReloadSession(
             currentProcessName,
         )
         supplements.bindQqManagerMetricsOwner(packageName, classLoader)
-        supplements.retryTypefaceHooksWithPackageReady(store, snapshot, packageName)
+        supplements.retryTypefaceHooksWithPackageReady(
+            store = store,
+            snapshot = snapshot,
+            packageName = packageName,
+            processName = processName,
+            lifecycleSource = TypefaceRetryLifecycleSource.HOT_RELOAD_REPLAY,
+        )
         supplements.installChromiumViewportProbe(packageName, classLoader)
         supplements.retryFlutterHooksWithAppClassLoader(
             store,

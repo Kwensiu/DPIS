@@ -26,6 +26,11 @@ enum class FlutterRetryLifecycleSource(val sourceTag: String) {
     HOT_RELOAD_REPLAY("hot-reload-replay"),
 }
 
+enum class TypefaceRetryLifecycleSource(val sourceTag: String) {
+    PACKAGE_READY("package-ready"),
+    HOT_RELOAD_REPLAY("hot-reload-replay"),
+}
+
 class PackageReadySupplements(
     private val backend: HookBackend,
     private val coordinator: RuntimeCoordinator,
@@ -127,21 +132,40 @@ class PackageReadySupplements(
         store: DpisConfigStore,
         snapshot: ConfigSnapshot,
         packageName: String,
+        processName: String,
+        lifecycleSource: TypefaceRetryLifecycleSource,
     ) {
-        if (HostProcess.isSystemServer(currentProcessName, packageName)) {
+        if (HostProcess.isSystemServer(processName, packageName)) {
             return
         }
         val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
         if (!packagePlan.targetDpisEnabled || !packagePlan.typefaceActive) {
             return
         }
-        AppProcessHookInstaller.installTypefaceHooks(
-            backend,
-            packagePlan.packageName,
-            store,
-            packagePlan.targetTypefaceId,
-            openFontLibrary,
+        val attempt = RuntimeBridgeEvents.emitTypefaceSupplementAttempt(
+            packageName = packageName,
+            ownerUserId = store.packageConfigOwnerUserId(),
+            processName = processName,
+            source = lifecycleSource.sourceTag,
         )
+        val attemptBackend = attempt?.let { identity ->
+            (backend as? InstallAttemptAwareHookBackend)?.forInstallAttempt(identity)
+        } ?: backend
+        val attemptScope = attemptBackend as? InstallAttemptAwareHookBackend
+        val retry = {
+            AppProcessHookInstaller.installTypefaceHooks(
+                attemptBackend,
+                packagePlan.packageName,
+                store,
+                packagePlan.targetTypefaceId,
+                openFontLibrary,
+            )
+        }
+        if (attempt != null && attemptScope != null) {
+            attemptScope.withInstallAttemptScope(retry)
+        } else {
+            retry()
+        }
     }
 
     fun retryTypefaceFlutterProbe(

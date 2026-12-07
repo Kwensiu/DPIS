@@ -153,12 +153,16 @@ internal object LsposedTimelineParser {
         val source = fieldValue(planMessage, "source", "target-process-plan").orEmpty()
         val validPlanEvent = route == "execution_plan" && source == "target-process-plan" &&
                 (stage == "selected/pre-install" || stage == "registration/receipt")
-        val validSupplementEvent = route == "flutter_package_ready_supplement" &&
-                source == "target-process-flutter-supplement" &&
+        val supplementRouteSourceMatches =
+                (route == "flutter_package_ready_supplement" &&
+                        source == "target-process-flutter-supplement") ||
+                        (route == "typeface_package_ready_supplement" &&
+                                source == "target-process-typeface-supplement")
+        val validSupplementEvent = supplementRouteSourceMatches &&
                 (stage == "supplement/invocation-began" || stage == "registration/receipt")
         if (!validPlanEvent && !validSupplementEvent) return null
         val routeName = when {
-            route == "flutter_package_ready_supplement" -> route
+            validSupplementEvent -> route
             stage == "registration/receipt" -> "hook_registration"
             else -> "selected_hook_plan"
         }

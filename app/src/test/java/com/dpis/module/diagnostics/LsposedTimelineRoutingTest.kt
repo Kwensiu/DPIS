@@ -277,6 +277,54 @@ class LsposedTimelineRoutingTest {
     }
 
     @Test
+    fun typefaceSupplementTimelinePreservesLifecycleAttemptIdentityAndRoute() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-64 correlationId=capture-64 " +
+                "entry=typeface-supplement-attempt plane=app-process " +
+                "source=target-process-typeface-supplement category=hook_plan " +
+                "route=typeface_package_ready_supplement stage=supplement/invocation-began " +
+                "process=com.example.app package=com.example.app attemptId=typeface-package-ready " +
+                "ownerUserId=10 installSource=package-ready"
+        assertEvent(
+            message,
+            app(),
+            "source=target-process-typeface-supplement",
+            "route=typeface_package_ready_supplement",
+            "routeName=typeface_package_ready_supplement",
+            "stage=supplement/invocation-began",
+            "package=com.example.app",
+            "process=com.example.app",
+            "attemptId=typeface-package-ready",
+            "ownerUserId=10",
+            "installSource=package-ready",
+        )
+    }
+
+    @Test
+    fun typefaceSupplementReceiptTimelinePreservesNativeOutcomeAndAttemptIdentity() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-64 correlationId=capture-64 " +
+                "entry=hook-registration-receipt plane=app-process " +
+                "source=target-process-typeface-supplement category=hook_plan " +
+                "route=typeface_package_ready_supplement stage=registration/receipt " +
+                "process=com.example.app package=com.example.app attemptId=typeface-hot-reload " +
+                "ownerUserId=10 installSource=hot-reload-replay registrationFlavor=modern " +
+                "registrationOutcome=intercept_threw hookId=dpis.typeface.direct executable=example"
+        val timeline = parse(log(message)).single()
+        listOf(
+            "source=target-process-typeface-supplement",
+            "route=typeface_package_ready_supplement",
+            "routeName=typeface_package_ready_supplement",
+            "stage=registration/receipt",
+            "attemptId=typeface-hot-reload",
+            "ownerUserId=10",
+            "installSource=hot-reload-replay",
+            "registrationFlavor=modern",
+            "registrationOutcome=intercept_threw",
+            "hookId=dpis.typeface.direct",
+            "sessionId=capture-64 correlationId=capture-64",
+        ).forEach { assertTrue("missing $it in $timeline", timeline.contains(it)) }
+    }
+
+    @Test
     fun diagnosticHotPathKeepsExpandedFontRouteName() = assertEvent(
         "DPIS DPIS_DIAG_HOTPATH route=font stage=applied routeName=textview_sp_rewrite " +
                 "package=com.example.app detail=view=android.widget.TextView,in=20.0,out=10.0",

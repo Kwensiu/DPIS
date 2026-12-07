@@ -17,6 +17,7 @@ import com.dpis.module.runtime.lifecycle.ModuleRuntimeStateReporter
 import com.dpis.module.runtime.lifecycle.XposedSelfActivation
 import com.dpis.module.runtime.planning.FlutterRetryLifecycleSource
 import com.dpis.module.runtime.planning.PackageReadySupplements
+import com.dpis.module.runtime.planning.TypefaceRetryLifecycleSource
 import com.dpis.module.runtime.planning.RuntimeConfiguration
 import com.dpis.module.runtime.planning.RuntimeHookInstallation
 import com.dpis.module.runtime.planning.RuntimeInstallLog
@@ -254,9 +255,11 @@ class ModernRuntime(
                     supplementsClassLoader
                 )
                 supplements.retryTypefaceHooksWithPackageReady(
-                    store,
-                    snapshot,
-                    packageSupplements.packageName
+                    store = store,
+                    snapshot = snapshot,
+                    packageName = packageSupplements.packageName,
+                    processName = packageSupplements.processName,
+                    lifecycleSource = TypefaceRetryLifecycleSource.PACKAGE_READY,
                 )
                 supplements.retryFlutterHooksWithAppClassLoader(
                     store,

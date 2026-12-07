@@ -299,6 +299,65 @@ class ModernHookBackendRegistrationTest {
         assertTrue(failureLines.single().contains("attemptId=${failingAttempt.attemptId}"))
     }
 
+    @Test
+    fun typefaceSupplementScopeKeepsDirectOutcomesAndSuppressesNestedAndRetainedReceipts() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
+        val framework = FrameworkRegistration()
+        val attempt = RegistrationAttemptIdentity(
+            packageName = PACKAGE,
+            ownerUserId = 10,
+            processName = "$PACKAGE:worker",
+            source = "package-ready",
+            attemptId = "typeface-supplement-attempt",
+            correlationId = RuntimeTransport.activeCorrelationId(),
+            route = "typeface_package_ready_supplement",
+        )
+        val backend = ModernHookBackend(framework.api).forInstallAttempt(attempt)
+        framework.invokeHookerDuringNextIntercept = true
+        val failure = IllegalStateException("typeface registration failed")
+
+        withPlanScope(backend) {
+            backend.hook(framework.target)
+                .setId("dpis.typeface.direct")
+                .intercept { chain ->
+                    backend.hook(framework.target)
+                        .setId("dpis.typeface.callback")
+                        .intercept { nested -> nested.proceed() }
+                    chain.proceed()
+                }
+            framework.failureOnNextIntercept = failure
+            try {
+                backend.hook(framework.target)
+                    .setId("dpis.typeface.partial_failure")
+                    .intercept { chain -> chain.proceed() }
+                throw AssertionError("native intercept failure should propagate")
+            } catch (actual: IllegalStateException) {
+                assertSame(failure, actual)
+            }
+            backend.hook(framework.target)
+                .setId("dpis.typeface.continued")
+                .intercept { chain -> chain.proceed() }
+        }
+        backend.hook(framework.target)
+            .setId("dpis.typeface.retained")
+            .intercept { chain -> chain.proceed() }
+
+        assertEquals(5, framework.registrationCalls)
+        assertEquals(3, bridgeLines.size)
+        assertTrue(bridgeLines.all { it.contains("route=typeface_package_ready_supplement") })
+        assertTrue(bridgeLines.all { it.contains("source=target-process-typeface-supplement") })
+        assertTrue(bridgeLines[0].contains("registrationOutcome=handle_returned"))
+        assertTrue(bridgeLines[0].contains("hookId=dpis.typeface.direct"))
+        assertTrue(bridgeLines[1].contains("registrationOutcome=intercept_threw"))
+        assertTrue(bridgeLines[1].contains("hookId=dpis.typeface.partial_failure"))
+        assertTrue(bridgeLines[2].contains("registrationOutcome=handle_returned"))
+        assertTrue(bridgeLines[2].contains("hookId=dpis.typeface.continued"))
+        assertTrue(bridgeLines.all { it.contains("attemptId=${attempt.attemptId}") })
+        assertTrue(bridgeLines.none { it.contains("dpis.typeface.callback") })
+        assertTrue(bridgeLines.none { it.contains("dpis.typeface.retained") })
+    }
+
     private fun <T> withPlanScope(backend: HookBackend, block: () -> T): T =
         (backend as InstallAttemptAwareHookBackend).withInstallAttemptScope(block)
 
@@ -337,6 +396,7 @@ class ModernHookBackendRegistrationTest {
         var registeredHooker: XposedInterface.Hooker? = null
         var replacementHooker: XposedInterface.Hooker? = null
         var invokeHookerDuringNextIntercept = false
+        var failureOnNextIntercept: RuntimeException? = null
 
         private lateinit var frameworkHandle: XposedInterface.HookHandle
         private lateinit var builder: XposedInterface.HookBuilder
@@ -380,6 +440,10 @@ class ModernHookBackendRegistrationTest {
                     "intercept" -> {
                         registrationCalls++
                         registeredHooker = args.single() as XposedInterface.Hooker
+                        failureOnNextIntercept?.let {
+                            failureOnNextIntercept = null
+                            throw it
+                        }
                         failure?.let { throw it }
                         if (invokeHookerDuringNextIntercept) {
                             invokeHookerDuringNextIntercept = false
