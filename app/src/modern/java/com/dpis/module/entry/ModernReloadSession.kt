@@ -17,6 +17,7 @@ import com.dpis.module.runtime.RuntimeReplayState
 import com.dpis.module.runtime.application.AppProcessHotReloadResetter
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.planning.FlutterRetryLifecycleSource
+import com.dpis.module.runtime.planning.QqManagerMetricsRetryLifecycleSource
 import com.dpis.module.runtime.planning.PackageReadySupplements
 import com.dpis.module.runtime.planning.TypefaceRetryLifecycleSource
 import com.dpis.module.runtime.planning.RuntimeConfiguration
@@ -252,7 +253,13 @@ internal class ModernReloadSession(
             applicationInfo,
             currentProcessName,
         )
-        supplements.bindQqManagerMetricsOwner(packageName, classLoader)
+        supplements.bindQqManagerMetricsOwner(
+            store = store,
+            processName = processName,
+            packageName = packageName,
+            classLoader = classLoader,
+            lifecycleSource = QqManagerMetricsRetryLifecycleSource.HOT_RELOAD_REPLAY,
+        )
         supplements.retryTypefaceHooksWithPackageReady(
             store = store,
             snapshot = snapshot,

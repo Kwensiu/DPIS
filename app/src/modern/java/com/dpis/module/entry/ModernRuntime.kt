@@ -16,6 +16,7 @@ import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.lifecycle.ModuleRuntimeStateReporter
 import com.dpis.module.runtime.lifecycle.XposedSelfActivation
 import com.dpis.module.runtime.planning.FlutterRetryLifecycleSource
+import com.dpis.module.runtime.planning.QqManagerMetricsRetryLifecycleSource
 import com.dpis.module.runtime.planning.PackageReadySupplements
 import com.dpis.module.runtime.planning.TypefaceRetryLifecycleSource
 import com.dpis.module.runtime.planning.RuntimeConfiguration
@@ -247,8 +248,11 @@ class ModernRuntime(
             if (packageSupplements != null) {
                 val supplementsClassLoader = packageSupplements.classLoader.value as ClassLoader
                 supplements.bindQqManagerMetricsOwner(
-                    packageSupplements.packageName,
-                    supplementsClassLoader,
+                    store = store,
+                    processName = packageSupplements.processName,
+                    packageName = packageSupplements.packageName,
+                    classLoader = supplementsClassLoader,
+                    lifecycleSource = QqManagerMetricsRetryLifecycleSource.PACKAGE_READY,
                 )
                 supplements.installChromiumViewportProbe(
                     packageSupplements.packageName,

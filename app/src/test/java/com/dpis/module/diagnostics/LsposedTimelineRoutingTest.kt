@@ -323,6 +323,50 @@ class LsposedTimelineRoutingTest {
             "sessionId=capture-64 correlationId=capture-64",
         ).forEach { assertTrue("missing $it in $timeline", timeline.contains(it)) }
     }
+    @Test
+    fun qqManagerMetricsSupplementTimelineSeparatesAttemptReceiptReadinessAndEffect() {
+        val attempt = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=capture-65 correlationId=capture-65 " +
+                    "entry=qq-manager-metrics-supplement-attempt plane=app-process " +
+                    "source=target-process-qq-manager-metrics-supplement category=hook_plan " +
+                    "route=qq_manager_metrics_supplement stage=supplement/invocation-began " +
+                    "package=com.example.app process=com.example.app attemptId=qq-hot-reload " +
+                    "ownerUserId=31 installSource=hot-reload-replay",
+        )
+        val receipt = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=capture-65 correlationId=capture-65 " +
+                    "entry=hook-registration-receipt plane=app-process " +
+                    "source=target-process-qq-manager-metrics-supplement category=hook_plan " +
+                    "route=qq_manager_metrics_supplement stage=registration/receipt " +
+                    "package=com.example.app process=com.example.app attemptId=qq-hot-reload " +
+                    "ownerUserId=31 installSource=hot-reload-replay registrationFlavor=modern " +
+                    "registrationOutcome=intercept_threw hookId=dpis.qq.direct_throw executable=example",
+        )
+        val ready = log(
+            "DPIS DPIS_DIAG_HOTPATH sessionId=capture-65 correlationId=capture-65 " +
+                    "route=viewport stage=ready routeName=qq_manager_metrics_hooks " +
+                    "package=com.example.app detail=loader=test",
+        )
+        val effect = log(
+            "DPIS DPIS_DIAG_HOTPATH sessionId=capture-65 correlationId=capture-65 " +
+                    "route=viewport stage=owner routeName=qq_manager_metrics_isolation " +
+                    "package=com.example.app detail=live=1,owner=2",
+        )
+
+        val events = parse(listOf(attempt, receipt, ready, effect).joinToString("\n"))
+        assertEquals(4, events.size)
+        val attemptRow = events.single { it.contains("stage=supplement/invocation-began") }
+        val receiptRow = events.single { it.contains("stage=registration/receipt") }
+        val readyRow = events.single { it.contains("routeName=qq_manager_metrics_hooks") }
+        val effectRow = events.single { it.contains("routeName=qq_manager_metrics_isolation") }
+        assertTrue(attemptRow.contains("ownerUserId=31"))
+        assertTrue(attemptRow.contains("installSource=hot-reload-replay"))
+        assertTrue(receiptRow.contains("registrationOutcome=intercept_threw"))
+        assertTrue(receiptRow.contains("attemptId=qq-hot-reload"))
+        assertTrue(!readyRow.contains("attemptId=qq-hot-reload"))
+        assertTrue(!effectRow.contains("attemptId=qq-hot-reload"))
+    }
+
 
     @Test
     fun diagnosticHotPathKeepsExpandedFontRouteName() = assertEvent(

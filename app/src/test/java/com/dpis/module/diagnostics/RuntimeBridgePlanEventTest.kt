@@ -253,6 +253,75 @@ class RuntimeBridgePlanEventTest {
         )
         assertTrue(bridgeLines.isEmpty())
     }
+    @Test
+    fun qqManagerMetricsSupplementAttemptsPreserveLifecycleIdentityAndCapture() {
+        val bridgeLines = mutableListOf<String>()
+        val packageName = "com.tencent.mobileqq"
+        val processName = "$packageName:msf"
+        RuntimeTransport.start(packageName) { ShellResult(0, "") }
+        RuntimeBridgeEvents.setBridgeSink(bridgeLines::add)
+
+        val packageReady = requireNotNull(
+            RuntimeBridgeEvents.emitQqManagerMetricsSupplementAttempt(
+                packageName,
+                OWNER_USER_ID,
+                processName,
+                "package-ready",
+            ),
+        )
+        val hotReload = requireNotNull(
+            RuntimeBridgeEvents.emitQqManagerMetricsSupplementAttempt(
+                packageName,
+                OWNER_USER_ID,
+                processName,
+                "hot-reload-replay",
+            ),
+        )
+
+        assertTrue(packageReady.attemptId != hotReload.attemptId)
+        assertTrue(packageReady.attemptId != "execution_plan")
+        assertTrue(packageReady.route == "qq_manager_metrics_supplement")
+        assertTrue(packageReady.ownerUserId == OWNER_USER_ID)
+        assertTrue(packageReady.processName == processName)
+        assertTrue(packageReady.correlationId == hotReload.correlationId)
+        assertTrue(bridgeLines.size == 2)
+        assertTrue(bridgeLines.all {
+            it.contains("source=target-process-qq-manager-metrics-supplement") &&
+                    it.contains("ownerUserId=$OWNER_USER_ID") &&
+                    it.contains("process=$processName") &&
+                    it.contains("package=$packageName")
+        })
+        assertTrue(bridgeLines[0].contains("stage=supplement/invocation-began"))
+        assertTrue(bridgeLines[0].contains("installSource=package-ready"))
+        assertTrue(bridgeLines[1].contains("installSource=hot-reload-replay"))
+        assertTrue(bridgeLines.all { it.contains("correlationId=${packageReady.correlationId}") })
+    }
+
+    @Test
+    fun qqManagerMetricsSupplementAttemptsRemainCaptureAndTargetProcessGated() {
+        val bridgeLines = mutableListOf<String>()
+        RuntimeBridgeEvents.setBridgeSink(bridgeLines::add)
+
+        assertTrue(
+            RuntimeBridgeEvents.emitQqManagerMetricsSupplementAttempt(
+                "com.tencent.mobileqq",
+                OWNER_USER_ID,
+                "com.tencent.mobileqq:msf",
+                "package-ready",
+            ) == null,
+        )
+        RuntimeTransport.start("com.tencent.mobileqq") { ShellResult(0, "") }
+        assertTrue(
+            RuntimeBridgeEvents.emitQqManagerMetricsSupplementAttempt(
+                "com.tencent.mobileqq",
+                OWNER_USER_ID,
+                "system_server",
+                "package-ready",
+            ) == null,
+        )
+        assertTrue(bridgeLines.isEmpty())
+    }
+
 
     private fun selectedPlan(): Pair<ModulePackagePlan, HookExecutionPlan> {
         val store = DpisConfigStore(FakePrefs()).apply {

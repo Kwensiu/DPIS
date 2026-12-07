@@ -357,6 +357,57 @@ class ModernHookBackendRegistrationTest {
         assertTrue(bridgeLines.none { it.contains("dpis.typeface.callback") })
         assertTrue(bridgeLines.none { it.contains("dpis.typeface.retained") })
     }
+    @Test
+    fun qqManagerMetricsSupplementReceiptsReportOnlyDirectInterceptOutcomes() {
+        val bridgeLines = mutableListOf<String>()
+        startCapture(bridgeLines)
+
+        val returnedAttempt = registrationAttempt(
+            PACKAGE,
+            "qq-package-ready",
+            route = "qq_manager_metrics_supplement",
+        )
+        val returnedFramework = FrameworkRegistration()
+        val returnedBackend = ModernHookBackend(returnedFramework.api).forInstallAttempt(returnedAttempt)
+        withPlanScope(returnedBackend) {
+            returnedBackend.hook(returnedFramework.target)
+                .setId("dpis.qq.direct_return")
+                .intercept { chain -> chain.proceed() }
+        }
+
+        val failure = IllegalStateException("QQ hook registration failed")
+        val failedAttempt = registrationAttempt(
+            PACKAGE,
+            "qq-hot-reload",
+            route = "qq_manager_metrics_supplement",
+        )
+        val failedFramework = FrameworkRegistration(failure)
+        val failedBackend = ModernHookBackend(failedFramework.api).forInstallAttempt(failedAttempt)
+        val thrown = assertThrows(IllegalStateException::class.java) {
+            withPlanScope(failedBackend) {
+                failedBackend.hook(failedFramework.target)
+                    .setId("dpis.qq.direct_throw")
+                    .intercept { chain -> chain.proceed() }
+            }
+        }
+
+        assertSame(failure, thrown)
+        assertEquals(1, returnedFramework.registrationCalls)
+        assertEquals(1, failedFramework.registrationCalls)
+        assertEquals(2, bridgeLines.size)
+        assertTrue(bridgeLines[0].contains("route=qq_manager_metrics_supplement"))
+        assertTrue(bridgeLines[0].contains("source=target-process-qq-manager-metrics-supplement"))
+        assertTrue(bridgeLines[0].contains("registrationOutcome=handle_returned"))
+        assertTrue(bridgeLines[0].contains("attemptId=${returnedAttempt.attemptId}"))
+        assertTrue(bridgeLines[0].contains("installSource=qq-package-ready"))
+        assertTrue(bridgeLines[0].contains("hookId=dpis.qq.direct_return"))
+        assertTrue(bridgeLines[1].contains("route=qq_manager_metrics_supplement"))
+        assertTrue(bridgeLines[1].contains("registrationOutcome=intercept_threw"))
+        assertTrue(bridgeLines[1].contains("attemptId=${failedAttempt.attemptId}"))
+        assertTrue(bridgeLines[1].contains("installSource=qq-hot-reload"))
+        assertTrue(bridgeLines[1].contains("hookId=dpis.qq.direct_throw"))
+    }
+
 
     private fun <T> withPlanScope(backend: HookBackend, block: () -> T): T =
         (backend as InstallAttemptAwareHookBackend).withInstallAttemptScope(block)
@@ -371,6 +422,7 @@ class ModernHookBackendRegistrationTest {
         packageName: String,
         source: String,
         ownerUserId: Int = 10,
+        route: String = "execution_plan",
     ) =
         RegistrationAttemptIdentity(
             packageName = packageName,
@@ -379,6 +431,7 @@ class ModernHookBackendRegistrationTest {
             source = source,
             attemptId = "attempt-$source",
             correlationId = RuntimeTransport.activeCorrelationId(),
+            route = route,
         )
 
 

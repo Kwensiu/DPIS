@@ -157,7 +157,9 @@ internal object LsposedTimelineParser {
                 (route == "flutter_package_ready_supplement" &&
                         source == "target-process-flutter-supplement") ||
                         (route == "typeface_package_ready_supplement" &&
-                                source == "target-process-typeface-supplement")
+                                source == "target-process-typeface-supplement") ||
+                        (route == "qq_manager_metrics_supplement" &&
+                                source == "target-process-qq-manager-metrics-supplement")
         val validSupplementEvent = supplementRouteSourceMatches &&
                 (stage == "supplement/invocation-began" || stage == "registration/receipt")
         if (!validPlanEvent && !validSupplementEvent) return null

@@ -195,6 +195,40 @@ object RuntimeBridgeEvents {
             return null
         }
     }
+    /** Emits one eligible Modern QQ manager-metrics viewport supplement invocation. */
+    fun emitQqManagerMetricsSupplementAttempt(
+        packageName: String?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+    ): RegistrationAttemptIdentity? {
+        try {
+            val targetPackage = packageName ?: return null
+            if (!isTargetAppProcess(targetPackage, processName)) return null
+            val correlationId = captureCorrelationId() ?: return null
+            val attempt = RegistrationAttemptIdentity(
+                packageName = targetPackage,
+                ownerUserId = ownerUserId,
+                processName = processName,
+                source = source,
+                attemptId = UUID.randomUUID().toString(),
+                correlationId = correlationId,
+                route = "qq_manager_metrics_supplement",
+            )
+            val message =
+                "$PLAN_PREFIX " + correlationFields("qq-manager-metrics-supplement-attempt", "app-process", correlationId) +
+                        " source=target-process-qq-manager-metrics-supplement category=hook_plan " +
+                        "route=${attempt.route} stage=supplement/invocation-began " +
+                        "process=${attempt.processName} package=${attempt.packageName} " +
+                        "attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId} " +
+                        "installSource=${encodeToken(attempt.source)}"
+            return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
+        } catch (_: Throwable) {
+            // Diagnostic publication must never affect QQ hook installation.
+            return null
+        }
+    }
+
 
     /** Emits a synchronous framework registration receipt for one attempt-scoped route. */
     fun emitRegistrationReceipt(
@@ -218,6 +252,7 @@ object RuntimeBridgeEvents {
             val source = when (identity.route) {
                 "execution_plan" -> "target-process-plan"
                 "typeface_package_ready_supplement" -> "target-process-typeface-supplement"
+                "qq_manager_metrics_supplement" -> "target-process-qq-manager-metrics-supplement"
                 else -> "target-process-flutter-supplement"
             }
 

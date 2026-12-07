@@ -30,6 +30,11 @@ enum class TypefaceRetryLifecycleSource(val sourceTag: String) {
     PACKAGE_READY("package-ready"),
     HOT_RELOAD_REPLAY("hot-reload-replay"),
 }
+enum class QqManagerMetricsRetryLifecycleSource(val sourceTag: String) {
+    PACKAGE_READY("package-ready"),
+    HOT_RELOAD_REPLAY("hot-reload-replay"),
+}
+
 
 class PackageReadySupplements(
     private val backend: HookBackend,
@@ -40,8 +45,21 @@ class PackageReadySupplements(
     private val currentProcessName: String
         get() = coordinator.snapshot().processName ?: "unknown"
 
-    fun bindQqManagerMetricsOwner(packageName: String?, classLoader: ClassLoader?) {
-        ResourcesProbeHookInstaller.bindQqManagerMetricsOwner(backend, packageName, classLoader)
+    fun bindQqManagerMetricsOwner(
+        store: DpisConfigStore,
+        processName: String,
+        packageName: String?,
+        classLoader: ClassLoader?,
+        lifecycleSource: QqManagerMetricsRetryLifecycleSource,
+    ) {
+        ResourcesProbeHookInstaller.bindQqManagerMetricsOwner(
+            backend,
+            packageName,
+            classLoader,
+            store.packageConfigOwnerUserId(),
+            processName,
+            lifecycleSource.sourceTag,
+        )
     }
 
     fun installChromiumViewportProbe(packageName: String?, classLoader: ClassLoader?) {

@@ -4,11 +4,13 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.probe.CallerTrace
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
@@ -141,7 +143,30 @@ object ResourcesProbeHookInstaller {
         qqManagerMetricsIsolationEnabled: Boolean = false,
     ) {
         if (!probeHooksEnabled && !qqManagerMetricsIsolationEnabled) return
-        if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
+        installForProcess(
+            xposed = xposed,
+            packageName = packageName,
+            store = store,
+            policy = policy,
+            currentProcessId = ProcessScopedInstallGate.currentPid(),
+            classLoader = classLoader,
+            probeHooksEnabled = probeHooksEnabled,
+            qqManagerMetricsIsolationEnabled = qqManagerMetricsIsolationEnabled,
+        )
+    }
+
+    internal fun installForProcess(
+        xposed: HookBackend,
+        packageName: String?,
+        store: DpisConfigStore?,
+        policy: HookRuntimePolicy?,
+        currentProcessId: Int,
+        classLoader: ClassLoader? = null,
+        probeHooksEnabled: Boolean = policy?.probeHooksEnabled == true,
+        qqManagerMetricsIsolationEnabled: Boolean = false,
+    ) {
+        if (!probeHooksEnabled && !qqManagerMetricsIsolationEnabled) return
+        if (ProcessScopedInstallGate.isInstalledForProcess(installedPid, currentProcessId)) {
             refreshCapturedContext(
                 xposed,
                 packageName,
@@ -154,7 +179,7 @@ object ResourcesProbeHookInstaller {
             return
         }
         synchronized(this) {
-            if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
+            if (ProcessScopedInstallGate.isInstalledForProcess(installedPid, currentProcessId)) {
                 refreshCapturedContextLocked(
                     packageName,
                     store,
@@ -246,7 +271,7 @@ object ResourcesProbeHookInstaller {
                         result
                     }
             }
-            installedPid = ProcessScopedInstallGate.currentPid()
+            installedPid = currentProcessId
             DpisLog.i(if (probeHooksEnabled) "Resources probe hook ready" else "QQ metrics owner hook ready")
         }
     }
@@ -348,11 +373,35 @@ object ResourcesProbeHookInstaller {
     fun bindQqManagerMetricsOwner(
         backend: HookBackend,
         packageName: String?,
-        classLoader: ClassLoader?
+        classLoader: ClassLoader?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+    ) {
+        if (packageName != QQ_PACKAGE || classLoader == null || !qqManagerMetricsIsolationEnabled) return
+        bindQqManagerMetricsOwnerForProcess(
+            backend,
+            packageName,
+            classLoader,
+            ownerUserId,
+            processName,
+            source,
+            ProcessScopedInstallGate.currentPid(),
+        )
+    }
+
+    internal fun bindQqManagerMetricsOwnerForProcess(
+        backend: HookBackend,
+        packageName: String?,
+        classLoader: ClassLoader?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+        currentProcessId: Int,
     ) {
         if (packageName != QQ_PACKAGE || classLoader == null || !qqManagerMetricsIsolationEnabled) return
         synchronized(this) {
-            if (!ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid) ||
+            if (!ProcessScopedInstallGate.isInstalledForProcess(installedPid, currentProcessId) ||
                 targetPackageName != packageName
             ) return
             if (targetClassLoader !== classLoader) {
@@ -368,7 +417,24 @@ object ResourcesProbeHookInstaller {
             if (!qqManagerHooksReady && qqManagerHooksAttemptedLoader === classLoader) {
                 qqManagerHooksAttemptedLoader = null
             }
-            installQqManagerMetricsHooksLocked(backend, packageName, classLoader)
+            val attempt = RuntimeBridgeEvents.emitQqManagerMetricsSupplementAttempt(
+                packageName,
+                ownerUserId,
+                processName,
+                source,
+            )
+            val attemptBackend = attempt?.let { identity ->
+                (backend as? InstallAttemptAwareHookBackend)?.forInstallAttempt(identity)
+            } ?: backend
+            val install = {
+                installQqManagerMetricsHooksLocked(attemptBackend, packageName, classLoader)
+            }
+            val attemptScope = attemptBackend as? InstallAttemptAwareHookBackend
+            if (attempt != null && attemptScope != null) {
+                attemptScope.withInstallAttemptScope(install)
+            } else {
+                install()
+            }
         }
     }
 
