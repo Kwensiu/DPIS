@@ -5,8 +5,10 @@ import android.content.res.Resources
 import android.util.DisplayMetrics
 
 class FontSettingManager {
-    @JvmField
-    var customMetrics: DisplayMetrics? = null
+    companion object {
+        @JvmField
+        var customMetrics: DisplayMetrics? = null
+    }
 
     fun setCustomDensity(context: Context, density: Float, enabled: Boolean) = Unit
 

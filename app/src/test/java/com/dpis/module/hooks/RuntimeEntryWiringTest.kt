@@ -25,23 +25,40 @@ class RuntimeEntryWiringTest {
     }
 
     @Test
-    fun packageReadyUpdatesResourcesProbeClassLoader() {
-        assertTrue(supplementsSource().contains("ResourcesProbeHookInstaller.updateClassLoader("))
+    fun packageReadyUpdatesQqMetricsOwnerClassLoader() {
+        assertTrue(supplementsSource().contains("QqMetricsOwner.updateClassLoader("))
     }
 
     @Test
     fun packageReadyInstallsQqMetricsOwnerHooksWithTheAppClassLoader() {
-        assertTrue(supplementsSource().contains("ResourcesProbeHookInstaller.bindQqManagerMetricsOwner("))
+        assertTrue(supplementsSource().contains("QqMetricsOwner.bindOwner("))
         assertTrue(runtimeSource().contains("supplements.bindQqManagerMetricsOwner("))
     }
 
     @Test
-    fun resourcesInstallAttemptsQqOwnerHooksBeforePackageReadyRetry() {
+    fun resourcesProbeInstallerDelegatesMetricsSelectionWithoutQqOwnership() {
         val source = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt"
+            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt",
         )
+        assertTrue(source.contains("DisplayMetricsProviderRegistry.select("))
+        assertTrue(!source.contains("QQ") && !source.contains("qq"))
+    }
 
-        assertTrue(source.contains("installQqManagerMetricsHooksLocked(xposed, packageName, classLoader)"))
+    @Test
+    fun resourcesProbePlansInstallQqCopyProbeOwnerWithoutMetricsIsolation() {
+        val source = SourceSmokeTestPaths.read(
+            "src/main/java/com/dpis/module/runtime/planning/HookPlanRunner.kt",
+        )
+        val ownerInstallStart = source.indexOf(
+            "if (plan.resourcesProbeEnabled || qqMetricsOwnerIsolationEnabled)",
+        )
+        assertTrue(ownerInstallStart >= 0)
+        val nextInstallBlock = source.indexOf("if (plan.viewportProbeEnabled)", ownerInstallStart)
+        assertTrue(nextInstallBlock > ownerInstallStart)
+        assertTrue(
+            source.substring(ownerInstallStart, nextInstallBlock)
+                .contains("QqMetricsOwner.installForProcess("),
+        )
     }
 
     @Test

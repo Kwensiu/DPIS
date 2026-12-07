@@ -13,12 +13,14 @@ import com.dpis.module.runtime.font.WebViewFontHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
+import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.window.ViewRootProbeHookInstaller
 import com.dpis.module.runtime.window.WindowManagerProbeHookInstaller
 import com.dpis.module.runtime.window.WindowMetricsHookInstaller
 import com.dpis.module.runtime.window.WindowSessionProbeHookInstaller
 import com.dpis.module.viewport.platform.display.DisplayHookInstaller
+import com.dpis.module.viewport.platform.resources.QqMetricsOwner
 import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
 import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
 import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
@@ -203,14 +205,21 @@ object HookPlanRunner {
         val qqMetricsOwnerIsolationEnabled =
             shouldInstallQqManagerMetricsIsolation(packageName, plan)
         if (plan.resourcesProbeEnabled || qqMetricsOwnerIsolationEnabled) {
-            ResourcesProbeHookInstaller.install(
+            ResourcesProbeHookInstaller.installForProcess(
+                xposed = xposed,
+                packageName = packageName,
+                store = store,
+                policy = policy,
+                currentProcessId = ProcessScopedInstallGate.currentPid(),
+                probeHooksEnabled = plan.resourcesProbeEnabled,
+            )
+            QqMetricsOwner.installForProcess(
                 xposed,
                 packageName,
-                store,
-                policy,
                 classLoader,
-                probeHooksEnabled = plan.resourcesProbeEnabled,
-                qqManagerMetricsIsolationEnabled = qqMetricsOwnerIsolationEnabled,
+                ProcessScopedInstallGate.currentPid(),
+                plan.resourcesProbeEnabled,
+                isolationEnabled = qqMetricsOwnerIsolationEnabled,
             )
         }
         if (plan.viewportProbeEnabled) {

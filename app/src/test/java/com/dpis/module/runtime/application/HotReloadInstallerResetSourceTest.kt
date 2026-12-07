@@ -66,10 +66,13 @@ class HotReloadInstallerResetSourceTest {
             "installedPid = -1",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt",
+            "src/main/java/com/dpis/module/viewport/platform/resources/QqMetricsOwner.kt",
             "fun resetForHotReload()",
-            "clearCapturedContextLocked()",
-            "clearQqManagerMetricsHooksLocked()",
+            "installedPid = -1",
+            "clearManagerHooksLocked()",
+            "targetPackageName = null",
+            "targetClassLoader = null",
+            "DisplayMetricsProviderRegistry.clear()",
         )
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/systemserver/HookInstaller.kt",
@@ -118,7 +121,7 @@ class HotReloadInstallerResetSourceTest {
             "DisplayHookInstaller.resetForHotReload()",
             "ForceTextSizeHookInstaller.resetForHotReload()",
             "FlutterSettingsFontHookInstaller.resetForHotReload()",
-            "PaintTextSizeFallbackHookInstaller.resetForHotReload()",
+            "QqMetricsOwner.resetForHotReload()",
             "ResourcesProbeHookInstaller.resetForHotReload()",
             "ResourcesManagerHooker.resetForHotReload()",
             "ResourcesImplHookInstaller.resetForHotReload()",

@@ -9,7 +9,12 @@ import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.planning.QqManagerMetricsRetryLifecycleSource
+import com.dpis.module.viewport.TargetViewportWidthResolver
+import com.dpis.module.viewport.ViewportApplyMode
 import com.tencent.mobileqq.app.FontSettingManager
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import com.dpis.module.viewport.platform.resources.QqMetricsOwnerScope
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,11 +29,15 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
         RuntimeTransport.cancel { ShellResult(0, "") }
         RuntimeBridgeEvents.flushForTest()
         ResourcesProbeHookInstaller.resetForHotReload()
+        TargetViewportWidthResolver.resetResolveCacheForTest()
+        QqMetricsOwner.resetForHotReload()
     }
 
     @After
     fun tearDown() {
+        QqMetricsOwner.resetForHotReload()
         ResourcesProbeHookInstaller.resetForHotReload()
+        TargetViewportWidthResolver.resetResolveCacheForTest()
         RuntimeBridgeEvents.setBridgeSink(null)
         RuntimeTransport.cancel { ShellResult(0, "") }
         RuntimeBridgeEvents.flushForTest()
@@ -103,7 +112,7 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
         assertTrue(backend.registered.isEmpty())
         assertTrue(bridgeLines.isEmpty())
 
-        ResourcesProbeHookInstaller.resetForHotReload()
+        QqMetricsOwner.resetForHotReload()
         installContext(backend, store, isolationEnabled = false)
         bind(backend, store, classLoader, QqManagerMetricsRetryLifecycleSource.PACKAGE_READY)
         assertTrue(backend.attempts.isEmpty())
@@ -123,25 +132,119 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
         assertEquals(EXPECTED_METHODS, backend.registered.map(Executable::getName))
         assertTrue(backend.attempts.isEmpty())
     }
+    @Test
+    fun activeManagerScopeReturnsExactQqMetricsAndPreservesFallbacks() {
+        val store = DpisConfigStore(FakePrefs(), OWNER_USER_ID)
+        val backend = RecordingHookBackend()
+        installContext(backend, store)
+        val qqMetrics = android.util.DisplayMetrics()
+        FontSettingManager.customMetrics = qqMetrics
+        val fallback = android.util.DisplayMetrics()
+        val select = { packageName: String?, metrics: android.util.DisplayMetrics ->
+            DisplayMetricsProviderRegistry.select(packageName, metrics) { it }
+        }
 
-    private fun installContext(
-        backend: RecordingHookBackend,
-        store: DpisConfigStore,
-        isolationEnabled: Boolean = true,
-    ) {
+        assertSame(fallback, select(QQ_PACKAGE, fallback))
+        bind(backend, store, FontSettingManager::class.java.classLoader, QqManagerMetricsRetryLifecycleSource.PACKAGE_READY)
+        val managerHooker = backend.hookers.entries.single { it.key.name == "setCustomDensity" }.value
+        val activeResult = invokeHook(managerHooker) { select(QQ_PACKAGE, fallback) }
+        assertSame(qqMetrics, activeResult)
+        assertSame(fallback, select("com.example.other", fallback))
+
+        FontSettingManager.customMetrics = null
+        val unavailableResult = invokeHook(managerHooker) { select(QQ_PACKAGE, fallback) }
+        assertSame(fallback, unavailableResult)
+        QqMetricsOwner.resetForHotReload()
+        assertSame(fallback, select(QQ_PACKAGE, fallback))
+    }
+
+    @Test
+    fun resourcesProbeInstallerContainsNoQqOwnershipApiOrBranch() {
+        val source = java.io.File(
+            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt",
+        ).readText()
+        assertFalse(source.contains("QQ"))
+        assertFalse(source.contains("qq"))
+    }
+
+
+    @Test
+    fun probeLoggingPreservesQqCopyHooksAndManagerRegistrationOrder() {
+        val store = DpisConfigStore(FakePrefs(), OWNER_USER_ID)
+        val backend = RecordingHookBackend()
+        installContext(backend, store, probeHooksEnabled = true, clearRegistrations = false)
+
+        bind(backend, store, FontSettingManager::class.java.classLoader, QqManagerMetricsRetryLifecycleSource.PACKAGE_READY)
+
+        assertEquals(
+            listOf("setTo", "setToDefaults") + EXPECTED_METHODS,
+            backend.registered.map(Executable::getName),
+        )
+    }
+
+    @Test
+    fun probeLoggingInstallsQqCopyHooksWithoutManagerMetricsIsolation() {
+        val store = DpisConfigStore(FakePrefs(), OWNER_USER_ID)
+        val backend = RecordingHookBackend()
+        installContext(
+            backend,
+            store,
+            isolationEnabled = false,
+            probeHooksEnabled = true,
+            clearRegistrations = false,
+        )
+
+        assertEquals(listOf("setTo", "setToDefaults"), backend.registered.map(Executable::getName))
+        assertTrue(backend.attempts.isEmpty())
+    }
+
+    @Test
+    fun disabledProbeKeepsQqIsolationFallbackOnOriginalMetrics() {
+        val store = DpisConfigStore(FakePrefs(), OWNER_USER_ID)
+        store.setSystemServerHooksEnabled(false)
+        store.setTargetViewportWidthDp(QQ_PACKAGE, 200)
+        store.setTargetViewportApplyMode(QQ_PACKAGE, ViewportApplyMode.FIELD_REWRITE)
+        assertEquals(200, TargetViewportWidthResolver.resolve(store, QQ_PACKAGE))
+
+        val backend = RecordingHookBackend()
+        installContext(backend, store, probeHooksEnabled = false, clearRegistrations = false)
         ResourcesProbeHookInstaller.installForProcess(
             xposed = backend,
             packageName = QQ_PACKAGE,
             store = store,
             policy = null,
             currentProcessId = PROCESS_ID,
-            classLoader = null,
             probeHooksEnabled = false,
-            qqManagerMetricsIsolationEnabled = isolationEnabled,
         )
-        backend.clearRegistrations()
+        val resourcesHooker = backend.hookers.entries.single { it.key.name == "getDisplayMetrics" }.value
+        val original = android.util.DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2208
+            densityDpi = 480
+            density = 3f
+            scaledDensity = 3.45f
+        }
+
+        assertSame(original, invokeHook(resourcesHooker) { original })
     }
 
+    private fun installContext(
+        backend: RecordingHookBackend,
+        store: DpisConfigStore,
+        isolationEnabled: Boolean = true,
+        probeHooksEnabled: Boolean = false,
+        clearRegistrations: Boolean = true,
+    ) {
+        QqMetricsOwner.installForProcess(
+            xposed = backend,
+            packageName = QQ_PACKAGE,
+            classLoader = null,
+            currentProcessId = PROCESS_ID,
+            probeHooksEnabled = probeHooksEnabled,
+            isolationEnabled = isolationEnabled,
+        )
+        if (clearRegistrations) backend.clearRegistrations()
+    }
     private fun bind(
         backend: RecordingHookBackend,
         store: DpisConfigStore,
@@ -150,7 +253,7 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
         packageName: String? = QQ_PACKAGE,
         currentProcessId: Int = PROCESS_ID,
     ) {
-        ResourcesProbeHookInstaller.bindQqManagerMetricsOwnerForProcess(
+        QqMetricsOwner.bindOwnerForProcess(
             backend = backend,
             packageName = packageName,
             classLoader = classLoader,
@@ -179,6 +282,20 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
         RuntimeBridgeEvents.setBridgeSink(lines::add)
     }
 
+    private fun invokeHook(hooker: HookBackend.Hooker, body: () -> Any?): Any? =
+        hooker.intercept(
+            object : HookBackend.Chain {
+                override val thisObject: Any? = null
+                override val args: List<Any?> = emptyList()
+
+                override fun getArg(index: Int): Any? = args[index]
+
+                override fun proceed(): Any? = body()
+
+                override fun proceed(args: Array<Any?>): Any? = body()
+            },
+        )
+
     private class RecordingHookBackend(
         var failAtRegistration: Int? = null,
     ) : HookBackend, InstallAttemptAwareHookBackend {
@@ -186,6 +303,7 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
         val registered = mutableListOf<Executable>()
         val unhooked = mutableListOf<Executable>()
         val attempts = mutableListOf<RegistrationAttemptIdentity>()
+        val hookers = linkedMapOf<Executable, HookBackend.Hooker>()
 
         override fun hook(executable: Executable): HookBackend.HookBuilder =
             object : HookBackend.HookBuilder {
@@ -202,6 +320,7 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
                     if (failAtRegistration == registered.size) {
                         throw IllegalStateException("QQ test registration failure")
                     }
+                    hookers[executable] = hooker
                     return object : HookBackend.HookHandle {
                         override val id: String = hookId
                         override val executable: Executable = executable
@@ -224,6 +343,7 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
 
         fun clearRegistrations() {
             registered.clear()
+            hookers.clear()
         }
     }
 

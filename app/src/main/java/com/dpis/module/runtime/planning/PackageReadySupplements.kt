@@ -19,7 +19,7 @@ import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
-import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
+import com.dpis.module.viewport.platform.resources.QqMetricsOwner
 
 enum class FlutterRetryLifecycleSource(val sourceTag: String) {
     PACKAGE_READY("package-ready"),
@@ -52,7 +52,7 @@ class PackageReadySupplements(
         classLoader: ClassLoader?,
         lifecycleSource: QqManagerMetricsRetryLifecycleSource,
     ) {
-        ResourcesProbeHookInstaller.bindQqManagerMetricsOwner(
+        QqMetricsOwner.bindOwner(
             backend,
             packageName,
             classLoader,
@@ -90,7 +90,7 @@ class PackageReadySupplements(
         ) {
             return
         }
-        ResourcesProbeHookInstaller.updateClassLoader(packageName, classLoader)
+        QqMetricsOwner.updateClassLoader(packageName, classLoader)
         val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
         if (!packagePlan.targetDpisEnabled || !packagePlan.fontScaleActive) {
             return
