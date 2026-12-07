@@ -53,10 +53,15 @@ internal object ResourcesConfigurationRead {
         if (!viewportHandlingEnabled && !fontConfigurationOverrideEnabled) {
             return
         }
-        val fontScale = FontScaleOverride.resolveForResources(
-            resourceScope,
-            store, packageName, config.fontScale,
-        )
+        val fontScale = if (resourceScope is android.content.res.Resources) {
+            FontScaleOverride.resolveForResourcesWithOwnerReuse(
+                resourceScope, store, packageName, config.fontScale,
+            )
+        } else {
+            FontScaleOverride.resolveForResources(
+                resourceScope, store, packageName, config.fontScale,
+            )
+        }
         val fontScaleApplied = fontConfigurationOverrideEnabled
                 && FontScaleOverride.applyToConfiguration(config, fontScale)
         if (!viewportHandlingEnabled) {

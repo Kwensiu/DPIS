@@ -58,7 +58,7 @@ internal class ResourcesReadCallbacks(
             if (decision != null) {
                 ResourceProjectionApplier.applyConfiguration(decision, result)
                 if (configurationFontOverrideEnabled && packageName != null) {
-                    val fontScale = FontScaleOverride.resolveForResources(
+                    val fontScale = FontScaleOverride.resolveForResourcesWithOwnerReuse(
                         thisObject, store, packageName, result.fontScale,
                     )
                     FontScaleOverride.applyToConfiguration(result, fontScale)
@@ -88,7 +88,7 @@ internal class ResourcesReadCallbacks(
             resolvedScope == ViewportSourceSnapshot.SCOPE_DISPLAY
         ) {
             if (configurationFontOverrideEnabled && thisObject is Resources && packageName != null) {
-                val fontScale = FontScaleOverride.resolveForResources(
+                val fontScale = FontScaleOverride.resolveForResourcesWithOwnerReuse(
                     thisObject, store, packageName, result.fontScale,
                 )
                 FontScaleOverride.applyToConfiguration(result, fontScale)
@@ -117,7 +117,7 @@ internal class ResourcesReadCallbacks(
             )
         ) {
             if (configurationFontOverrideEnabled) {
-                val fontScale = FontScaleOverride.resolveForResources(
+                val fontScale = FontScaleOverride.resolveForResourcesWithOwnerReuse(
                     thisObject, store, packageName, result.fontScale,
                 )
                 FontScaleOverride.applyToConfiguration(result, fontScale)
