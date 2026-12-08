@@ -1,5 +1,6 @@
 package com.dpis.module.runtime.planning
 
+import com.dpis.module.runtime.installpolicy.AppProcessInstallPolicy
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ModulePackagePlan
 
@@ -24,30 +25,29 @@ object RuntimeInstallPlanner {
         processName: String? = null,
         effectiveViewportEnabled: Boolean,
     ): AppProcessInstallPlan {
-        var plan = packagePlan
-        val planBeforeSecondarySuppression = plan
-        if (!snapshot.isConfigured(plan.packageName, ownerUserId)) {
-            return AppProcessInstallPlan(plan, SkipReason.UNCONFIGURED)
+        val decision = AppProcessInstallPolicy.decide(
+            packageConfigured = snapshot.isConfigured(packagePlan.packageName, ownerUserId),
+            dpisEnabled = packagePlan.targetDpisEnabled,
+            packageName = packagePlan.packageName,
+            processName = processName,
+            effectiveViewportEnabled = effectiveViewportEnabled,
+            viewportMode = packagePlan.targetViewportMode,
+        )
+        val adaptedPackagePlan = if (decision.secondaryViewportSuppressed) {
+            packagePlan.withoutViewportRoute()
+        } else {
+            packagePlan
         }
-        if (!plan.targetDpisEnabled) {
-            return AppProcessInstallPlan(
-                plan,
-                SkipReason.DPIS_DISABLED,
-                packagePlanBeforeSecondarySuppression = planBeforeSecondarySuppression,
-            )
-        }
-        val suppressViewport = !processName.isNullOrBlank() &&
-                !plan.packageName.isNullOrBlank() &&
-                processName != plan.packageName &&
-                !processName.startsWith(plan.packageName + ":") &&
-                effectiveViewportEnabled
-        val suppressedMode = plan.targetViewportMode.takeIf { suppressViewport }
-        if (suppressViewport) plan = plan.withoutViewportRoute()
         return AppProcessInstallPlan(
-            plan,
-            secondaryViewportSuppressed = suppressViewport,
-            suppressedViewportMode = suppressedMode,
-            packagePlanBeforeSecondarySuppression = planBeforeSecondarySuppression,
+            packagePlan = adaptedPackagePlan,
+            skipReason = when (decision.skipReason) {
+                null -> null
+                AppProcessInstallPolicy.SkipReason.UNCONFIGURED -> SkipReason.UNCONFIGURED
+                AppProcessInstallPolicy.SkipReason.DPIS_DISABLED -> SkipReason.DPIS_DISABLED
+            },
+            secondaryViewportSuppressed = decision.secondaryViewportSuppressed,
+            suppressedViewportMode = decision.suppressedViewportMode,
+            packagePlanBeforeSecondarySuppression = packagePlan,
         )
     }
 }

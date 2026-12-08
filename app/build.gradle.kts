@@ -414,6 +414,7 @@ if (releaseTasksRequested && !hasReleaseSigningConfig) {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(project(":runtime-install-policy"))
     baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.profileinstaller)
     platform(libs.yukihook.bom).apply {
