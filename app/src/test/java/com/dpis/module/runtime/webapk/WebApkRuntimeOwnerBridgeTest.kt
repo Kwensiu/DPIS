@@ -1,5 +1,6 @@
-package com.dpis.module
+package com.dpis.module.runtime.webapk
 
+import com.dpis.module.SourceSmokeTestPaths
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge

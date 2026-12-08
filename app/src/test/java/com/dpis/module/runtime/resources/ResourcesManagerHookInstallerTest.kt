@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.runtime.resources
 
 import com.dpis.module.FakePrefs
 import android.content.res.Configuration

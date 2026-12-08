@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.hooks.ResourcesReadHookPolicy
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.dpis.module.runtime.legacy.XposedHookLog.debug

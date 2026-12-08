@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.appconfig.editor
 
 import com.dpis.module.FakePrefs
 import com.dpis.module.appconfig.AppConfigSaveHandler

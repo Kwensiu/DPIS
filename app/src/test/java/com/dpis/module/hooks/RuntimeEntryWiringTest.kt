@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -76,6 +78,7 @@ class RuntimeEntryWiringTest {
         val runtime = runtimeSource()
         val reload = SourceSmokeTestPaths.read(
             "src/modern/java/com/dpis/module/runtime/modern/ModernReloadSession.kt",
+        )
         val supplements = supplementsSource()
         assertTrue(runtime.contains("processName = packageSupplements.processName"))
         assertTrue(runtime.contains("TypefaceRetryLifecycleSource.PACKAGE_READY"))
@@ -128,3 +131,4 @@ class RuntimeEntryWiringTest {
 
     private fun runtimeSource(): String =
         SourceSmokeTestPaths.read("src/modern/java/com/dpis/module/runtime/modern/ModernRuntime.kt")
+}
