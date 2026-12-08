@@ -12,16 +12,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.dpis.module.R
-import com.dpis.module.settings.presentation.BackupActionsDialogContent
-import com.dpis.module.settings.presentation.InterfaceScaleDialogContent
-import com.dpis.module.settings.presentation.LanguageDialogContent
-import com.dpis.module.settings.presentation.LanguageDialogOption
-import com.dpis.module.settings.presentation.LanguageDialogOptionsTestTag
+import com.dpis.module.settings.ui.BackupActionsDialogContent
+import com.dpis.module.settings.ui.InterfaceScaleDialogContent
+import com.dpis.module.settings.ui.LanguageDialogContent
+import com.dpis.module.settings.ui.LanguageDialogOption
+import com.dpis.module.settings.ui.LanguageDialogOptionsTestTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import com.dpis.module.ui.presentation.design.ComposeDesignSystem
+import com.dpis.module.ui.design.ComposeDesignSystem
 
 class SettingsComposeDialogsTest {
     @get:Rule

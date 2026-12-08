@@ -1,4 +1,8 @@
-package com.dpis.module
+package com.dpis.module.runtime.delivery
+
+import com.dpis.module.DpisApplication
+import com.dpis.module.MainActivity
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,20 +15,20 @@ class RuntimeConfigDeliverySourceTest {
             read("src/main/java/com/dpis/module/runtime/delivery/RuntimeConfigDelivery.kt")
         val mainActivity = read("src/main/java/com/dpis/module/MainActivity.kt")
         val runtimeLaunch = read(
-            "src/main/java/com/dpis/module/runtime/presentation/RuntimeLaunchSession.kt"
+            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
-        val templateWorkspace = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
-        val templateHost = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceActivityHost.kt")
+        val templateWorkspace = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
+        val templateHost = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceActivityHost.kt")
         val saveEffects = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/MainWorkspaceEditorPostSaveEffects.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/MainWorkspaceEditorPostSaveEffects.kt",
         )
         val persister = read(
             "src/main/java/com/dpis/module/appconfig/editor/AppConfigEditorPersister.kt",
         )
-        val fontLibrary = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
-        val fontDetail = read("src/main/java/com/dpis/module/fonts/presentation/FontDetailSession.kt")
+        val fontLibrary = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
+        val fontDetail = read("src/main/java/com/dpis/module/fonts/ui/FontDetailSession.kt")
         val systemHooks = read("src/main/java/com/dpis/module/settings/SystemHooksToggleController.java")
-        val systemSettings = read("src/main/java/com/dpis/module/settings/presentation/SystemServerSettingsPageController.kt")
+        val systemSettings = read("src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt")
 
         assertTrue(delivery.contains("fun setLocalSnapshotReloader(reloader: Runnable?)"))
         assertTrue(delivery.contains("fun publishLocalSnapshotAfterSave()"))
@@ -60,13 +64,13 @@ class RuntimeConfigDeliverySourceTest {
     @Test
     fun packageConfigMutationEntrypointsUseReadinessBoundaries() {
         val mainWiring = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt",
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt",
         )
         val templateWorkspace = read(
-            "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt",
+            "src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt",
         )
         val backupHost = read(
-            "src/main/java/com/dpis/module/backup/presentation/ConfigBackupHost.kt",
+            "src/main/java/com/dpis/module/backup/ui/ConfigBackupHost.kt",
         )
 
         assertTrue(mainWiring.contains("DpisApplication::isXposedConfigReady"))

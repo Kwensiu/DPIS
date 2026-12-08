@@ -1,4 +1,7 @@
-package com.dpis.module;
+package com.dpis.module.updates;
+
+import com.dpis.module.R;
+import com.dpis.module.SourceSmokeTestPaths;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -6,12 +9,12 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.io.IOException;
-import com.dpis.module.updates.presentation.UpdatePackageInstaller;
+import com.dpis.module.updates.ui.UpdatePackageInstaller;
 
 public class UpdateDownloadCoordinatorSourceSmokeTest {
     @Test
     public void coordinatorOwnsDownloadExecutionAndProgressUIContracts() throws IOException {
-        String source = read("src/main/java/com/dpis/module/updates/presentation/UpdateDownloadCoordinator.kt");
+        String source = read("src/main/java/com/dpis/module/updates/ui/UpdateDownloadCoordinator.kt");
 
         assertTrue(source.contains("class UpdateDownloadCoordinator("));
         assertTrue(source.contains("interface Host"));
@@ -40,7 +43,7 @@ public class UpdateDownloadCoordinatorSourceSmokeTest {
 
     @Test
     public void coordinatorReusesUpdateCoordinatorForDownloadDecisions() throws IOException {
-        String source = read("src/main/java/com/dpis/module/updates/presentation/UpdateDownloadCoordinator.kt");
+        String source = read("src/main/java/com/dpis/module/updates/ui/UpdateDownloadCoordinator.kt");
 
         assertTrue(source.contains("updateCoordinator.requestDownloadStart("));
         assertTrue(source.contains("updateCoordinator.requestDownloadCancel("));
@@ -51,7 +54,7 @@ public class UpdateDownloadCoordinatorSourceSmokeTest {
 
     @Test
     public void coordinatorReusesStartupUpdateDownloadExecutorForHttpDownload() throws IOException {
-        String source = read("src/main/java/com/dpis/module/updates/presentation/UpdateDownloadCoordinator.kt");
+        String source = read("src/main/java/com/dpis/module/updates/ui/UpdateDownloadCoordinator.kt");
 
         assertTrue(source.contains("downloadExecutor.download("));
         assertTrue(source.contains("StartupUpdateDownloadExecutor.DownloadCanceledException"));
@@ -59,7 +62,7 @@ public class UpdateDownloadCoordinatorSourceSmokeTest {
 
     @Test
     public void coordinatorTreatsInterruptedExceptionPathAsCanceledWhenCancelRequested() throws IOException {
-        String source = read("src/main/java/com/dpis/module/updates/presentation/UpdateDownloadCoordinator.kt");
+        String source = read("src/main/java/com/dpis/module/updates/ui/UpdateDownloadCoordinator.kt");
 
         assertTrue(source.contains("val canceled = downloadCancelRequested"));
         assertTrue(source.contains("R.string.about_update_download_canceled"));

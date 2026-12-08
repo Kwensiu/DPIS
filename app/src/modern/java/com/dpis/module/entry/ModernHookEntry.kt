@@ -1,4 +1,6 @@
 package com.dpis.module.entry
+import com.dpis.module.runtime.modern.ModernHookBackend
+import com.dpis.module.runtime.modern.ModernRuntime
 
 import android.content.SharedPreferences
 import android.os.Process

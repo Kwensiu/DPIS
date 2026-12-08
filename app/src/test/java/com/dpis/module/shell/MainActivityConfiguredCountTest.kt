@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.shell
+
+import com.dpis.module.FakePrefs
 
 import com.dpis.module.applist.InstalledAppCatalogPolicy
 import com.dpis.module.applist.ScopeState

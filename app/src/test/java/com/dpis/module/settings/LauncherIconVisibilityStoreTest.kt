@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.settings
+
+import com.dpis.module.FakePrefs
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.settings.LauncherIconVisibilityStore

@@ -2,7 +2,7 @@ package com.dpis.module.diagnostics
 
 import android.content.Intent
 import android.os.Bundle
-import com.dpis.module.diagnostics.presentation.LogActivitySession
+import com.dpis.module.diagnostics.ui.LogActivitySession
 import com.dpis.module.settings.LocalizedActivity
 
 class LogActivity : LocalizedActivity() {

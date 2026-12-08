@@ -32,21 +32,24 @@
 
 ### Generated Xposed82 entry registration
 
-LegacyHookEntry uses the real encase loadZygote/loadSystem/loadApp dispatch and one LegacyRuntime.
+LegacyHookEntry uses the real encase loadZygote/loadSystem/loadApp dispatch and delegates to
+`runtime.legacy.Xposed82Runtime`; the entry FQCN remains stable.
 loadZygote is publicly available but deprecated: it is retained because ZYGOTE dispatch occurs
 synchronously inside Xposed82Entry.initZygote before fork and before the raw init callback;
 loadSystem excludes ZYGOTE and is not timing-equivalent. No deprecated no-op event DSL or
 constructed PackageParam is used.
 
-LegacyModuleHook and old aggregate installers are removed. Focused owners handle resources
-creation/read, Display, field rewrite, Typeface, system-server, Rust, self activation and WeChat.
-One minimal LegacyHookRegistration keeps native classic before/after registration and its
-synchronous Unhook receipt. A public Yuki classic migration was evaluated and rejected:
-YukiHook1.5.1 swallows registration failures, so once-submitted guards could be inherited across
-fork and block required loadSystem retries. Native callback protection also preserves outcome
-recovery and other modules' callback order without invoking the original through a private chain.
-Native API use is confined to this flavor registration boundary, preference transport and framework
-logging.
+LegacyModuleHook and old aggregate installers are removed. Focused owners handle
+resource creation/read, Display, field rewrite, Typeface, system-server, Rust,
+self activation, and WeChat.
+One minimal `runtime.legacy.Xposed82HookRegistration` keeps native classic
+before/after registration and its synchronous Unhook receipt. A public Yuki
+classic migration was evaluated and rejected: YukiHook1.5.1 swallows registration
+failures, so once-submitted guards could be inherited across fork and block
+required loadSystem retries. Native callback protection also preserves outcome
+recovery and other modules' callback order without invoking the original
+through a private chain. Native API use is confined to this flavor registration
+boundary, preference transport, and framework logging.
 
 Status: source implementation and static review are complete. The 2026-11-26 baseline dual-flavor
 suite had 2,275 Legacy tests with zero failures/skips, and the APK metadata audit passed. A clean post-reboot Legacy install matched the
@@ -134,19 +137,23 @@ DPIS viewport target package
   |     |
   |     +-- modern
   |     |     |
-  |     |     +-- entry: app/src/modern/java/com/dpis/module/ModuleMain.kt
+  |     |     +-- entry: app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
+  |     |     +-- lifecycle owner: runtime.modern.ModernRuntime
+  |     |     +-- reload handoff: runtime.modern.ModernReloadSession
   |     |     +-- system_server route:
   |     |     |     runtime.systemserver.HookInstaller
   |     |     +-- app-process route:
   |     |           runtime.application.AppProcessHookInstaller
-  |     |           viewport.platform.resources.manager.ResourcesManagerHooker
-  |     |           viewport.platform.resources.impl.ResourcesImplHookInstaller
-  |     |           viewport.platform.resources.read.ResourcesReadHooker
+  |     |           runtime.resources.manager.ResourcesManagerHooker
+  |     |           runtime.resources.impl.ResourcesImplHookInstaller
+  |     |           runtime.resources.read.ResourcesReadHooker
   |     |           viewport.platform.display.DisplayHookInstaller / runtime.window.WindowMetricsHookInstaller
   |     |
   |     +-- legacy
   |           |
-  |           +-- entry: app/src/legacy/java/com/dpis/module/LegacyModuleHook.java
+  |           +-- entry: app/src/legacy/java/com/dpis/module/entry/LegacyHookEntry.kt
+  |           +-- runtime owner: runtime.legacy.Xposed82Runtime
+  |           +-- registration: runtime.legacy.Xposed82HookRegistration
   |           +-- system_server route:
   |           |     LegacySystemServerHookInstaller
   |           |       |
@@ -173,8 +180,8 @@ DPIS viewport target package
   |                 |
   |                 +-- Resources.getConfiguration / getDisplayMetrics / getSystem
   |                 |     read-time compensation
-  |                 |     configuration: viewport.platform.resources.read.ResourcesConfigurationRead
-  |                 |     display metrics: viewport.platform.resources.read.ResourcesReadCallbacks.metrics
+  |                 |     configuration: runtime.resources.read.ResourcesConfigurationRead
+  |                 |     display metrics: runtime.resources.read.ResourcesReadCallbacks.metrics
   |                 |
   |                 +-- Display.getMetrics / getRealMetrics / getSize / getRealSize / getDisplayInfo
   |                 |     app-process display supplement
@@ -219,7 +226,7 @@ DPIS viewport target package
 ```
 
 The plan-driven Manager/Impl/Read dispatch and package-scoped debug gates are owned by
-`viewport.platform.resources.ResourcesHookPlanInstaller`; the existing route installers retain
+`runtime.resources.ResourcesHookPlanInstaller`; the existing route installers retain
 their hook behavior and per-Resources state ownership.
 
 The shared app-process resource route uses the same terminal gate: a rejected viewport rectangle

@@ -2,6 +2,7 @@ package com.dpis.module.runtime.resources
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
+import com.dpis.module.hooks.ResourcesReadHookPolicy
 import com.dpis.module.runtime.legacy.ResourceHost
 import com.dpis.module.runtime.legacy.XposedHookLog
 import java.util.concurrent.ConcurrentHashMap

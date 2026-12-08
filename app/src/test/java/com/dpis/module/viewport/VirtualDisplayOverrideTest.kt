@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.viewport
+
+import com.dpis.module.FakePrefs
 
 import android.graphics.Point
 import android.util.DisplayMetrics

@@ -19,7 +19,7 @@ import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.runtime.delivery.RuntimePropertyInstallCleanup
 import com.dpis.module.runtime.delivery.RuntimePropertyRecoveryCoordinator
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyAssetExporter
-import com.dpis.module.updates.presentation.UpdatePackageInstaller
+import com.dpis.module.updates.ui.UpdatePackageInstaller
 import com.google.android.material.color.DynamicColors
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper

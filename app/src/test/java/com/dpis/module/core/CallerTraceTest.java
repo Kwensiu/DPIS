@@ -1,4 +1,4 @@
-package com.dpis.module;
+package com.dpis.module.core;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;

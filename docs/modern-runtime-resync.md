@@ -21,11 +21,11 @@
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 
 ModernHookEntry requests min/target API102 and AUTO reload, registers official Yuki framework
-lifecycle callbacks in onInit, and delegates to ModernRuntime/RuntimeCoordinator. ModuleMain and
-API101 fallback are removed; shared installers consume framework-neutral
-HookBackend/HookCapabilities. ModernRuntime converts lifecycle events while shared runtime/planning
-owns configuration, pure install selection, execution and package-ready supplements;
-ModernReloadSession owns saved-state conversion and old-handle handoff.
+lifecycle callbacks in onInit, and delegates to `runtime.modern.ModernRuntime`/RuntimeCoordinator.
+ModuleMain and API101 fallback are removed; shared installers consume framework-neutral
+HookBackend/HookCapabilities. `runtime.modern.ModernRuntime` converts lifecycle events while shared
+`runtime.installation` owns configuration, pure install selection, execution and package-ready
+supplements. `runtime.modern.ModernReloadSession` owns saved-state conversion and old-handle handoff.
 Typeface package-ready and hot-reload supplements publish a capture-gated attempt separate from
 `execution_plan`, after their process and config gates. Only synchronous native `HookBuilder.intercept`
 return/throw receipts share that attempt; callback-nested registrations, retained backends after scope
@@ -363,7 +363,7 @@ Current structure note:
 ```text
 101-only
   |
-  +-- app/src/modern/java/com/dpis/module/ModuleMain.kt
+  +-- app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
   +-- libxposed XposedModule lifecycle
   +-- runtime.systemserver.HookInstaller installation through XposedInterface
   +-- API 102 target enhancements are optional: stable hook ids and hot-reload
@@ -371,7 +371,7 @@ Current structure note:
 
 100-only
   |
-  +-- app/src/legacy/java/com/dpis/module/LegacyModuleHook.java
+  +-- app/src/legacy/java/com/dpis/module/entry/LegacyHookEntry.kt
   +-- legacy IXposedHookLoadPackage / IXposedHookZygoteInit lifecycle
   +-- LegacySystemServerHookInstaller
   +-- Legacy-specific WebView layout JS supplement
@@ -380,9 +380,9 @@ shared
   |
   +-- runtime.application.AppProcessHookInstaller
   +-- HookExecutionPlanner
-  +-- viewport.platform.resources.manager.ResourcesManagerHooker
-  +-- viewport.platform.resources.impl.ResourcesImplHookInstaller
-  +-- viewport.platform.resources.read.ResourcesReadHooker
+  +-- runtime.resources.manager.ResourcesManagerHooker
+  +-- runtime.resources.impl.ResourcesImplHookInstaller
+  +-- runtime.resources.read.ResourcesReadHooker
   +-- viewport.platform.display.DisplayHookInstaller / runtime.window.WindowMetricsHookInstaller
   +-- ViewportModePolicy / EffectiveModeResolver
 ```
@@ -439,7 +439,7 @@ installed and gated separately, so a change that opens one does not open the oth
 
 ```text
 1. Configuration and stored-metrics writer
-   viewport.platform.resources.impl.ResourcesImplHookInstaller.applyDensityOverride
+   runtime.resources.impl.ResourcesImplHookInstaller.applyDensityOverride
      entry   ResourcesImpl.updateConfiguration callback
      writes  Configuration.screenWidthDp / screenHeightDp / smallestScreenWidthDp
              / densityDpi
@@ -452,14 +452,14 @@ installed and gated separately, so a change that opens one does not open the oth
              Resources.getDisplayMetrics() returns
 
 2. Resource-manager writer
-   viewport.platform.resources.manager.ResourcesManagerHooker
+   runtime.resources.manager.ResourcesManagerHooker
      entry   ResourcesManager creation callbacks, plus ActivityThread seeding
      writes  Configuration, then mMetrics on the created Resources
      gate    HookExecutionPlanner: resourcesWrite = emulationEnabled || viewportEnabledBase
      note    this is what keeps one process from holding two densities
 
 3. Metrics reader
-   viewport.platform.resources.read.ResourcesReadCallbacks.metrics
+   runtime.resources.read.ResourcesReadCallbacks.metrics
      entry   Resources.getDisplayMetrics callback
      writes  DisplayMetrics.densityDpi / density / scaledDensity / widthPixels
              / heightPixels
@@ -598,9 +598,11 @@ and the density still did not reach a reader — but writing to
 ```text
 DPIS modern target package
   |
-  +-- entry
+  +-- entry/runtime owners
   |     |
-  |     +-- app/src/modern/java/com/dpis/module/ModuleMain.kt
+  |     +-- framework entry: app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
+  |     +-- lifecycle coordinator: runtime.modern.ModernRuntime
+  |     +-- reload/handoff owner: runtime.modern.ModernReloadSession
   |           |
   |           +-- onModuleLoaded
   |           |     |
@@ -674,19 +676,19 @@ DPIS modern target package
         +-- installer:
               runtime.application.AppProcessHookInstaller.install
                 |
-                +-- viewport.platform.resources.ResourcesHookPlanInstaller
+                +-- runtime.resources.ResourcesHookPlanInstaller
                 |     plan-based dispatch and debug gates for the ResourcesManager,
                 |     ResourcesImpl, and ResourcesRead route handlers
-                +-- viewport.platform.resources.manager.ResourcesManagerHooker
+                +-- runtime.resources.manager.ResourcesManagerHooker
                 |     ResourcesManager.applyConfigurationToResources
                 |     ResourcesManager.updateResourcesForActivity
                 |     ResourcesManager create/get resource methods
                 |     ResourcesKey override fill
                 |
-                +-- viewport.platform.resources.impl.ResourcesImplHookInstaller
+                +-- runtime.resources.impl.ResourcesImplHookInstaller
                 |     ResourcesImpl.updateConfiguration
                 |
-                +-- viewport.platform.resources.read.ResourcesReadHooker
+                +-- runtime.resources.read.ResourcesReadHooker
                 |     Resources.getConfiguration -> ResourcesConfigurationRead
                 |     Resources.getDisplayMetrics -> ResourcesMetricsRead
                 |     Resources.getSystem
@@ -704,9 +706,9 @@ DPIS modern target package
                 +-- system-font semantic supplements
                 |     ActivityThreadFontHookInstaller
                 |       ActivityThread.handleBindApplication
-                |     viewport.platform.resources.manager.ResourcesManagerHooker
-                |     viewport.platform.resources.impl.ResourcesImplHookInstaller
-                |     viewport.platform.resources.read.ResourcesReadHooker
+                |     runtime.resources.manager.ResourcesManagerHooker
+                |     runtime.resources.impl.ResourcesImplHookInstaller
+                |     runtime.resources.read.ResourcesReadHooker
                 |     WebViewFontHookInstaller
                 |
                 +-- compat-font field-rewrite routes
@@ -845,9 +847,9 @@ Living-document, safety, status transition, and shared Modern/Legacy review rule
 
 - Changes under `app/src/main/java/` are shared and must be reviewed for both
   100 and 101.
-- Any change to `viewport.platform.resources.manager.ResourcesManagerHooker`,
-  `viewport.platform.resources.impl.ResourcesImplHookInstaller`,
-  `viewport.platform.resources.read.ResourcesReadHooker`,
+- Any change to `runtime.resources.manager.ResourcesManagerHooker`,
+  `runtime.resources.impl.ResourcesImplHookInstaller`,
+  `runtime.resources.read.ResourcesReadHooker`,
   `viewport.platform.display.DisplayHookInstaller`,
   `runtime.window.WindowMetricsHookInstaller`, `HookExecutionPlanner`, or
   `ViewportModePolicy` is a 101-impacting change.

@@ -1,6 +1,6 @@
 package com.dpis.module.ui
 
-/** Secondary pages opened from the live workspace through [com.dpis.module.ui.presentation.SecondaryNavigation]. */
+/** Secondary pages opened from the live workspace through [com.dpis.module.ui.SecondaryNavigation]. */
 sealed interface SecondaryDestination {
     data object Theme : SecondaryDestination
     data object About : SecondaryDestination

@@ -11,7 +11,7 @@ import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.putCompatViewport
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
-import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
@@ -20,8 +20,8 @@ import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.runtime.resources.read.ResourcesReadFallback
+import com.dpis.module.runtime.resources.read.ResourcesReadHooker
 import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState

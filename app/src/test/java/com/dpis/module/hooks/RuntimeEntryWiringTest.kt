@@ -21,7 +21,7 @@ class RuntimeEntryWiringTest {
 
     @Test
     fun packageReadyKeepsAppSpecificRouteIntegration() {
-        assertTrue(runtimeSource().contains("ModernAppSpecificRouteInstaller.handlePackageReady("))
+        assertTrue(runtimeSource().contains("WechatDpiRouteCoordinator.handlePackageReady("))
     }
 
     @Test
@@ -38,7 +38,7 @@ class RuntimeEntryWiringTest {
     @Test
     fun resourcesProbeInstallerDelegatesMetricsSelectionWithoutQqOwnership() {
         val source = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt",
+            "src/main/java/com/dpis/module/runtime/resources/ResourcesProbeHookInstaller.kt",
         )
         assertTrue(source.contains("DisplayMetricsProviderRegistry.select("))
         assertTrue(!source.contains("QQ") && !source.contains("qq"))
@@ -47,7 +47,7 @@ class RuntimeEntryWiringTest {
     @Test
     fun resourcesProbePlansInstallQqCopyProbeOwnerWithoutMetricsIsolation() {
         val source = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/runtime/planning/HookPlanRunner.kt",
+            "src/main/java/com/dpis/module/runtime/installation/HookPlanRunner.kt",
         )
         val ownerInstallStart = source.indexOf(
             "if (plan.resourcesProbeEnabled || qqMetricsOwnerIsolationEnabled)",
@@ -75,8 +75,7 @@ class RuntimeEntryWiringTest {
     fun packageReadyAndHotReloadTypefaceAttemptsKeepLifecycleAndProcessIdentity() {
         val runtime = runtimeSource()
         val reload = SourceSmokeTestPaths.read(
-            "src/modern/java/com/dpis/module/entry/ModernReloadSession.kt",
-        )
+            "src/modern/java/com/dpis/module/runtime/modern/ModernReloadSession.kt",
         val supplements = supplementsSource()
         assertTrue(runtime.contains("processName = packageSupplements.processName"))
         assertTrue(runtime.contains("TypefaceRetryLifecycleSource.PACKAGE_READY"))
@@ -118,14 +117,14 @@ class RuntimeEntryWiringTest {
     @Test
     fun wechatPackageReadyUsesItsAppSpecificRouteCoordinator() {
         val source =
-            SourceSmokeTestPaths.read("src/modern/java/com/dpis/module/ModernAppSpecificRouteInstaller.kt")
+            SourceSmokeTestPaths.read("src/modern/java/com/dpis/module/wechat/WechatDpiRouteCoordinator.kt")
 
-        assertTrue(source.contains("WechatDpiRouteCoordinator.handlePackageReady("))
+        assertTrue(source.contains("fun handlePackageReady("))
+        assertTrue(runtimeSource().contains("WechatDpiRouteCoordinator.handlePackageReady("))
     }
 
     private fun supplementsSource(): String =
-        SourceSmokeTestPaths.read("src/main/java/com/dpis/module/runtime/planning/PackageReadySupplements.kt")
+        SourceSmokeTestPaths.read("src/main/java/com/dpis/module/runtime/installation/PackageReadySupplements.kt")
 
     private fun runtimeSource(): String =
-        SourceSmokeTestPaths.read("src/modern/java/com/dpis/module/entry/ModernRuntime.kt")
-}
+        SourceSmokeTestPaths.read("src/modern/java/com/dpis/module/runtime/modern/ModernRuntime.kt")

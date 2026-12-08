@@ -12,7 +12,8 @@ import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
-import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.hooks.DebugFontOverride
+import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.runtime.probe.RuntimeClock
 import org.junit.After
 import org.junit.Assert.assertEquals

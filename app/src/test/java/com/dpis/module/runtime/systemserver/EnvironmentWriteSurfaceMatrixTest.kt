@@ -8,7 +8,7 @@ import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
-import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
+import com.dpis.module.diagnostics.viewport.ViewportRuntimeAudit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

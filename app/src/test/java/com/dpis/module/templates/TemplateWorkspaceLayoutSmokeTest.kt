@@ -1,4 +1,8 @@
-package com.dpis.module
+package com.dpis.module.templates
+
+import com.dpis.module.MainActivity
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -6,7 +10,7 @@ import org.junit.Test
 class TemplateWorkspaceLayoutSmokeTest {
     @Test
     fun composeTemplateWorkspaceContainsGlobalPrefillWithoutApplyAction() {
-        val list = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceList.kt")
+        val list = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceList.kt")
         val strings = read("src/main/res/values/strings.xml")
         list.assertContainsAll(
             "R.string.template_workspace_global_prefill_title",
@@ -22,32 +26,32 @@ class TemplateWorkspaceLayoutSmokeTest {
 
     @Test
     fun composeQuickTemplateCardsExposeRequiredActions() {
-        val list = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceList.kt")
+        val list = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceList.kt")
         val strings = read("src/main/res/values/strings.xml")
         list.assertContainsAll(
             "R.string.quick_template_sort_action",
             "R.string.template_workspace_action_apply",
         )
-        read("src/main/java/com/dpis/module/templates/presentation/QuickTemplateSortDialog.kt")
+        read("src/main/java/com/dpis/module/templates/ui/QuickTemplateSortDialog.kt")
             .assertContainsAll(
                 "QuickTemplateSortContent(",
                 "ReorderableItem",
                 "longPressDraggableHandle",
                 "R.drawable.ic_drag_indicator_24",
             )
-        read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceContent.kt")
+        read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceContent.kt")
             .assertContainsAll(
                 "var sortDialogVisible by rememberSaveable",
                 "QuickTemplateSortDialog(",
                 "items = state.sortItems",
                 "onOrderChanged = state.actions::reorderTemplates",
             )
-        read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspacePresentation.kt")
+        read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspacePresentation.kt")
             .assertContainsAll(
                 "val sortItems: List<QuickTemplateSortItem>",
                 "fun reorderTemplates(orderedIds: List<String>): Boolean",
             )
-        read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+        read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
             .assertContainsAll(
                 "class TemplateWorkspaceCoordinator",
                 "private val presentation = TemplateWorkspacePresentationController",
@@ -77,15 +81,15 @@ class TemplateWorkspaceLayoutSmokeTest {
             "fun importedFrom(store: FontLibraryStore)",
             "store.resolveFontFile(typefaceId) != null",
         )
-        read("src/main/java/com/dpis/module/templates/presentation/QuickTemplateSortDialog.kt")
+        read("src/main/java/com/dpis/module/templates/ui/QuickTemplateSortDialog.kt")
             .assertContainsAll("ModalDialog(onDismissRequest = onDismiss)", "fun QuickTemplateSortDialog(")
-        read("src/main/java/com/dpis/module/ui/presentation/wear/WearWorkspaceContent.kt")
+        read("src/main/java/com/dpis/module/ui/wear/WearWorkspaceContent.kt")
             .assertContainsAll(
                 "var sortDialogVisible by rememberSaveable",
                 "QuickTemplateSortDialog(",
                 "enabled = state.sortItems.isNotEmpty()",
             )
-        read("src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt").apply {
+        read("src/main/java/com/dpis/module/ui/MainStartupSession.kt").apply {
             assertContainsAll("var workspaceSession: TemplateWorkspaceActivitySession?", "fun ensureWorkspaceSession()")
             assertContainsAll("TemplateWorkspaceActivitySession.State")
         }
@@ -97,9 +101,9 @@ class TemplateWorkspaceLayoutSmokeTest {
                 "QuickTemplateSortDialog.show(",
             )
         }
-        read("src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt")
+        read("src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt")
             .assertContainsAll("present(")
-        read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceActivitySession.kt")
+        read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceActivitySession.kt")
             .assertNotContainsAll("attachLegacyViews", "compose: Boolean")
     }
 

@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.config
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.*
 import org.junit.Test

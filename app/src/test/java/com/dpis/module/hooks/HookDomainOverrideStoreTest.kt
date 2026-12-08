@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.FakePrefs
 
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore

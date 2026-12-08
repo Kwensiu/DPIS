@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.hooks
 
 import com.dpis.module.fonts.hookdomain.FontHookArbitration
 import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry

@@ -14,9 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.dpis.module.ui.presentation.dialogs.ComposeMessageDialog
-import com.dpis.module.ui.presentation.dialogs.MessageDialogContent
-import com.dpis.module.ui.presentation.design.ComposeDesignSystem
+import com.dpis.module.ui.dialogs.ComposeMessageDialog
+import com.dpis.module.ui.dialogs.MessageDialogContent
+import com.dpis.module.ui.design.ComposeDesignSystem
 
 @RunWith(AndroidJUnit4::class)
 class ComposeConfirmDialogTest {

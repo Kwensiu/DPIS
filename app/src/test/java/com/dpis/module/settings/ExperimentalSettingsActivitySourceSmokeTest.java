@@ -1,4 +1,7 @@
-package com.dpis.module;
+package com.dpis.module.settings;
+
+import com.dpis.module.R;
+import com.dpis.module.SourceSmokeTestPaths;
 
 import org.junit.Test;
 
@@ -12,7 +15,7 @@ public final class ExperimentalSettingsActivitySourceSmokeTest {
     public void laboratoryExposesIndependentAgentAdapterControls() throws IOException {
         String source = read(
                 "src/main/java/com/dpis/module/settings/ExperimentalSettingsActivity.kt");
-        String content = read("src/main/java/com/dpis/module/settings/presentation/ExperimentalSettingsContent.kt");
+        String content = read("src/main/java/com/dpis/module/settings/ui/ExperimentalSettingsContent.kt");
         String strings = read("src/main/res/values/strings.xml");
 
         assertTrue(source.contains("installExperimentalSettings()"));

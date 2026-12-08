@@ -3,10 +3,10 @@ package com.dpis.module.diagnostics
 import android.os.Bundle
 import com.dpis.module.BuildConfig
 import com.dpis.module.DpisApplication
-import com.dpis.module.diagnostics.presentation.DiagnosticViewportConfigContent
+import com.dpis.module.diagnostics.ui.DiagnosticViewportConfigContent
 import com.dpis.module.settings.LocalizedActivity
 import com.dpis.module.viewport.ViewportPropertySyncer
-import com.dpis.module.ui.presentation.design.setFeatureContent
+import com.dpis.module.ui.design.setFeatureContent
 
 class DiagnosticViewportConfigActivity : LocalizedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -1,5 +1,6 @@
 package com.dpis.module
 
+import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.ViewportTargetSpec

@@ -1,4 +1,4 @@
-package com.dpis.module;
+package com.dpis.module.runtime;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -7,7 +7,7 @@ import static org.junit.Assert.assertNull;
 import android.content.res.Configuration;
 import android.util.DisplayMetrics;
 
-import com.dpis.module.viewport.AppProcessDensityProjection;
+import com.dpis.module.runtime.resources.AppProcessDensityProjection;
 import com.dpis.module.viewport.AppProcessViewportStateSeeder;
 import com.dpis.module.viewport.ViewportApplyMode;
 import com.dpis.module.viewport.ViewportRuntimeRecord;

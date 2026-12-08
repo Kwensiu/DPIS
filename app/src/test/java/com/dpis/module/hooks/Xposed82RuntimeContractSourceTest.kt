@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,7 +23,7 @@ class Xposed82RuntimeContractSourceTest {
     @Test
     fun legacyResourceWritesUseTheResolvedViewportRoute() {
         assertTrue(
-            read("entry/Xposed82Runtime.kt").contains("executionPlan.viewportEnabled")
+            read("runtime/legacy/Xposed82Runtime.kt").contains("executionPlan.viewportEnabled")
         )
         assertTrue(
             read("runtime/resources/ResourceWriteHooks.kt").contains(
@@ -113,7 +115,7 @@ class Xposed82RuntimeContractSourceTest {
 
     @Test
     fun appProcessPlannerUsesTheLegacyStoreOwnerUser() {
-        val source = read("entry/Xposed82Runtime.kt")
+        val source = read("runtime/legacy/Xposed82Runtime.kt")
 
         assertTrue(
             source.contains(
@@ -124,7 +126,7 @@ class Xposed82RuntimeContractSourceTest {
 
     @Test
     fun selectedPlanEventsUseTheFinalFlavorEligiblePlansImmediatelyBeforeRegistration() {
-        val legacy = read("entry/Xposed82Runtime.kt")
+        val legacy = read("runtime/legacy/Xposed82Runtime.kt")
         val legacyEligible = legacy.indexOf("if (!plan.shouldInstallLegacyHooks(executionPlan))")
         val legacyEvent = legacy.indexOf("RuntimeBridgeEvents.emitSelectedPlan(")
         val legacyRegistration = legacy.indexOf("ResourceWriteHooks(routeRegistration).installResourcesImplHook(")
@@ -137,7 +139,7 @@ class Xposed82RuntimeContractSourceTest {
         assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("packagePlan = plan"))
         assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("executionPlan = executionPlan"))
 
-        val modern = readMain("runtime/planning/RuntimeHookInstallation.kt")
+        val modern = readMain("runtime/installation/RuntimeHookInstallation.kt")
         val modernEligible = modern.indexOf("if (!finalPackagePlan.shouldInstallHooks(executionPlan))")
         val modernEvent = modern.indexOf("RuntimeBridgeEvents.emitSelectedPlan(")
         val modernRegistration = modern.indexOf("AppProcessHookInstaller.install(", modernEvent)

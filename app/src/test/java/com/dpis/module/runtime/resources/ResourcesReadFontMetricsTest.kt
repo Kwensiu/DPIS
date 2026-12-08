@@ -23,9 +23,9 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplStoredMetrics
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.runtime.resources.impl.ResourcesImplStoredMetrics
+import com.dpis.module.runtime.resources.read.ResourcesReadFallback
+import com.dpis.module.runtime.resources.read.ResourcesReadHooker
 import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.state.SettledResourceState
 import com.dpis.module.viewport.state.VirtualDisplayState

@@ -1,4 +1,7 @@
-package com.dpis.module;
+package com.dpis.module.fonts;
+
+import com.dpis.module.DpisApplication;
+import com.dpis.module.SourceSmokeTestPaths;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -9,7 +12,7 @@ public final class FontFileProviderSourceSmokeTest {
     @Test
     public void providerOnlyOpensSelectedFaceForCallingPackage() throws Exception {
         String source = SourceSmokeTestPaths.read(
-                "src/main/java/com/dpis/module/fonts/file/FontFileProvider.kt");
+                "src/main/java/com/dpis/module/fonts/FontFileProvider.kt");
         String manifest = SourceSmokeTestPaths.read("src/main/AndroidManifest.xml");
 
         assertTrue(manifest.contains(".fonts.FontFileProvider"));

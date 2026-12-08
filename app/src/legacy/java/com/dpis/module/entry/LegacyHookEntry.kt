@@ -1,4 +1,5 @@
 package com.dpis.module.entry
+import com.dpis.module.runtime.legacy.Xposed82Runtime
 
 import com.highcapable.yukihookapi.annotation.xposed.YukiHookXposed82Entry
 import com.highcapable.yukihookapi.hook.factory.encase

@@ -1,4 +1,8 @@
-package com.dpis.module
+package com.dpis.module.templates
+
+import com.dpis.module.MainActivity
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,17 +16,17 @@ class QuickTemplateTargetSelectionSourceSmokeTest {
         val contract = read(
             "src/main/java/com/dpis/module/templates/QuickTemplateTargetSelectionContract.java",
         )
-        val routeState = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+        val routeState = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
         val filterState = read("src/main/java/com/dpis/module/templates/QuickTemplateTargetFilterState.kt")
-        val presentation = read("src/main/java/com/dpis/module/templates/presentation/QuickTemplateTargetsPresentationController.kt")
+        val presentation = read("src/main/java/com/dpis/module/templates/ui/QuickTemplateTargetsPresentationController.kt")
         val carrierState = read(
             "src/main/java/com/dpis/module/templates/QuickTemplateTargetCarrierState.java",
         )
         val composeContent = read(
-            "src/main/java/com/dpis/module/templates/presentation/QuickTemplateTargetsContent.kt",
+            "src/main/java/com/dpis/module/templates/ui/QuickTemplateTargetsContent.kt",
         )
         val composeHost = read(
-            "src/main/java/com/dpis/module/templates/presentation/QuickTemplateTargetActivityContent.kt",
+            "src/main/java/com/dpis/module/templates/ui/QuickTemplateTargetActivityContent.kt",
         )
         val mainActivity = read("src/main/java/com/dpis/module/MainActivity.kt")
 
@@ -84,19 +88,19 @@ class QuickTemplateTargetSelectionSourceSmokeTest {
         assertTrue(filterState.contains("KEY_HIDE_CONFIGURED_APPS = \"hide_configured_apps\""))
         assertTrue(composeContent.contains("if (icon == null)"))
         assertTrue(composeContent.contains("surfaceVariant"))
-        val workspaceCoordinator = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+        val workspaceCoordinator = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
         assertTrue(workspaceCoordinator.contains("openQuickTemplateTargets(templateId)"))
         assertTrue(workspaceCoordinator.contains("startPortraitTargetSelection(templateId)"))
         assertTrue(workspaceCoordinator.contains("REQUEST_TARGET_SELECTION"))
         assertTrue(workspaceCoordinator.contains("routeState.targetSelectionActivityStarted()"))
         assertTrue(workspaceCoordinator.contains("routeState.markTargetSelectionActivityStarted()"))
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt",
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt",
         )
         assertTrue(startup.contains("handleActivityResult(requestCode, data)"))
         assertTrue(workspaceCoordinator.contains("activity.startActivityForResult("))
         val loadSession = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppsLoadSession.kt",
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppsLoadSession.kt",
         )
         assertTrue(loadSession.contains("InstalledAppCatalogCoordinator("))
         assertFalse(mainActivity.contains("REQUEST_QUICK_TEMPLATE_TARGETS"))

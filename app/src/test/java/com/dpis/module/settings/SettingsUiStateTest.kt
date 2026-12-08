@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.settings
 
 import com.dpis.module.settings.SettingsUiState
 import org.junit.Assert.assertEquals

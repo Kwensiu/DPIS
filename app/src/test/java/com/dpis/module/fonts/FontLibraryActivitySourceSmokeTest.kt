@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.fonts
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -6,7 +8,7 @@ import org.junit.Test
 class FontLibraryActivitySourceSmokeTest {
     @Test
     fun ttcImportRegistersAllLoadableFaces() {
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
         val importRules = read("src/main/java/com/dpis/module/fonts/FontImport.kt")
         val strings = read("src/main/res/values/strings.xml")
 
@@ -28,11 +30,11 @@ class FontLibraryActivitySourceSmokeTest {
 
     @Test
     fun fontPagesOwnDialogsInComposeState() {
-        val library = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
-        val detail = read("src/main/java/com/dpis/module/fonts/presentation/FontDetailSession.kt")
-        val content = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryContent.kt")
-        val wear = read("src/main/java/com/dpis/module/ui/presentation/wear/WearSecondaryPages.kt")
-        val textInput = read("src/main/java/com/dpis/module/ui/presentation/dialogs/TextInputDialog.kt")
+        val library = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
+        val detail = read("src/main/java/com/dpis/module/fonts/ui/FontDetailSession.kt")
+        val content = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryContent.kt")
+        val wear = read("src/main/java/com/dpis/module/ui/wear/WearSecondaryPages.kt")
+        val textInput = read("src/main/java/com/dpis/module/ui/dialogs/TextInputDialog.kt")
 
         library.assertContainsAll(
             "FontLibraryDialog.Name(",
@@ -68,9 +70,9 @@ class FontLibraryActivitySourceSmokeTest {
 
     @Test
     fun oversizedFontUsesConfirmationInsteadOfHardRejection() {
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
         val importRules = read("src/main/java/com/dpis/module/fonts/FontImport.kt")
-        val content = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryContent.kt")
+        val content = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryContent.kt")
         val strings = read("src/main/res/values/strings.xml")
 
         source.assertContainsAll(
@@ -93,8 +95,8 @@ class FontLibraryActivitySourceSmokeTest {
 
     @Test
     fun fontDetailsDisplayPublicationStatus() {
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontDetailSession.kt")
-        val content = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryContent.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontDetailSession.kt")
+        val content = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryContent.kt")
         val strings = read("src/main/res/values/strings.xml")
 
         source.assertContainsAll(
@@ -121,7 +123,7 @@ class FontLibraryActivitySourceSmokeTest {
 
     @Test
     fun fontLibraryGroupsFacesIntoCollections() {
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
 
         source.assertContainsAll(
             "linkedMapOf<String, MutableList<FontLibraryEntry>>()",
@@ -133,9 +135,9 @@ class FontLibraryActivitySourceSmokeTest {
 
     @Test
     fun fontLibraryImportsAndExportsSeparateArchives() {
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
-        val archive = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryArchiveWorkflow.kt")
-        val content = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryContent.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
+        val archive = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryArchiveWorkflow.kt")
+        val content = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryContent.kt")
 
         content.assertContainsAll(
             "ic_save_24",
@@ -159,9 +161,9 @@ class FontLibraryActivitySourceSmokeTest {
     @Test
     fun fontDetailsUseDedicatedActivityAndFullPageLayout() {
         val library = read("src/main/java/com/dpis/module/fonts/FontLibraryActivity.kt")
-        val session = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
-        val detail = read("src/main/java/com/dpis/module/fonts/presentation/FontDetailSession.kt")
-        val content = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryContent.kt")
+        val session = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
+        val detail = read("src/main/java/com/dpis/module/fonts/ui/FontDetailSession.kt")
+        val content = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryContent.kt")
         val manifest = read("src/main/AndroidManifest.xml")
 
         library.assertContainsAll(
@@ -204,8 +206,8 @@ class FontLibraryActivitySourceSmokeTest {
 
     @Test
     fun deleteAndRestoreConfirmationsUseComposeDialogState() {
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontDetailSession.kt")
-        val content = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryContent.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontDetailSession.kt")
+        val content = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryContent.kt")
 
         source.assertContainsAll(
             "confirmDeleteForCurrentEntry",

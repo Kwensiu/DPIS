@@ -1,4 +1,10 @@
-package com.dpis.module
+package com.dpis.module.settings
+
+import com.dpis.module.BuildConfig
+import com.dpis.module.DpisApplication
+import com.dpis.module.MainActivity
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -7,7 +13,7 @@ import org.junit.Test
 class SystemServerSettingsLayoutSmokeTest {
     @Test
     fun settingsLayoutPlacesLanguageInThemeAndAboutRowsAtBottom() {
-        val content = read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceContent.kt")
+        val content = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
         content.assertContainsAll(
             "R.string.settings_config_backup_label",
             "R.string.settings_language_label",
@@ -24,8 +30,8 @@ class SystemServerSettingsLayoutSmokeTest {
 
     @Test
     fun aboutAndExperimentalSettingsUseComposeSurfaces() {
-        read("src/main/java/com/dpis/module/about/presentation/AboutContent.kt").assertContainsAll("R.string.about_title", "versionText", "onOpenSource", "onCheckUpdates", "onOpenFeedback", "onOpenLicenses")
-        val experimental = read("src/main/java/com/dpis/module/settings/presentation/ExperimentalSettingsContent.kt")
+        read("src/main/java/com/dpis/module/about/ui/AboutContent.kt").assertContainsAll("R.string.about_title", "versionText", "onOpenSource", "onCheckUpdates", "onOpenFeedback", "onOpenLicenses")
+        val experimental = read("src/main/java/com/dpis/module/settings/ui/ExperimentalSettingsContent.kt")
         experimental.assertContainsAll(
             "SecondaryPageScaffold(",
             "R.string.settings_experimental_title",
@@ -47,9 +53,9 @@ class SystemServerSettingsLayoutSmokeTest {
 
     @Test
     fun settingsControllerOwnsSemanticRowsAndDebugGates() {
-        val source = read("src/main/java/com/dpis/module/settings/presentation/SystemServerSettingsPageController.kt")
-        val session = read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceSession.kt")
-        val content = read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceContent.kt")
+        val source = read("src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt")
+        val session = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")
+        val content = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
         session.assertContainsAll(
             "SecondaryDestination.Experimental",
             "SecondaryDestination.Donate",
@@ -84,7 +90,7 @@ class SystemServerSettingsLayoutSmokeTest {
             "if (debugSettingsVisible)",
             "DpisSwitch(",
         )
-        read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceConfirmDialogs.kt").apply {
+        read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceConfirmDialogs.kt").apply {
             assertContainsAll("R.string.settings_hide_launcher_icon_confirm_title", "R.string.settings_hide_launcher_icon_confirm_message")
             assertNotContainsAll("system_safe_mode_disable_confirm")
         }
@@ -98,9 +104,9 @@ class SystemServerSettingsLayoutSmokeTest {
 
     @Test
     fun backupDialogsAndImportFlowUseSharedComposeAndRuntimePaths() {
-        val source = read("src/main/java/com/dpis/module/settings/presentation/SystemServerSettingsPageController.kt")
-        val backupHost = read("src/main/java/com/dpis/module/backup/presentation/ConfigBackupHost.kt")
-        val dialogs = read("src/main/java/com/dpis/module/settings/presentation/SettingsComposeDialogs.kt")
+        val source = read("src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt")
+        val backupHost = read("src/main/java/com/dpis/module/backup/ui/ConfigBackupHost.kt")
+        val dialogs = read("src/main/java/com/dpis/module/settings/ui/SettingsComposeDialogs.kt")
         val dialogLayout = read("src/main/java/com/dpis/module/ui/dialog/DialogLayout.kt")
         source.assertContainsAll(
             "showBackupActions(",
@@ -118,13 +124,13 @@ class SystemServerSettingsLayoutSmokeTest {
             "coordinator(store).export(uri)",
             "coordinator(store).restore(uri)",
         )
-        read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceConfirmDialogs.kt").assertContainsAll(
+        read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceConfirmDialogs.kt").assertContainsAll(
             "R.string.settings_hide_launcher_icon_confirm_title",
         )
-        read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceContent.kt").assertContainsAll(
+        read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt").assertContainsAll(
             "SettingsWorkspaceConfirmDialogs(",
         )
-        read("src/main/java/com/dpis/module/ui/presentation/wear/WearWorkspaceContent.kt").assertContainsAll(
+        read("src/main/java/com/dpis/module/ui/wear/WearWorkspaceContent.kt").assertContainsAll(
             "SettingsWorkspaceConfirmDialogs(",
         )
         source.assertNotContainsAll("android.os.Process.killProcess(android.os.Process.myPid())", "RootCommandRunner.run(\"reboot\")")
@@ -141,7 +147,7 @@ class SystemServerSettingsLayoutSmokeTest {
 
     @Test
     fun rowLayoutsAndFontDebugSurfaceKeepExpectedSpacing() {
-        read("src/main/java/com/dpis/module/diagnostics/presentation/FontDebugComposeSheet.kt").assertContainsAll("DialogChrome.HorizontalPadding", "MaterialTheme.colorScheme.surfaceContainer", "MaterialTheme.colorScheme.errorContainer")
+        read("src/main/java/com/dpis/module/diagnostics/ui/FontDebugComposeSheet.kt").assertContainsAll("DialogChrome.HorizontalPadding", "MaterialTheme.colorScheme.surfaceContainer", "MaterialTheme.colorScheme.errorContainer")
     }
 
     @Test

@@ -1,4 +1,7 @@
-package com.dpis.module;
+package com.dpis.module.appconfig;
+
+import com.dpis.module.FakePrefs;
+import com.dpis.module.SourceSmokeTestPaths;
 import com.dpis.module.appconfig.editor.EditorDraft;
 
 import com.dpis.module.config.PackageConfigRepository;

@@ -5,7 +5,7 @@ import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.viewport.ViewportPropertyBridge
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportTargetSpec

@@ -8,9 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.dpis.module.R
-import com.dpis.module.templates.presentation.QuickTemplateSortContent
-import com.dpis.module.templates.presentation.QuickTemplateSortItem
-import com.dpis.module.ui.presentation.design.ComposeDesignSystem
+import com.dpis.module.templates.ui.QuickTemplateSortContent
+import com.dpis.module.templates.ui.QuickTemplateSortItem
+import com.dpis.module.ui.design.ComposeDesignSystem
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.viewport
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -5,7 +5,7 @@ import android.content.ContextWrapper
 import com.dpis.module.DpisApplication
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.diagnostics.presentation.LogGate
+import com.dpis.module.diagnostics.ui.LogGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

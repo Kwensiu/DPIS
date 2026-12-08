@@ -9,8 +9,8 @@ import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.dpis.module.runtime.legacy.XposedHookLog.debug
 import com.dpis.module.runtime.legacy.XposedHookLog.error
 import com.dpis.module.runtime.probe.DebugPackageOverride
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
-import com.dpis.module.viewport.runtime.ResourceProjectionApplier
+import com.dpis.module.runtime.resources.read.ResourcesReadHooker
+import com.dpis.module.runtime.resources.ResourceProjectionApplier
 import java.lang.reflect.Method
 
 internal class ResourceReadHooks(private val registration: Xposed82HookRegistration) {

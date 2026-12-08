@@ -1,4 +1,7 @@
-package com.dpis.module
+package com.dpis.module.runtime.application
+
+import com.dpis.module.FakePrefs
+import com.dpis.module.SourceSmokeTestPaths
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.FontApplyMode
@@ -8,8 +11,8 @@ import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.application.AppProcessHookInstaller
-import com.dpis.module.runtime.font.DebugFontOverride
-import com.dpis.module.runtime.planning.HookPlanRunner
+import com.dpis.module.hooks.DebugFontOverride
+import com.dpis.module.runtime.installation.HookPlanRunner
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -17,7 +20,7 @@ import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
-import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.runtime.resources.manager.ResourcesManagerHooker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -430,7 +433,7 @@ class AppProcessHookInstallerTest {
     @Test
     fun composeDiagnosticsAreWiredOnlyThroughResourcesFontDomain() {
         val runner = read(
-            "src/main/java/com/dpis/module/runtime/planning/HookPlanRunner.kt",
+            "src/main/java/com/dpis/module/runtime/installation/HookPlanRunner.kt",
         )
         val installer = read(
             "src/main/java/com/dpis/module/runtime/font/ComposeFontRuntimeDiagnosticsInstaller.java",

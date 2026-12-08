@@ -8,19 +8,19 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import com.dpis.module.appconfig.AppConfigSaveHandler
-import com.dpis.module.applist.presentation.AppListScrollStateStore
-import com.dpis.module.applist.presentation.InstalledAppsLoadSession
+import com.dpis.module.applist.ui.AppListScrollStateStore
+import com.dpis.module.applist.ui.InstalledAppsLoadSession
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.home.presentation.HomeWorkspaceSession
+import com.dpis.module.home.ui.HomeWorkspaceSession
 import com.dpis.module.hooks.SystemScopeCoordinator
-import com.dpis.module.quirks.presentation.WechatDpiHelp
-import com.dpis.module.runtime.presentation.RuntimeLaunchSession
+import com.dpis.module.quirks.ui.WechatDpiHelp
+import com.dpis.module.runtime.ui.RuntimeLaunchSession
 import com.dpis.module.settings.LocalizedActivity
-import com.dpis.module.ui.presentation.MainHostWiringSession
-import com.dpis.module.ui.presentation.MainStartupSession
-import com.dpis.module.ui.presentation.MainWorkspaceSession
-import com.dpis.module.ui.presentation.SecondaryActivityNavigator
-import com.dpis.module.updates.presentation.MainUpdateSession
+import com.dpis.module.ui.MainHostWiringSession
+import com.dpis.module.ui.MainStartupSession
+import com.dpis.module.ui.MainWorkspaceSession
+import com.dpis.module.ui.SecondaryActivityNavigator
+import com.dpis.module.updates.ui.MainUpdateSession
 
 class MainActivity :
     LocalizedActivity(),

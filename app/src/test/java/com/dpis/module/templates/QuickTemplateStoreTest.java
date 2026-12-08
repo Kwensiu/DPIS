@@ -1,4 +1,6 @@
-package com.dpis.module;
+package com.dpis.module.templates;
+
+import com.dpis.module.FakePrefs;
 
 import com.dpis.module.fonts.FontApplyMode;
 import com.dpis.module.viewport.ViewportApplyMode;

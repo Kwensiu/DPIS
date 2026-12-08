@@ -178,9 +178,9 @@ class DiagnosticViewportConfigAutomationTest {
             "src/main/java/com/dpis/module/diagnostics/DiagnosticViewportConfigActivity.kt",
         )
         val aboutActivity = read("src/main/java/com/dpis/module/about/AboutActivity.kt")
-        val aboutContent = read("src/main/java/com/dpis/module/about/presentation/AboutContent.kt")
+        val aboutContent = read("src/main/java/com/dpis/module/about/ui/AboutContent.kt")
         val screenContent = read(
-            "src/main/java/com/dpis/module/diagnostics/presentation/DiagnosticViewportConfigContent.kt",
+            "src/main/java/com/dpis/module/diagnostics/ui/DiagnosticViewportConfigContent.kt",
         )
         val component = debugManifest.substringAfter(
             """android:name=".diagnostics.DiagnosticViewportConfigActivity""",

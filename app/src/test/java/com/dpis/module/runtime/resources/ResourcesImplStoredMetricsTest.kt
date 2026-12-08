@@ -1,7 +1,7 @@
 package com.dpis.module.runtime.resources
 
 import android.util.DisplayMetrics
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplStoredMetrics
+import com.dpis.module.runtime.resources.impl.ResourcesImplStoredMetrics
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

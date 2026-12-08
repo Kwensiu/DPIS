@@ -9,13 +9,13 @@ import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.hooks.DebugFontOverride
 import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.font.TypefaceOverrideHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
-import com.dpis.module.runtime.planning.HookPlanRunner
+import com.dpis.module.runtime.installation.HookPlanRunner
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint

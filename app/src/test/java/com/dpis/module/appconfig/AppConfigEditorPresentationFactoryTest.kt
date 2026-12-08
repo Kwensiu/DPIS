@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.appconfig
 
 import com.dpis.module.appconfig.editor.AppConfigEditorChip
 import com.dpis.module.appconfig.editor.AppConfigEditorSession
@@ -18,7 +18,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.dpis.module.quirks.presentation.WechatDpiHelp
+import com.dpis.module.quirks.ui.WechatDpiHelp
 import com.dpis.module.ui.ConfigEditorDestination
 
 class AppConfigEditorPresentationFactoryTest {

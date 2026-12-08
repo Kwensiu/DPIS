@@ -1,6 +1,6 @@
 package com.dpis.module.runtime.resources
 
-import com.dpis.module.viewport.platform.resources.FieldLookupCache
+import com.dpis.module.runtime.resources.FieldLookupCache
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

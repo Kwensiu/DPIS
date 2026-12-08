@@ -1,4 +1,7 @@
-package com.dpis.module
+package com.dpis.module.templates
+
+import com.dpis.module.BuildConfig
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,7 +11,7 @@ class BatchScopeRequestCoordinatorSourceSmokeTest {
     @Test
     fun batchScopeRequestUsesOneListRequestAndManualFallbacks() {
         val coordinator = read("src/main/java/com/dpis/module/templates/BatchScopeRequestCoordinator.kt")
-        val workspace = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+        val workspace = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
 
         assertTrue(coordinator.contains("BuildConfig.FLAVOR == \"modern\""))
         assertTrue(coordinator.contains("requester.getScope()"))

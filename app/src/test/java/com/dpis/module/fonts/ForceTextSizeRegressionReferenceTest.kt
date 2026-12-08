@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.fonts
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import com.dpis.module.fonts.FontFieldRewriteMath
 import com.dpis.module.fonts.TextViewFontProvenanceTracker

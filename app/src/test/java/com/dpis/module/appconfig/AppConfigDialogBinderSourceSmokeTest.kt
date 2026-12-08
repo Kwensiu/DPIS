@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.appconfig
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,13 +11,13 @@ class AppConfigDialogBinderSourceSmokeTest {
     fun composeEditorOwnsTypefaceAndHookChainDestinations() {
         val process = read("src/main/java/com/dpis/module/appconfig/AppConfigEditor.kt")
         val gateway = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt",
         )
-        val content = read("src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorContent.kt")
-        val overlay = read("src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorOverlay.kt")
-        val typefacePage = read("src/main/java/com/dpis/module/appconfig/presentation/AppTypefacePickerPage.kt")
-        val hookPage = read("src/main/java/com/dpis/module/fonts/presentation/HookChainEditorPage.kt")
-        val templates = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceContent.kt")
+        val content = read("src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorContent.kt")
+        val overlay = read("src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorOverlay.kt")
+        val typefacePage = read("src/main/java/com/dpis/module/appconfig/ui/AppTypefacePickerPage.kt")
+        val hookPage = read("src/main/java/com/dpis/module/fonts/ui/HookChainEditorPage.kt")
+        val templates = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceContent.kt")
 
         assertTrue(process.contains("enum class AppConfigProcessAction"))
         assertFalse(process.contains("interface AppConfigEditorHost"))
@@ -36,7 +38,7 @@ class AppConfigDialogBinderSourceSmokeTest {
         val process = read("src/main/java/com/dpis/module/appconfig/AppConfigEditor.kt")
         val actions = read("src/main/java/com/dpis/module/appconfig/editor/EditorActions.kt")
         val gateway = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt",
         )
 
         assertTrue(process.contains("enum class AppConfigProcessAction"))
@@ -51,7 +53,7 @@ class AppConfigDialogBinderSourceSmokeTest {
     @Test
     fun appConfigWizardHintUsesNamedDimensions() {
         val coordinator = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspacePresentationCoordinator.kt",
+            "src/main/java/com/dpis/module/ui/MainWorkspacePresentationCoordinator.kt",
         )
         assertTrue(coordinator.contains("AppConfigWizardStore.shouldShowAdvancedHint(context)"))
         assertTrue(coordinator.contains("AppConfigWizardStore.markAdvancedHintDismissed(context)"))

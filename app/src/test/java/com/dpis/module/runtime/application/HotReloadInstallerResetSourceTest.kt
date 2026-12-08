@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.runtime.application
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,7 +68,7 @@ class HotReloadInstallerResetSourceTest {
             "installedPid = -1",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/QqMetricsOwner.kt",
+            "src/main/java/com/dpis/module/runtime/resources/QqMetricsOwner.kt",
             "fun resetForHotReload()",
             "installedPid = -1",
             "clearManagerHooksLocked()",
@@ -140,17 +142,17 @@ class HotReloadInstallerResetSourceTest {
     @Test
     fun sharedHookInstallersClearInstalledFlagsForHotReload() {
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/impl/ResourcesImplHookInstaller.kt",
+            "src/main/java/com/dpis/module/runtime/resources/impl/ResourcesImplHookInstaller.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesManagerHooker.kt",
+            "src/main/java/com/dpis/module/runtime/resources/manager/ResourcesManagerHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadHooker.kt",
+            "src/main/java/com/dpis/module/runtime/resources/read/ResourcesReadHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )

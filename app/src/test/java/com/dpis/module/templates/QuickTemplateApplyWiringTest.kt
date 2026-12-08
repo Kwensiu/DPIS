@@ -8,7 +8,7 @@ class QuickTemplateApplyWiringTest {
     @Test
     fun templateWorkspaceUsesReadinessAwareApplyAdapter() {
         val workspace = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt",
+            "src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt",
         ).replace("\r\n", "\n")
 
         assertTrue(

@@ -11,12 +11,12 @@ class MainActivitySourceSmokeTest {
     fun templateWorkspaceImplementationLivesBehindTheActivitySession() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val coordinator = read(
-                "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+                "src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
         val session = read(
-                "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceActivitySession.kt")
+                "src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceActivitySession.kt")
 
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(startup.contains("var workspaceSession: TemplateWorkspaceActivitySession?"))
         assertTrue(startup.contains(".handleActivityResult(requestCode, data)"))
@@ -40,11 +40,11 @@ class MainActivitySourceSmokeTest {
     fun homeStatusReflectsUpdateCheckProgressWhilePromptOwnsUpdateActions() {
         val activity = read("src/main/java/com/dpis/module/MainActivity.kt")
         val updateSession = read(
-                "src/main/java/com/dpis/module/updates/presentation/MainUpdateSession.kt"
+                "src/main/java/com/dpis/module/updates/ui/MainUpdateSession.kt"
         )
         val homeState = read("src/main/java/com/dpis/module/home/HomeUpdateUiState.kt")
         val composeHome = read(
-                "src/main/java/com/dpis/module/home/presentation/HomeWorkspaceContent.kt"
+                "src/main/java/com/dpis/module/home/ui/HomeWorkspaceContent.kt"
         )
 
         assertTrue(activity.contains("MainUpdateSession("))
@@ -66,7 +66,7 @@ class MainActivitySourceSmokeTest {
     fun composeOwnsMainWorkspaceSearchAndNavigationControls() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val composeWorkspace = read(
-                "src/main/java/com/dpis/module/applist/presentation/AppListContent.kt")
+                "src/main/java/com/dpis/module/applist/ui/AppListContent.kt")
 
         assertFalse(source.contains("searchFocusFab = findViewById"))
         assertFalse(source.contains("workspaceSwitch.setOnItemSelectedListener"))
@@ -81,7 +81,7 @@ class MainActivitySourceSmokeTest {
             "src/main/java/com/dpis/module/appconfig/editor/ComposeEditorScopeRequestCoordinator.kt",
         )
         val effects = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/MainWorkspaceEditorPostSaveEffects.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/MainWorkspaceEditorPostSaveEffects.kt",
         )
 
         assertTrue(effects.contains("scopeCoordinator.requestAfterSuccessfulSave(item)"))
@@ -96,11 +96,11 @@ class MainActivitySourceSmokeTest {
                 "src/main/java/com/dpis/module/appconfig/editor/ComposeEditorScopeRequestCoordinator.kt"
         )
         val effects = read(
-                "src/main/java/com/dpis/module/appconfig/presentation/MainWorkspaceEditorPostSaveEffects.kt"
+                "src/main/java/com/dpis/module/appconfig/ui/MainWorkspaceEditorPostSaveEffects.kt"
         )
 
         val hostWiring = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt"
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt"
         )
         assertTrue(hostWiring.contains("ComposeEditorScopeRequestCoordinator("))
         assertTrue(hostWiring.contains("ComposeAppEditorActivityGateway("))
@@ -113,13 +113,13 @@ class MainActivitySourceSmokeTest {
     fun composeWorkspaceOwnsFilterEntry() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val composeWorkspace = read(
-                "src/main/java/com/dpis/module/applist/presentation/AppListContent.kt")
+                "src/main/java/com/dpis/module/applist/ui/AppListContent.kt")
 
         assertFalse(source.contains("focusSearchInputAndShowKeyboard()"))
         assertFalse(source.contains("hideSearchFocusFab()"))
         assertFalse(source.contains("showSearchFocusFab()"))
         val hostWiring = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt"
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt"
         )
         assertTrue(hostWiring.contains("MainUiAction.filterChanged(filterState)"))
         assertTrue(composeWorkspace.contains("AppFilterSheet("))
@@ -129,10 +129,10 @@ class MainActivitySourceSmokeTest {
     fun composeShellOwnsWorkspaceSelection() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
 
         assertTrue(startup.contains("STATE_WORKSPACE_MODE"))
@@ -141,7 +141,7 @@ class MainActivitySourceSmokeTest {
         assertFalse(source.contains("workspaceSwitch.setOnItemSelectedListener"))
         assertFalse(source.contains("private boolean updatingWorkspaceSelection"))
         val homeSession = read(
-            "src/main/java/com/dpis/module/home/presentation/HomeWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/home/ui/HomeWorkspaceSession.kt"
         )
         assertTrue(homeSession.contains("MainUiAction.workspaceModeChanged("))
         assertTrue(workspace.contains("applyWorkspaceMode(state.workspaceMode)"))
@@ -150,7 +150,7 @@ class MainActivitySourceSmokeTest {
         assertFalse(workspace.contains("setVisible(hostWiring.toolsWorkspaceContainer, toolsWorkspace)"))
         assertFalse(source.contains("setSearchFocusFabVisible("))
         val hostWiring = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt"
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt"
         )
         assertFalse(hostWiring.contains("attachLegacyViews("))
         assertFalse(source.contains("TemplateWorkspaceBinder"))
@@ -169,12 +169,12 @@ class MainActivitySourceSmokeTest {
     fun settingsPresentationUsesOneWorkspaceCapability() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val coordinator = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspacePresentationCoordinator.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspacePresentationCoordinator.kt"
         )
         val actions = read("src/main/java/com/dpis/module/settings/SettingsActions.kt")
 
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
         assertTrue(workspace.contains("override fun settings()"))
         assertFalse(source.contains("public SettingsUiState settingsState()"))
@@ -187,13 +187,13 @@ class MainActivitySourceSmokeTest {
     @Test
     fun appAndToolsWorkspacesOwnPresentationActionBlocks() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
-        val toolsWorkspace = read("src/main/java/com/dpis/module/tools/presentation/ToolsWorkspace.kt")
+        val toolsWorkspace = read("src/main/java/com/dpis/module/tools/ui/ToolsWorkspace.kt")
 
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
         val hostWiring = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt"
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt"
         )
         assertTrue(hostWiring.contains("var appListActions: AppListPresentation.Actions?"))
         assertTrue(hostWiring.contains("object : AppListPresentation.Actions"))
@@ -208,7 +208,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun restoreSnapshot_isNotBlockedBySavedStateBranch() {
         val source = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
 
         val restoreSnapshotLine = source.indexOf(
@@ -232,15 +232,15 @@ class MainActivitySourceSmokeTest {
     fun composeTemplateWorkspaceKeepsTargetSelectionFallbackOnly() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val hostWiring = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt"
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt"
         )
         assertFalse(hostWiring.contains("var landDetailPane: View?"))
-        val templateCoordinator = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+        val templateCoordinator = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
         val composeContent = read(
-            "src/main/java/com/dpis/module/templates/presentation/QuickTemplateTargetsContent.kt"
+            "src/main/java/com/dpis/module/templates/ui/QuickTemplateTargetsContent.kt"
         )
         assertFalse(source.contains("templateDetailContent"))
         assertFalse(source.contains("TemplateDetailPaneController"))
@@ -263,10 +263,10 @@ class MainActivitySourceSmokeTest {
     @Test
     fun appEditorRestoreIsScopedToAppWorkspace() {
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
 
         assertTrue(startup.contains("restoreAppEditorForCurrentWorkspace()"))
@@ -285,7 +285,7 @@ class MainActivitySourceSmokeTest {
     fun landscapeWorkspaceRailScrollsWhenNeeded() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val shell = read(
-            "src/main/java/com/dpis/module/ui/presentation/workspace/WorkspaceShell.kt"
+            "src/main/java/com/dpis/module/ui/workspace/WorkspaceShell.kt"
         )
 
         assertTrue(shell.contains("NAVIGATION_RAIL"))
@@ -301,19 +301,19 @@ class MainActivitySourceSmokeTest {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val draft = read("src/main/java/com/dpis/module/templates/TemplateEditorDraft.kt")
         val workspace = read(
-                "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspacePresentation.kt")
+                "src/main/java/com/dpis/module/templates/ui/TemplateWorkspacePresentation.kt")
         val coordinator = read(
-                "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+                "src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
 
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(startup.contains("val workspaceSessionState: TemplateWorkspaceActivitySession.State?"))
         assertTrue(startup.contains("workspaceSessionState = retained.workspaceSessionState"))
         assertTrue(coordinator.contains("routeState.globalPrefillDraft()"))
         assertTrue(coordinator.contains("routeState.quickTemplateDraft()"))
         val startupLaunch = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(startupLaunch.contains("ensureWorkspaceSession().restore(savedInstanceState)"))
         assertTrue(startupLaunch.contains("TemplateWorkspaceActivitySession("))
@@ -329,19 +329,19 @@ class MainActivitySourceSmokeTest {
     fun loadInstalledApps_publishesRowsBeforeIcons() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val coordinatorSource = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppCatalogCoordinator.kt"
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppCatalogCoordinator.kt"
         )
         val appSource = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppSource.kt"
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppSource.kt"
         )
-        val iconSource = read("src/main/java/com/dpis/module/applist/presentation/InstalledAppIcon.kt")
-        val workspaceSource = read("src/main/java/com/dpis/module/applist/presentation/AppListContent.kt")
+        val iconSource = read("src/main/java/com/dpis/module/applist/ui/InstalledAppIcon.kt")
+        val workspaceSource = read("src/main/java/com/dpis/module/applist/ui/AppListContent.kt")
 
         val runtimeLaunch = read(
-            "src/main/java/com/dpis/module/runtime/presentation/RuntimeLaunchSession.kt"
+            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
         val loadSession = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppsLoadSession.kt"
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppsLoadSession.kt"
         )
         assertTrue(
             loadSession.contains("catalogCoordinator.loadInstalledApps(")
@@ -368,7 +368,7 @@ class MainActivitySourceSmokeTest {
     fun appLoad_requestsXiaomiInstalledAppsPermissionBeforeQueryingPackages() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val loadSession = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppsLoadSession.kt"
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppsLoadSession.kt"
         )
 
         assertTrue(loadSession.contains("XIAOMI_GET_INSTALLED_APPS_PERMISSION"))
@@ -379,7 +379,7 @@ class MainActivitySourceSmokeTest {
         assertTrue(loadSession.contains("REQUEST_XIAOMI_GET_INSTALLED_APPS"))
         assertTrue(source.contains("onRequestPermissionsResult("))
         val startupPermissions = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(
             startupPermissions.contains(
@@ -421,10 +421,10 @@ class MainActivitySourceSmokeTest {
     fun savesAndRestoresPageScrollStatesForRotation() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val compose = read(
-                "src/main/java/com/dpis/module/applist/presentation/AppListContent.kt")
+                "src/main/java/com/dpis/module/applist/ui/AppListContent.kt")
 
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(startup.contains("scrollStateStore.snapshot()"))
         assertTrue(startup.contains("scrollStateStore.restore("))
@@ -438,7 +438,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun appWorkspaceSupportsTabClicksAndHorizontalPageSwipes() {
         val compose = read(
-                "src/main/java/com/dpis/module/applist/presentation/AppListContent.kt")
+                "src/main/java/com/dpis/module/applist/ui/AppListContent.kt")
 
         assertTrue(compose.contains("rememberPagerState("))
         assertTrue(compose.contains("HorizontalPager("))
@@ -452,7 +452,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun installedAppCatalogCannotRequestPermissionBeforeOnboardingOrAppWorkspace() {
         val source = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppsLoadSession.kt",
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppsLoadSession.kt",
         )
 
         assertTrue(source.contains("if (!canLoadInstalledApps())"))
@@ -465,10 +465,10 @@ class MainActivitySourceSmokeTest {
     fun runtimeReloadAdviceUsesComposeModalAndLocalizedNotice() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val launch = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         val runtimeLayout = read(
-            "src/main/java/com/dpis/module/tools/presentation/LocalToolDialogs.kt"
+            "src/main/java/com/dpis/module/tools/ui/LocalToolDialogs.kt"
         )
         val strings = read("src/main/res/values/strings.xml")
         val zhStrings = read("src/main/res/values-zh-rCN/strings.xml")
@@ -511,7 +511,7 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun startupDefersAppListPermissionUntilAppWorkspaceEntryAndOnboardingCompletion() {
-        val startup = read("src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt")
+        val startup = read("src/main/java/com/dpis/module/ui/MainStartupSession.kt")
         val launch = startup.substringAfter("fun launch(savedInstanceState: Bundle?)")
             .substringBefore("fun consumeSkipNextImmediateServiceReload")
         val dispatch = startup.substringAfter("fun dispatch(action: MainUiAction?)")
@@ -528,7 +528,7 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun startupDialogsKeepOnboardingBeforeReloadAdviceAndPendingUpdates() {
-        val startup = read("src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt")
+        val startup = read("src/main/java/com/dpis/module/ui/MainStartupSession.kt")
         val dialogs = startup.substringAfter("fun continueStartupDialogs()")
             .substringBefore("fun requireUiState()")
 
@@ -564,9 +564,9 @@ class MainActivitySourceSmokeTest {
         assertTrue(styles.contains("name=\"Theme.Dpis\""))
         assertTrue(styles.contains("name=\"Theme.Dpis.QuickConfig\""))
         assertTrue(styles.contains("name=\"Theme.Dpis.Ingest\""))
-        val resultSheet = read("src/main/java/com/dpis/module/diagnostics/presentation/ResultSheet.kt")
+        val resultSheet = read("src/main/java/com/dpis/module/diagnostics/ui/ResultSheet.kt")
         val fontDebug = read(
-            "src/main/java/com/dpis/module/diagnostics/presentation/FontDebugComposeSheet.kt"
+            "src/main/java/com/dpis/module/diagnostics/ui/FontDebugComposeSheet.kt"
         )
         assertTrue(resultSheet.contains("ModalSheet(onDismissRequest = dismiss)"))
         assertTrue(fontDebug.contains("ModalSheet(onDismissRequest = dismiss)"))
@@ -578,13 +578,13 @@ class MainActivitySourceSmokeTest {
     fun homeStatusCardRetainsManualUpdateCheckEntry() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val homeSession = read(
-            "src/main/java/com/dpis/module/home/presentation/HomeWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/home/ui/HomeWorkspaceSession.kt"
         )
         val homeState = read(
             "src/main/java/com/dpis/module/home/HomeWorkspaceState.kt"
         )
         val compose = read(
-            "src/main/java/com/dpis/module/home/presentation/HomeWorkspaceContent.kt"
+            "src/main/java/com/dpis/module/home/ui/HomeWorkspaceContent.kt"
         )
 
         assertTrue(homeSession.contains("checkForUpdatesNow()"))
@@ -600,10 +600,10 @@ class MainActivitySourceSmokeTest {
     @Test
     fun composeEditorUsesScrollableSheetContent() {
         val overlay = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorOverlay.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorOverlay.kt",
         )
         val content = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorContent.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorContent.kt",
         )
 
         assertTrue(overlay.contains("fun AppConfigEditorOverlay("))
@@ -613,7 +613,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun pageRefresh_forcesInstalledAppCatalogReload() {
         val source = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
 
         val refreshStart = source.indexOf(
@@ -636,11 +636,11 @@ class MainActivitySourceSmokeTest {
             "src/main/java/com/dpis/module/ui/MainViewModel.kt"
         )
         val loadSession = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppsLoadSession.kt"
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppsLoadSession.kt"
         )
         assertTrue(loadSession.contains("attachPackageCatalogMonitor()"))
         assertTrue(
-            read("src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt")
+            read("src/main/java/com/dpis/module/ui/MainStartupSession.kt")
                 .contains("installedAppsLoadSession.attachPackageCatalogMonitor()"),
         )
         assertTrue(
@@ -653,7 +653,7 @@ class MainActivitySourceSmokeTest {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
 
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(startup.contains("var skipNextImmediateServiceReload = false"))
         assertTrue(
@@ -673,13 +673,13 @@ class MainActivitySourceSmokeTest {
     fun composeEditorOwnsAppConfigOpenAndSave() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val hostWiring = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt",
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt",
         )
         val gateway = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt",
         )
         val overlay = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorOverlay.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorOverlay.kt",
         )
 
         assertTrue(hostWiring.contains("composeAppEditorController?.open(item)"))
@@ -701,12 +701,12 @@ class MainActivitySourceSmokeTest {
         assertFalse(source.contains("LandAppDetailSession("))
         assertFalse(source.contains("EditorDraftSession("))
         val runtimeLaunchSession = read(
-            "src/main/java/com/dpis/module/runtime/presentation/RuntimeLaunchSession.kt"
+            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
         assertTrue(runtimeLaunchSession.contains("fun setDpisEnabled(packageName: String?, enabled: Boolean): Boolean"))
         assertTrue(runtimeLaunchSession.contains("if (!DpisApplication.isXposedConfigReady())"))
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(startup.contains("val editingDraft = draft ?: viewModel?.editingDraft"))
         assertFalse(source.contains("private void bindDialogValidation("))
@@ -717,7 +717,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun showEditDialog_doesNotRefreshListRowsBeforeOpeningDetail() {
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt",
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt",
         )
         val methodStart = workspace.indexOf(
             "fun restoreAppEditorForCurrentWorkspace()"
@@ -733,7 +733,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun landscapeStatusLayout_usesFlatDetailPane() {
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
         assertTrue(workspace.contains("ComposeView(activity)"))
         assertFalse(workspace.contains("applyLandscapeDetailVisibility("))
@@ -742,10 +742,10 @@ class MainActivitySourceSmokeTest {
     @Test
     fun composeEditorOwnsLandscapeAndPortraitAppConfig() {
         val overlay = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorOverlay.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorOverlay.kt",
         )
         val content = read(
-            "src/main/java/com/dpis/module/applist/presentation/AppListContent.kt",
+            "src/main/java/com/dpis/module/applist/ui/AppListContent.kt",
         )
         assertTrue(overlay.contains("fun AppConfigEditorOverlay("))
         assertTrue(content.contains("editorState"))
@@ -755,7 +755,7 @@ class MainActivitySourceSmokeTest {
     fun appConfigAndProcessActions_delegateToDedicatedHandlers() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val runtimeLaunch = read(
-            "src/main/java/com/dpis/module/runtime/presentation/RuntimeLaunchSession.kt"
+            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
         assertTrue(source.contains("RuntimeLaunchSession("))
         assertTrue(source.contains("requestAppsLoad = { startupSession.requestAppsLoad() }"))
@@ -797,11 +797,11 @@ class MainActivitySourceSmokeTest {
     fun installedCatalog_defersIconsUntilRowsAreVisible() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val coordinatorSource = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppCatalogCoordinator.kt"
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppCatalogCoordinator.kt"
         )
 
         val loadSession = read(
-            "src/main/java/com/dpis/module/applist/presentation/InstalledAppsLoadSession.kt"
+            "src/main/java/com/dpis/module/applist/ui/InstalledAppsLoadSession.kt"
         )
         assertTrue(loadSession.contains("loadInstalledApps(forceInstalledAppCatalogReload)"))
         assertTrue(loadSession.contains("dispatchInstalledAppsLoadSnapshot(requestId, snapshot)"))
@@ -822,11 +822,11 @@ class MainActivitySourceSmokeTest {
         )
         assertTrue(source.contains("this@MainActivity.showToast(messageResId, *formatArgs)"))
         val gateway = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt",
+            "src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt",
         )
         assertTrue(gateway.contains("activity.systemScopeCoordinator.toggleScope("))
         val startup = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt"
+            "src/main/java/com/dpis/module/ui/MainStartupSession.kt"
         )
         assertTrue(
             startup.contains(
@@ -888,11 +888,11 @@ class MainActivitySourceSmokeTest {
     fun appConfigHostWiresFontHookDomainEditor() {
         val source = read("src/main/java/com/dpis/module/MainActivity.kt")
         val host = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt"
+            "src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt"
         )
 
         val templateHost = read(
-            "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceActivityHost.kt"
+            "src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceActivityHost.kt"
         )
         assertFalse(templateHost.contains("activity.dialogHost"))
         assertTrue(host.contains("fun hookChainText("))
@@ -907,7 +907,7 @@ class MainActivitySourceSmokeTest {
             saveSource.contains("FontRuntimePropertySyncer.publishTargetAsync(")
         )
         val runtimeLaunch = read(
-            "src/main/java/com/dpis/module/runtime/presentation/RuntimeLaunchSession.kt"
+            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
         assertTrue(runtimeLaunch.contains("scheduleRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTarget(packageName, store)"))
@@ -922,9 +922,9 @@ class MainActivitySourceSmokeTest {
     @Test
     fun fontHookDomainEditorUsesDraftStateOnly() {
         val source = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt"
+            "src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt"
         )
-        val hookPage = read("src/main/java/com/dpis/module/fonts/presentation/HookChainEditorPage.kt")
+        val hookPage = read("src/main/java/com/dpis/module/fonts/ui/HookChainEditorPage.kt")
         val methodStart = source.indexOf("private fun resolveFontHookDomainsForDraft(")
         val method = source.substring(methodStart)
 
@@ -941,7 +941,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun fontHookDomainButtonTextUsesMutablePreviewStateFlag() {
         val source = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt"
+            "src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt"
         )
         val methodStart = source.indexOf(
             "override fun hookChainText("
@@ -962,19 +962,19 @@ class MainActivitySourceSmokeTest {
     fun composeTemplateEditorBridgesSelectionDraftAndCloseLifecycle() {
         val activity = read("src/main/java/com/dpis/module/MainActivity.kt")
         val coordinator = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspacePresentationCoordinator.kt")
+            "src/main/java/com/dpis/module/ui/MainWorkspacePresentationCoordinator.kt")
         val workspace = read(
-            "src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceContent.kt")
+            "src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceContent.kt")
         val editorSurface = read(
-            "src/main/java/com/dpis/module/templates/presentation/TemplateEditorContent.kt")
+            "src/main/java/com/dpis/module/templates/ui/TemplateEditorContent.kt")
         val editorSheet = read(
-            "src/main/java/com/dpis/module/ui/presentation/editor/EditorBottomSheet.kt")
-        val shellHost = read("src/main/java/com/dpis/module/ui/presentation/MainComposeShellHost.kt")
+            "src/main/java/com/dpis/module/ui/editor/EditorBottomSheet.kt")
+        val shellHost = read("src/main/java/com/dpis/module/ui/MainComposeShellHost.kt")
 
         val templateSource = read("src/main/java/com/dpis/module/templates/TemplateWorkspacePresentationSource.kt")
-        val templateCoordinator = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt")
+        val templateCoordinator = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt")
         val workspaceSession = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
         assertTrue(workspaceSession.contains("override fun templateWorkspace()"))
         assertFalse(activity.contains("onComposeTemplateEditorOpened"))
@@ -1006,7 +1006,7 @@ class MainActivitySourceSmokeTest {
         assertFalse(editorSurface.contains("onSheetHidden"))
         assertFalse(editorSurface.contains("AppConfigEditorOverlay("))
         val editorHost = read(
-            "src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorOverlay.kt")
+            "src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorOverlay.kt")
         assertTrue(editorHost.contains("EditorSheetScaffoldFrame("))
         val workspaceCloseStart = workspace.indexOf("fun closeEditor()")
         val workspaceCloseEnd = workspace.indexOf("fun saveEditor()", workspaceCloseStart)
@@ -1019,7 +1019,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun composeTemplateRestorePublishesDetailWithoutLegacyEditorFallback() {
         val workspace = read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt"
         )
         val methodStart = workspace.indexOf(
             "fun restoreWorkspaceEditorForCurrentConfiguration()"
@@ -1056,7 +1056,7 @@ class MainActivitySourceSmokeTest {
     @Test
     fun hyperOsRestartPreparesNativeProxyBeforeProcessAction() {
         val source = read(
-            "src/main/java/com/dpis/module/runtime/presentation/RuntimeLaunchSession.kt"
+            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
         val policy = read(
             "src/main/java/com/dpis/module/hyperos/HyperOsNativeProxyApplyPolicy.kt",

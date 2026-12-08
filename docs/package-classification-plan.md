@@ -1,9 +1,29 @@
 # Package Classification Plan
 
-This note records a low-risk plan for classifying the flat
-`com.dpis.module` package. It is a maintenance guide and migration ledger. Do
-not treat candidate groups as migrated unless they are listed in
-"Migrated Packages".
+This note preserves the incremental migration ledger. The current owner map
+below is the architecture authority; older candidate and deferred tables are
+historical and do not override it.
+Use `CONTEXT.md` and the active route documents for behavior semantics.
+
+## Current Owner Map
+
+- `appconfig/ui` owns the package-config editor surface; `config` owns the
+  aggregate `DpisConfigStore` and package snapshot. `viewport` owns target and
+  route policy; `fonts` owns font modes, domains, and the local font library.
+- `hooks` owns shared install eligibility and execution plans;
+  `runtime/installation` executes them. The existing `runtime-install-policy`
+  project remains; this rewrite adds no Gradle module.
+- Modern runtime coordination and its hook backend live under the Modern flavor's
+  `runtime/modern`; Legacy Xposed82 coordination and native registration live
+  under Legacy's `runtime/legacy`. The framework `ModernHookEntry` and
+  `LegacyHookEntry` FQCNs remain stable.
+- `runtime/resources` owns Resources hook adapters and viewport projection
+  effects. `runtime/font` owns font-specific runtime routes. `diagnostics` owns
+  support capture/analysis and viewport/resource evidence; font-debug stats
+- Root `ui` owns the app shell and main workspace state. Shared chrome lives under
+  `ui/{design,dialogs,editor,interop,wear,workspace}`; feature Compose code lives
+  under `<feature>/ui`. No generic `presentation` package exists.
+
 
 ## Goal
 
@@ -16,13 +36,9 @@ directory. That makes code search and ownership harder, but moving everything at
 once would be risky because most top-level classes are package-private and rely
 on the shared `com.dpis.module` package.
 
-## Current Decision
-
-Do not perform a broad package migration as a standalone cleanup.
-
-Instead, classify code incrementally when a feature area is already being
-changed. Each migration should be small enough that reviewers can tell whether
-the diff is mostly package movement or behavior change.
+The clean-room root rewrite was explicitly authorized as a coordinated migration.
+Future package work should return to focused owner-by-owner changes; keep the
+current owner map above as the source of truth for this branch.
 
 ## Migration Rules
 
@@ -40,10 +56,10 @@ the diff is mostly package movement or behavior change.
   feedback diagnostics, follow `CONTEXT.md` and the relevant living route
   documents before moving route-owned classes.
 
-## Candidate Packages
+## Historical Candidate Packages
 
-These are starting points for future migration. They may need adjustment when
-the real dependency graph is inspected.
+These candidates describe the earlier incremental plan and are not current
+ownership guidance; use the map above.
 
 | Candidate package      | Likely contents                                                                                                                    | Notes                                                                                                                                                                                                                                                                 |
 |------------------------|------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -69,7 +85,7 @@ the real dependency graph is inspected.
 | `quirks`               | app-specific special tuning such as `WechatDpi*`                                                                                   | Keep app-specific route evidence visible in diagnostics; package by "special tuning" rather than by one app name.                                                                                                                                                     |
 | `backup`               | `ConfigBackupCodec`, snapshot load/refresh helpers if they remain backup-specific                                                  | Do not mix backup serialization with package-state ownership unless the model is being redesigned.                                                                                                                                                                    |
 
-## Migrated Packages
+## Historical Migration Ledger
 
 | Package                                                                                                     | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 |-------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -154,41 +170,20 @@ the real dependency graph is inspected.
 | `runtime.font`                                                                                              | `HyperOsFlutterFontBridge`                                                                                                                                                                                                                                                                                                                                                                                                                                                         | HyperOS font runtime property-name/read/publish bridge moved with runtime font delivery. Callers use the same public property protocol; `DpisLog` remains the root logging facade.                                                                                                                                                                                                                                                                                                                                            |
 | `hyperos`                                                                                                   | `HyperOsNativeProxyApplyPolicy`, `HyperOsRustProcessArgPolicy`, `HyperOsNativeRoutePolicy`                                                                                                                                                                                                                                                                                                                                                                                         | JVM-testable HyperOS native-proxy apply/rollback/restart policy, `startRustProcess` argument-slot / environment rewrite policy, and named native-route selection (`PARAGRAPH_BUILDER` / `CONFIGURATION_GOT`). Kept outside `runtime/` so coverage follows the directory contract.                                                                                                                                                                                                                                             |
 | `runtime.hyperos`                                                                                           | `HyperOsNativeAppDetector`, `HyperOsNativeProxyFacade`, `HyperOsNativeProxyBindMounter`, `HyperOsNativeProxyAssetExporter`, `HyperOsNativeProxyStatus`, `HyperOsNativeProxyRefreshCoordinator`                                                                                                                                                                                                                                                                                     | HyperOS native-proxy device glue: candidate detection, save/restart facade, bind-mount, bundled so export, status inspect, and the dormant refresh helper. Do not wire automatic refresh into startup or package replacement without revisiting native file side effects.                                                                                                                                                                                                                                                     |
-| `runtime.presentation`                                                                                      | `ModuleRuntimeReloadNoticeCoordinator`                                                                                                                                                                                                                                                                                                                                                                                                                                             | Activity-bound one-time reload notice. Advisor/state live in `runtime.lifecycle`; the coordinator only owns the host lifecycle.                                                                                                                                                                                                                                                                                                                                                                                               |
+| `runtime.ui`                                                                                      | `ModuleRuntimeReloadNoticeCoordinator`                                                                                                                                                                                                                                                                                                                                                                                                                                             | Activity-bound one-time reload notice. Advisor/state live in `runtime.lifecycle`; the coordinator only owns the host lifecycle.                                                                                                                                                                                                                                                                                                                                                                                               |
 | `runtime.transport`                                                                                         | `RootCommandRunner`, `SecureProcessLauncher`                                                                                                                                                                                                                                                                                                                                                                                                                                       | Shared root-command and PATH-pinned process launch used by property syncers, diagnostics, fonts, HyperOS bind-mount, and root probes.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `runtime.probe`                                                                                             | `CallerTrace`, `DebugPackageOverride`, `RuntimeClock`, `RuntimeHotPathEvidenceSampler`, `RuntimeDiagnosticLogFingerprint`                                                                                                                                                                                                                                                                                                                                                          | Runtime probe helpers: caller formatting, debug package matching, clocks, hot-path sampling, and diagnostic log fingerprint.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `runtime.lifecycle`                                                                                         | `ModuleRuntimeReloadAdvisor`, `ModuleRuntimeStateReporter`, `XposedSelfActivation`, `DpisPackageLifecycleReceiver`                                                                                                                                                                                                                                                                                                                                                                 | Module reload advice, system-server load markers, self-package activation, and the package-lifecycle receiver. Manifest ownership now points at `.runtime.lifecycle.DpisPackageLifecycleReceiver`. `ConfigStoreFactory` and `ProcessScopedInstallGate` stay at the `runtime` root: store construction is shared with UI, and the install gate is shared by app-process, font, and system-server installers.                                                                                                                   |
 | `settings`                                                                                                  | `SystemScopeCoordinator`, `SystemHooksToggleController`                                                                                                                                                                                                                                                                                                                                                                                                                            | System-scope request coordination and system-hook toggle state moved with settings ownership. Public seams are the host/view/gateway protocols used by root UI assembly; service lookup remains behind `DpisApplication`.                                                                                                                                                                                                                                                                                                     |
 | `appconfig`                                                                                                 | `LandAppDetailPaneBinder`                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Landscape app-detail editor moved with app-config ownership. MainActivity uses the public binder/actions/state helpers as its app-config panel contract.                                                                                                                                                                                                                                                                                                                                                                      |
 
-## Deferred Candidates
+## Remaining Android Boundaries
 
-These classes looked low-risk by reference count, but should stay in
-`com.dpis.module` until their adjacent collaborators move together.
+All feature and runtime candidates recorded in the earlier ledger now live under
+the owner packages above. Android components retain their manifest-visible
+FQCNs; relocating one needs a separate manifest and external-component contract
+migration.
 
-### Quick/Template Closure Decision
-
-The quick-template and global-prefill cluster is now closed under
-`com.dpis.module.templates`. The move was broader than the original
-seam-first preference because the cleanup goal changed to one-round closure for
-the remaining files. Reviewers should treat newly public root collaborators as
-existing cross-package protocols used by the migrated template workflows.
-
-The same caution still applies to other large clusters: `applist`, `appconfig`, main UI
-state, font hook-domain, diagnostics, and config snapshot helpers are real
-future packages, but each needs a narrow public contract before a broad move.
-Treat a direct move that forces root models public as a failed migration shape,
-not as progress toward package cleanup.
-
-| Class | Reason |
-| --- | --- |
-| `PackageFontHookDomainDefaults` | Still root-owned because it bridges package-name defaults with font-domain registry semantics. It is public only as a helper consumed by the migrated hook planner. |
-| `HyperOsNativeFontPropertySyncer` | Tied to HyperOS font bridges, root command publishing, config store semantics, and tests; move with the related font property bridge cluster. |
-| `MainUiAction`, `MainUiState`, `MainViewModel` | This is a coherent main UI state machine and should not be moved piecemeal. The former single-case effect file was merged into `MainViewModel.AppsLoadRequest`, and the former workspace-mode enum file was merged into `MainUiState.WorkspaceMode`. |
-| `CompatFontPropertySyncer` | Looks unused by production callers, but its command builder depends on package-private `DpisConfigStore`, `FontApplyMode`, and HyperOS font bridge helpers. Move with the font property bridge/config boundary, not as a standalone test helper. |
-| `SystemServerSettingsPageController` | Settings page assembly still owns service listener wiring, backup/import/export, cache cleanup, language, font debug, and multiple row groups. Keep it root-owned until split into smaller settings section controllers. |
-| `FontMode`, `PlanReason` | Hook-planner support values now live with `HookExecutionPlan` and `HookExecutionPlanner` under `hooks`. |
-| Public Android components such as `MainActivity`, `QuickConfigActivity`, activities, services, providers, and receivers | Package moves would change manifest component class names and may affect shortcuts, QS tiles, or external component references. Handle in a component-routing migration, not this package cleanup. |
 
 ## Naming Cleanup
 
@@ -204,18 +199,10 @@ When a name looks wrong:
 This keeps package movement separate from concept correction and makes
 regressions easier to isolate.
 
-## Suggested First Moves
+## Historical Suggested First Moves
 
-Start with packages that have clearer feature ownership and lower runtime risk:
-
-1. `updates`
-2. `templates`
-3. `diagnostics`, only if the change is already touching diagnostic packaging
-4. `appconfig` or `applist`, only when updating the related UI/test smoke checks
-
-Delay broad runtime and font package moves until the relevant route or font
-work is already in progress. Those areas carry product semantics beyond file
-organization.
+This order belongs to the earlier incremental migration plan. It is superseded
+for the clean-room rewrite; use the current owner map and task scope.
 
 ## Done Criteria For Each Migration
 

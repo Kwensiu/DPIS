@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.FakePrefs
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.FontApplyMode
@@ -8,8 +10,8 @@ import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.runtime.font.DebugFontOverride
-import com.dpis.module.runtime.planning.HookPlanRunner
+import com.dpis.module.hooks.DebugFontOverride
+import com.dpis.module.runtime.installation.HookPlanRunner
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 import org.junit.Assert.assertEquals

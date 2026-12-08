@@ -26,7 +26,7 @@ class QuickConfigSourceSmokeTest {
     fun quickConfigOpensEditorForResolvedForegroundPackage() {
         val activity: String = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
         val editor: String =
-            read("src/main/java/com/dpis/module/quickconfig/presentation/QuickConfigComposeEditor.kt")
+            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigComposeEditor.kt")
 
         // Activity wiring requires an Android runtime; target selection is covered by QuickConfigTargetDecisionTest.
         Assert.assertTrue(activity.contains("EXTRA_PACKAGE_NAME"))
@@ -51,7 +51,7 @@ class QuickConfigSourceSmokeTest {
     @Throws(IOException::class)
     fun quickConfigUsesSheetChromeForEditorContent() {
         val content: String =
-            read("src/main/java/com/dpis/module/quickconfig/presentation/QuickConfigContent.kt")
+            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigContent.kt")
         val styles: String = read("src/main/res/values/styles.xml")
 
         Assert.assertTrue(content.contains("SheetVisualChrome()"))
@@ -81,7 +81,7 @@ class QuickConfigSourceSmokeTest {
     fun quickConfigRoutesSheetActionsToExistingRuntimeSemantics() {
         val activity: String = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
         val editor: String =
-            read("src/main/java/com/dpis/module/quickconfig/presentation/QuickConfigComposeEditor.kt")
+            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigComposeEditor.kt")
 
         Assert.assertTrue(editor.contains("ComposeAppEditorSaveWorkflow("))
         Assert.assertTrue(editor.contains("AppConfigEditorPersister("))
@@ -121,9 +121,9 @@ class QuickConfigSourceSmokeTest {
     fun quickConfigKeepsFeedbackDiagnosticSemanticsAvailable() {
         val activity: String = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
         val editor: String =
-            read("src/main/java/com/dpis/module/quickconfig/presentation/QuickConfigComposeEditor.kt")
+            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigComposeEditor.kt")
         val diagnostics: String =
-            read("src/main/java/com/dpis/module/quickconfig/presentation/QuickConfigDiagnosticSession.kt")
+            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigDiagnosticSession.kt")
 
         Assert.assertTrue(diagnostics.contains("Coordinator(createHost())"))
         Assert.assertTrue(editor.contains("onStartDiagnostic(currentItem, draft)"))
@@ -151,8 +151,8 @@ class QuickConfigSourceSmokeTest {
     @Throws(IOException::class)
     fun quickConfigKeepsItsTranslucentActivityBackdropTransparent() {
         val content: String =
-            read("src/main/java/com/dpis/module/quickconfig/presentation/QuickConfigContent.kt")
-        val theme: String = read("src/main/java/com/dpis/module/ui/presentation/design/ComposeDesignSystem.kt")
+            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigContent.kt")
+        val theme: String = read("src/main/java/com/dpis/module/ui/design/ComposeDesignSystem.kt")
 
         Assert.assertTrue(content.contains("transparentWindowBackground = true"))
         Assert.assertTrue(theme.contains("transparentWindowBackground: Boolean = false"))

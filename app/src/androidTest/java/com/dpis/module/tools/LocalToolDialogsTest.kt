@@ -5,11 +5,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.dpis.module.R
-import com.dpis.module.tools.presentation.RuntimeReloadNoticeContent
+import com.dpis.module.tools.ui.RuntimeReloadNoticeContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import com.dpis.module.ui.presentation.design.ComposeDesignSystem
+import com.dpis.module.ui.design.ComposeDesignSystem
 
 class LocalToolDialogsTest {
     @get:Rule

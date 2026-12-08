@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.fonts
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,8 +12,8 @@ class FontDebugStatsProviderSourceSmokeTest {
     @Throws(IOException::class)
     fun crossProcessStatsUseOneExportedProviderAndValidateTheCaller() {
         val manifest = read("src/main/AndroidManifest.xml")
-        val provider = read("src/main/java/com/dpis/module/fonts/diagnostics/FontDebugStatsProvider.kt")
-        val transport = read("src/main/java/com/dpis/module/fonts/diagnostics/FontDebugStatsTransport.kt")
+        val provider = read("src/main/java/com/dpis/module/fonts/FontDebugStatsProvider.kt")
+        val transport = read("src/main/java/com/dpis/module/fonts/FontDebugStatsTransport.kt")
 
         assertTrue(manifest.contains("android:name=\".fonts.FontDebugStatsProvider\""))
         assertComponentExportedTrue(manifest, ".fonts.FontDebugStatsProvider")
@@ -29,8 +31,8 @@ class FontDebugStatsProviderSourceSmokeTest {
     @Throws(IOException::class)
     fun fontAndViewportReportersShareTheStatsTransport() {
         val fontReporter =
-            read("src/main/java/com/dpis/module/fonts/diagnostics/FontDebugStatsReporter.kt")
-        val viewportReporter = read("src/main/java/com/dpis/module/viewport/runtime/ViewportDebugReporter.kt")
+            read("src/main/java/com/dpis/module/fonts/FontDebugStatsReporter.kt")
+        val viewportReporter = read("src/main/java/com/dpis/module/diagnostics/viewport/ViewportDebugReporter.kt")
 
         assertTrue(fontReporter.contains("FontDebugStatsTransport.sendUpdate"))
         assertTrue(viewportReporter.contains("FontDebugStatsTransport.sendUpdate"))
@@ -39,7 +41,7 @@ class FontDebugStatsProviderSourceSmokeTest {
     @Test
     @Throws(IOException::class)
     fun overlayCanStillImportOlderDiagnosticFiles() {
-        val overlay = read("src/main/java/com/dpis/module/fonts/diagnostics/FontDebugOverlayService.kt")
+        val overlay = read("src/main/java/com/dpis/module/fonts/FontDebugOverlayService.kt")
 
         assertTrue(overlay.contains("FontDebugStatsFileBridge.importIfNewer(this)"))
         assertTrue(overlay.contains("FontDebugLogcatBridge.importRecent(this)"))

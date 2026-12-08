@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.updates
 
 import android.text.Spanned
 import com.dpis.module.updates.ReleaseNotesListMarker

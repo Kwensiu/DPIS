@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.hooks
 
 import com.dpis.module.runtime.window.ViewRootProbeHookInstaller
 import org.junit.Assert.assertEquals

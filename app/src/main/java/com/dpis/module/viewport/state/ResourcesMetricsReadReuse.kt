@@ -3,7 +3,7 @@ package com.dpis.module.viewport.state
 import android.content.res.Resources
 import android.util.DisplayMetrics
 import com.dpis.module.diagnostics.DensityWriteTrace
-import com.dpis.module.viewport.ResourcesConfigurationReadReuse
+import com.dpis.module.runtime.resources.ResourcesConfigurationReadReuse
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import java.lang.ref.WeakReference
 import java.util.Collections

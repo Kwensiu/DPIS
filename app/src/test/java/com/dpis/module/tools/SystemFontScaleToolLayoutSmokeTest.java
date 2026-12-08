@@ -11,7 +11,7 @@ public class SystemFontScaleToolLayoutSmokeTest {
     @Test
     public void composeToolsWorkspaceOwnsSystemFontScaleToolSurface() throws IOException {
         String content = read(
-                "src/main/java/com/dpis/module/tools/presentation/ToolsWorkspaceContent.kt");
+                "src/main/java/com/dpis/module/tools/ui/ToolsWorkspaceContent.kt");
 
         assertTrue(content.contains("R.string.workspace_tools"));
         assertTrue(content.contains("R.string.system_font_scale_title"));
@@ -24,7 +24,7 @@ public class SystemFontScaleToolLayoutSmokeTest {
 
     @Test
     public void toolsWorkspaceRefreshIsOwnedByPresenter() throws IOException {
-        String source = read("src/main/java/com/dpis/module/tools/presentation/ToolsWorkspace.kt");
+        String source = read("src/main/java/com/dpis/module/tools/ui/ToolsWorkspace.kt");
 
         assertTrue(source.contains("SystemFontScaleToolPresenter("));
         assertTrue(source.contains("fun onStart()"));

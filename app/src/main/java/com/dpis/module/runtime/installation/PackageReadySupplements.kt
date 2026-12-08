@@ -1,0 +1,221 @@
+package com.dpis.module.runtime.installation
+
+import com.dpis.module.config.ConfigSnapshot
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.config.ModulePackagePlan
+import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
+import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.PublishedFontFileResolver
+import com.dpis.module.hooks.HookExecutionPlanner
+import com.dpis.module.hooks.HookRuntimePolicy
+import com.dpis.module.runtime.RuntimeCoordinator
+import com.dpis.module.runtime.application.AppProcessHookInstaller
+import com.dpis.module.runtime.chromium.ChromiumViewportProbeHookInstaller
+import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller
+import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
+import com.dpis.module.runtime.hooks.HookBackend
+import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
+import com.dpis.module.runtime.probe.DebugPackageOverride
+import com.dpis.module.runtime.systemserver.HostProcess
+import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
+import com.dpis.module.runtime.resources.QqMetricsOwner
+
+enum class FlutterRetryLifecycleSource(val sourceTag: String) {
+    PACKAGE_READY("package-ready"),
+    HOT_RELOAD_REPLAY("hot-reload-replay"),
+}
+
+enum class TypefaceRetryLifecycleSource(val sourceTag: String) {
+    PACKAGE_READY("package-ready"),
+    HOT_RELOAD_REPLAY("hot-reload-replay"),
+}
+enum class QqManagerMetricsRetryLifecycleSource(val sourceTag: String) {
+    PACKAGE_READY("package-ready"),
+    HOT_RELOAD_REPLAY("hot-reload-replay"),
+}
+
+
+class PackageReadySupplements(
+    private val backend: HookBackend,
+    private val coordinator: RuntimeCoordinator,
+    private val diagnostics: RuntimeInstallLog,
+    private val openFontLibrary: () -> FontLibraryStore,
+) {
+    private val currentProcessName: String
+        get() = coordinator.snapshot().processName ?: "unknown"
+
+    fun bindQqManagerMetricsOwner(
+        store: DpisConfigStore,
+        processName: String,
+        packageName: String?,
+        classLoader: ClassLoader?,
+        lifecycleSource: QqManagerMetricsRetryLifecycleSource,
+    ) {
+        QqMetricsOwner.bindOwner(
+            backend,
+            packageName,
+            classLoader,
+            store.packageConfigOwnerUserId(),
+            processName,
+            lifecycleSource.sourceTag,
+        )
+    }
+
+    fun installChromiumViewportProbe(packageName: String?, classLoader: ClassLoader?) {
+        if (WebApkRuntimeOwnerBridge.CHROME_PACKAGE != packageName ||
+            classLoader == null ||
+            !DebugPackageOverride.matches("debug.dpis.webapk.chromium_probe_package", packageName)
+        ) {
+            return
+        }
+        try {
+            ChromiumViewportProbeHookInstaller.install(backend, classLoader)
+        } catch (throwable: Throwable) {
+            DpisLog.e("DPIS_WEBAPK Chromium viewport probe failed", throwable)
+        }
+    }
+
+    fun retryFlutterHooksWithAppClassLoader(
+        store: DpisConfigStore,
+        snapshot: ConfigSnapshot,
+        classLoader: ClassLoader?,
+        packageName: String?,
+        lifecycleSource: FlutterRetryLifecycleSource,
+    ) {
+        if (classLoader == null || packageName == null || HostProcess.isSystemServer(
+                currentProcessName,
+                packageName
+            )
+        ) {
+            return
+        }
+        QqMetricsOwner.updateClassLoader(packageName, classLoader)
+        val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
+        if (!packagePlan.targetDpisEnabled || !packagePlan.fontScaleActive) {
+            return
+        }
+        val policy = HookRuntimePolicy.fromSnapshot(snapshot)
+        val debugOverride = AppProcessHookInstaller.resolveDebugFontOverrideForPackage(packageName)
+        val executionPlan = HookExecutionPlanner.buildPlan(
+            HookExecutionPlanner.BuildRequest(
+                policy = policy,
+                packageName = packageName,
+                viewportConfigured = packagePlan.viewportConfigured,
+                viewportMode = packagePlan.targetViewportMode,
+                fontScaleActive = packagePlan.fontScaleActive,
+                fontMode = packagePlan.targetFontMode,
+                flutterSettingsFontEnabled = packagePlan.flutterSettingsFontEnabled,
+                hyperOsNativeFlutterEnabled = packagePlan.hyperOsNativeFlutterFontEnabled,
+                hookDomainOverride = packagePlan.hookDomainOverride,
+                debugOverride = debugOverride,
+            ),
+        )
+        if (!executionPlan.flutterSettingsEnabled) {
+            return
+        }
+        diagnostics.log(
+            android.util.Log.INFO,
+            "DPIS flutter-retry proceeding: package=$packageName, " +
+                    "classLoader=${classLoader.javaClass.name}, fontPercent=${packagePlan.targetFontScalePercent}, " +
+                    "fontMode=${packagePlan.targetFontMode}",
+        )
+        val attempt = RuntimeBridgeEvents.emitFlutterSupplementAttempt(
+            packageName,
+            store.packageConfigOwnerUserId(),
+            currentProcessName,
+            lifecycleSource.sourceTag,
+        )
+        val attemptBackend = attempt?.let { identity ->
+            (backend as? InstallAttemptAwareHookBackend)?.forInstallAttempt(identity)
+        } ?: backend
+        val retry = {
+            FlutterSettingsFontHookInstaller.retryWithAppClassLoader(
+                attemptBackend,
+                packageName,
+                store,
+                executionPlan.fontDomainPlan,
+                classLoader,
+            )
+        }
+        val attemptScope = attemptBackend as? InstallAttemptAwareHookBackend
+        if (attempt != null && attemptScope != null) {
+            attemptScope.withInstallAttemptScope(retry)
+        } else {
+            retry()
+        }
+    }
+
+    fun retryTypefaceHooksWithPackageReady(
+        store: DpisConfigStore,
+        snapshot: ConfigSnapshot,
+        packageName: String,
+        processName: String,
+        lifecycleSource: TypefaceRetryLifecycleSource,
+    ) {
+        if (HostProcess.isSystemServer(processName, packageName)) {
+            return
+        }
+        val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
+        if (!packagePlan.targetDpisEnabled || !packagePlan.typefaceActive) {
+            return
+        }
+        val attempt = RuntimeBridgeEvents.emitTypefaceSupplementAttempt(
+            packageName = packageName,
+            ownerUserId = store.packageConfigOwnerUserId(),
+            processName = processName,
+            source = lifecycleSource.sourceTag,
+        )
+        val attemptBackend = attempt?.let { identity ->
+            (backend as? InstallAttemptAwareHookBackend)?.forInstallAttempt(identity)
+        } ?: backend
+        val attemptScope = attemptBackend as? InstallAttemptAwareHookBackend
+        val retry = {
+            AppProcessHookInstaller.installTypefaceHooks(
+                attemptBackend,
+                packagePlan.packageName,
+                store,
+                packagePlan.targetTypefaceId,
+                openFontLibrary,
+            )
+        }
+        if (attempt != null && attemptScope != null) {
+            attemptScope.withInstallAttemptScope(retry)
+        } else {
+            retry()
+        }
+    }
+
+    fun retryTypefaceFlutterProbe(
+        snapshot: ConfigSnapshot,
+        classLoader: ClassLoader?,
+        packageName: String?,
+    ) {
+        if (classLoader == null || packageName == null || HostProcess.isSystemServer(
+                currentProcessName,
+                packageName
+            )
+        ) {
+            return
+        }
+        val packagePlan = ModulePackagePlan.resolve(snapshot, packageName)
+        if (!packagePlan.targetDpisEnabled || !packagePlan.typefaceActive) {
+            return
+        }
+        val replacementFont = PublishedFontFileResolver.resolve(packagePlan.targetTypefaceId)
+        if (replacementFont == null || !replacementFont.isFile) {
+            DpisLog.i("DPIS_FONT Flutter typeface probe skipped: package=$packageName, reason=published-font-unavailable")
+            return
+        }
+        if (!HyperOsFlutterFontHookInstaller.isTypefaceAssetReplacementReady()) {
+            DpisLog.i("DPIS_FONT Flutter typeface probe skipped: package=$packageName, reason=native-replacement-not-ready")
+            return
+        }
+        FlutterSettingsFontHookInstaller.installTypefaceProbe(
+            backend,
+            packageName,
+            classLoader,
+            replacementFont.absolutePath,
+        )
+    }
+}

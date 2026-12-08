@@ -1,4 +1,6 @@
-package com.dpis.module;
+package com.dpis.module.fonts;
+
+import com.dpis.module.FakePrefs;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

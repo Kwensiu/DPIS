@@ -1,4 +1,7 @@
-package com.dpis.module
+package com.dpis.module.applist
+
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,13 +10,13 @@ class FilterSheetLayoutSmokeTest {
     @Test
     fun catalogueAndWearFiltersStayOnProductSurfaces() {
         val catalogue = read(
-            "src/main/java/com/dpis/module/applist/presentation/AppFilterSheet.kt"
+            "src/main/java/com/dpis/module/applist/ui/AppFilterSheet.kt"
         )
         val scaffold = read(
-            "src/main/java/com/dpis/module/ui/presentation/design/FilterSheet.kt"
+            "src/main/java/com/dpis/module/ui/design/FilterSheet.kt"
         )
         val wear = read(
-            "src/main/java/com/dpis/module/ui/presentation/wear/WearWorkspaceContent.kt"
+            "src/main/java/com/dpis/module/ui/wear/WearWorkspaceContent.kt"
         )
         val strings = read("src/main/res/values/strings.xml")
 

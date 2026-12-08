@@ -8,8 +8,8 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.runtime.resources.read.ResourcesReadFallback
+import com.dpis.module.runtime.resources.read.ResourcesReadHooker
 import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import kotlin.math.abs
 

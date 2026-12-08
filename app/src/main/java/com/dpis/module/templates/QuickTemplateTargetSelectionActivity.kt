@@ -5,8 +5,8 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import com.dpis.module.settings.LocalizedActivity
-import com.dpis.module.templates.presentation.QuickTemplateTargetActivityContent
-import com.dpis.module.templates.presentation.QuickTemplateTargetsPresentationController
+import com.dpis.module.templates.ui.QuickTemplateTargetActivityContent
+import com.dpis.module.templates.ui.QuickTemplateTargetsPresentationController
 
 class QuickTemplateTargetSelectionActivity : LocalizedActivity() {
     private var targetsController: QuickTemplateTargetsPresentationController? = null

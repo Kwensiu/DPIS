@@ -1,4 +1,4 @@
-package com.dpis.module;
+package com.dpis.module.templates;
 
 import com.dpis.module.templates.QuickTemplateApplyConfirmationMessage;
 

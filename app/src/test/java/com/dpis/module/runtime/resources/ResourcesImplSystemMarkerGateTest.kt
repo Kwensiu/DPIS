@@ -2,7 +2,7 @@ package com.dpis.module.runtime.resources
 
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.ViewportTargetResolution
-import com.dpis.module.viewport.runtime.ResourceProjectionCoordinator
+import com.dpis.module.runtime.resources.ResourceProjectionCoordinator
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

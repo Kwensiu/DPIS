@@ -12,8 +12,8 @@ import com.dpis.module.viewport.PerAppDisplayOverrideCalculator
 import com.dpis.module.viewport.ViewportConfigurationScope
 import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
 import com.dpis.module.viewport.ViewportSourceSnapshot
-import com.dpis.module.viewport.diagnostics.ViewportAuditObservation
-import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
+import com.dpis.module.diagnostics.viewport.ViewportAuditObservation
+import com.dpis.module.diagnostics.viewport.ViewportRuntimeAudit
 import com.dpis.module.viewport.window.WindowScopeKind
 import com.dpis.module.viewport.window.WindowScopeResolver
 import kotlin.math.abs

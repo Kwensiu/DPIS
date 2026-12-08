@@ -3,7 +3,7 @@ package com.dpis.module.runtime.resources
 import android.content.res.Configuration
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
+import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before

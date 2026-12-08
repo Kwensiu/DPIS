@@ -1,4 +1,6 @@
-package com.dpis.module;
+package com.dpis.module.config;
+
+import com.dpis.module.SourceSmokeTestPaths;
 
 import static org.junit.Assert.assertTrue;
 
@@ -37,7 +39,7 @@ public class ConfigBackupCodecSourceSmokeTest {
         String codec = read("src/main/java/com/dpis/module/backup/ConfigBackupCodec.kt");
         String packageRegistry = read("src/main/java/com/dpis/module/config/PackageConfigRegistry.kt");
         String backupPolicy = read("src/main/java/com/dpis/module/backup/BackupKeyPolicy.kt");
-        String backupHost = read("src/main/java/com/dpis/module/backup/presentation/ConfigBackupHost.kt");
+        String backupHost = read("src/main/java/com/dpis/module/backup/ui/ConfigBackupHost.kt");
 
         assertTrue(packageRegistry.contains("font.$packageName.typeface_id"));
         assertTrue(backupHost.contains("ConfigBackupCoordinator"));

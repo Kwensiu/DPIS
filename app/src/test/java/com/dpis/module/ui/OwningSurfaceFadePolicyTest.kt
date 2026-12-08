@@ -1,7 +1,9 @@
-package com.dpis.module
+package com.dpis.module.ui
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import androidx.compose.ui.graphics.Color
-import com.dpis.module.ui.presentation.design.owningSurfaceFadeColor
+import com.dpis.module.ui.design.owningSurfaceFadeColor
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -39,9 +41,9 @@ class OwningSurfaceFadePolicyTest {
 
     @Test
     fun surfaceDissolveImplementationDoesNotUseOcclusionShadow() {
-        val dissolve = read("src/main/java/com/dpis/module/ui/presentation/editor/HorizontalScrollEdgeFade.kt")
-        val tokens = read("src/main/java/com/dpis/module/ui/presentation/design/EdgeFade.kt")
-        val occlusion = read("src/main/java/com/dpis/module/ui/presentation/editor/EdgeOcclusionFade.kt")
+        val dissolve = read("src/main/java/com/dpis/module/ui/editor/HorizontalScrollEdgeFade.kt")
+        val tokens = read("src/main/java/com/dpis/module/ui/design/EdgeFade.kt")
+        val occlusion = read("src/main/java/com/dpis/module/ui/editor/EdgeOcclusionFade.kt")
 
         assertTrue(dissolve.contains("owningSurfaceColor: Color"))
         assertFalse(dissolve.contains("owningSurfaceColor: Color ="))
@@ -54,8 +56,8 @@ class OwningSurfaceFadePolicyTest {
 
     @Test
     fun filterSheetChipFadeMatchesSheetContainer() {
-        val scaffold = read("src/main/java/com/dpis/module/ui/presentation/design/FilterSheet.kt")
-        val catalogue = read("src/main/java/com/dpis/module/applist/presentation/AppFilterSheet.kt")
+        val scaffold = read("src/main/java/com/dpis/module/ui/design/FilterSheet.kt")
+        val catalogue = read("src/main/java/com/dpis/module/applist/ui/AppFilterSheet.kt")
 
         assertTrue(scaffold.contains("containerColor = MaterialTheme.colorScheme.surfaceContainer"))
         assertTrue(scaffold.contains("fun FilterSheetScrollChipRow("))

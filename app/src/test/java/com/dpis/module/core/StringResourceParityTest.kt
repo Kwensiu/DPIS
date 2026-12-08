@@ -1,4 +1,8 @@
-package com.dpis.module
+package com.dpis.module.core
+
+import com.dpis.module.MainActivity
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,9 +39,9 @@ class StringResourceParityTest {
 
     @Test
     fun settingsScreenWiresLanguageSelector() {
-        val content = read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceContent.kt")
-        val source = read("src/main/java/com/dpis/module/settings/presentation/SystemServerSettingsPageController.kt")
-        val dialogs = read("src/main/java/com/dpis/module/settings/presentation/SettingsComposeDialogs.kt")
+        val content = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
+        val source = read("src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt")
+        val dialogs = read("src/main/java/com/dpis/module/settings/ui/SettingsComposeDialogs.kt")
         val dialogLayout = read("src/main/java/com/dpis/module/ui/dialog/DialogLayout.kt")
         val localeManager = read("src/main/java/com/dpis/module/settings/AppLocaleManager.kt")
         content.assertContainsAll("R.string.settings_language_label", "SettingsChoiceMenu(", "SettingsChoiceRow(")
@@ -53,13 +57,13 @@ class StringResourceParityTest {
 
     @Test
     fun languageSwitchDoesNotUseSavedInstanceStateForPersistedSwitches() {
-        read("src/main/java/com/dpis/module/settings/presentation/SystemServerSettingsPageController.kt").assertNotContainsAll("STATE_HOOKS_SWITCH_CHECKED", "onSaveInstanceState", "restoreSwitchStates")
+        read("src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt").assertNotContainsAll("STATE_HOOKS_SWITCH_CHECKED", "onSaveInstanceState", "restoreSwitchStates")
         read("src/main/java/com/dpis/module/settings/AppLocaleManager.kt").assertContainsAll("fun setLanguageTag", ".commit()")
     }
 
     @Test
     fun localeSwitchUsesWrappedBaseContextAndExplicitRecreate() {
-        val settings = read("src/main/java/com/dpis/module/settings/presentation/SystemServerSettingsPageController.kt")
+        val settings = read("src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt")
         val localized = read("src/main/java/com/dpis/module/settings/LocalizedActivity.kt")
         val localeManager = read("src/main/java/com/dpis/module/settings/AppLocaleManager.kt")
         val main = read("src/main/java/com/dpis/module/MainActivity.kt")
@@ -72,7 +76,7 @@ class StringResourceParityTest {
         localized.assertNotContainsAll("moveTaskToBack(")
         localeManager.assertContainsAll("fun wrap(context: Context): Context", "createConfigurationContext(configuration)", "Context.MODE_PRIVATE", "Resources.getSystem().configuration.locales")
         main.assertContainsAll("LocalizedActivity()", "override fun onUnhandledTaskRootBack()", "moveTaskToBack(true)")
-        read("src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt")
+        read("src/main/java/com/dpis/module/ui/MainHostWiringSession.kt")
             .assertContainsAll("SettingsWorkspaceSession.create(")
         about.assertContainsAll(": LocalizedActivity()")
         license.assertContainsAll(": LocalizedActivity()")

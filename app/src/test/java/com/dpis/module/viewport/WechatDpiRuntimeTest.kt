@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.viewport
 
 import android.util.DisplayMetrics
 import com.dpis.module.quirks.WechatDpiRuntime

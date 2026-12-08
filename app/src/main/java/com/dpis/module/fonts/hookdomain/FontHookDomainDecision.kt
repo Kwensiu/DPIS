@@ -8,7 +8,7 @@ import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.SystemScopeCoordinator
-import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.hooks.DebugFontOverride
 import com.dpis.module.viewport.ViewportTargetSpec
 
 object FontHookDomainDecision {

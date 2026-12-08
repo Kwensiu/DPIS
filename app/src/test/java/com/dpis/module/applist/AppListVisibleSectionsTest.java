@@ -1,4 +1,4 @@
-package com.dpis.module;
+package com.dpis.module.applist;
 
 import com.dpis.module.fonts.FontApplyMode;
 

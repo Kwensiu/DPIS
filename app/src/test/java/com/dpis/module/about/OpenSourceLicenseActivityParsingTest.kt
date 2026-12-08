@@ -1,4 +1,7 @@
-package com.dpis.module
+package com.dpis.module.about
+
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -6,7 +9,7 @@ import org.junit.Test
 class OpenSourceLicenseActivityParsingTest {
     @Test
     fun licensePageIncludesDpisProjectLicense() {
-        val source = read("src/main/java/com/dpis/module/about/presentation/OpenSourceLicenseItems.kt")
+        val source = read("src/main/java/com/dpis/module/about/ui/OpenSourceLicenseItems.kt")
         val catalog = read("src/main/java/com/dpis/module/about/OpenSourceLicenseCatalog.kt")
         val strings = read("src/main/res/values/strings.xml")
 
@@ -20,7 +23,7 @@ class OpenSourceLicenseActivityParsingTest {
 
     @Test
     fun licenseComposePageUsesLazyListAndPreview() {
-        val content = read("src/main/java/com/dpis/module/about/presentation/OpenSourceLicenseContent.kt")
+        val content = read("src/main/java/com/dpis/module/about/ui/OpenSourceLicenseContent.kt")
 
         assertTrue(content.contains("fun OpenSourceLicenseContent("))
         assertTrue(content.contains("produceLibraries(R.raw.aboutlibraries)"))
@@ -40,9 +43,9 @@ class OpenSourceLicenseActivityParsingTest {
     @Test
     fun licenseDetailDialogUsesComposeModalState() {
         val activity = read("src/main/java/com/dpis/module/about/OpenSourceLicenseActivity.kt")
-        val content = read("src/main/java/com/dpis/module/about/presentation/OpenSourceLicenseContent.kt")
-        val dialog = read("src/main/java/com/dpis/module/about/presentation/LicenseDetailDialog.kt")
-        val wear = read("src/main/java/com/dpis/module/ui/presentation/wear/WearSecondaryPages.kt")
+        val content = read("src/main/java/com/dpis/module/about/ui/OpenSourceLicenseContent.kt")
+        val dialog = read("src/main/java/com/dpis/module/about/ui/LicenseDetailDialog.kt")
+        val wear = read("src/main/java/com/dpis/module/ui/wear/WearSecondaryPages.kt")
 
         assertTrue(!activity.contains("LicenseDetailDialog.show("))
         assertTrue(activity.contains("installOpenSourceLicenses("))
@@ -59,7 +62,7 @@ class OpenSourceLicenseActivityParsingTest {
 
     @Test
     fun notFoundPathShowsMissingThirdPartyLicenseIndicator() {
-        val source = read("src/main/java/com/dpis/module/about/presentation/OpenSourceLicenseItems.kt")
+        val source = read("src/main/java/com/dpis/module/about/ui/OpenSourceLicenseItems.kt")
             .replace("\r\n", "\n")
         val notFoundCatch = source.indexOf("} catch (_: Resources.NotFoundException) {")
         val throwableCatch = source.indexOf("} catch (_: Throwable) {", notFoundCatch)

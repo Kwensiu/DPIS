@@ -1,0 +1,219 @@
+package com.dpis.module.runtime.resources.read
+
+import android.content.res.Configuration
+import android.os.Process
+import android.os.SystemClock
+import android.os.Trace
+import com.dpis.module.BuildConfig
+import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
+import com.dpis.module.viewport.ViewportOverride
+import com.dpis.module.viewport.model.ResourceProjectionDecision
+import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+internal object ResourcesReadDiagnostics {
+    private val LAST_MESSAGES = ConcurrentHashMap<String, String>()
+    private val HOTPATH_SAMPLER = RuntimeHotPathEvidenceSampler()
+    private val reusedDisplayMetricsHits = AtomicInteger()
+    private val perfettoRouteSamples = AtomicInteger()
+    private val diagnosticCorrelationSamples = AtomicInteger()
+    private val decisionProbeCounts = Array(4) { AtomicInteger() }
+    private val decisionProbeComplete = Array(4) { AtomicBoolean() }
+
+    internal fun recordMetricsSkip(packageName: String?, reason: String?, detail: String?) {
+        if (reason == "invalid_metrics_geometry") {
+            RuntimeHotPathEvents.countRoute(
+                "resources_read_display_metrics_override",
+                "invalid_metrics_geometry",
+            )
+        }
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("skip", "metrics", packageName ?: "", reason ?: ""),
+        ) { detail ?: "" }
+        if (sample.emit) {
+            RuntimeHotPathEvents.skipped(
+                packageName,
+                "viewport",
+                "resources_read_display_metrics_override",
+                sample.detail
+            )
+        }
+    }
+
+    internal fun recordConfigurationSkip(
+        packageName: String?,
+        reason: String,
+        detail: String,
+    ) {
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("skip", "configuration", packageName ?: "", reason),
+        ) { detail }
+        if (sample.emit) {
+            RuntimeHotPathEvents.skipped(
+                packageName,
+                "viewport",
+                "resources_read_configuration_override",
+                sample.detail,
+            )
+        }
+    }
+
+    fun resetHotPathSamplerForTest() {
+        HOTPATH_SAMPLER.resetForTest()
+        reusedDisplayMetricsHits.set(0)
+        perfettoRouteSamples.set(0)
+        diagnosticCorrelationSamples.set(0)
+        decisionProbeCounts.forEach { it.set(0) }
+        decisionProbeComplete.forEach { it.set(false) }
+        ResourcesMetricsReadReuse.clearForTest()
+    }
+
+    /**
+     * Correlates the high-frequency ResourcesRead route with frame evidence
+     * without adding a per-call log or transport write. LSPosed already keeps
+     * these low-volume DPIS log lines in the diagnostic package.
+     */
+    fun recordDiagnosticCorrelation(packageName: String?, path: String) {
+        if (Process.myTid() != Process.myPid()) {
+            return
+        }
+        val sample = diagnosticCorrelationSamples.incrementAndGet()
+        if (sample % DIAGNOSTIC_CORRELATION_STRIDE != 0) {
+            return
+        }
+        if (!RuntimeTransport.isCaptureAdvertised()) {
+            return
+        }
+        RuntimeBridgeEvents.emitDiagnosticHotPath(
+            "viewport",
+            "probe",
+            "resources_read_display_metrics_override",
+            packageName,
+            "source=ResourcesRead(getDisplayMetrics), path=$path, sample=$sample, " +
+                    "elapsedRealtime=${SystemClock.elapsedRealtime()}, tid=${Process.myTid()}",
+        )
+    }
+
+    /**
+     * Keep route-to-frame correlation cheap: only the process main thread and
+     * one in every 512 slow-path entries gets an atrace slice. This is
+     * diagnostic evidence only; it does not write transport records or alter
+     * the metrics decision.
+     */
+    fun beginPerfettoRouteSection(): Boolean {
+        if (!RuntimeTransport.isCaptureAdvertised()) {
+            return false
+        }
+        if (Process.myTid() != Process.myPid()) {
+            return false
+        }
+        val sample = perfettoRouteSamples.incrementAndGet()
+        if (sample % PERFETTO_ROUTE_SAMPLE_STRIDE != 0) {
+            return false
+        }
+        Trace.beginSection("DPIS.ResourcesRead.slow")
+        return true
+    }
+
+    fun recordPerfettoRouteInstant() {
+        if (!RuntimeTransport.isCaptureActive || Process.myTid() != Process.myPid()) {
+            return
+        }
+        val sample = perfettoRouteSamples.incrementAndGet()
+        if (sample % PERFETTO_ROUTE_SAMPLE_STRIDE != 0) {
+            return
+        }
+        Trace.beginSection("DPIS.ResourcesRead.call")
+        Trace.endSection()
+    }
+
+    private const val DECISION_PROBE_SAMPLES_PER_OUTCOME = 2
+    private const val PERFETTO_ROUTE_SAMPLE_STRIDE = 512
+    private const val DIAGNOSTIC_CORRELATION_STRIDE = 2048
+
+    fun recordReusedDisplayMetricsSkip(packageName: String?) {
+        if (!RuntimeTransport.isCaptureActive) {
+            return
+        }
+        val hit = reusedDisplayMetricsHits.incrementAndGet()
+        if (hit % RuntimeHotPathEvents.BODY_SAMPLE_STRIDE != 0) {
+            return
+        }
+        // A reused metrics hit is already counted by recordBodySample as the
+        // mutually exclusive fast path. Publish the sampled evidence without
+        // incrementing the separate skipped outcome or route calls again.
+        RuntimeHotPathEvents.event(
+            packageName,
+            "viewport",
+            "resources_read_display_metrics_override",
+            "skipped",
+            "source=ResourcesRead(getDisplayMetrics), reason=reused_stable_metrics, hitCount=$hit",
+        )
+    }
+
+    internal fun recordDecisionProbe(path: String, decision: ResourceProjectionDecision?) {
+        if (!BuildConfig.DEBUG) return
+        val pathIndex = if (path.contains("metrics")) 2 else 0
+        val outcomeIndex = if (decision == null) 0 else 1
+        val sampleIndex = pathIndex + outcomeIndex
+        val complete = decisionProbeComplete[sampleIndex]
+        if (complete.get()) return
+        val sample = decisionProbeCounts[sampleIndex].incrementAndGet()
+        if (sample > DECISION_PROBE_SAMPLES_PER_OUTCOME) {
+            complete.set(true)
+            return
+        }
+        val outcome = if (decision == null) "miss" else "hit"
+        DpisLog.i(
+            "ResourcesRead decision probe: path=" + path +
+                    ", result=" + outcome +
+                    ", scope=" + (decision?.scope?.name ?: "none") +
+                    ", generation=" + (decision?.generation ?: 0L),
+        )
+        if (sample == DECISION_PROBE_SAMPLES_PER_OUTCOME) complete.set(true)
+    }
+
+    internal fun logIfChanged(key: String?, message: String): Boolean {
+        if (key == null) {
+            DpisLog.i(message)
+            return true
+        }
+        val previous = LAST_MESSAGES.put(key, message)
+        if (message != previous) {
+            DpisLog.i(message)
+            return true
+        }
+        return false
+    }
+
+    internal fun describeConfiguration(config: Configuration?): String {
+        if (config == null) {
+            return "null"
+        }
+        return ("{widthDp=" + config.screenWidthDp
+                + ",heightDp=" + config.screenHeightDp
+                + ",smallestWidthDp=" + config.smallestScreenWidthDp
+                + ",densityDpi=" + config.densityDpi
+                + ",fontScale=" + config.fontScale + "}")
+    }
+
+    internal fun describeViewportResult(result: ViewportOverride.Result?): String {
+        if (result == null) {
+            return "null"
+        }
+        return ("{widthDp=" + result.widthDp
+                + ",heightDp=" + result.heightDp
+                + ",smallestWidthDp=" + result.smallestWidthDp
+                + ",densityDpi=" + result.densityDpi + "}")
+    }
+
+    internal fun describeNullable(value: Int?): String {
+        return if (value == null) "none" else value.toString()
+    }
+}

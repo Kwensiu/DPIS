@@ -1,9 +1,9 @@
 package com.dpis.module.fonts
 
 import android.os.Bundle
-import com.dpis.module.fonts.presentation.FontDetailSession
+import com.dpis.module.fonts.ui.FontDetailSession
 import com.dpis.module.settings.LocalizedActivity
-import com.dpis.module.fonts.presentation.installFontDetail
+import com.dpis.module.fonts.ui.installFontDetail
 
 class FontDetailActivity : LocalizedActivity() {
     private lateinit var session: FontDetailSession

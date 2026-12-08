@@ -35,7 +35,7 @@ class ProcessRuntimeSnapshotTest {
             flutterSettingsFontEnabled = false,
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
-            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+            debugOverride = com.dpis.module.hooks.DebugFontOverride.none(),
         ))
 
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
@@ -66,7 +66,7 @@ class ProcessRuntimeSnapshotTest {
             flutterSettingsFontEnabled = false,
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
-            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+            debugOverride = com.dpis.module.hooks.DebugFontOverride.none(),
         ))
 
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
@@ -96,7 +96,7 @@ class ProcessRuntimeSnapshotTest {
             flutterSettingsFontEnabled = false,
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
-            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+            debugOverride = com.dpis.module.hooks.DebugFontOverride.none(),
         ))
 
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
@@ -126,7 +126,7 @@ class ProcessRuntimeSnapshotTest {
             flutterSettingsFontEnabled = false,
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
-            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+            debugOverride = com.dpis.module.hooks.DebugFontOverride.none(),
         ))
         val snapshot = ProcessRuntimeSnapshotRegistry.install(
             "com.example.auto-route",
@@ -179,7 +179,7 @@ class ProcessRuntimeSnapshotTest {
             flutterSettingsFontEnabled = false,
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
-            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+            debugOverride = com.dpis.module.hooks.DebugFontOverride.none(),
         ))
         val unresolvedSystemRoute = ProcessRuntimeSnapshotRegistry.install(
             "com.example.unresolved-route",
@@ -207,7 +207,7 @@ class ProcessRuntimeSnapshotTest {
             flutterSettingsFontEnabled = false,
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
-            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+            debugOverride = com.dpis.module.hooks.DebugFontOverride.none(),
         ))
         ProcessRuntimeSnapshotRegistry.install(
             "com.example.app",
@@ -248,7 +248,7 @@ class ProcessRuntimeSnapshotTest {
             flutterSettingsFontEnabled = false,
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
-            debugOverride = com.dpis.module.runtime.font.DebugFontOverride.none(),
+            debugOverride = com.dpis.module.hooks.DebugFontOverride.none(),
         ))
         ProcessRuntimeSnapshotRegistry.install(
             "com.example.app",

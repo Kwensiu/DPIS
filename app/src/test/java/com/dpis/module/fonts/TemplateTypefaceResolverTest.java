@@ -1,4 +1,6 @@
-package com.dpis.module;
+package com.dpis.module.fonts;
+
+import com.dpis.module.FakePrefs;
 
 import com.dpis.module.templates.TemplateConfigSummaryFormatter;
 import com.dpis.module.templates.TemplateTypefaceResolver;

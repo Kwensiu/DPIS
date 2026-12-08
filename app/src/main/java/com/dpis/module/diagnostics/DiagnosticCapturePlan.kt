@@ -8,7 +8,7 @@ package com.dpis.module.diagnostics
  * never reject the session: users who leave the toggle at its default would otherwise be unable
  * to start any capture from the diagnostic page.
  *
- * A result of `0` means "do not request a trace"; [com.dpis.module.diagnostics.presentation.Coordinator]
+ * A result of `0` means "do not request a trace"; [com.dpis.module.diagnostics.ui.Coordinator]
  * reads every non-positive duration that way.
  */
 object DiagnosticCapturePlan {

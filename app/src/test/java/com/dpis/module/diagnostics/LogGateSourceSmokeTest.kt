@@ -10,7 +10,7 @@ class LogGateSourceSmokeTest {
     @Test
     fun factoryDoesNotDependOnApplicationAndEnableUsesTestedResolverSeam() {
         val factory = read("src/main/java/com/dpis/module/runtime/ConfigStoreFactory.kt")
-        val gate = read("src/main/java/com/dpis/module/diagnostics/presentation/LogGate.kt")
+        val gate = read("src/main/java/com/dpis/module/diagnostics/ui/LogGate.kt")
 
         assertFalse(factory.contains("DpisApplication"))
         val enable = gate.substringAfter("fun enable").substringBefore("internal fun enableWithStoreResolver")

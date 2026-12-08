@@ -4,7 +4,7 @@ import com.dpis.module.appconfig.AppConfigInput
 import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.quirks.presentation.WechatDpiHelp
+import com.dpis.module.quirks.ui.WechatDpiHelp
 import com.dpis.module.ui.ConfigEditorDestination
 import com.dpis.module.viewport.ViewportTargetType
 
