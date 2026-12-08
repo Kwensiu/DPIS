@@ -2,7 +2,7 @@ package com.dpis.module.backup.ui
 
 import android.content.ContentResolver
 import android.net.Uri
-import com.dpis.module.backup.BackupReplaceStage
+import com.dpis.module.config.ConfigBackupReplaceStage
 import com.dpis.module.backup.ConfigBackupCodec
 import com.dpis.module.backup.ConfigBackupRestorePolicy
 import com.dpis.module.config.DpisConfigStore
@@ -97,7 +97,7 @@ class ConfigBackupCoordinator(
         val replaceResult = configStore.replaceBackupResult(configEntries)
         if (!replaceResult.isSuccess()) {
             return Result.failure(
-                if (replaceResult.failedStage == BackupReplaceStage.ROLLBACK) {
+                if (replaceResult.failedStage == ConfigBackupReplaceStage.ROLLBACK) {
                     Code.ROLLBACK_ERROR
                 } else {
                     Code.RESTORE_ERROR

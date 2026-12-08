@@ -1,6 +1,6 @@
-package com.dpis.module.backup
+package com.dpis.module.config
 
-object BackupKeyPolicy {
+object ConfigBackupKeyPolicy {
     private val localOnlyPrefixes = arrayOf(
         "font.library.", "font.debug.", "runtime.",
         "package_identity.", "package_identity_residual.",

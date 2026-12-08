@@ -1,7 +1,6 @@
 package com.dpis.module.config
 
 import android.content.SharedPreferences
-import com.dpis.module.backup.BackupReplaceResult
 import com.dpis.module.templates.TemplateConfigValue
 import com.dpis.module.viewport.ViewportTargetSpec
 import java.io.File
@@ -561,7 +560,7 @@ open class PackageConfigStore internal constructor(
         return snapshotRepository.replaceBackup(entries)
     }
 
-    fun replaceBackupResult(entries: MutableMap<String, Any?>?): BackupReplaceResult {
+    fun replaceBackupResult(entries: MutableMap<String, Any?>?): ConfigBackupReplaceResult {
         return snapshotRepository.replaceBackupResult(entries)
     }
 

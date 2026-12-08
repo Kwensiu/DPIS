@@ -2,6 +2,7 @@ package com.dpis.module.config;
 
 import com.dpis.module.SourceSmokeTestPaths;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -38,7 +39,7 @@ public class ConfigBackupCodecSourceSmokeTest {
     public void codecSupportsTypefaceIdStringEntries() throws IOException {
         String codec = read("src/main/java/com/dpis/module/backup/ConfigBackupCodec.kt");
         String packageRegistry = read("src/main/java/com/dpis/module/config/PackageConfigRegistry.kt");
-        String backupPolicy = read("src/main/java/com/dpis/module/backup/BackupKeyPolicy.kt");
+        String configKeyPolicy = read("src/main/java/com/dpis/module/config/ConfigBackupKeyPolicy.kt");
         String backupHost = read("src/main/java/com/dpis/module/backup/ui/ConfigBackupHost.kt");
 
         assertTrue(packageRegistry.contains("font.$packageName.typeface_id"));
@@ -52,12 +53,12 @@ public class ConfigBackupCodecSourceSmokeTest {
         assertTrue(codec.contains("decodePackageOwnedConfigsInto"));
         assertTrue(codec.contains("decodeTemplatesInto"));
         assertTrue(backupHost.contains(".restore(uri)"));
-        assertTrue(backupPolicy.contains("font.library."));
+        assertTrue(configKeyPolicy.contains("font.library."));
     }
 
     @Test
-    public void backupKeyPolicyKeepsRuntimeStateLocal() throws IOException {
-        String policy = read("src/main/java/com/dpis/module/backup/BackupKeyPolicy.kt");
+    public void configBackupKeyPolicyKeepsRuntimeStateLocal() throws IOException {
+        String policy = read("src/main/java/com/dpis/module/config/ConfigBackupKeyPolicy.kt");
         assertTrue(policy.contains("font.library."));
         assertTrue(policy.contains("runtime."));
         assertTrue(policy.contains("isImportable"));
@@ -75,15 +76,25 @@ public class ConfigBackupCodecSourceSmokeTest {
     }
 
     @Test
-    public void backupPolicyRejectsUnknownKeys() {
+    public void configBackupKeyPolicyRejectsUnknownKeys() {
         org.junit.Assert.assertFalse(
-                com.dpis.module.backup.BackupKeyPolicy.isImportable("unknown.preference"));
+                com.dpis.module.config.ConfigBackupKeyPolicy.isImportable("unknown.preference"));
         org.junit.Assert.assertTrue(
-                com.dpis.module.backup.BackupKeyPolicy.isImportable("package_config.com.example.viewport.width_dp"));
+                com.dpis.module.config.ConfigBackupKeyPolicy.isImportable("package_config.com.example.viewport.width_dp"));
         org.junit.Assert.assertTrue(
-                com.dpis.module.backup.BackupKeyPolicy.isImportable("fluid_cloud.hole_left"));
+                com.dpis.module.config.ConfigBackupKeyPolicy.isImportable("fluid_cloud.hole_left"));
         org.junit.Assert.assertTrue(
-                com.dpis.module.backup.BackupKeyPolicy.isImportable("ui.interface_scale_percent"));
+                com.dpis.module.config.ConfigBackupKeyPolicy.isImportable("ui.interface_scale_percent"));
+    }
+
+    @Test
+    public void configStorageDoesNotDependOnBackupFeatureTypes() throws IOException {
+        String snapshotRepository = read(
+                "src/main/java/com/dpis/module/config/ConfigSnapshotRepository.kt");
+        String configStore = read("src/main/java/com/dpis/module/config/PackageConfigStore.kt");
+
+        assertFalse(snapshotRepository.contains("com.dpis.module.backup."));
+        assertFalse(configStore.contains("com.dpis.module.backup."));
     }
 
     private static String read(String relativePath) throws IOException {

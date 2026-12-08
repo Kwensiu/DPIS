@@ -1,7 +1,6 @@
 package com.dpis.module.config
 
 import com.dpis.module.FakePrefs
-import com.dpis.module.backup.BackupReplaceStage
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.templates.QuickTemplateStore
@@ -37,7 +36,7 @@ class BackupTest {
         )
 
         assertFalse(result.isSuccess())
-        assertEquals(BackupReplaceStage.LEGACY_MIGRATION, result.failedStage)
+        assertEquals(ConfigBackupReplaceStage.LEGACY_MIGRATION, result.failedStage)
         assertEquals(140, prefs.getInt(identity.packageConfigKey("font.scale_percent"), 0))
         assertFalse(prefs.contains(identity.packageConfigKey("font.typeface_id")))
         assertEquals(markerBefore, prefs.getInt(PACKAGE_IDENTITY_MIGRATION_OWNER_USER_ID, -1))
@@ -58,7 +57,7 @@ class BackupTest {
         )
 
         assertFalse(result.isSuccess())
-        assertEquals(BackupReplaceStage.LEGACY_MIGRATION, result.failedStage)
+        assertEquals(ConfigBackupReplaceStage.LEGACY_MIGRATION, result.failedStage)
         assertEquals(140, prefs.getInt("font.com.example.app.scale_percent", 0))
         assertFalse(prefs.contains("package_config.com.example.other.font.scale_percent"))
     }
@@ -78,7 +77,7 @@ class BackupTest {
         )
 
         assertFalse(result.isSuccess())
-        assertEquals(BackupReplaceStage.ROLLBACK, result.failedStage)
+        assertEquals(ConfigBackupReplaceStage.ROLLBACK, result.failedStage)
     }
 
     @Test
