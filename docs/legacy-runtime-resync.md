@@ -218,6 +218,10 @@ DPIS viewport target package
                     +-- EffectiveModeResolver => compat
 ```
 
+The plan-driven Manager/Impl/Read dispatch and package-scoped debug gates are owned by
+`viewport.platform.resources.ResourcesHookPlanInstaller`; the existing route installers retain
+their hook behavior and per-Resources state ownership.
+
 The shared app-process resource route uses the same terminal gate: a rejected viewport rectangle
 cannot publish or write a viewport result, while font-only work remains independent. QQ COMPAT is
 package-aware and keeps the viewport `ResourcesRead` hook disabled because `ResourcesImpl` owns the

@@ -153,7 +153,6 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.viewportEnabled)
         assertTrue(plan.resourcesHooksEnabled)
         assertTrue(plan.resourcesWriteHooksEnabled)
-        assertTrue(HookPlanRunner.shouldInstallResourcesManagerHooksForTest(plan))
         assertFalse(
             ResourcesManagerHooker.managerConfigProjectionAllowed(
                 plan.viewportEnabled, RuntimeOwner.APP_PROCESS, plan.resolvedViewportMode,
@@ -165,7 +164,6 @@ class AppProcessHookInstallerTest {
         assertFalse(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
         assertFalse(plan.fontDomainPlan.resourcesFontEnabled)
-        assertTrue(HookPlanRunner.shouldInstallResourcesImplHookForTest(plan))
         assertFalse(HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(plan))
         assertFalse(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
     }
@@ -199,7 +197,6 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
         assertTrue(plan.fontDomainPlan.resourcesFontEnabled)
-        assertTrue(HookPlanRunner.shouldInstallResourcesImplHookForTest(plan))
     }
 
     @Test
@@ -441,8 +438,6 @@ class AppProcessHookInstallerTest {
 
         assertTrue(runner.contains("ComposeFontRuntimeDiagnosticsInstaller.shouldInstall(plan)"))
         assertTrue(runner.contains("ComposeFontRuntimeDiagnosticsInstaller.install("))
-        assertTrue(runner.contains("ResourcesReadHooker.install("))
-        assertTrue(runner.contains("plan.resourcesReadPolicy"))
         assertTrue(installer.contains("domainPlan.resourcesFontEnabled"))
         assertTrue(installer.contains("store.getTargetFontScalePercent(packageName)"))
         assertTrue(installer.contains("activity.getWindow()"))

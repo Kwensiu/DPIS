@@ -664,6 +664,9 @@ DPIS modern target package
         +-- installer:
               runtime.application.AppProcessHookInstaller.install
                 |
+                +-- viewport.platform.resources.ResourcesHookPlanInstaller
+                |     plan-based dispatch and debug gates for the ResourcesManager,
+                |     ResourcesImpl, and ResourcesRead route handlers
                 +-- viewport.platform.resources.manager.ResourcesManagerHooker
                 |     ResourcesManager.applyConfigurationToResources
                 |     ResourcesManager.updateResourcesForActivity
