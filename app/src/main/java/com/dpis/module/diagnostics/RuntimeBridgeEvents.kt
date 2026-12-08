@@ -364,10 +364,19 @@ object RuntimeBridgeEvents {
 
     /** Records the first remote-session resolution outcome in the LSPosed log. */
     @JvmStatic
-    fun emitTransportDiagnostic(packageName: String?, processName: String?, detail: String?) {
+    fun emitTransportDiagnostic(
+        packageName: String?,
+        processName: String?,
+        detail: String?,
+        correlationId: String? = null,
+    ) {
         emitBridgeMessage(
             "$SESSION_PREFIX transport-record: package=$packageName, process=$processName, " +
-                    correlationFields("transport", "app-process") + ", " +
+                    correlationFields(
+                        "transport",
+                        "app-process",
+                        correlationId ?: RuntimeTransport.activeCorrelationId(),
+                    ) + ", " +
                     "detail=" + valueOrDefault(detail, "unknown"),
         )
     }
