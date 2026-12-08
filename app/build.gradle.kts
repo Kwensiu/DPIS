@@ -448,6 +448,7 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.junit4)
+    testImplementation(libs.kotest.property)
     // Local JVM tests otherwise resolve Android's org.json stubs, which throw
     // for normal JSONObject mutations used by the backup codec.
     testImplementation("org.json:json:20250517")
