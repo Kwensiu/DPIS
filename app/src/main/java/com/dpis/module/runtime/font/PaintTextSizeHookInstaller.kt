@@ -4,9 +4,9 @@ import android.graphics.Paint
 import android.text.TextPaint
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontDebugStatsReporter
-import com.dpis.module.fonts.FontMutationScheduler
-import com.dpis.module.fonts.PaintProvenanceTracker
+import com.dpis.module.fonts.diagnostics.DebugStatsReporter
+import com.dpis.module.fonts.runtime.MutationScheduler
+import com.dpis.module.fonts.diagnostics.ProvenanceTracker
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
 import com.dpis.module.runtime.hooks.HookBackend.Hooker
@@ -83,22 +83,22 @@ internal object PaintTextSizeHookInstaller {
                     }
                     val incoming = chain.getArg(0) as Float
                     val currentPx = thisObject.textSize
-                    PaintProvenanceTracker.invalidateIfDrifted(thisObject, currentPx)
-                    val transactionTarget = FontMutationScheduler.currentTransactionTarget()
-                    val alreadyApplied = PaintProvenanceTracker.isKnownApplied(thisObject, incoming, factor)
-                    var targetPx = PaintProvenanceTracker.resolveScaled(thisObject, incoming, factor)
+                    ProvenanceTracker.invalidateIfDrifted(thisObject, currentPx)
+                    val transactionTarget = MutationScheduler.currentTransactionTarget()
+                    val alreadyApplied = ProvenanceTracker.isKnownApplied(thisObject, incoming, factor)
+                    var targetPx = ProvenanceTracker.resolveScaled(thisObject, incoming, factor)
                     var strongerDomainOwns = ForceTextSizeHookRuntime.isInsideTextViewSetTextSize
-                    var decision = FontMutationScheduler.decide(
+                    var decision = MutationScheduler.decide(
                         incoming, currentPx, targetPx, factor, strongerDomainOwns,
                         transactionTarget, alreadyApplied
                     )
                     var detailSuffix = ""
-                    if (decision.action() == FontMutationScheduler.Action.APPLY) {
+                    if (decision.action() == MutationScheduler.Action.APPLY) {
                         val trace = Thread.currentThread().stackTrace
                         strongerDomainOwns = strongerDomainOwns ||
                                 ForceTextSizeHookRuntime.isPaintSizeOwnedByTextLayout(trace)
                         if (strongerDomainOwns) {
-                            decision = FontMutationScheduler.decide(
+                            decision = MutationScheduler.decide(
                                 incoming, currentPx, targetPx, factor, true,
                                 transactionTarget, alreadyApplied
                             )
@@ -106,8 +106,8 @@ internal object PaintTextSizeHookInstaller {
                                 ForceTextSizeDiagnostics.summarizePaintFallbackStack(trace)
                         }
                     }
-                    if (decision.action() != FontMutationScheduler.Action.APPLY) {
-                        if (decision.action() == FontMutationScheduler.Action.KEEP_CURRENT) {
+                    if (decision.action() != MutationScheduler.Action.APPLY) {
+                        if (decision.action() == MutationScheduler.Action.KEEP_CURRENT) {
                             RuntimeHotPathEvents.kept(
                                 packageName,
                                 eventName,
@@ -118,8 +118,8 @@ internal object PaintTextSizeHookInstaller {
                             )
                             return@Hooker null
                         }
-                        if (decision.action() == FontMutationScheduler.Action.PASS_THROUGH) {
-                            PaintProvenanceTracker.recordApplied(thisObject, incoming, factor)
+                        if (decision.action() == MutationScheduler.Action.PASS_THROUGH) {
+                            ProvenanceTracker.recordApplied(thisObject, incoming, factor)
                             RuntimeHotPathEvents.kept(
                                 packageName,
                                 eventName,
@@ -141,10 +141,10 @@ internal object PaintTextSizeHookInstaller {
                     )
                     var result: Any?
                     try {
-                        result = FontMutationScheduler.withMutation(decision.targetPx(), factor) {
+                        result = MutationScheduler.withMutation(decision.targetPx(), factor) {
                             chain.proceed(arrayOf<Any?>(decision.targetPx()))
                         }
-                        PaintProvenanceTracker.recordApplied(
+                        ProvenanceTracker.recordApplied(
                             thisObject,
                             decision.targetPx(),
                             factor
@@ -178,7 +178,7 @@ internal object PaintTextSizeHookInstaller {
                         )
                 ForceTextSizeDiagnostics.logCallerSample(packageName, sampleName)
                     }
-                    FontDebugStatsReporter.record(
+                    DebugStatsReporter.record(
                         sampleName,
                         thisObject.javaClass.getName(),
                         null
@@ -194,16 +194,16 @@ internal object PaintTextSizeHookInstaller {
         currentPx: Float,
         factor: Float,
         strongerDomainOwns: Boolean
-    ): FontMutationScheduler.Decision {
-        val targetPx = PaintProvenanceTracker.resolveScaled(paint, incomingPx, factor)
-        return FontMutationScheduler.decide(
+    ): MutationScheduler.Decision {
+        val targetPx = ProvenanceTracker.resolveScaled(paint, incomingPx, factor)
+        return MutationScheduler.decide(
             incomingPx,
             currentPx,
             targetPx,
             factor,
             strongerDomainOwns,
             null,
-            PaintProvenanceTracker.isKnownApplied(paint, incomingPx, factor)
+            ProvenanceTracker.isKnownApplied(paint, incomingPx, factor)
         )
     }
 }

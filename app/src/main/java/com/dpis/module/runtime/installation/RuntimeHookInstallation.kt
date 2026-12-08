@@ -4,7 +4,7 @@ import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.config.ConfigSnapshot
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
@@ -31,7 +31,7 @@ class RuntimeHookInstallation(
     private val configuration: RuntimeConfiguration,
     private val diagnostics: RuntimeInstallLog,
     private val openConfigStore: () -> DpisConfigStore,
-    private val openFontLibrary: () -> FontLibraryStore,
+    private val openFontLibrary: () -> LibraryStore,
 ) {
     private val currentProcessName: String
         get() = coordinator.snapshot().processName ?: "unknown"

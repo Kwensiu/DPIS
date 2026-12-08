@@ -7,16 +7,16 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
 import com.dpis.module.R
-import com.dpis.module.fonts.FontFileInspector
-import com.dpis.module.fonts.FontFileKind
-import com.dpis.module.fonts.FontImport
-import com.dpis.module.fonts.FontLibraryArchiveCodec
-import com.dpis.module.fonts.FontLibraryConfigStore
-import com.dpis.module.fonts.FontLibraryEntry
-import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.fonts.FontLibraryStoreFactory
-import com.dpis.module.fonts.FontTypefaceLoader
-import com.dpis.module.fonts.TypefaceCatalogCache
+import com.dpis.module.fonts.library.file.FileInspector
+import com.dpis.module.fonts.library.model.FileKind
+import com.dpis.module.fonts.library.file.Import
+import com.dpis.module.fonts.library.file.LibraryArchiveCodec
+import com.dpis.module.fonts.library.store.LibraryConfigStore
+import com.dpis.module.fonts.library.model.LibraryEntry
+import com.dpis.module.fonts.library.store.LibraryStore
+import com.dpis.module.fonts.library.store.LibraryStoreFactory
+import com.dpis.module.fonts.library.file.TypefaceLoader
+import com.dpis.module.fonts.library.store.TypefaceCatalogCache
 import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.settings.LocalizedActivity
@@ -32,16 +32,16 @@ class FontLibrarySession(
     private val activity: LocalizedActivity,
     private val onOpenFontDetails: (String) -> Unit,
 ) {
-    private lateinit var fontLibraryStore: FontLibraryStore
-    private lateinit var configStore: FontLibraryConfigStore
+    private lateinit var fontLibraryStore: LibraryStore
+    private lateinit var configStore: LibraryConfigStore
     private lateinit var archiveWorkflow: FontLibraryArchiveWorkflow
     private lateinit var healthWorkflow: FontLibraryHealthWorkflow
     val presentation = FontLibraryPresentation()
 
     fun start() {
-        fontLibraryStore = FontLibraryStoreFactory.createLocalFontLibraryStore(activity)
+        fontLibraryStore = LibraryStoreFactory.createLocalFontLibraryStore(activity)
         fontLibraryStore.purgeOrphanedFiles()
-        configStore = FontLibraryStoreFactory.createFontLibraryConfigStore(
+        configStore = LibraryStoreFactory.createFontLibraryConfigStore(
             ConfigStoreFactory.createLocalModuleConfigStore(activity),
         )
         archiveWorkflow = FontLibraryArchiveWorkflow(
@@ -81,7 +81,7 @@ class FontLibrarySession(
     }
 
     private fun refreshFontList() {
-        val collections = linkedMapOf<String, MutableList<FontLibraryEntry>>()
+        val collections = linkedMapOf<String, MutableList<LibraryEntry>>()
         for (entry in fontLibraryStore.listFonts()) {
             collections.getOrPut(entry.collectionId.orEmpty()) { mutableListOf() }.add(entry)
         }
@@ -101,7 +101,7 @@ class FontLibrarySession(
                 },
                 entry.sourceFileName.orEmpty(),
                 isCollectionInUse(entry),
-                if (fontFile != null) FontTypefaceLoader.load(fontFile, entry.ttcIndex) else null,
+                if (fontFile != null) TypefaceLoader.load(fontFile, entry.ttcIndex) else null,
             )
         }
         presentation.show(items)
@@ -157,7 +157,7 @@ class FontLibrarySession(
             showToast(R.string.font_library_import_failed)
             return
         }
-        if (!FontImport.isPotentialInput(sourceName, mimeType)) {
+        if (!Import.isPotentialInput(sourceName, mimeType)) {
             showToast(R.string.font_library_import_failed)
             return
         }
@@ -166,7 +166,7 @@ class FontLibrarySession(
                 uri,
                 sourceName,
                 mimeType,
-                FontLibraryStore.normalizeDisplayName(sourceName),
+                LibraryStore.normalizeDisplayName(sourceName),
             ),
         )
     }
@@ -181,7 +181,7 @@ class FontLibrarySession(
     fun openFontLibraryExportPicker() {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(FontLibraryArchiveCodec.MIME_TYPE)
+            .setType(LibraryArchiveCodec.MIME_TYPE)
             .putExtra(Intent.EXTRA_TITLE, activity.getString(R.string.font_library_archive_file_name))
         try {
             activity.startActivityForResult(intent, REQUEST_EXPORT_FONT_LIBRARY)
@@ -194,7 +194,7 @@ class FontLibrarySession(
     fun openFontLibraryImportPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(FontLibraryArchiveCodec.MIME_TYPE)
+            .setType(LibraryArchiveCodec.MIME_TYPE)
         try {
             activity.startActivityForResult(intent, REQUEST_IMPORT_FONT_LIBRARY)
         } catch (_: ActivityNotFoundException) {
@@ -210,7 +210,7 @@ class FontLibrarySession(
         archiveWorkflow.import(uri)
     }
 
-    private fun onArchiveExported(result: FontLibraryArchiveCodec.ExportResult?) {
+    private fun onArchiveExported(result: LibraryArchiveCodec.ExportResult?) {
         when {
             result == null -> showToast(R.string.font_library_archive_export_failed)
             result.skippedCollectionCount > 0 -> showToast(
@@ -222,7 +222,7 @@ class FontLibrarySession(
         }
     }
 
-    private fun onArchiveImported(result: FontLibraryArchiveCodec.RestoreResult?) {
+    private fun onArchiveImported(result: LibraryArchiveCodec.RestoreResult?) {
         if (result == null) {
             showToast(R.string.font_library_archive_import_failed)
             return
@@ -244,11 +244,11 @@ class FontLibrarySession(
         displayName: String,
     ) {
         val sizeBytes = resolveDocumentSize(uri)
-        if (!FontImport.hasSpace(sizeBytes, activity.cacheDir.usableSpace, activity.filesDir.usableSpace)) {
+        if (!Import.hasSpace(sizeBytes, activity.cacheDir.usableSpace, activity.filesDir.usableSpace)) {
             showToast(R.string.font_library_import_insufficient_space)
             return
         }
-        if (sizeBytes < FontImport.LARGE_WARNING_BYTES) {
+        if (sizeBytes < Import.LARGE_WARNING_BYTES) {
             importFont(uri, sourceName, mimeType, displayName)
             return
         }
@@ -281,18 +281,18 @@ class FontLibrarySession(
     private fun importFont(uri: Uri, sourceName: String, mimeType: String?, displayName: String) {
         Thread({
             var tempFile: File? = null
-            var importedEntry: FontLibraryEntry? = null
+            var importedEntry: LibraryEntry? = null
             var importedFaceCount = 0
             try {
                 val created = File.createTempFile(
                     "dpis-font-import-",
-                    FontImport.tempExtension(sourceName, mimeType),
+                    Import.tempExtension(sourceName, mimeType),
                     activity.cacheDir,
                 )
                 tempFile = created
                 copyUriToFile(uri, created)
-                val inspection = FontFileInspector.inspect(created)
-                if (inspection.kind == FontFileKind.TTC) {
+                val inspection = FileInspector.inspect(created)
+                if (inspection.kind == FileKind.TTC) {
                     val loadableIndexes = findLoadableTtcFaceIndexes(
                         created,
                         inspection.ttc.offsets.size,
@@ -301,7 +301,7 @@ class FontLibrarySession(
                         created,
                         sourceName,
                         displayName,
-                        FontFileKind.TTC,
+                        FileKind.TTC,
                         loadableIndexes,
                         System.currentTimeMillis(),
                     )
@@ -349,7 +349,7 @@ class FontLibrarySession(
     }
 
     private fun findLoadableTtcFaceIndexes(file: File, faceCount: Int): List<Int> {
-        return (0 until faceCount).filter { FontTypefaceLoader.load(file, it) != null }
+        return (0 until faceCount).filter { TypefaceLoader.load(file, it) != null }
     }
 
     private fun copyUriToFile(uri: Uri, targetFile: File) {
@@ -371,7 +371,7 @@ class FontLibrarySession(
         healthWorkflow.scan()
     }
 
-    private fun showPublishedFallbackRepairPrompt(report: FontLibraryStore.HealthReport) {
+    private fun showPublishedFallbackRepairPrompt(report: LibraryStore.HealthReport) {
         presentation.show(FontLibraryDialog.Repair(report.missingPublishedFallbackCount))
     }
 
@@ -384,7 +384,7 @@ class FontLibrarySession(
         healthWorkflow.repair()
     }
 
-    private fun onRepairFinished(result: FontLibraryStore.RepairResult) {
+    private fun onRepairFinished(result: LibraryStore.RepairResult) {
         if (result.catalogUpdated) {
             TypefaceCatalogCache.invalidate(activity)
         }
@@ -398,7 +398,7 @@ class FontLibrarySession(
         )
     }
 
-    private fun isCollectionInUse(selected: FontLibraryEntry): Boolean {
+    private fun isCollectionInUse(selected: LibraryEntry): Boolean {
         for (packageName in configStore.configuredPackages) {
             val selectedTypefaceId = configStore.getTargetTypefaceId(packageName)
             val configured = fontLibraryStore.findById(selectedTypefaceId)
@@ -436,11 +436,11 @@ class FontLibrarySession(
         return if (path.isNullOrBlank()) "Imported font" else path
     }
 
-    private fun isSupportedSingleFontFile(file: File?, kind: FontFileKind): Boolean {
-        if (file == null || !file.isFile || kind == FontFileKind.TTC || kind == FontFileKind.UNSUPPORTED) {
+    private fun isSupportedSingleFontFile(file: File?, kind: FileKind): Boolean {
+        if (file == null || !file.isFile || kind == FileKind.TTC || kind == FileKind.UNSUPPORTED) {
             return false
         }
-        return FontTypefaceLoader.load(file, 0) != null
+        return TypefaceLoader.load(file, 0) != null
     }
 
     private fun showToast(messageResId: Int) {

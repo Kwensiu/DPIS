@@ -8,13 +8,13 @@ import android.widget.TextView
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeEvents
-import com.dpis.module.fonts.FontFace
-import com.dpis.module.fonts.FontLibraryEntry
-import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.fonts.FontProviderTypefaceLoader
-import com.dpis.module.fonts.FontTypefaceLoader
-import com.dpis.module.fonts.PublishedFontFileResolver
-import com.dpis.module.fonts.SystemFontRegistry
+import com.dpis.module.fonts.library.model.Face
+import com.dpis.module.fonts.library.model.LibraryEntry
+import com.dpis.module.fonts.library.store.LibraryStore
+import com.dpis.module.fonts.library.file.ProviderTypefaceLoader
+import com.dpis.module.fonts.library.file.TypefaceLoader
+import com.dpis.module.fonts.library.file.PublishedFontFileResolver
+import com.dpis.module.fonts.runtime.SystemFontRegistry
 import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import de.robv.android.xposed.XposedBridge
 import java.io.File
@@ -38,7 +38,7 @@ internal object TypefaceHooks {
         packageName: String?,
         targetTypefaceId: String?,
         store: DpisConfigStore?,
-        fontLibraryStore: FontLibraryStore?
+        fontLibraryStore: LibraryStore?
     ) {
         if (isHookInstalledForCurrentProcess) {
             return
@@ -188,7 +188,7 @@ internal object TypefaceHooks {
         packageName: String?,
         targetTypefaceId: String?,
         store: DpisConfigStore?,
-        fontLibraryStore: FontLibraryStore?
+        fontLibraryStore: LibraryStore?
     ): Typeface? {
         var typefaceId = targetTypefaceId
         if ((typefaceId == null || typefaceId.isBlank()) && store != null) {
@@ -218,9 +218,9 @@ internal object TypefaceHooks {
             )
             return null
         }
-        val selectedFace: FontFace? = FontFace.fromLegacyId(typefaceId)
+        val selectedFace: Face? = Face.fromLegacyId(typefaceId)
         var ttcIndex = if (selectedFace != null) selectedFace.ttcIndex else 0
-        val providerTypeface: Typeface? = FontProviderTypefaceLoader.load(typefaceId, ttcIndex)
+        val providerTypeface: Typeface? = ProviderTypefaceLoader.load(typefaceId, ttcIndex)
         if (providerTypeface != null) {
             logTypefaceIfChanged(
                 packageName, "source_provider_loaded", typefaceId,
@@ -238,7 +238,7 @@ internal object TypefaceHooks {
             )
             return null
         }
-        val entry: FontLibraryEntry? = fontLibraryStore.findById(typefaceId)
+        val entry: LibraryEntry? = fontLibraryStore.findById(typefaceId)
         var file: File? = fontLibraryStore.resolveFontFile(typefaceId)
         if (file == null) {
             file = PublishedFontFileResolver.resolve(typefaceId)
@@ -254,7 +254,7 @@ internal object TypefaceHooks {
         if (entry != null) {
             ttcIndex = entry.ttcIndex
         }
-        val loaded: Typeface? = FontTypefaceLoader.load(file, ttcIndex)
+        val loaded: Typeface? = TypefaceLoader.load(file, ttcIndex)
         if (loaded == null) {
             logTypefaceIfChanged(
                 packageName, "load_failed", typefaceId,

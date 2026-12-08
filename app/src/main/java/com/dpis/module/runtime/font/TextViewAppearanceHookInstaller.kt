@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.widget.TextView
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
 import com.dpis.module.runtime.hooks.HookBackend.Hooker

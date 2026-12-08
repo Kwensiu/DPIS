@@ -5,7 +5,7 @@ import com.dpis.module.runtime.modern.ModernRuntime
 import android.content.SharedPreferences
 import android.os.Process
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.runtime.systemserver.PackageUidResolver
 import com.highcapable.yukihookapi.annotation.xposed.YukiHookLibXposedEntry
 import com.highcapable.yukihookapi.hook.xposed.YukiHookXposedModule
@@ -63,8 +63,8 @@ object ModernHookEntry : YukiHookXposedModule {
         return DpisConfigStore(preferences ?: remotePreferencesUnavailable(), userId)
     }
 
-    internal fun openFontLibrary(api: XposedInterface): FontLibraryStore =
-        FontLibraryStore(readRuntimePreferences(api) ?: remotePreferencesUnavailable(), null)
+    internal fun openFontLibrary(api: XposedInterface): LibraryStore =
+        LibraryStore(readRuntimePreferences(api) ?: remotePreferencesUnavailable(), null)
 
     private fun readRuntimePreferences(api: XposedInterface): SharedPreferences? = try {
         api.getRemotePreferences(DpisConfigStore.GROUP)

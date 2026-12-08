@@ -6,7 +6,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import com.dpis.module.R
 import com.dpis.module.appconfig.AppConfigInput
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec

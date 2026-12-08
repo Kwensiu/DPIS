@@ -368,7 +368,7 @@ class ComposeShellSourceSmokeTest {
         assertTrue(haptics.contains("fun Modifier.inputFocusFeedback("))
         assertTrue(haptics.contains("focusState.isFocused && !wasFocused"))
         assertTrue(haptics.contains("confirmFocus()"))
-        assertTrue(editor.contains("val hookDomainsButtonText = FontHookDomainPresentation"))
+        assertTrue(editor.contains("val hookDomainsButtonText = Presentation"))
         assertTrue(editor.contains("forAutomaticDomainsRaw(form.fontHookDomainsRaw)"))
         assertTrue(editor.contains(".buttonText(context)"))
         assertFalse(editor.contains("dialog_font_hook_domains_title_with_count, 1, 1"))

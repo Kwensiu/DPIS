@@ -2,7 +2,7 @@ package com.dpis.module.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.viewport.ViewportApplyMode

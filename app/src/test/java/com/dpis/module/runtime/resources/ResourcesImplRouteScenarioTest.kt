@@ -4,11 +4,10 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride

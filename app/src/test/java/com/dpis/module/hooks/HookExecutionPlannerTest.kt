@@ -3,14 +3,8 @@ package com.dpis.module.hooks
 import com.dpis.module.FakePrefs
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
-import com.dpis.module.hooks.FontMode
-import com.dpis.module.hooks.HookDomainOverride
-import com.dpis.module.hooks.HookExecutionPlan
-import com.dpis.module.hooks.HookExecutionPlanner
-import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.hooks.DebugFontOverride
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.runtime.installation.HookPlanRunner
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
@@ -354,8 +348,8 @@ class HookExecutionPlannerTest {
             override = HookDomainOverride(
                 true,
                 setOf(
-                    FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE,
-                    FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT
+                    Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE,
+                    Registry.ID_ACTIVITY_THREAD_FONT
                 ),
                 setOf("removed_domain")
             ),
@@ -399,7 +393,7 @@ class HookExecutionPlannerTest {
             fontMode = FontApplyMode.SYSTEM_EMULATION,
             override = HookDomainOverride(
                 true,
-                setOf(FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE),
+                setOf(Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE),
                 setOf("ignored_domain")
             )
         )
@@ -412,7 +406,7 @@ class HookExecutionPlannerTest {
 
     @Test
     fun builtinDomainsAreReplacedByCustomFieldRewritePath() {
-        val builtin = setOf(FontHookDomainRegistry.ID_HYPEROS_NATIVE_FLUTTER)
+        val builtin = setOf(Registry.ID_HYPEROS_NATIVE_FLUTTER)
         val automatic = HookExecutionPlanner.buildPlanWithBuiltinDomainsForTest(
             HookExecutionPlanner.BuildRequest(
                 policy = policy(),
@@ -438,7 +432,7 @@ class HookExecutionPlannerTest {
                 fontMode = FontApplyMode.FIELD_REWRITE,
                 flutterSettingsFontEnabled = false,
                 hyperOsNativeFlutterEnabled = false,
-                hookDomainOverride = HookDomainOverride(true, setOf(FontHookDomainRegistry.ID_RESOURCES_FONT), emptySet()),
+                hookDomainOverride = HookDomainOverride(true, setOf(Registry.ID_RESOURCES_FONT), emptySet()),
                 debugOverride = DebugFontOverride.none(),
             ),
             builtin

@@ -5,7 +5,7 @@ import android.content.res.Configuration;
 import com.dpis.module.BuildConfig;
 import com.dpis.module.config.DpisConfigStore;
 import com.dpis.module.diagnostics.DpisLog;
-import com.dpis.module.fonts.FontDebugStatsReporter;
+import com.dpis.module.fonts.diagnostics.DebugStatsReporter;
 import com.dpis.module.runtime.ProcessScopedInstallGate;
 import com.dpis.module.runtime.hooks.HookBackend;
 import com.dpis.module.runtime.hooks.HookCapabilities;
@@ -57,7 +57,7 @@ public final class ActivityThreadFontHookInstaller {
                         boolean changed = applyFontScaleToBindData(bindData, packageName, store);
                         Object result = chain.proceed();
                         if (changed) {
-                            FontDebugStatsReporter.record(
+                            DebugStatsReporter.record(
                                     "font-emulation-bind",
                                     bindData.getClass().getSimpleName(),
                                     null);

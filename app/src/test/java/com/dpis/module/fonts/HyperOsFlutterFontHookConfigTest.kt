@@ -12,8 +12,8 @@ import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.config.PerAppDisplayConfigSource
 import com.dpis.module.config.PerAppDisplayConfigSource.PackageFallbackProvider
 import com.dpis.module.config.PerAppDisplayConfigSource.SnapshotProvider
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hyperos.HyperOsRustProcessArgPolicy
 import com.dpis.module.runtime.font.HyperOsFlutterFontBridge
@@ -154,7 +154,7 @@ class HyperOsFlutterFontHookConfigTest {
                     true,
                     HookDomainOverride(
                         true,
-                        setOf(FontHookDomainRegistry.ID_HYPEROS_NATIVE_FLUTTER),
+                        setOf(Registry.ID_HYPEROS_NATIVE_FLUTTER),
                         emptySet(),
                     ),
                 )
@@ -219,7 +219,7 @@ class HyperOsFlutterFontHookConfigTest {
                     false,
                     HookDomainOverride(
                         true,
-                        setOf(FontHookDomainRegistry.ID_RESOURCES_FONT),
+                        setOf(Registry.ID_RESOURCES_FONT),
                         emptySet(),
                     ),
                 )

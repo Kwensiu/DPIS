@@ -39,7 +39,7 @@ class HotReloadInstallerResetSourceTest {
             "fun resetForHotReload()",
             "ForceTextSizeTargets.resetForHotReload()",
             "ForceTextSizeDiagnostics.resetForHotReload()",
-            "FontMutationScheduler.resetForHotReload()",
+            "MutationScheduler.resetForHotReload()",
         )
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java",

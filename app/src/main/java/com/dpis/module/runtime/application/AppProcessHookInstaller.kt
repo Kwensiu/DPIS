@@ -4,7 +4,7 @@ package com.dpis.module.runtime.application
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
@@ -45,7 +45,7 @@ object AppProcessHookInstaller {
         executionPlan: HookExecutionPlan,
         apiCapabilities: HookCapabilities,
         classLoader: ClassLoader?,
-        openFontLibrary: () -> FontLibraryStore,
+        openFontLibrary: () -> LibraryStore,
     ) {
         val packageName = packagePlan.packageName
         val plan = executionPlan
@@ -235,7 +235,7 @@ object AppProcessHookInstaller {
         packageName: String?,
         store: DpisConfigStore?,
         targetTypefaceId: String?,
-        openFontLibrary: () -> FontLibraryStore,
+        openFontLibrary: () -> LibraryStore,
     ) {
         try {
             DpisLog.i(

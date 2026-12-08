@@ -4,13 +4,12 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.SourceSmokeTestPaths
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.RuntimeOwner
-import com.dpis.module.runtime.application.AppProcessHookInstaller
 import com.dpis.module.hooks.DebugFontOverride
 import com.dpis.module.runtime.installation.HookPlanRunner
 import com.dpis.module.runtime.probe.RuntimeClock
@@ -186,7 +185,7 @@ class AppProcessHookInstallerTest {
             hyperOsNativeFlutterEnabled = false,
             hookDomainOverride = HookDomainOverride(
                 true,
-                setOf(FontHookDomainRegistry.ID_RESOURCES_FONT),
+                setOf(Registry.ID_RESOURCES_FONT),
                 emptySet(),
             ),
             debugOverride = DebugFontOverride.none(),
@@ -427,7 +426,7 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.debugForceFlutterSettings)
         assertTrue(plan.debugFlutterSettingsOnly)
         assertFalse(plan.resourcesHooksEnabled)
-        assertTrue(plan.hookDomains.contains(FontHookDomainRegistry.ID_FLUTTER_SETTINGS))
+        assertTrue(plan.hookDomains.contains(Registry.ID_FLUTTER_SETTINGS))
     }
 
     @Test
@@ -452,7 +451,7 @@ class AppProcessHookInstallerTest {
         assertTrue(installer.contains("addOnGlobalLayoutListener"))
         assertTrue(installer.contains("removeOnGlobalLayoutListener"))
         assertTrue(installer.contains("ComposeResourcesFontEvidence.summarize("))
-        assertTrue(installer.contains("FontDebugStatsReporter.record("))
+        assertTrue(installer.contains("DebugStatsReporter.record("))
         assertFalse(installer.contains("ForceTextSizeHookInstaller"))
     }
 

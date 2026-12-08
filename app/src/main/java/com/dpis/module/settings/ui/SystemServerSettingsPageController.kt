@@ -20,11 +20,11 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.ui.FontDebugComposeSheet
 import com.dpis.module.diagnostics.ui.FontDebugComposeSheet.show
-import com.dpis.module.fonts.FontDebugDataDiagnostics
-import com.dpis.module.fonts.FontDebugDataDiagnostics.NoDataReason
-import com.dpis.module.fonts.FontDebugOverlayService
-import com.dpis.module.fonts.FontDebugStatsSchema
-import com.dpis.module.fonts.FontDebugStatsStore
+import com.dpis.module.fonts.diagnostics.DebugDataDiagnostics
+import com.dpis.module.fonts.diagnostics.DebugDataDiagnostics.NoDataReason
+import com.dpis.module.fonts.diagnostics.FontDebugOverlayService
+import com.dpis.module.fonts.diagnostics.DebugStatsSchema
+import com.dpis.module.fonts.diagnostics.DebugStatsStore
 import com.dpis.module.hooks.SystemFrameworkScope
 import com.dpis.module.hooks.SystemHookState
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
@@ -59,8 +59,8 @@ class SystemServerSettingsPageController(
     private var clearCacheInProgress = false
     private var lastCacheUsage = "0 B"
     private var statsPreferences: SharedPreferences? = null
-    private var selectedMode = FontDebugStatsStore.MODE_CHAIN
-    private var selectedWindow = FontDebugStatsStore.WINDOW_ALL
+    private var selectedMode = DebugStatsStore.MODE_CHAIN
+    private var selectedWindow = DebugStatsStore.WINDOW_ALL
 
     private var fontDebugDialog: FontDebugComposeSheet.Handle? = null
     private var hooksToggleController: SystemHooksToggleController? = null
@@ -146,7 +146,7 @@ class SystemServerSettingsPageController(
     /** Initializes the same Java-owned workflows when Settings is Compose-native.  */
     fun startComposePresentation(onStateChanged: () -> Unit) {
         refreshComposeStoreState()
-        statsPreferences = FontDebugStatsStore.getPreferences(activity)
+        statsPreferences = DebugStatsStore.getPreferences(activity)
         updateCacheEntrySubtitle()
         composePresentationListener = SettingsPresentationController.Listener {
             onStateChanged()
@@ -408,23 +408,23 @@ class SystemServerSettingsPageController(
         fontDebugDialog = show(
             activity,
             {
-                selectedMode = if (selectedMode == FontDebugStatsStore.MODE_CHAIN)
-                    FontDebugStatsStore.MODE_CHAIN_VIEW
+                selectedMode = if (selectedMode == DebugStatsStore.MODE_CHAIN)
+                    DebugStatsStore.MODE_CHAIN_VIEW
                 else
-                    FontDebugStatsStore.MODE_CHAIN
+                    DebugStatsStore.MODE_CHAIN
                 store!!.setFontDebugSelectedMode(selectedMode)
                 refreshStatsPanel()
                 publishPresentationState()
             }, {
                 selectedWindow = when (selectedWindow) {
-                    FontDebugStatsStore.WINDOW_5S -> {
-                        FontDebugStatsStore.WINDOW_30S
+                    DebugStatsStore.WINDOW_5S -> {
+                        DebugStatsStore.WINDOW_30S
                     }
-                    FontDebugStatsStore.WINDOW_30S -> {
-                        FontDebugStatsStore.WINDOW_ALL
+                    DebugStatsStore.WINDOW_30S -> {
+                        DebugStatsStore.WINDOW_ALL
                     }
                     else -> {
-                        FontDebugStatsStore.WINDOW_5S
+                        DebugStatsStore.WINDOW_5S
                     }
                 }
                 store!!.setFontDebugSelectedWindow(selectedWindow)
@@ -480,14 +480,14 @@ class SystemServerSettingsPageController(
         if (statsPreferences == null || handle == null) {
             return
         }
-        val key = FontDebugStatsSchema.statsKeyFor(selectedMode, selectedWindow)
+        val key = DebugStatsSchema.statsKeyFor(selectedMode, selectedWindow)
         val statsText = statsPreferences!!.getString(key, null)
-        val updatedAt = statsPreferences!!.getLong(FontDebugStatsStore.KEY_UPDATED_AT, 0L)
-        val eventTotal = statsPreferences!!.getInt(FontDebugStatsStore.KEY_EVENT_TOTAL, 0)
+        val updatedAt = statsPreferences!!.getLong(DebugStatsStore.KEY_UPDATED_AT, 0L)
+        val eventTotal = statsPreferences!!.getInt(DebugStatsStore.KEY_EVENT_TOTAL, 0)
 
         val contentText: String?
         if (statsText == null || statsText.trim { it <= ' ' }.isEmpty()) {
-            val reason = FontDebugDataDiagnostics.resolveNoDataReason(
+            val reason = DebugDataDiagnostics.resolveNoDataReason(
                 store,
                 statsPreferences
             )
@@ -512,14 +512,14 @@ class SystemServerSettingsPageController(
             )
         }
         val windowLabelRes = when (selectedWindow) {
-            FontDebugStatsStore.WINDOW_5S -> R.string.font_debug_window_button_5s
-            FontDebugStatsStore.WINDOW_30S -> R.string.font_debug_window_button_30s
+            DebugStatsStore.WINDOW_5S -> R.string.font_debug_window_button_5s
+            DebugStatsStore.WINDOW_30S -> R.string.font_debug_window_button_30s
             else -> R.string.font_debug_window_button_all
         }
         val overlayEnabled = store!!.isFontDebugOverlayEnabled
         handle.update(
             getString(
-                if (selectedMode == FontDebugStatsStore.MODE_CHAIN)
+                if (selectedMode == DebugStatsStore.MODE_CHAIN)
                     R.string.font_debug_mode_button_chain
                 else
                     R.string.font_debug_mode_button_chain_view
@@ -554,7 +554,7 @@ class SystemServerSettingsPageController(
     }
 
     private fun clearDebugStatsData() {
-        FontDebugStatsStore.clearStats(statsPreferences)
+        DebugStatsStore.clearStats(statsPreferences)
     }
 
     private fun updateDialogButtons() {

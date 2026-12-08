@@ -3,7 +3,7 @@ package com.dpis.module.runtime.hyperos
 import android.content.Context
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 
 object HyperOsNativeProxyRefreshCoordinator {
     /*

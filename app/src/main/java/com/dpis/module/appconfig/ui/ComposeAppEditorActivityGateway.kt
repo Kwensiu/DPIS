@@ -10,8 +10,8 @@ import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigRepository
-import com.dpis.module.fonts.hookdomain.FontHookDomainPresentation
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.hookdomain.Presentation
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.quirks.WechatDpiEditor
@@ -56,16 +56,16 @@ class ComposeAppEditorActivityGateway(
     override fun hookChainText(
         item: AppListItem,
         draft: EditorDraft,
-    ): String = FontHookDomainPresentation.forOverride(
+    ): String = Presentation.forOverride(
         resolveFontHookDomainsForDraft(item, draft),
-        FontHookDomainRegistry.automaticCustomizableDomains(),
+        Registry.automaticCustomizableDomains(),
     ).buttonText(activity)
 
     override fun systemHooksEnabled(): Boolean =
         activity.startupSession.isSystemHookEnabledFromStore
 
     override fun automaticFontHookDomains(): Set<String> =
-        FontHookDomainRegistry.automaticCustomizableDomains()
+        Registry.automaticCustomizableDomains()
 
     override fun restoreClosedDraft(item: AppListItem, draft: EditorDraft?): EditorDraft? {
         val store = activity.hookConfigStore
@@ -122,7 +122,7 @@ class ComposeAppEditorActivityGateway(
         if (draft != null && draft.fontHookDomainsResetRequested) {
             return HookDomainOverride.automatic()
         }
-        val automaticKnownDomains = FontHookDomainRegistry.automaticCustomizableDomains()
+        val automaticKnownDomains = Registry.automaticCustomizableDomains()
         if (draft != null &&
             (item?.previewFromGlobalPrefill == true || draft.draftFontHookDomainsRaw != null)
         ) {

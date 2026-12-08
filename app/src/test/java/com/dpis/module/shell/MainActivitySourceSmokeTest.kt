@@ -782,7 +782,7 @@ class MainActivitySourceSmokeTest {
         )
         assertTrue(
             normalizedRuntimeLaunch.contains(
-                "FontHookDomainPropertySyncer.clearTargetAsync( packageName, store.packageConfigOwnerUserId() )"
+                "PropertySyncer.clearTargetAsync( packageName, store.packageConfigOwnerUserId() )"
             )
         )
         assertFalse(
@@ -911,9 +911,9 @@ class MainActivitySourceSmokeTest {
         )
         assertTrue(runtimeLaunch.contains("scheduleRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTarget(packageName, store)"))
-        assertTrue(host.contains("FontHookDomainRegistry.automaticCustomizableDomains()"))
+        assertTrue(host.contains("Registry.automaticCustomizableDomains()"))
         assertFalse(source.contains("AppProcessHookInstaller.resolveDebugFontOverrideForPackage("))
-        assertTrue(host.contains("FontHookDomainPresentation.forOverride("))
+        assertTrue(host.contains("Presentation.forOverride("))
         assertTrue(host.contains(".buttonText(activity)"))
         assertFalse(source.contains("item.fontScalePercent != null && item.fontScalePercent > 0"))
         assertFalse(source.contains("publishFontRuntimeTarget("))
@@ -952,8 +952,8 @@ class MainActivitySourceSmokeTest {
         )
         val method = source.substring(methodStart, methodEnd)
 
-        assertTrue(method.contains("FontHookDomainPresentation.forOverride("))
-        assertTrue(source.contains("FontHookDomainPresentation"))
+        assertTrue(method.contains("Presentation.forOverride("))
+        assertTrue(source.contains("Presentation"))
         assertTrue(method.contains("EditorDraft"))
         assertTrue(source.contains("item?.previewFromGlobalPrefill"))
     }

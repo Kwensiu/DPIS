@@ -4,7 +4,7 @@ import com.dpis.module.wechat.WechatDpiRouteCoordinator
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.runtime.RuntimeApplicationInfoRef
 import com.dpis.module.runtime.RuntimeClassLoaderRef
 import com.dpis.module.runtime.RuntimeCoordinator
@@ -29,7 +29,7 @@ import io.github.libxposed.api.XposedModuleInterface
 class ModernRuntime(
     private val backend: HookBackend,
     openConfigStore: () -> DpisConfigStore,
-    openFontLibrary: () -> FontLibraryStore,
+    openFontLibrary: () -> LibraryStore,
 ) {
     private val coordinator = RuntimeCoordinator()
     private val configuration = RuntimeConfiguration(backend, openConfigStore)

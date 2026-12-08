@@ -6,7 +6,7 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.entry.ModernHookEntry
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.RuntimeCoordinator
@@ -93,7 +93,7 @@ class ModernRuntimeConfigTest {
     @Test
     fun fontCatalogReadsTheSameGroupWithoutAPrivateImportDirectory() {
         val remote = RemotePreferences()
-        val local = FontLibraryStore(remote.preferences, temp.newFolder())
+        val local = LibraryStore(remote.preferences, temp.newFolder())
         val source = temp.newFile("Example.ttf").apply { writeText("font fixture") }
         val imported = local.registerCopiedFont(source, source.name, 1234L)
 

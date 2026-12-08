@@ -590,12 +590,12 @@ Historical implementation changes. Entry order is not an event chronology.
   for both the float hook and the Paint fallback `paintFallbackContext()`
   short-circuit.
 
-- 2026-07-02: `FontDebugStatsReporter` hot-path entry points gated so the
+- 2026-07-02: `DebugStatsReporter` hot-path entry points gated so the
   per-event String allocation is skipped when diagnostics logging is off, and
   the application `Context` is now resolved once and cached. The
   `text-size-unit` call site (the only chain key built with a runtime
   concatenation, `"text-size-unit-" + unit`) now calls
-  `FontDebugStatsReporter.recordUnit(int, String, Context)`, which only builds
+  `DebugStatsReporter.recordUnit(int, String, Context)`, which only builds
   the chain string after the `DpisLog.isLoggingEnabled()` gate. The remaining
   call sites pass literal chain keys, so their argument evaluation is already
   allocation-free. `resolveContext(Context)` caches the process-wide

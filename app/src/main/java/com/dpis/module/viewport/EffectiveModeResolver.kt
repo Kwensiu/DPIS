@@ -1,6 +1,6 @@
 package com.dpis.module.viewport
 
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 
 object EffectiveModeResolver {
     @JvmStatic

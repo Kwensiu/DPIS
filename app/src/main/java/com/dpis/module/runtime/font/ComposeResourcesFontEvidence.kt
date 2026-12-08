@@ -1,6 +1,6 @@
 package com.dpis.module.runtime.font
 
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
+import com.dpis.module.fonts.hookdomain.Arbitration
 
 object ComposeResourcesFontEvidence {
     private const val MATCH_TOLERANCE = 0.001f
@@ -16,7 +16,7 @@ object ComposeResourcesFontEvidence {
 
     @JvmStatic
     fun isResourcesHandledCompose(
-        domainPlan: FontHookArbitration.FontDomainPlan?,
+        domainPlan: Arbitration.FontDomainPlan?,
         observedFontScale: Float,
         observedDensity: Float,
         observedScaledDensity: Float,
@@ -33,7 +33,7 @@ object ComposeResourcesFontEvidence {
 
     @JvmStatic
     fun summarize(
-        domainPlan: FontHookArbitration.FontDomainPlan?,
+        domainPlan: Arbitration.FontDomainPlan?,
         observedFontScale: Float,
         observedDensity: Float,
         observedScaledDensity: Float,

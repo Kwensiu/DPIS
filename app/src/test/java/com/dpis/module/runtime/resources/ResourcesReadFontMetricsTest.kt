@@ -6,8 +6,8 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Arbitration
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.ComposeResourcesFontEvidence
@@ -104,7 +104,7 @@ class ResourcesReadFontMetricsTest {
         val resources = StoredResources(StoredImplementation(stored))
         assertEquals(720, ResourcesImplStoredMetrics.snapshot(resources)?.widthPixels)
         val evidence = ComposeResourcesFontEvidence.summarize(
-            FontHookArbitration.resolveDomainPlan(true, false),
+            Arbitration.resolveDomainPlan(true, false),
             1.5f, 3f, 4.5f, 1.5f, true,
         )
         ResourcesFontScheduler.observe(
@@ -261,7 +261,7 @@ class ResourcesReadFontMetricsTest {
 
     @Test
     fun composeResourcesSuppressionDowngradesResourcesFontScale() {
-        val plan = FontHookArbitration.resolveDomainPlan(true, false)
+        val plan = Arbitration.resolveDomainPlan(true, false)
         val evidence = ComposeResourcesFontEvidence.summarize(
             plan,
             1.5f,
@@ -301,7 +301,7 @@ class ResourcesReadFontMetricsTest {
 
     @Test
     fun metricsUseSuppressedComposeResourcesFontScale() {
-        val plan = FontHookArbitration.resolveDomainPlan(true, false)
+        val plan = Arbitration.resolveDomainPlan(true, false)
         val evidence = ComposeResourcesFontEvidence.summarize(
             plan,
             1.5f,

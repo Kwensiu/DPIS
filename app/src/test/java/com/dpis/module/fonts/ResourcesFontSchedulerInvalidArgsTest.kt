@@ -4,7 +4,7 @@ import com.dpis.module.diagnostics.Coordinator
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.viewport.ViewportApplyMode

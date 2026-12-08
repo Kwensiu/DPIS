@@ -2,7 +2,7 @@ package com.dpis.module.viewport
 
 import android.content.res.Configuration
 import com.dpis.module.config.PerAppDisplayConfig
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.runtime.systemserver.EnvironmentWrite
 import com.dpis.module.runtime.systemserver.HookInstaller

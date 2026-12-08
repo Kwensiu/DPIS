@@ -108,7 +108,7 @@ class QuickConfigSourceSmokeTest {
         )
         Assert.assertTrue(
             normalizedEditor.contains(
-                "FontHookDomainPropertySyncer.clearTargetAsync( targetPackageName, store.packageConfigOwnerUserId() )"
+                "PropertySyncer.clearTargetAsync( targetPackageName, store.packageConfigOwnerUserId() )"
             )
         )
         Assert.assertFalse(activity.contains("quick_config_open_main_for_advanced"))

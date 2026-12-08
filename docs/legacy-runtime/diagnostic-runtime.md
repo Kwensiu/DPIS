@@ -84,7 +84,7 @@ Queue overflow is an evidence-completeness limitation, not evidence that the
 Legacy route did not execute.
 
 As of 2026-08-15, shared compat field-rewrite setters use a synchronous
-`FontMutationScheduler` decision boundary. Paint/TextPaint fallback keeps an
+`MutationScheduler` decision boundary. Paint/TextPaint fallback keeps an
 already-target-sized object when the same recorded base size repeats, avoiding
 redundant native setters. Legacy keeps required synchronous mutations and still
 re-arbitrates after external drift, factor changes, or a new base size.

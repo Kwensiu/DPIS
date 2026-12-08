@@ -2,9 +2,9 @@ package com.dpis.module.config
 
 import android.content.SharedPreferences
 import android.os.Process
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertyBridge
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.PropertyBridge
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.runtime.delivery.RuntimeDebugPropertyBridge
 import com.dpis.module.runtime.font.HyperOsFlutterFontBridge
 import com.dpis.module.runtime.systemserver.PackageUidResolver
@@ -96,9 +96,9 @@ class RuntimePropertyConfigPreferences @JvmOverloads constructor(
             RuntimeDebugPropertyBridge.readFontDebugOverlayEnabled(propertyReader)
         if (hasPackageRuntimeConfig) {
             val override =
-                FontHookDomainPropertyBridge.readOverride(packageName, targetUserId, propertyReader)
+                PropertyBridge.readOverride(packageName, targetUserId, propertyReader)
             if (override.customPathEnabled) {
-                values[hookDomainsKey()] = FontHookDomainRegistry.orderedCustomizableSubset(
+                values[hookDomainsKey()] = Registry.orderedCustomizableSubset(
                     override.enabledKnownDomains,
                 ).joinToString(",")
             }

@@ -1,7 +1,7 @@
 package com.dpis.module.runtime.font
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import kotlin.concurrent.Volatile
 
 /** Field-rewrite factor helper retained for installers that do not hook Paint.setTextSize. */

@@ -1,8 +1,7 @@
 package com.dpis.module.hooks
 
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
-import com.dpis.module.hooks.HookDomainPlan
+import com.dpis.module.fonts.hookdomain.Arbitration
+import com.dpis.module.fonts.hookdomain.Registry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,9 +12,9 @@ class HookDomainPlanTest {
     @Test
     fun derivesCapabilitiesFromEnabledDomains() {
         val domains = linkedSetOf(
-            FontHookDomainRegistry.ID_RESOURCES_FONT,
-            FontHookDomainRegistry.ID_TEXTVIEW_SP_REWRITE,
-            FontHookDomainRegistry.ID_WEBVIEW_TEXT_ZOOM,
+            Registry.ID_RESOURCES_FONT,
+            Registry.ID_TEXTVIEW_SP_REWRITE,
+            Registry.ID_WEBVIEW_TEXT_ZOOM,
         )
         val plan = HookDomainPlan(domains, emptySet(), emptySet(), "auto", "test")
 
@@ -33,9 +32,9 @@ class HookDomainPlanTest {
     @Test
     fun csvOutputMatchesRegistryOrder() {
         val domains = linkedSetOf(
-            FontHookDomainRegistry.ID_WEBVIEW_TEXT_ZOOM,
-            FontHookDomainRegistry.ID_RESOURCES_FONT,
-            FontHookDomainRegistry.ID_SYSTEM_SERVER_FONT,
+            Registry.ID_WEBVIEW_TEXT_ZOOM,
+            Registry.ID_RESOURCES_FONT,
+            Registry.ID_SYSTEM_SERVER_FONT,
         )
         val plan = HookDomainPlan(domains, emptySet(), emptySet(), "auto", "test")
 
@@ -49,28 +48,28 @@ class HookDomainPlanTest {
     @Test
     fun registryCustomizableDomainsStayCompatOnly() {
         assertEquals(
-            FontHookDomainRegistry.ID_RESOURCES_FONT,
-            FontHookDomainRegistry.orderedCustomizableDisplayIdsList()[0]
+            Registry.ID_RESOURCES_FONT,
+            Registry.orderedCustomizableDisplayIdsList()[0]
         )
         assertFalse(
-            FontHookDomainRegistry.automaticCustomizableDomains()
-                .contains(FontHookDomainRegistry.ID_RESOURCES_FONT)
+            Registry.automaticCustomizableDomains()
+                .contains(Registry.ID_RESOURCES_FONT)
         )
         assertFalse(
-            FontHookDomainRegistry.orderedCustomizableDisplayIdsList()
-                .contains(FontHookDomainRegistry.ID_SYSTEM_SERVER_FONT)
+            Registry.orderedCustomizableDisplayIdsList()
+                .contains(Registry.ID_SYSTEM_SERVER_FONT)
         )
         assertFalse(
-            FontHookDomainRegistry.orderedCustomizableDisplayIdsList()
-                .contains(FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT)
+            Registry.orderedCustomizableDisplayIdsList()
+                .contains(Registry.ID_ACTIVITY_THREAD_FONT)
         )
         assertFalse(
-            FontHookDomainRegistry.automaticCustomizableDomains()
-                .contains(FontHookDomainRegistry.ID_SYSTEM_SERVER_FONT)
+            Registry.automaticCustomizableDomains()
+                .contains(Registry.ID_SYSTEM_SERVER_FONT)
         )
         assertFalse(
-            FontHookDomainRegistry.automaticCustomizableDomains()
-                .contains(FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT)
+            Registry.automaticCustomizableDomains()
+                .contains(Registry.ID_ACTIVITY_THREAD_FONT)
         )
     }
 
@@ -78,13 +77,13 @@ class HookDomainPlanTest {
     fun toFontDomainPlanRoundTrips() {
         val plan = HookDomainPlan(
             linkedSetOf(
-                FontHookDomainRegistry.ID_RESOURCES_FONT,
-                FontHookDomainRegistry.ID_TEXTVIEW_SP_REWRITE,
-                FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE,
-                FontHookDomainRegistry.ID_TEXTVIEW_CURRENT_PX_FALLBACK,
-                FontHookDomainRegistry.ID_PAINT_TEXT_SIZE_FALLBACK,
-                FontHookDomainRegistry.ID_WEBVIEW_TEXT_ZOOM,
-                FontHookDomainRegistry.ID_FLUTTER_SETTINGS,
+                Registry.ID_RESOURCES_FONT,
+                Registry.ID_TEXTVIEW_SP_REWRITE,
+                Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE,
+                Registry.ID_TEXTVIEW_CURRENT_PX_FALLBACK,
+                Registry.ID_PAINT_TEXT_SIZE_FALLBACK,
+                Registry.ID_WEBVIEW_TEXT_ZOOM,
+                Registry.ID_FLUTTER_SETTINGS,
             ),
             emptySet(),
             emptySet(),
@@ -92,7 +91,7 @@ class HookDomainPlanTest {
             "field-rewrite",
         )
 
-        val fontPlan: FontHookArbitration.FontDomainPlan = plan.toFontDomainPlan()
+        val fontPlan: Arbitration.FontDomainPlan = plan.toFontDomainPlan()
         assertTrue(fontPlan.resourcesFontEnabled)
         assertTrue(fontPlan.textViewHooksEnabled)
         assertTrue(fontPlan.textViewSpRewriteEnabled)
@@ -130,7 +129,7 @@ class HookDomainPlanTest {
         val plan = HookDomainPlan(
             emptySet(),
             emptySet(),
-            linkedSetOf(FontHookDomainRegistry.ID_RESOURCES_FONT, "custom_domain_x"),
+            linkedSetOf(Registry.ID_RESOURCES_FONT, "custom_domain_x"),
             "custom",
             "test",
         )
@@ -141,8 +140,8 @@ class HookDomainPlanTest {
     @Test
     fun domainSetsAreImmutable() {
         val plan = HookDomainPlan(
-            setOf(FontHookDomainRegistry.ID_RESOURCES_FONT),
-            setOf(FontHookDomainRegistry.ID_WEBVIEW_TEXT_ZOOM),
+            setOf(Registry.ID_RESOURCES_FONT),
+            setOf(Registry.ID_WEBVIEW_TEXT_ZOOM),
             setOf("custom_domain_x"),
             "auto",
             "test",

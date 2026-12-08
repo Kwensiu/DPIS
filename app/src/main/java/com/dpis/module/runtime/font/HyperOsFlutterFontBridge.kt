@@ -2,45 +2,45 @@ package com.dpis.module.runtime.font
 
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.FontPropertyKeys
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.runtime.PropertyKeys
 
 object HyperOsFlutterFontBridge {
     @JvmStatic
     fun propertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "font")
+        PropertyKeys.name(packageName, userId, "font")
 
     @JvmStatic
     fun forcePropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "forcefont")
+        PropertyKeys.name(packageName, userId, "forcefont")
 
     @JvmStatic
     fun compatFontPropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "compatfont")
+        PropertyKeys.name(packageName, userId, "compatfont")
 
     @JvmStatic
     fun compatFontModePropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "fontmode")
+        PropertyKeys.name(packageName, userId, "fontmode")
 
     @JvmStatic
     fun typefacePropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "typeface")
+        PropertyKeys.name(packageName, userId, "typeface")
 
     @JvmStatic
     fun persistentForcePropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "forcefont", true)
+        PropertyKeys.name(packageName, userId, "forcefont", true)
 
     @JvmStatic
     fun persistentCompatFontPropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "compatfont", true)
+        PropertyKeys.name(packageName, userId, "compatfont", true)
 
     @JvmStatic
     fun persistentCompatFontModePropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "fontmode", true)
+        PropertyKeys.name(packageName, userId, "fontmode", true)
 
     @JvmStatic
     fun persistentTypefacePropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "typeface", true)
+        PropertyKeys.name(packageName, userId, "typeface", true)
 
     @JvmStatic
     fun readForceFontScalePercent(
@@ -110,7 +110,7 @@ object HyperOsFlutterFontBridge {
 
     @JvmStatic
     fun rustBinaryPropertyNameForPackage(packageName: String, userId: Int): String =
-        FontPropertyKeys.name(packageName, userId, "rustbin")
+        PropertyKeys.name(packageName, userId, "rustbin")
 
     @JvmStatic
     fun publishTarget(packageName: String?, config: PerAppDisplayConfig?, userId: Int) {

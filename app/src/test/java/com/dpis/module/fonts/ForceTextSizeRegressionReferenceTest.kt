@@ -2,9 +2,9 @@ package com.dpis.module.fonts
 
 import com.dpis.module.SourceSmokeTestPaths
 
-import com.dpis.module.fonts.FontFieldRewriteMath
-import com.dpis.module.fonts.TextViewFontProvenanceTracker
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
+import com.dpis.module.fonts.runtime.FieldRewriteMath
+import com.dpis.module.fonts.diagnostics.TextViewProvenanceTracker
+import com.dpis.module.fonts.hookdomain.Arbitration
 import com.dpis.module.runtime.font.ForceTextSizeHookInstaller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,8 +14,8 @@ import org.junit.Test
 class ForceTextSizeRegressionReferenceTest {
     @Test
     fun markdownSpanReference_scalesAbsoluteAndRelative() {
-        assertEquals(40, FontFieldRewriteMath.scaleAbsoluteSize(20, 2.0f))
-        assertEquals(2.4f, FontFieldRewriteMath.scaleRelativeSize(1.2f, 2.0f), 0.0001f)
+        assertEquals(40, FieldRewriteMath.scaleAbsoluteSize(20, 2.0f))
+        assertEquals(2.4f, FieldRewriteMath.scaleRelativeSize(1.2f, 2.0f), 0.0001f)
     }
 
     @Test
@@ -23,8 +23,8 @@ class ForceTextSizeRegressionReferenceTest {
         val base = HashMap<Any, Float?>()
         val key = Any()
 
-        val first = FontFieldRewriteMath.resolveScaledTextSize(18f, 2.0f, base, key)
-        val second = FontFieldRewriteMath.resolveScaledTextSize(36f, 2.0f, base, key)
+        val first = FieldRewriteMath.resolveScaledTextSize(18f, 2.0f, base, key)
+        val second = FieldRewriteMath.resolveScaledTextSize(36f, 2.0f, base, key)
 
         assertEquals(36f, first, 0.0001f)
         assertEquals(36f, second, 0.0001f)
@@ -33,14 +33,14 @@ class ForceTextSizeRegressionReferenceTest {
     @Test
     fun textSizeProvenance_recognizesPreviouslyAppliedTargetSize() {
         assertTrue(
-            FontFieldRewriteMath.isKnownScaledTextSize(
+            FieldRewriteMath.isKnownScaledTextSize(
                 36f,
                 2.0f,
                 36f,
             ),
         )
         assertFalse(
-            FontFieldRewriteMath.shouldRecordTextBase(
+            FieldRewriteMath.shouldRecordTextBase(
                 36f,
                 2.0f,
                 null,
@@ -51,9 +51,9 @@ class ForceTextSizeRegressionReferenceTest {
 
     @Test
     fun textSizeProvenance_doesNotTreatScaledBaseAsProof() {
-        assertFalse(FontFieldRewriteMath.isKnownScaledTextSize(36f, 2.0f, null))
+        assertFalse(FieldRewriteMath.isKnownScaledTextSize(36f, 2.0f, null))
         assertTrue(
-            FontFieldRewriteMath.shouldRecordTextBase(
+            FieldRewriteMath.shouldRecordTextBase(
                 36f,
                 2.0f,
                 18f,
@@ -65,21 +65,21 @@ class ForceTextSizeRegressionReferenceTest {
     @Test
     fun textSizeProvenance_recordsNewUnscaledBase() {
         assertTrue(
-            FontFieldRewriteMath.shouldRecordTextBase(
+            FieldRewriteMath.shouldRecordTextBase(
                 20f,
                 2.0f,
                 18f,
                 36f,
             ),
         )
-        assertFalse(FontFieldRewriteMath.isKnownScaledTextSize(20f, 2.0f, 36f))
+        assertFalse(FieldRewriteMath.isKnownScaledTextSize(20f, 2.0f, 36f))
     }
 
     @Test
     fun textSizeProvenance_usesRelativeToleranceForAppliedTarget() {
-        assertTrue(FontFieldRewriteMath.approximatelyEqual(80f, 80.6f))
-        assertFalse(FontFieldRewriteMath.approximatelyEqual(10f, 10.6f))
-        assertTrue(FontFieldRewriteMath.isKnownScaledTextSize(80.6f, 2.0f, 80f))
+        assertTrue(FieldRewriteMath.approximatelyEqual(80f, 80.6f))
+        assertFalse(FieldRewriteMath.approximatelyEqual(10f, 10.6f))
+        assertTrue(FieldRewriteMath.isKnownScaledTextSize(80.6f, 2.0f, 80f))
     }
 
     @Test
@@ -87,7 +87,7 @@ class ForceTextSizeRegressionReferenceTest {
         val density = 2.5625f
         val factor = 1.3f
         assertTrue(
-            FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
+            FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
                 density,
                 density * factor,
                 factor,
@@ -99,7 +99,7 @@ class ForceTextSizeRegressionReferenceTest {
     fun systemScaleIsNotTreatedAsTheTargetFontFactor() {
         val density = 2.5625f
         assertFalse(
-            FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
+            FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
                 density,
                 density * 1.25f,
                 1.3f,
@@ -112,22 +112,22 @@ class ForceTextSizeRegressionReferenceTest {
         val density = 2.5f
         val factor = 1.3f
         assertTrue(
-            FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
+            FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
                 density,
                 density * (factor + 0.0005f),
                 factor,
             ),
         )
         assertFalse(
-            FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
+            FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
                 density,
                 density * (factor + 0.002f),
                 factor,
             ),
         )
-        assertFalse(FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(2.5625f, 3.33125f, 1.0f))
-        assertFalse(FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(0f, 3.33125f, 1.3f))
-        assertFalse(FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(2.5625f, 0f, 1.3f))
+        assertFalse(FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(2.5625f, 3.33125f, 1.0f))
+        assertFalse(FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(0f, 3.33125f, 1.3f))
+        assertFalse(FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(2.5625f, 0f, 1.3f))
     }
 
     @Test
@@ -135,8 +135,8 @@ class ForceTextSizeRegressionReferenceTest {
         val base = HashMap<Any, Float?>()
         val key = Any()
 
-        FontFieldRewriteMath.resolveScaledTextSize(18f, 2.0f, base, key)
-        val rebased = FontFieldRewriteMath.resolveScaledTextSize(22f, 2.0f, base, key)
+        FieldRewriteMath.resolveScaledTextSize(18f, 2.0f, base, key)
+        val rebased = FieldRewriteMath.resolveScaledTextSize(22f, 2.0f, base, key)
 
         assertEquals(44f, rebased, 0.0001f)
     }
@@ -144,7 +144,7 @@ class ForceTextSizeRegressionReferenceTest {
     @Test
     fun textViewCurrentPxFallbackIsPartOfDefaultFieldRewritePlan() {
         val base = HashMap<Any, Float?>()
-        val plan = FontHookArbitration.resolveDomainPlan(true, true)
+        val plan = Arbitration.resolveDomainPlan(true, true)
 
         assertTrue(plan.textViewCurrentPxFallbackEnabled)
         assertTrue(base.isEmpty())
@@ -155,7 +155,7 @@ class ForceTextSizeRegressionReferenceTest {
         val base = HashMap<Any, Float?>()
         val key = Any()
 
-        val resolved = FontFieldRewriteMath.resolveScaledTextSize(42f, 2.0f, base, key)
+        val resolved = FieldRewriteMath.resolveScaledTextSize(42f, 2.0f, base, key)
 
         assertEquals(84f, resolved, 0.0001f)
         assertEquals(42f, base[key]!!, 0.0001f)
@@ -163,10 +163,10 @@ class ForceTextSizeRegressionReferenceTest {
 
     @Test
     fun commentHintReference_identifiesCommentLikeAndNonCommentLike() {
-        assertTrue(FontFieldRewriteMath.containsCommentHint("com.max.xiaoheihe.comment.CommentTextView"))
-        assertTrue(FontFieldRewriteMath.containsCommentHint("com.max.xiaoheihe.reply.ReplyItem"))
-        assertTrue(FontFieldRewriteMath.containsCommentHint("com.max.xiaoheihe.bbs.HbLineHeightView"))
-        assertFalse(FontFieldRewriteMath.containsCommentHint("com.max.xiaoheihe.feed.NormalTitleView"))
+        assertTrue(FieldRewriteMath.containsCommentHint("com.max.xiaoheihe.comment.CommentTextView"))
+        assertTrue(FieldRewriteMath.containsCommentHint("com.max.xiaoheihe.reply.ReplyItem"))
+        assertTrue(FieldRewriteMath.containsCommentHint("com.max.xiaoheihe.bbs.HbLineHeightView"))
+        assertFalse(FieldRewriteMath.containsCommentHint("com.max.xiaoheihe.feed.NormalTitleView"))
     }
 
     @Test
@@ -189,14 +189,14 @@ class ForceTextSizeRegressionReferenceTest {
         assertTrue(source.contains("isSpAlreadyCoveredByScaledDensity("))
         assertTrue(source.contains("reason=scaled_density_at_target"))
         assertTrue(source.contains("ForceTextSizeTargets.recordResourcesHandledTextSize("))
-        assertTrue(source.contains("TextViewFontProvenanceTracker.recordResourcesHandled"))
-        assertTrue(source.contains("TextViewFontProvenanceTracker.Source.TEXTVIEW_CURRENT_PX_FALLBACK"))
+        assertTrue(source.contains("TextViewProvenanceTracker.recordResourcesHandled"))
+        assertTrue(source.contains("TextViewProvenanceTracker.Source.TEXTVIEW_CURRENT_PX_FALLBACK"))
         assertTrue(source.contains("TextSizePolicy.shouldInstallCurrentPxTextViewFallbacks(domainPlan)"))
         assertTrue(source.contains("ForceTextSizeTargets.applyTextViewSizeOverride("))
         assertFalse(source.contains("ExpressionTextView"))
         assertFalse(source.contains("expressionBaseTextSizes"))
         assertTrue(source.contains("hasStrongerProvenanceForCurrentPxFallback"))
-        assertTrue(source.contains("FontMutationScheduler.decide("))
+        assertTrue(source.contains("MutationScheduler.decide("))
         assertTrue(source.contains("chain.proceed(arrayOf<Any?>(decision.targetPx()))"))
         assertTrue(source.contains("summarizePaintFallbackStack("))
         assertFalse(source.contains("paint.setTextSize(adjusted)"))
@@ -216,12 +216,12 @@ class ForceTextSizeRegressionReferenceTest {
 
         assertTrue(source.contains("chain.proceed(arrayOf<Any?>(decision.targetPx()))"))
         assertTrue(source.contains("installPaintTextSizeHook("))
-        assertTrue(source.contains("FontMutationScheduler.Action.PASS_THROUGH"))
+        assertTrue(source.contains("MutationScheduler.Action.PASS_THROUGH"))
         assertTrue(source.contains("reason=transaction_target"))
         assertTrue(source.contains("RuntimeHotPathEvents.kept("))
         assertFalse(source.contains("paint.setTextSize(adjusted)"))
         assertFalse(source.contains("textPaint.setTextSize(adjusted)"))
-        val passThrough = source.indexOf("FontMutationScheduler.Action.PASS_THROUGH")
+        val passThrough = source.indexOf("MutationScheduler.Action.PASS_THROUGH")
         val applyBegin = source.indexOf("RuntimeHotPathEvents.begin(", passThrough)
         assertTrue(passThrough >= 0)
         assertTrue(applyBegin > passThrough)
@@ -234,17 +234,17 @@ class ForceTextSizeRegressionReferenceTest {
     fun strongTextViewProvenanceStillSuppressesCurrentPxFallback() {
         val textView = Any()
 
-        TextViewFontProvenanceTracker.recordApplied(
+        TextViewProvenanceTracker.recordApplied(
             textView,
             18f,
             36f,
             2.0f,
-            TextViewFontProvenanceTracker.Source.TEXTVIEW_SP_REWRITE,
-            TextViewFontProvenanceTracker.UnitKind.SP,
+            TextViewProvenanceTracker.Source.TEXTVIEW_SP_REWRITE,
+            TextViewProvenanceTracker.UnitKind.SP,
         )
 
         assertTrue(
-            TextViewFontProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
+            TextViewProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
                 textView,
                 2.0f,
             ),
@@ -253,7 +253,7 @@ class ForceTextSizeRegressionReferenceTest {
 
     @Test
     fun fontHookArbitrationKeepsTextViewAndPaintFallbacks() {
-        val plan = FontHookArbitration.resolveDomainPlan(true, true)
+        val plan = Arbitration.resolveDomainPlan(true, true)
 
         assertFalse(plan.resourcesFontEnabled)
         assertTrue(plan.webViewTextZoomEnabled)
@@ -266,7 +266,7 @@ class ForceTextSizeRegressionReferenceTest {
 
     @Test
     fun textViewUnitRewriteAllowsDefaultSpAndAbsoluteRewrites() {
-        val plan = FontHookArbitration.resolveDomainPlan(true, true)
+        val plan = Arbitration.resolveDomainPlan(true, true)
 
         assertTrue(
             ForceTextSizeHookInstaller.shouldForceTextUnitForTest(

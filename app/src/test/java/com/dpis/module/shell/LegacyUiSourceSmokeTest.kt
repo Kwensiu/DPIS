@@ -1,10 +1,9 @@
 package com.dpis.module.shell
 
-import com.dpis.module.R
 import com.dpis.module.SourceSmokeTestPaths
 
 import com.dpis.module.applist.ui.StatusFormatter
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import java.util.Locale

@@ -14,9 +14,9 @@ import android.view.Window;
 
 import com.dpis.module.config.DpisConfigStore;
 import com.dpis.module.diagnostics.DpisLog;
-import com.dpis.module.fonts.ComposeFontRuntimeClassifier;
-import com.dpis.module.fonts.FontDebugStatsReporter;
-import com.dpis.module.fonts.hookdomain.FontHookArbitration;
+import com.dpis.module.fonts.runtime.ComposeRuntimeClassifier;
+import com.dpis.module.fonts.diagnostics.DebugStatsReporter;
+import com.dpis.module.fonts.hookdomain.Arbitration;
 import com.dpis.module.hooks.HookExecutionPlan;
 import com.dpis.module.runtime.hooks.HookBackend;
 
@@ -57,11 +57,11 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     }
 
     public static void install(HookBackend xposed,
-                        String packageName,
-                        DpisConfigStore store,
-                        FontHookArbitration.FontDomainPlan domainPlan,
-                        String hookDomains,
-                        String hookDomainSource) {
+                               String packageName,
+                               DpisConfigStore store,
+                               Arbitration.FontDomainPlan domainPlan,
+                               String hookDomains,
+                               String hookDomainSource) {
         if (store == null || domainPlan == null || !domainPlan.resourcesFontEnabled) {
             return;
         }
@@ -117,7 +117,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     private static void registerCallbacks(Application application,
                                           String packageName,
                                           DpisConfigStore store,
-                                          FontHookArbitration.FontDomainPlan domainPlan,
+                                          Arbitration.FontDomainPlan domainPlan,
                                           String hookDomains,
                                           String hookDomainSource) {
         if (application == null) {
@@ -144,7 +144,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     private static void evaluate(Activity activity,
                                  String packageName,
                                  DpisConfigStore store,
-                                 FontHookArbitration.FontDomainPlan domainPlan,
+                                 Arbitration.FontDomainPlan domainPlan,
                                  String hookDomains,
                                  String hookDomainSource) {
         if (activity == null) {
@@ -173,7 +173,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
             return;
         }
 
-        boolean composeHeavy = ComposeFontRuntimeClassifier.isComposeHeavy(new AndroidViewTreeNode(root));
+        boolean composeHeavy = ComposeRuntimeClassifier.isComposeHeavy(new AndroidViewTreeNode(root));
         String scopeKey = buildScopeKey(activity, root);
         ComposeResourcesFontEvidence.Summary evidence = ComposeResourcesFontEvidence.summarize(
                 domainPlan,
@@ -221,7 +221,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
                 + ", targetFactor=" + targetFactor
                 + ", hookDomains=" + safeValue(hookDomains)
                 + ", hookDomainSource=" + safeValue(hookDomainSource));
-        FontDebugStatsReporter.record(
+        DebugStatsReporter.record(
                 evidence.resourcesHandled ? "compose-resources-handled" : "compose-resources-observed",
                 rootClass,
                 activity);
@@ -230,7 +230,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     private static void attachLayoutListener(Activity activity,
                                              String packageName,
                                              DpisConfigStore store,
-                                             FontHookArbitration.FontDomainPlan domainPlan,
+                                             Arbitration.FontDomainPlan domainPlan,
                                              String hookDomains,
                                              String hookDomainSource) {
         Float targetFactor = resolveCurrentTargetFactor(store, packageName);
@@ -337,7 +337,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     private static void installApplicationRetryHook(HookBackend xposed,
                                                     String packageName,
                                                     DpisConfigStore store,
-                                                    FontHookArbitration.FontDomainPlan domainPlan,
+                                                    Arbitration.FontDomainPlan domainPlan,
                                                     String hookDomains,
                                                     String hookDomainSource) {
         if (xposed == null || applicationRetryHookInstalled) {
@@ -387,7 +387,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     private static void installActivityFallbackHooks(HookBackend xposed,
                                                      String packageName,
                                                      DpisConfigStore store,
-                                                     FontHookArbitration.FontDomainPlan domainPlan,
+                                                     Arbitration.FontDomainPlan domainPlan,
                                                      String hookDomains,
                                                      String hookDomainSource) {
         if (xposed == null || activityFallbackHooksInstalled) {
@@ -498,7 +498,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     }
 
     private record DiagnosticsCallbacks(String packageName, DpisConfigStore store,
-                                        FontHookArbitration.FontDomainPlan domainPlan,
+                                        Arbitration.FontDomainPlan domainPlan,
                                         String hookDomains, String hookDomainSource)
                 implements Application.ActivityLifecycleCallbacks {
 
@@ -545,7 +545,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
     }
 
     private record AndroidViewTreeNode(View view)
-                implements ComposeFontRuntimeClassifier.ViewTreeNode {
+                implements ComposeRuntimeClassifier.ViewTreeNode {
 
         @Override
             public String className() {
@@ -553,7 +553,7 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
             }
 
             @Override
-            public List<? extends ComposeFontRuntimeClassifier.ViewTreeNode> children() {
+            public List<? extends ComposeRuntimeClassifier.ViewTreeNode> children() {
                 if (!(view instanceof ViewGroup group)) {
                     return List.of();
                 }

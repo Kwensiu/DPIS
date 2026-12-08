@@ -9,12 +9,12 @@ import com.dpis.module.BuildConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeEvents
-import com.dpis.module.fonts.FontFace
-import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.fonts.FontProviderTypefaceLoader
-import com.dpis.module.fonts.FontTypefaceLoader
-import com.dpis.module.fonts.PublishedFontFileResolver
-import com.dpis.module.fonts.SystemFontRegistry
+import com.dpis.module.fonts.library.model.Face
+import com.dpis.module.fonts.library.store.LibraryStore
+import com.dpis.module.fonts.library.file.ProviderTypefaceLoader
+import com.dpis.module.fonts.library.file.TypefaceLoader
+import com.dpis.module.fonts.library.file.PublishedFontFileResolver
+import com.dpis.module.fonts.runtime.SystemFontRegistry
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
@@ -64,7 +64,7 @@ object TypefaceOverrideHookInstaller {
         packageName: String,
         targetTypefaceId: String?,
         store: DpisConfigStore?,
-        fontLibraryStore: FontLibraryStore?,
+        fontLibraryStore: LibraryStore?,
         apiCapabilities: HookCapabilities
     ) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
@@ -206,7 +206,7 @@ object TypefaceOverrideHookInstaller {
         packageName: String,
         targetTypefaceId: String?,
         store: DpisConfigStore?,
-        fontLibraryStore: FontLibraryStore?
+        fontLibraryStore: LibraryStore?
     ): Typeface? {
         var typefaceId = targetTypefaceId
         if ((typefaceId == null || typefaceId.isBlank()) && store != null) {
@@ -237,9 +237,9 @@ object TypefaceOverrideHookInstaller {
             )
             return null
         }
-        val selectedFace = FontFace.fromLegacyId(typefaceId)
+        val selectedFace = Face.fromLegacyId(typefaceId)
         var ttcIndex = if (selectedFace != null) selectedFace.ttcIndex else 0
-        val providerTypeface = FontProviderTypefaceLoader.load(typefaceId, ttcIndex)
+        val providerTypeface = ProviderTypefaceLoader.load(typefaceId, ttcIndex)
         if (providerTypeface != null) {
             recordLoadSource(packageName, typefaceId, "provider", ttcIndex)
             logTypefaceIfChanged(
@@ -280,7 +280,7 @@ object TypefaceOverrideHookInstaller {
             )
             return null
         }
-        val loaded = FontTypefaceLoader.load(file, ttcIndex)
+        val loaded = TypefaceLoader.load(file, ttcIndex)
         if (loaded == null) {
             recordLoadSource(packageName, typefaceId, "load_failed", ttcIndex)
             logTypefaceIfChanged(

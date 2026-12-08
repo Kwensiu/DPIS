@@ -3,13 +3,11 @@ package com.dpis.module.appconfig
 import com.dpis.module.FakePrefs
 import com.dpis.module.R
 
-import com.dpis.module.appconfig.AppConfigPrefillPreview
-import com.dpis.module.appconfig.AppConfigSaveHandler
 import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.PackageIdentity
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.templates.TemplateConfigValueAdapters
 import com.dpis.module.viewport.ViewportApplyMode
@@ -244,7 +242,7 @@ class AppConfigSaveHandlerTest {
         val store = DpisConfigStore(FakePrefs())
         val item: AppListItem = app("com.example.app")
         val recommendedRaw = HookDomainOverrideStore.formatCsv(
-            FontHookDomainRegistry.automaticCustomizableDomains(),
+            Registry.automaticCustomizableDomains(),
             emptySet(),
         )
         assertTrue(store.setPackageFontHookDomainsRaw(item.packageName, "resources_font"))

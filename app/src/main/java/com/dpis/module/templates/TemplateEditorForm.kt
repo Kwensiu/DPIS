@@ -1,8 +1,8 @@
 package com.dpis.module.templates
 
 import com.dpis.module.appconfig.AppConfigInput
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainPresentation
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Presentation
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetType
 
@@ -176,6 +176,6 @@ class TemplateEditorForm private constructor(
         text(fontInput).trim(),
         FontApplyMode.normalize(fontMode),
         text(selectedTypefaceId).trim(),
-        text(FontHookDomainPresentation.forAutomaticDomainsRaw(fontHookDomainsRaw).normalizedRawOrNull()).trim(),
+        text(Presentation.forAutomaticDomainsRaw(fontHookDomainsRaw).normalizedRawOrNull()).trim(),
     ).joinToString("|")
 }

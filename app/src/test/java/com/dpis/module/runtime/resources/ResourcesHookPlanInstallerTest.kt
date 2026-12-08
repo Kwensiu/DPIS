@@ -1,7 +1,7 @@
 package com.dpis.module.runtime.resources
 
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
@@ -116,7 +116,7 @@ class ResourcesHookPlanInstallerTest {
             fontMode = FontApplyMode.FIELD_REWRITE,
             hookDomainOverride = HookDomainOverride(
                 true,
-                setOf(FontHookDomainRegistry.ID_RESOURCES_FONT),
+                setOf(Registry.ID_RESOURCES_FONT),
                 emptySet(),
             ),
         )

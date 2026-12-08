@@ -2,7 +2,7 @@ package com.dpis.module.diagnostics
 
 import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Test

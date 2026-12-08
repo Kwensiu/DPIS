@@ -4,7 +4,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.RelativeSizeSpan
-import com.dpis.module.fonts.FontFieldRewriteMath
+import com.dpis.module.fonts.runtime.FieldRewriteMath
 import kotlin.math.abs
 
 /** Rewrites explicit text-size spans while preserving an idempotence marker. */
@@ -24,7 +24,7 @@ internal object TextSpanScaler {
             var original = span.size
             if (marker?.matchesFactor(factor) == true && marker.appliedAbsoluteSize == original) continue
             if (marker != null && !marker.matchesFactor(factor)) original = marker.originalAbsoluteSize
-            val scaled = FontFieldRewriteMath.scaleAbsoluteSize(original, factor)
+            val scaled = FieldRewriteMath.scaleAbsoluteSize(original, factor)
             if (scaled == original) continue
             if (builder == null) builder = SpannableStringBuilder(source)
             builder.removeSpan(span)
@@ -43,7 +43,7 @@ internal object TextSpanScaler {
             var original = span.sizeChange
             if (marker?.matchesFactor(factor) == true && abs(marker.appliedRelativeSize - original) < 0.0001f) continue
             if (marker != null && !marker.matchesFactor(factor)) original = marker.originalRelativeSize
-            val scaled = FontFieldRewriteMath.scaleRelativeSize(original, factor)
+            val scaled = FieldRewriteMath.scaleRelativeSize(original, factor)
             if (abs(scaled - original) < 0.0001f) continue
             if (builder == null) builder = SpannableStringBuilder(source)
             builder.removeSpan(span)

@@ -1,14 +1,14 @@
 package com.dpis.module.fonts.ui
 
 import android.app.Activity
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.store.LibraryStore
 
 /** Runs catalog health work away from the Activity and reports only semantic results. */
 class FontLibraryHealthWorkflow(
     private val activity: Activity,
-    private val store: FontLibraryStore,
-    private val onRepairRequired: (FontLibraryStore.HealthReport) -> Unit,
-    private val onRepairFinished: (FontLibraryStore.RepairResult) -> Unit,
+    private val store: LibraryStore,
+    private val onRepairRequired: (LibraryStore.HealthReport) -> Unit,
+    private val onRepairFinished: (LibraryStore.RepairResult) -> Unit,
 ) {
     fun scan() {
         Thread({

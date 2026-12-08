@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,8 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,13 +42,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dpis.module.ui.ConfigEditorDestination
 import com.dpis.module.R
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainPresentation
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Presentation
 import com.dpis.module.templates.TemplateEditorForm
 import com.dpis.module.appconfig.ui.AppConfigSheetUiTokens
 import com.dpis.module.ui.editor.AppIdentityMarqueeText
@@ -67,7 +63,6 @@ import com.dpis.module.ui.editor.FeedbackButton
 import com.dpis.module.ui.editor.FeedbackOutlinedButton
 import com.dpis.module.ui.design.dpisClickable
 import com.dpis.module.ui.editor.rememberEditorControlHeight
-import com.dpis.module.ui.editor.clearTextInputFocusOutside
 import com.dpis.module.ui.editor.rememberTextInputFocusBoundary
 import com.dpis.module.ui.editor.LocalTextInputFocusBoundary
 import com.dpis.module.ui.editor.reportTextInputFocusBounds
@@ -164,7 +159,7 @@ fun TemplateEditorContent(
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val inputFocusBoundary = LocalTextInputFocusBoundary.current ?: rememberTextInputFocusBoundary()
-    val hookDomainsButtonText = FontHookDomainPresentation
+    val hookDomainsButtonText = Presentation
         .forAutomaticDomainsRaw(form.fontHookDomainsRaw)
         .buttonText(context)
     Column(

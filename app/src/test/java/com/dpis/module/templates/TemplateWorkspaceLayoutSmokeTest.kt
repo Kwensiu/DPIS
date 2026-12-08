@@ -78,7 +78,7 @@ class TemplateWorkspaceLayoutSmokeTest {
         read("src/main/java/com/dpis/module/templates/TemplateTypefaceResolver.kt").assertContainsAll(
             "importedTypefaceProvider.resolve(typefaceId)",
             "SystemFontRegistry.loadTypeface(typefaceId) != null",
-            "fun importedFrom(store: FontLibraryStore)",
+            "fun importedFrom(store: LibraryStore)",
             "store.resolveFontFile(typefaceId) != null",
         )
         read("src/main/java/com/dpis/module/templates/ui/QuickTemplateSortDialog.kt")

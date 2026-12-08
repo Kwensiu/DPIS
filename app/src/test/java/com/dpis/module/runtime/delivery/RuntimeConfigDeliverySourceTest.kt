@@ -104,7 +104,7 @@ class RuntimeConfigDeliverySourceTest {
     fun startupMigratesFontCatalogBeforeModuleConfigInitialization() {
         val application = read("src/main/java/com/dpis/module/DpisApplication.kt")
         val fontCatalogMigration =
-            application.indexOf("FontLibraryStoreFactory.createLocalFontLibraryStore(this)")
+            application.indexOf("LibraryStoreFactory.createLocalFontLibraryStore(this)")
         val configStoreInitialization =
             application.indexOf("configStore = ConfigStoreFactory.createLocalModuleConfigStore(this)")
 

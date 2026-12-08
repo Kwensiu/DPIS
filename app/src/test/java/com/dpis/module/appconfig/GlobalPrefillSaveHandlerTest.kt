@@ -3,7 +3,7 @@ package com.dpis.module.appconfig
 import com.dpis.module.FakePrefs
 import com.dpis.module.R
 
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.templates.GlobalPrefillSaveHandler
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.templates.TemplateConfigValue

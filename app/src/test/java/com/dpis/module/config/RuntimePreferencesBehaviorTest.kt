@@ -1,8 +1,8 @@
 package com.dpis.module.config
 
-import com.dpis.module.fonts.FontPropertyKeys
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertyBridge
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.PropertyKeys
+import com.dpis.module.fonts.hookdomain.PropertyBridge
+import com.dpis.module.fonts.hookdomain.Registry
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -13,7 +13,7 @@ class RuntimePreferencesBehaviorTest {
     fun snapshotKeepsAConsistentValueUntilRefreshThenReadsNewProperties() {
         var now = 0L
         var font = "60"
-        val fontKey = FontPropertyKeys.name(packageName, 999, "compatfont")
+        val fontKey = PropertyKeys.name(packageName, 999, "compatfont")
         val prefs = RuntimePropertyConfigPreferences(
             packageName, userId = 999,
             propertyReader = { if (it == fontKey) font else "" }, clock = { now },
@@ -28,11 +28,11 @@ class RuntimePreferencesBehaviorTest {
 
     @Test
     fun runtimePreferenceSnapshotCarriesTheTargetUsersCustomHookDomains() {
-        val selected = setOf(FontHookDomainRegistry.ID_WEBVIEW_TEXT_ZOOM)
+        val selected = setOf(Registry.ID_WEBVIEW_TEXT_ZOOM)
         val values = mapOf(
-            FontPropertyKeys.name(packageName, 999, "compatfont") to "60",
-            FontPropertyKeys.name(packageName, 999, "hookdomains") to
-                    FontHookDomainPropertyBridge.encodeOverrideValue(packageName, selected),
+            PropertyKeys.name(packageName, 999, "compatfont") to "60",
+            PropertyKeys.name(packageName, 999, "hookdomains") to
+                    PropertyBridge.encodeOverrideValue(packageName, selected),
         )
         val store = DpisConfigStore(
             RuntimePropertyConfigPreferences(

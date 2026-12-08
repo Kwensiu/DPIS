@@ -135,7 +135,7 @@ in-memory property readers, needs no Root, and does not mutate system properties
 ## Imported Typeface Transport
 
 Typeface replacement is independent from font-scale mode selection. A configured
-`FontFace` is loaded once when the target process installs its typeface hooks;
+`Face` is loaded once when the target process installs its typeface hooks;
 the selected face is then retained for that process lifetime.
 
 TTF, OTF, and TTC are all supported font-library inputs. A TTC is inspected as

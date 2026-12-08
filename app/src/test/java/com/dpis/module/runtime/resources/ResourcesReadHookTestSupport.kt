@@ -4,7 +4,7 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.FakePrefs
 import com.dpis.module.diagnostics.Coordinator
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 

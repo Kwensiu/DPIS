@@ -10,8 +10,8 @@ import com.dpis.module.config.RuntimeConfigSnapshotPublisher
 import com.dpis.module.diagnostics.DpisAppLogStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.DpisLog.AppLogSink
-import com.dpis.module.fonts.FontLibraryStoreFactory
-import com.dpis.module.fonts.TypefaceCatalogCache.preload
+import com.dpis.module.fonts.library.store.LibraryStoreFactory
+import com.dpis.module.fonts.library.store.TypefaceCatalogCache.preload
 import com.dpis.module.onboarding.OnboardingCoordinator
 import com.dpis.module.onboarding.OnboardingStore
 import com.dpis.module.root.RootAccessProbe
@@ -66,7 +66,7 @@ class DpisApplication : Application(), OnServiceListener {
                 )
             })
         // Migrate the private catalog before remote config mirroring can touch the old XML.
-        FontLibraryStoreFactory.createLocalFontLibraryStore(this)
+        LibraryStoreFactory.createLocalFontLibraryStore(this)
         preload(this)
         configStore = ConfigStoreFactory.createLocalModuleConfigStore(this)
         migrateLocalConfigStore(configStore)

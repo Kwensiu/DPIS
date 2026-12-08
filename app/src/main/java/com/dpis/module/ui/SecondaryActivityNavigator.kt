@@ -5,14 +5,13 @@ import android.content.Intent
 import com.dpis.module.about.AboutActivity
 import com.dpis.module.about.OpenSourceLicenseActivity
 import com.dpis.module.diagnostics.LogActivity
-import com.dpis.module.fonts.FontDetailActivity
-import com.dpis.module.fonts.FontLibraryActivity
+import com.dpis.module.fonts.ui.FontDetailActivity
+import com.dpis.module.fonts.ui.FontLibraryActivity
 import com.dpis.module.home.DonateActivity
 import com.dpis.module.home.ModeGuideActivity
 import com.dpis.module.home.ModeHelpActivity
 import com.dpis.module.settings.ExperimentalSettingsActivity
 import com.dpis.module.settings.ThemeSettingsActivity
-import com.dpis.module.ui.SecondaryDestination
 
 /** App-shell adapter that resolves secondary destinations to concrete Activities. */
 class SecondaryActivityNavigator(

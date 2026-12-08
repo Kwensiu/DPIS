@@ -4,11 +4,7 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.hooks.HookExecutionPlan
-import com.dpis.module.hooks.HookExecutionPlanner
-import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.hooks.DebugFontOverride
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals

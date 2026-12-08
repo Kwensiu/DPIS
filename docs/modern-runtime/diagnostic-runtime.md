@@ -230,7 +230,7 @@ and aggregate lines remain direct. A full queue is a transport completeness
 gap and must not be interpreted as a missing callback or mutation.
 
 As of 2026-08-15, compat field-rewrite setters use a shared synchronous
-`FontMutationScheduler` decision boundary. Paint/TextPaint fallback and
+`MutationScheduler` decision boundary. Paint/TextPaint fallback and
 TextView `setTextSize` retain an already-target-sized object when the same
 recorded base size is submitted again, avoiding a redundant native setter and
 the TextView old-size-then-target double write. External drift, factor changes,

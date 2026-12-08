@@ -1,7 +1,7 @@
 package com.dpis.module.hooks
 
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.hookdomain.Arbitration
+import com.dpis.module.fonts.hookdomain.Registry
 import java.util.Collections
 
 class HookDomainPlan(
@@ -13,12 +13,12 @@ class HookDomainPlan(
 ) {
     @JvmField
     val enabledDomains: Set<String> = Collections.unmodifiableSet(
-        FontHookDomainRegistry.orderedKnownSubset(enabledDomains.orEmpty()),
+        Registry.orderedKnownSubset(enabledDomains.orEmpty()),
     )
 
     @JvmField
     val builtinDomains: Set<String> = Collections.unmodifiableSet(
-        FontHookDomainRegistry.orderedKnownSubset(builtinDomains.orEmpty()),
+        Registry.orderedKnownSubset(builtinDomains.orEmpty()),
     )
 
     @JvmField
@@ -31,42 +31,42 @@ class HookDomainPlan(
     @JvmField
     val reason: String = reason ?: "none"
 
-    fun hasResourcesFont() = enabledDomains.contains(FontHookDomainRegistry.ID_RESOURCES_FONT)
+    fun hasResourcesFont() = enabledDomains.contains(Registry.ID_RESOURCES_FONT)
     fun hasSystemServerFont() =
-        enabledDomains.contains(FontHookDomainRegistry.ID_SYSTEM_SERVER_FONT)
+        enabledDomains.contains(Registry.ID_SYSTEM_SERVER_FONT)
 
     fun hasActivityThreadFont() =
-        enabledDomains.contains(FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT)
+        enabledDomains.contains(Registry.ID_ACTIVITY_THREAD_FONT)
 
     fun hasTextViewHooks() = enabledDomains.any {
-        it == FontHookDomainRegistry.ID_TEXTVIEW_SP_REWRITE ||
-                it == FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE ||
-                it == FontHookDomainRegistry.ID_TEXTVIEW_CURRENT_PX_FALLBACK ||
-                it == FontHookDomainRegistry.ID_PAINT_TEXT_SIZE_FALLBACK
+        it == Registry.ID_TEXTVIEW_SP_REWRITE ||
+                it == Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE ||
+                it == Registry.ID_TEXTVIEW_CURRENT_PX_FALLBACK ||
+                it == Registry.ID_PAINT_TEXT_SIZE_FALLBACK
     }
 
     fun hasTextViewSpRewrite() =
-        enabledDomains.contains(FontHookDomainRegistry.ID_TEXTVIEW_SP_REWRITE)
+        enabledDomains.contains(Registry.ID_TEXTVIEW_SP_REWRITE)
 
     fun hasTextViewAbsoluteRewrite() =
-        enabledDomains.contains(FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE)
+        enabledDomains.contains(Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE)
 
     fun hasTextViewCurrentPxFallback() =
-        enabledDomains.contains(FontHookDomainRegistry.ID_TEXTVIEW_CURRENT_PX_FALLBACK)
+        enabledDomains.contains(Registry.ID_TEXTVIEW_CURRENT_PX_FALLBACK)
 
     fun hasPaintFallback() =
-        enabledDomains.contains(FontHookDomainRegistry.ID_PAINT_TEXT_SIZE_FALLBACK)
+        enabledDomains.contains(Registry.ID_PAINT_TEXT_SIZE_FALLBACK)
 
-    fun hasWebViewTextZoom() = enabledDomains.contains(FontHookDomainRegistry.ID_WEBVIEW_TEXT_ZOOM)
-    fun hasFlutterSettings() = enabledDomains.contains(FontHookDomainRegistry.ID_FLUTTER_SETTINGS)
+    fun hasWebViewTextZoom() = enabledDomains.contains(Registry.ID_WEBVIEW_TEXT_ZOOM)
+    fun hasFlutterSettings() = enabledDomains.contains(Registry.ID_FLUTTER_SETTINGS)
     fun hasHyperOsNativeFlutter() =
-        enabledDomains.contains(FontHookDomainRegistry.ID_HYPEROS_NATIVE_FLUTTER)
+        enabledDomains.contains(Registry.ID_HYPEROS_NATIVE_FLUTTER)
 
     fun enabledDomainsCsv() = enabledDomains.joinToString(",")
     fun builtinDomainsCsv() = builtinDomains.joinToString(",")
     fun unknownDomainsCsv() = unknownCustomDomains.joinToString(",")
 
-    fun toFontDomainPlan() = FontHookArbitration.FontDomainPlan(
+    fun toFontDomainPlan() = Arbitration.FontDomainPlan(
         hasResourcesFont(), hasWebViewTextZoom(), hasTextViewHooks(), hasTextViewSpRewrite(),
         hasTextViewAbsoluteRewrite(), hasTextViewCurrentPxFallback(), hasPaintFallback(),
         hasFlutterSettings(), hasHyperOsNativeFlutter(), false, reason,
@@ -75,7 +75,7 @@ class HookDomainPlan(
     private fun normalizeUnknownDomains(domains: Set<String>): Set<String> = buildSet {
         domains.forEach { domain ->
             val id = domain?.trim().orEmpty()
-            if (id.isNotEmpty() && !FontHookDomainRegistry.isKnown(id)) add(id)
+            if (id.isNotEmpty() && !Registry.isKnown(id)) add(id)
         }
     }
 }

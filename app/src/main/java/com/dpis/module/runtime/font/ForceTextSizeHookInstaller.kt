@@ -1,8 +1,8 @@
 package com.dpis.module.runtime.font
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontMutationScheduler
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.runtime.MutationScheduler
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
@@ -48,14 +48,14 @@ object ForceTextSizeHookInstaller {
             paint, incomingPx, currentPx, factor, strongerDomainOwns
         )
         val action = when (result.action()) {
-            FontMutationScheduler.Action.APPLY -> PaintFallbackAction.WRITE
-            FontMutationScheduler.Action.KEEP_CURRENT -> PaintFallbackAction.KEEP
-            FontMutationScheduler.Action.PASS_THROUGH,
-            FontMutationScheduler.Action.OBSERVE -> PaintFallbackAction.OBSERVE
+            MutationScheduler.Action.APPLY -> PaintFallbackAction.WRITE
+            MutationScheduler.Action.KEEP_CURRENT -> PaintFallbackAction.KEEP
+            MutationScheduler.Action.PASS_THROUGH,
+            MutationScheduler.Action.OBSERVE -> PaintFallbackAction.OBSERVE
         }
-        val adjustedPx = if (result.action() == FontMutationScheduler.Action.OBSERVE
-            || result.action() == FontMutationScheduler.Action.KEEP_CURRENT
-            || result.action() == FontMutationScheduler.Action.PASS_THROUGH
+        val adjustedPx = if (result.action() == MutationScheduler.Action.OBSERVE
+            || result.action() == MutationScheduler.Action.KEEP_CURRENT
+            || result.action() == MutationScheduler.Action.PASS_THROUGH
         ) {
             incomingPx
         } else {

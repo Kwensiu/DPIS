@@ -1,11 +1,9 @@
 package com.dpis.module.hooks
 
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
-import com.dpis.module.fonts.hookdomain.PackageFontHookDomainDefaults
-import com.dpis.module.hooks.DebugFontOverride
-import com.dpis.module.hooks.ResourcesReadHookPolicy
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Arbitration
+import com.dpis.module.fonts.hookdomain.Registry
+import com.dpis.module.fonts.hookdomain.PackageDefaults
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
@@ -27,7 +25,7 @@ object HookExecutionPlanner {
     @JvmStatic
     fun buildPlan(request: BuildRequest): HookExecutionPlan = buildPlan(
         request,
-        PackageFontHookDomainDefaults.resolveExactDefaults(request.packageName),
+        PackageDefaults.resolveExactDefaults(request.packageName),
     )
 
     @JvmStatic
@@ -65,7 +63,7 @@ object HookExecutionPlanner {
         val fontRouteEnabled = resolvedFontMode != FontMode.OFF
         val fieldRewriteEnabled = resolvedFontMode == FontMode.FIELD_REWRITE
         val emulationEnabled = resolvedFontMode == FontMode.EMULATION
-        val automaticDomainPlan = FontHookArbitration.resolveDomainPlan(
+        val automaticDomainPlan = Arbitration.resolveDomainPlan(
             fontRouteEnabled,
             fieldRewriteEnabled,
             flutterSettingsFontEnabled,
@@ -75,12 +73,12 @@ object HookExecutionPlanner {
         if (emulationEnabled) automaticDomains = mergeDomains(
             automaticDomains,
             setOf(
-                FontHookDomainRegistry.ID_SYSTEM_SERVER_FONT,
-                FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT
+                Registry.ID_SYSTEM_SERVER_FONT,
+                Registry.ID_ACTIVITY_THREAD_FONT
             ),
         )
         var builtinDomains =
-            FontHookDomainRegistry.orderedKnownSubset(packageBuiltinDomains.orEmpty())
+            Registry.orderedKnownSubset(packageBuiltinDomains.orEmpty())
         val override = hookDomainOverride ?: HookDomainOverride.automatic()
         val customPathEffective =
             override.customPathEnabled && resolvedFontMode == FontMode.FIELD_REWRITE
@@ -89,10 +87,10 @@ object HookExecutionPlanner {
         val shapedDomains = automaticDomains.toMutableSet()
         if (debug.forceFlutterSettings) {
             if (debug.flutterSettingsOnly) shapedDomains.clear()
-            shapedDomains.add(FontHookDomainRegistry.ID_FLUTTER_SETTINGS)
+            shapedDomains.add(Registry.ID_FLUTTER_SETTINGS)
         }
-        if (debug.disableTextViewAbsoluteRewrite) shapedDomains.remove(FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE)
-        if (debug.disableActivityThreadFont) shapedDomains.remove(FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT)
+        if (debug.disableTextViewAbsoluteRewrite) shapedDomains.remove(Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE)
+        if (debug.disableActivityThreadFont) shapedDomains.remove(Registry.ID_ACTIVITY_THREAD_FONT)
         val hookDomainSource: String
         val finalDomains: Set<String>
         if (customPathEffective) {
@@ -306,23 +304,23 @@ object HookExecutionPlanner {
         if (debug.disableActivityThreadFont) add("disable-activity-thread-font")
     }.joinToString("+").ifEmpty { "none" }
 
-    private fun toDomainSet(plan: FontHookArbitration.FontDomainPlan?): Set<String> = buildSet {
+    private fun toDomainSet(plan: Arbitration.FontDomainPlan?): Set<String> = buildSet {
         if (plan == null) return@buildSet
-        if (plan.resourcesFontEnabled) add(FontHookDomainRegistry.ID_RESOURCES_FONT)
-        if (plan.textViewSpRewriteEnabled) add(FontHookDomainRegistry.ID_TEXTVIEW_SP_REWRITE)
-        if (plan.textViewAbsoluteRewriteEnabled) add(FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE)
-        if (plan.textViewCurrentPxFallbackEnabled) add(FontHookDomainRegistry.ID_TEXTVIEW_CURRENT_PX_FALLBACK)
-        if (plan.paintFallbackEnabled) add(FontHookDomainRegistry.ID_PAINT_TEXT_SIZE_FALLBACK)
-        if (plan.webViewTextZoomEnabled) add(FontHookDomainRegistry.ID_WEBVIEW_TEXT_ZOOM)
-        if (plan.flutterSettingsEnabled) add(FontHookDomainRegistry.ID_FLUTTER_SETTINGS)
-        if (plan.hyperOsNativeFlutterEnabled) add(FontHookDomainRegistry.ID_HYPEROS_NATIVE_FLUTTER)
-    }.let(FontHookDomainRegistry::orderedKnownSubset)
+        if (plan.resourcesFontEnabled) add(Registry.ID_RESOURCES_FONT)
+        if (plan.textViewSpRewriteEnabled) add(Registry.ID_TEXTVIEW_SP_REWRITE)
+        if (plan.textViewAbsoluteRewriteEnabled) add(Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE)
+        if (plan.textViewCurrentPxFallbackEnabled) add(Registry.ID_TEXTVIEW_CURRENT_PX_FALLBACK)
+        if (plan.paintFallbackEnabled) add(Registry.ID_PAINT_TEXT_SIZE_FALLBACK)
+        if (plan.webViewTextZoomEnabled) add(Registry.ID_WEBVIEW_TEXT_ZOOM)
+        if (plan.flutterSettingsEnabled) add(Registry.ID_FLUTTER_SETTINGS)
+        if (plan.hyperOsNativeFlutterEnabled) add(Registry.ID_HYPEROS_NATIVE_FLUTTER)
+    }.let(Registry::orderedKnownSubset)
 
     private fun mergeDomains(left: Set<String>, right: Set<String>) =
-        FontHookDomainRegistry.orderedKnownSubset(left + right)
+        Registry.orderedKnownSubset(left + right)
 
     private fun filterDomainsForResolvedMode(domains: Set<String>, mode: FontMode): Set<String> =
-        FontHookDomainRegistry.orderedKnownSubset(domains).toMutableSet().apply {
-            if (mode != FontMode.EMULATION) remove(FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT)
+        Registry.orderedKnownSubset(domains).toMutableSet().apply {
+            if (mode != FontMode.EMULATION) remove(Registry.ID_ACTIVITY_THREAD_FONT)
         }
 }

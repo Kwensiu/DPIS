@@ -4,13 +4,13 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import com.dpis.module.R
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontLibraryConfigStore
-import com.dpis.module.fonts.FontLibraryEntry
-import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.fonts.FontLibraryStoreFactory
-import com.dpis.module.fonts.FontPublicationStatus
-import com.dpis.module.fonts.FontTypefaceLoader
-import com.dpis.module.fonts.TypefaceCatalogCache
+import com.dpis.module.fonts.library.store.LibraryConfigStore
+import com.dpis.module.fonts.library.model.LibraryEntry
+import com.dpis.module.fonts.library.store.LibraryStore
+import com.dpis.module.fonts.library.store.LibraryStoreFactory
+import com.dpis.module.fonts.library.model.PublicationStatus
+import com.dpis.module.fonts.library.file.TypefaceLoader
+import com.dpis.module.fonts.library.store.TypefaceCatalogCache
 import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.runtime.font.FontRuntimePropertySyncer
@@ -26,13 +26,13 @@ class FontDetailSession(
     private val fontId: String,
     private val onClose: () -> Unit,
 ) {
-    private lateinit var fontLibraryStore: FontLibraryStore
-    private lateinit var configStore: FontLibraryConfigStore
+    private lateinit var fontLibraryStore: LibraryStore
+    private lateinit var configStore: LibraryConfigStore
     val presentation = FontDetailPresentation()
 
     fun start(): Boolean {
-        fontLibraryStore = FontLibraryStoreFactory.createLocalFontLibraryStore(activity)
-        configStore = FontLibraryStoreFactory.createFontLibraryConfigStore(
+        fontLibraryStore = LibraryStoreFactory.createLocalFontLibraryStore(activity)
+        configStore = LibraryStoreFactory.createFontLibraryConfigStore(
             ConfigStoreFactory.createLocalModuleConfigStore(activity),
         )
         return refreshDetails()
@@ -57,8 +57,8 @@ class FontDetailSession(
                 entry.collectionDisplayName.orEmpty(),
                 entry.sourceFileName.orEmpty(),
                 references.isNotEmpty(),
-                entry.publicationStatus == FontPublicationStatus.PUBLISH_FAILED,
-                if (file != null) FontTypefaceLoader.load(file, entry.ttcIndex) else null,
+                entry.publicationStatus == PublicationStatus.PUBLISH_FAILED,
+                if (file != null) TypefaceLoader.load(file, entry.ttcIndex) else null,
                 references.map { FontReferenceUiItem(it.packageName, it.label) },
             ),
         )
@@ -107,9 +107,9 @@ class FontDetailSession(
 
     fun onRenameSubmit(name: String): Boolean {
         val result = fontLibraryStore.renameFont(fontId, name)
-        if (result != FontLibraryStore.RenameResult.RENAMED) {
+        if (result != LibraryStore.RenameResult.RENAMED) {
             showToast(
-                if (result == FontLibraryStore.RenameResult.DUPLICATE_NAME) {
+                if (result == LibraryStore.RenameResult.DUPLICATE_NAME) {
                     R.string.font_library_name_duplicate
                 } else {
                     R.string.font_library_name_invalid
@@ -139,14 +139,14 @@ class FontDetailSession(
         handleDeleteResult(result)
     }
 
-    private fun handleDeleteResult(result: FontLibraryStore.DeleteResult) {
-        if (result == FontLibraryStore.DeleteResult.DELETED) {
+    private fun handleDeleteResult(result: LibraryStore.DeleteResult) {
+        if (result == LibraryStore.DeleteResult.DELETED) {
             RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
             TypefaceCatalogCache.invalidate(activity)
             onClose()
         } else {
             showToast(
-                if (result == FontLibraryStore.DeleteResult.IN_USE) {
+                if (result == LibraryStore.DeleteResult.IN_USE) {
                     R.string.font_library_delete_in_use
                 } else {
                     R.string.font_library_delete_failed
@@ -156,9 +156,9 @@ class FontDetailSession(
     }
 
     private fun forceDeleteFont(
-        entry: FontLibraryEntry,
+        entry: LibraryEntry,
         references: List<FontReference>,
-    ): FontLibraryStore.DeleteResult {
+    ): LibraryStore.DeleteResult {
         val cleared = mutableListOf<FontReference>()
         for (reference in references) {
             if (!configStore.clearTargetTypefaceId(reference.packageName)) {
@@ -168,12 +168,12 @@ class FontDetailSession(
                             + "force-delete setup failed",
                     )
                 }
-                return FontLibraryStore.DeleteResult.DELETE_FAILED
+                return LibraryStore.DeleteResult.DELETE_FAILED
             }
             cleared.add(reference)
         }
         val result = fontLibraryStore.deleteFont(entry.id) { false }
-        if (result != FontLibraryStore.DeleteResult.DELETED) {
+        if (result != LibraryStore.DeleteResult.DELETED) {
             if (restoreTypefaceReferences(cleared)) {
                 publishTypefaceReferences(cleared, restoreOriginal = true)
             } else {
@@ -228,7 +228,7 @@ class FontDetailSession(
         }, "dpis-font-library-publish-retry").start()
     }
 
-    private fun findReferences(selected: FontLibraryEntry): List<FontReference> {
+    private fun findReferences(selected: LibraryEntry): List<FontReference> {
         val collectionFaceIds = fontLibraryStore.listFonts()
             .filter { it.collectionId == selected.collectionId }
             .map { it.id }

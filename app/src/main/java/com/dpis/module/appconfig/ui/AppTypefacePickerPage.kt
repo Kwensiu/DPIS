@@ -34,8 +34,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import com.dpis.module.R
-import com.dpis.module.fonts.SystemFontRegistry
-import com.dpis.module.fonts.TypefaceCatalogCache
+import com.dpis.module.fonts.runtime.SystemFontRegistry
+import com.dpis.module.fonts.library.store.TypefaceCatalogCache
 import com.dpis.module.ui.editor.EditorSheetChildPageHeader
 import com.dpis.module.ui.editor.FeedbackButton
 import com.dpis.module.ui.editor.FeedbackOutlinedButton

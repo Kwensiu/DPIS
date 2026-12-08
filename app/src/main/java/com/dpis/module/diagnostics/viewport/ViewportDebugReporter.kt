@@ -3,8 +3,8 @@ package com.dpis.module.diagnostics.viewport
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
-import com.dpis.module.fonts.FontDebugStatsStore
-import com.dpis.module.fonts.FontDebugStatsTransport
+import com.dpis.module.fonts.diagnostics.DebugStatsStore
+import com.dpis.module.fonts.diagnostics.DebugStatsTransport
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
 import com.dpis.module.viewport.VirtualDisplayOverride
@@ -38,9 +38,9 @@ object ViewportDebugReporter {
         if (summary == lastSummary) return
         val context = resolveContext() ?: return
         val extras =
-            Bundle().apply { putString(FontDebugStatsStore.EXTRA_VIEWPORT_DEBUG_SUMMARY, summary) }
+            Bundle().apply { putString(DebugStatsStore.EXTRA_VIEWPORT_DEBUG_SUMMARY, summary) }
         try {
-            FontDebugStatsTransport.sendUpdate(context, extras)
+            DebugStatsTransport.sendUpdate(context, extras)
             lastSummary = summary
         } catch (_: Throwable) {
         }

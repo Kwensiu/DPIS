@@ -1,8 +1,8 @@
 package com.dpis.module.runtime.font
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainDecision
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Decision
 import com.dpis.module.runtime.transport.RootCommandRunner
 
 object HyperOsNativeFontPropertySyncer {
@@ -144,7 +144,7 @@ object HyperOsNativeFontPropertySyncer {
         if (store == null) return false
         val normalizedMode = FontApplyMode.normalize(fontMode)
         if (FontApplyMode.FIELD_REWRITE == normalizedMode) return true
-        return FontHookDomainDecision.isHyperOsNativeFlutterEnabled(store, packageName) &&
+        return Decision.isHyperOsNativeFlutterEnabled(store, packageName) &&
                 FontApplyMode.isEnabled(normalizedMode)
     }
 

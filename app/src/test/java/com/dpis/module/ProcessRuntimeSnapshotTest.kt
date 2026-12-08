@@ -1,7 +1,6 @@
 package com.dpis.module
 
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.hooks.HookDomainOverride
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry

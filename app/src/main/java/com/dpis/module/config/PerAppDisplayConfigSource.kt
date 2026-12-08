@@ -2,8 +2,8 @@ package com.dpis.module.config
 
 import android.os.SystemClock
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainDecision
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Decision
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportPropertyBridge
 import com.dpis.module.viewport.ViewportTargetSpec
@@ -145,7 +145,7 @@ class PerAppDisplayConfigSource(
             )
         }
 
-        val hyperOsNativeFlutterEnabled = FontHookDomainDecision
+        val hyperOsNativeFlutterEnabled = Decision
             .isHyperOsNativeFlutterEnabled(snapshot, packageConfig)
         val config = PerAppDisplayConfig(
             packageName,

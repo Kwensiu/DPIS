@@ -2,7 +2,7 @@ package com.dpis.module.config
 import com.dpis.module.hooks.HookExecutionPlanner
 
 import com.dpis.module.FakePrefs
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.DebugFontOverride
 import com.dpis.module.viewport.ViewportApplyMode

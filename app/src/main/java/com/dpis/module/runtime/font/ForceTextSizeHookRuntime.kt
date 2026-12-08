@@ -4,10 +4,10 @@ import android.util.TypedValue
 import android.widget.TextView
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontFieldRewriteMath
-import com.dpis.module.fonts.FontMutationScheduler
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.runtime.FieldRewriteMath
+import com.dpis.module.fonts.runtime.MutationScheduler
+import com.dpis.module.fonts.hookdomain.Arbitration
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.font.FontScaleOverride.resolve
 import com.dpis.module.runtime.font.ForceTextSizeDiagnostics.bridgeLog
@@ -43,7 +43,7 @@ object ForceTextSizeHookRuntime {
         clearThreadLocalState()
         ForceTextSizeTargets.resetForHotReload()
         ForceTextSizeDiagnostics.resetForHotReload()
-        FontMutationScheduler.resetForHotReload()
+        MutationScheduler.resetForHotReload()
     }
 
     /** Clears hook-local state before a hot reload can reuse this process thread.  */
@@ -75,7 +75,7 @@ object ForceTextSizeHookRuntime {
         xposed: HookBackend,
         packageName: String,
         store: DpisConfigStore?,
-        domainPlan: FontDomainPlan? = FontHookArbitration.resolveDomainPlan(true, true),
+        domainPlan: FontDomainPlan? = Arbitration.resolveDomainPlan(true, true),
         apiCapabilities: HookCapabilities = HookCapabilitiesResolver.fromBackend(xposed)
     ) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
@@ -189,7 +189,7 @@ object ForceTextSizeHookRuntime {
         currentPx: Float,
         factor: Float,
         strongerDomainOwns: Boolean
-    ): FontMutationScheduler.Decision = PaintTextSizeHookInstaller.resolvePaintFallbackDecisionForTest(
+    ): MutationScheduler.Decision = PaintTextSizeHookInstaller.resolvePaintFallbackDecisionForTest(
         paint, incomingPx, currentPx, factor, strongerDomainOwns
     )
 
@@ -295,7 +295,7 @@ object ForceTextSizeHookRuntime {
         factor: Float,
     ): Boolean {
         val metrics = textView?.resources?.displayMetrics ?: return false
-        return FontFieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
+        return FieldRewriteMath.isSpAlreadyCoveredByScaledDensity(
             metrics.density,
             metrics.scaledDensity,
             factor,

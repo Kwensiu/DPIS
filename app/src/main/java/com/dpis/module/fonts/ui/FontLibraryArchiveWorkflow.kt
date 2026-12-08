@@ -2,23 +2,23 @@ package com.dpis.module.fonts.ui
 
 import android.content.Context
 import android.net.Uri
-import com.dpis.module.fonts.FontLibraryArchiveCodec
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.file.LibraryArchiveCodec
+import com.dpis.module.fonts.library.store.LibraryStore
 import java.io.IOException
 
 /** Owns archive I/O; the session only translates results into presentation feedback. */
 class FontLibraryArchiveWorkflow(
     private val context: Context,
-    private val store: FontLibraryStore,
-    private val onExported: (FontLibraryArchiveCodec.ExportResult?) -> Unit,
-    private val onImported: (FontLibraryArchiveCodec.RestoreResult?) -> Unit,
+    private val store: LibraryStore,
+    private val onExported: (LibraryArchiveCodec.ExportResult?) -> Unit,
+    private val onImported: (LibraryArchiveCodec.RestoreResult?) -> Unit,
 ) {
     fun export(uri: Uri) {
         Thread({
-            var result: FontLibraryArchiveCodec.ExportResult? = null
+            var result: LibraryArchiveCodec.ExportResult? = null
             try {
                 context.contentResolver.openOutputStream(uri)?.use { output ->
-                    result = FontLibraryArchiveCodec.writeArchive(output, store)
+                    result = LibraryArchiveCodec.writeArchive(output, store)
                 }
             } catch (_: IOException) {
             } catch (_: RuntimeException) {
@@ -30,10 +30,10 @@ class FontLibraryArchiveWorkflow(
 
     fun import(uri: Uri) {
         Thread({
-            var result: FontLibraryArchiveCodec.RestoreResult? = null
+            var result: LibraryArchiveCodec.RestoreResult? = null
             try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
-                    result = FontLibraryArchiveCodec.restoreArchive(input, store, context.cacheDir)
+                    result = LibraryArchiveCodec.restoreArchive(input, store, context.cacheDir)
                 }
             } catch (_: IOException) {
             } catch (_: RuntimeException) {

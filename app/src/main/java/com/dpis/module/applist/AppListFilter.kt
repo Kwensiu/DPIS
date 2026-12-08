@@ -1,6 +1,6 @@
 package com.dpis.module.applist
 
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import java.util.Locale
 
 /** Pure matching policy for the app catalogue. */

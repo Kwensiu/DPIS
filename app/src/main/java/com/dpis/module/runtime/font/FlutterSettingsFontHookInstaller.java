@@ -33,7 +33,7 @@ import android.util.DisplayMetrics;
 import com.dpis.module.BuildConfig;
 import com.dpis.module.config.DpisConfigStore;
 import com.dpis.module.diagnostics.DpisLog;
-import com.dpis.module.fonts.hookdomain.FontHookArbitration;
+import com.dpis.module.fonts.hookdomain.Arbitration;
 import com.dpis.module.runtime.hooks.HookBackend;
 
 import java.lang.reflect.Method;
@@ -45,7 +45,7 @@ public final class FlutterSettingsFontHookInstaller {
     private static final AtomicBoolean APP_CLASSLOADER_RETRY_ATTEMPTED = new AtomicBoolean();
     private static volatile HookBackend storedXposed;
     private static volatile DpisConfigStore storedStore;
-    private static volatile FontHookArbitration.FontDomainPlan storedDomainPlan;
+    private static volatile Arbitration.FontDomainPlan storedDomainPlan;
     private static volatile String storedPackageName;
 
     private FlutterSettingsFontHookInstaller() {
@@ -64,10 +64,10 @@ public final class FlutterSettingsFontHookInstaller {
     }
 
     public static void retryWithAppClassLoader(HookBackend xposed,
-            String packageName,
-            DpisConfigStore store,
-            FontHookArbitration.FontDomainPlan domainPlan,
-            ClassLoader appClassLoader) {
+                                               String packageName,
+                                               DpisConfigStore store,
+                                               Arbitration.FontDomainPlan domainPlan,
+                                               ClassLoader appClassLoader) {
         bridgeProbe("DPIS_FONT flutter-retry-inner enter: package=" + packageName
                 + ", xposed=" + (xposed != null)
                 + ", store=" + (store != null)
@@ -140,7 +140,7 @@ public final class FlutterSettingsFontHookInstaller {
     static void callRetryWithClassLoader(ClassLoader classLoader, String source) {
         HookBackend xposed = storedXposed;
         DpisConfigStore store = storedStore;
-        FontHookArbitration.FontDomainPlan domainPlan = storedDomainPlan;
+        Arbitration.FontDomainPlan domainPlan = storedDomainPlan;
         String packageName = storedPackageName;
         if (xposed == null || store == null || domainPlan == null || packageName == null) {
             bridgeProbe("DPIS_FONT app-classloader-source: " + source
@@ -159,9 +159,9 @@ public final class FlutterSettingsFontHookInstaller {
     }
 
     public static void install(HookBackend xposed,
-            String packageName,
-            DpisConfigStore store,
-            FontHookArbitration.FontDomainPlan domainPlan) {
+                               String packageName,
+                               DpisConfigStore store,
+                               Arbitration.FontDomainPlan domainPlan) {
         DpisLog.i("DPIS_FONT Flutter settings install entry: package=" + packageName
                 + ", hasXposed=" + (xposed != null)
                 + ", hasStore=" + (store != null)

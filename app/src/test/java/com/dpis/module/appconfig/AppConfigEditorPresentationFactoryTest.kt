@@ -7,9 +7,8 @@ import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.appconfig.editor.EditorPresentation
 import com.dpis.module.appconfig.editor.EditorPresentationFactory
 import com.dpis.module.applist.AppListItem
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.templates.TemplateConfigValueAdapters
-import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
@@ -18,7 +17,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.dpis.module.quirks.ui.WechatDpiHelp
 import com.dpis.module.ui.ConfigEditorDestination
 
 class AppConfigEditorPresentationFactoryTest {

@@ -49,8 +49,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dpis.module.R
 import com.dpis.module.appconfig.ui.AppTypefacePickerPage
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.fonts.ui.HookChainEditorPage
 import com.dpis.module.templates.QuickTemplateStore
 import com.dpis.module.templates.TemplateEditorForm
@@ -213,7 +213,7 @@ internal fun TemplateWorkspaceContent(
             destination = editorDestination,
             rawDomains = editorDraft.form.fontHookDomainsRaw,
             fontDomainsResetRequested = editorDraft.form.fontHookDomainsRaw == null,
-            automaticDomains = FontHookDomainRegistry.automaticCustomizableDomains(),
+            automaticDomains = Registry.automaticCustomizableDomains(),
             fontDomainsEditable = editorDraft.form.fontMode ==
                     FontApplyMode.FIELD_REWRITE,
             viewportApplyMode = editorDraft.form.viewportApplyMode,

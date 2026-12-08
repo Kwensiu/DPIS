@@ -2,9 +2,9 @@ package com.dpis.module.appconfig.ui
 
 import android.content.Context
 import com.dpis.module.R
-import com.dpis.module.fonts.FontLibraryEntry
-import com.dpis.module.fonts.SystemFontRegistry
-import com.dpis.module.fonts.FontLibraryStoreFactory
+import com.dpis.module.fonts.library.model.LibraryEntry
+import com.dpis.module.fonts.runtime.SystemFontRegistry
+import com.dpis.module.fonts.library.store.LibraryStoreFactory
 
 /** Formats the typeface selector label for Compose editors. */
 object AppConfigTypefaceLabels {
@@ -32,7 +32,7 @@ object AppConfigTypefaceLabels {
         return context.getString(R.string.dialog_typeface_missing_named, selectedTypefaceId)
     }
 
-    private fun listFontLibraryEntries(context: Context): List<FontLibraryEntry> {
-        return FontLibraryStoreFactory.createLocalFontLibraryStore(context).listFonts()
+    private fun listFontLibraryEntries(context: Context): List<LibraryEntry> {
+        return LibraryStoreFactory.createLocalFontLibraryStore(context).listFonts()
     }
 }

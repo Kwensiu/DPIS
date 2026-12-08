@@ -1,6 +1,6 @@
 package com.dpis.module.config
 
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.viewport.ViewportApplyMode

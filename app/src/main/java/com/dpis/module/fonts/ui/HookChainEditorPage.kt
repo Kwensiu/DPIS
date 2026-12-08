@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dpis.module.R
 import com.dpis.module.appconfig.editor.EditorPresentation
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.ui.ConfigEditorDestination
 import com.dpis.module.ui.design.LocalSemanticColors
@@ -367,7 +367,7 @@ private fun FontDomainsPage(
     onSelectedDomainsChanged: (Set<String>) -> Unit,
     contentPadding: PaddingValues
 ) {
-    val knownIds = FontHookDomainRegistry.orderedCustomizableDisplayIdsList()
+    val knownIds = Registry.orderedCustomizableDisplayIdsList()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding
@@ -388,8 +388,8 @@ private fun FontDomainsPage(
                 }
             }
         }
-        FontHookDomainRegistry.orderedGroups().forEach { group ->
-            val groupIds = knownIds.filter { FontHookDomainRegistry.groupFor(it) == group }
+        Registry.orderedGroups().forEach { group ->
+            val groupIds = knownIds.filter { Registry.groupFor(it) == group }
             item(key = "group:$group") {
                 Text(
                     stringResource(groupTitleRes(group)),
@@ -405,7 +405,7 @@ private fun FontDomainsPage(
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     groupIds.forEachIndexed { index, domainId ->
                         HookDomainOptionRow(
-                            title = stringResource(FontHookDomainRegistry.titleResFor(domainId)),
+                            title = stringResource(Registry.titleResFor(domainId)),
                             domainId = domainId,
                             checked = selectedDomains.contains(domainId),
                             enabled = editable,
@@ -552,11 +552,11 @@ private object HookChainPageTokens {
 }
 
 private fun hookDomainStatusColor(domainId: String): Color? = when (domainId) {
-    FontHookDomainRegistry.ID_TEXTVIEW_SP_REWRITE -> HookChainPageTokens.RiskLow
-    FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE -> HookChainPageTokens.RiskMedium
-    FontHookDomainRegistry.ID_TEXTVIEW_CURRENT_PX_FALLBACK,
-    FontHookDomainRegistry.ID_PAINT_TEXT_SIZE_FALLBACK,
-    FontHookDomainRegistry.ID_RESOURCES_FONT -> HookChainPageTokens.RiskHigh
+    Registry.ID_TEXTVIEW_SP_REWRITE -> HookChainPageTokens.RiskLow
+    Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE -> HookChainPageTokens.RiskMedium
+    Registry.ID_TEXTVIEW_CURRENT_PX_FALLBACK,
+    Registry.ID_PAINT_TEXT_SIZE_FALLBACK,
+    Registry.ID_RESOURCES_FONT -> HookChainPageTokens.RiskHigh
     else -> null
 }
 
@@ -566,9 +566,9 @@ private fun displayViewportApplyMode(mode: String): String {
 }
 
 private fun groupTitleRes(group: String): Int = when (group) {
-    FontHookDomainRegistry.GROUP_RESOURCES -> R.string.dialog_font_hook_group_resources
-    FontHookDomainRegistry.GROUP_TEXT_VIEW_FALLBACK -> R.string.dialog_font_hook_group_text_view_fallback
-    FontHookDomainRegistry.GROUP_WEB -> R.string.dialog_font_hook_group_web
-    FontHookDomainRegistry.GROUP_CROSS_RUNTIME -> R.string.dialog_font_hook_group_cross_runtime
+    Registry.GROUP_RESOURCES -> R.string.dialog_font_hook_group_resources
+    Registry.GROUP_TEXT_VIEW_FALLBACK -> R.string.dialog_font_hook_group_text_view_fallback
+    Registry.GROUP_WEB -> R.string.dialog_font_hook_group_web
+    Registry.GROUP_CROSS_RUNTIME -> R.string.dialog_font_hook_group_cross_runtime
     else -> error("Unknown Hook domain group: $group")
 }

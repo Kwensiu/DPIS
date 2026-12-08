@@ -8,7 +8,7 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.FontRouteDecision
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.EffectiveModeResolver
 import kotlin.math.abs

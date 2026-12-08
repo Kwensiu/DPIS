@@ -12,7 +12,7 @@ import com.dpis.module.diagnostics.device.ForegroundAppReader
 import com.dpis.module.diagnostics.device.PerfettoTrace
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.diagnostics.device.TransportSelfTest
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec

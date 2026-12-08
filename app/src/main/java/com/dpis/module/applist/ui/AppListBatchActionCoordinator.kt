@@ -7,7 +7,7 @@ import com.dpis.module.applist.AppListItem
 import com.dpis.module.applist.AppListScopeTarget
 import com.dpis.module.applist.AppListSelectionController
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertySyncer
+import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.quirks.WechatDpiPropertySyncer
 import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.settings.ScopeRequestGate
@@ -85,7 +85,7 @@ class AppListBatchActionCoordinator(
                     packageName,
                     store.packageConfigOwnerUserId()
                 )
-                FontHookDomainPropertySyncer.clearTargetAsync(
+                PropertySyncer.clearTargetAsync(
                     packageName,
                     store.packageConfigOwnerUserId()
                 )
@@ -148,7 +148,7 @@ class AppListBatchActionCoordinator(
                             packageName,
                             store.packageConfigOwnerUserId()
                         )
-                        FontHookDomainPropertySyncer.clearTargetAsync(
+                        PropertySyncer.clearTargetAsync(
                             packageName,
                             store.packageConfigOwnerUserId()
                         )

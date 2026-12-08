@@ -7,7 +7,7 @@ import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.config.PerAppDisplayConfigSource
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.runtime.hyperos.RustProcessHooks
 import com.dpis.module.runtime.legacy.XSharedPreferencesConfigStoreFactory
 import com.dpis.module.runtime.legacy.Xposed82HookRegistration

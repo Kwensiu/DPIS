@@ -19,9 +19,9 @@ import com.dpis.module.appconfig.ui.AppConfigTypefaceLabels
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigRepository
-import com.dpis.module.fonts.hookdomain.FontHookDomainPresentation.Companion.forOverride
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertySyncer
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry.automaticCustomizableDomains
+import com.dpis.module.fonts.hookdomain.Presentation.Companion.forOverride
+import com.dpis.module.fonts.hookdomain.PropertySyncer
+import com.dpis.module.fonts.hookdomain.Registry.automaticCustomizableDomains
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.hooks.SystemScopeCoordinator
@@ -307,7 +307,7 @@ internal class QuickConfigComposeEditor(
                 targetPackageName,
                 store.packageConfigOwnerUserId()
             )
-            FontHookDomainPropertySyncer.clearTargetAsync(
+            PropertySyncer.clearTargetAsync(
                 targetPackageName,
                 store.packageConfigOwnerUserId()
             )

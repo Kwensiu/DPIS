@@ -6,12 +6,12 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.putCompatViewport
 import com.dpis.module.runtime.resources.ResourcesReadHookTestSupport.request
-import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
@@ -244,7 +244,7 @@ class ResourcesReadStableDensityTest {
             ViewportTargetSpec.relativeScale(119000),
             ViewportApplyMode.COMPAT,
             null,
-            com.dpis.module.fonts.FontApplyMode.OFF,
+            FontApplyMode.OFF,
             viewportEnabled = true,
             systemHooksEnabled = false,
         )!!.generation
@@ -577,7 +577,7 @@ class ResourcesReadStableDensityTest {
             ViewportTargetSpec.absoluteDp(500),
             ViewportApplyMode.COMPAT,
             null,
-            com.dpis.module.fonts.FontApplyMode.OFF,
+            FontApplyMode.OFF,
             viewportEnabled = true,
             systemHooksEnabled = false,
         )!!.generation

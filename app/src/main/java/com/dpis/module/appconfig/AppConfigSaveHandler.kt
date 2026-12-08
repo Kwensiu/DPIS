@@ -4,9 +4,9 @@ import com.dpis.module.R
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigValue
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainPresentation
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertySyncer
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Presentation
+import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportApplyMode
@@ -160,7 +160,7 @@ class AppConfigSaveHandler internal constructor(
             if (draftFontHookDomainsRaw == null) {
                 return true
             }
-            val normalizedRaw = FontHookDomainPresentation
+            val normalizedRaw = Presentation
                 .forAutomaticDomainsRaw(draftFontHookDomainsRaw)
                 .normalizedRawOrNull()
             if (normalizedRaw == null) {
@@ -227,7 +227,7 @@ class AppConfigSaveHandler internal constructor(
         ): String? {
             if (fontHookDomainsResetRequested) return null
             if (draftFontHookDomainsRaw == null) return currentFontHookDomainsRaw
-            return FontHookDomainPresentation
+            return Presentation
                 .forAutomaticDomainsRaw(draftFontHookDomainsRaw)
                 .normalizedRawOrNull()
         }
@@ -236,14 +236,14 @@ class AppConfigSaveHandler internal constructor(
             if (store == null) return
             val override = HookDomainOverrideStore(store).read(packageName)
             if (override.customPathEnabled) {
-                FontHookDomainPropertySyncer.publishTargetAsync(
+                PropertySyncer.publishTargetAsync(
                     packageName,
                     override.enabledKnownDomains,
                     store.packageConfigOwnerUserId(),
                 )
                 return
             }
-            FontHookDomainPropertySyncer.clearTargetAsync(
+            PropertySyncer.clearTargetAsync(
                 packageName,
                 store.packageConfigOwnerUserId(),
             )

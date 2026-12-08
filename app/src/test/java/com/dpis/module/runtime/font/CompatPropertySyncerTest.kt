@@ -1,7 +1,6 @@
 package com.dpis.module.runtime.font
 
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.runtime.font.CompatFontPropertySyncer
+import com.dpis.module.fonts.runtime.FontApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

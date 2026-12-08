@@ -1,7 +1,7 @@
 package com.dpis.module.runtime.resources
 
 import android.content.res.Configuration
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller
 import org.junit.After

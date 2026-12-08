@@ -12,15 +12,15 @@ class SystemServerSettingsActivityFontLibrarySourceTest {
         val source = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")
         val content = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
         val manifest = read("src/main/AndroidManifest.xml")
-        val factory = read("src/main/java/com/dpis/module/fonts/FontLibraryStoreFactory.kt")
-        val store = read("src/main/java/com/dpis/module/fonts/FontLibraryStore.kt")
+        val factory = read("src/main/java/com/dpis/module/fonts/library/store/LibraryStoreFactory.kt")
+        val store = read("src/main/java/com/dpis/module/fonts/library/store/LibraryStore.kt")
 
         content.assertContainsAll("R.string.settings_font_library_label")
         source.assertContainsAll(
             "SecondaryDestination.FontLibrary",
         )
         source.assertNotContainsAll("showFontLibraryDialog", "REQUEST_IMPORT_FONT")
-        manifest.assertContainsAll("android:name=\".fonts.FontLibraryActivity\"")
+        manifest.assertContainsAll("android:name=\".fonts.ui.FontLibraryActivity\"")
         factory.assertContainsAll("/data/local/tmp", "File(context.filesDir, \"fonts\")")
         store.assertContainsAll(
             "\"dpis_\" + stagingFile.getName()",
@@ -74,10 +74,10 @@ class SystemServerSettingsActivityFontLibrarySourceTest {
             "font_library_page_title",
             "SecondaryPageScaffold",
             "FloatingActionButton",
-            "LazyColumn",
+            "items(items, key = { it.id })",
             "font_library_empty",
         )
-        read("src/main/java/com/dpis/module/fonts/FontLibraryActivity.kt")
+        read("src/main/java/com/dpis/module/fonts/ui/FontLibraryActivity.kt")
             .assertContainsAll("installFontLibrary")
         source.assertNotContainsAll("setContentView(R.layout.activity_font_library)")
     }

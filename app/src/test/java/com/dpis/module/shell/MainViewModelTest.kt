@@ -4,7 +4,7 @@ import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListFilterState
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.applist.AppListPage
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.ui.ConfigEditorDestination
 import com.dpis.module.ui.MainUiAction
 import com.dpis.module.ui.MainUiState

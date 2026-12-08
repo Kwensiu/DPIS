@@ -1,7 +1,7 @@
 package com.dpis.module.runtime.font
 
 import android.util.TypedValue
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 
 /** Pure routing decisions shared by the TextView and Paint hook installers. */
 internal object TextSizePolicy {

@@ -2,12 +2,9 @@ package com.dpis.module.appconfig.editor
 
 import com.dpis.module.appconfig.AppConfigProcessAction
 import com.dpis.module.appconfig.AppConfigSaveHandler
-import com.dpis.module.appconfig.editor.AppConfigEditorChip
-import com.dpis.module.appconfig.editor.ComposeAppEditorSaveWorkflow
-import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListFilterState
 import com.dpis.module.applist.AppListItem
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.templates.TemplateConfigValue
 import com.dpis.module.templates.TemplateConfigValueAdapters
 import com.dpis.module.viewport.ViewportApplyMode
@@ -22,7 +19,6 @@ import org.junit.Test
 import com.dpis.module.ui.ConfigEditorDestination
 import com.dpis.module.ui.MainUiState
 import com.dpis.module.ui.MainViewModel
-import com.dpis.module.appconfig.editor.ComposeAppEditorController
 
 class ComposeAppEditorControllerTest {
     @Test

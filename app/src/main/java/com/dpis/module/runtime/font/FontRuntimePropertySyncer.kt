@@ -1,8 +1,8 @@
 package com.dpis.module.runtime.font
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainDecision
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Decision
 import com.dpis.module.runtime.transport.RootCommandRunner
 
 object FontRuntimePropertySyncer {
@@ -211,7 +211,7 @@ object FontRuntimePropertySyncer {
                 packageName,
                 value,
                 mode,
-                FontHookDomainDecision.isHyperOsNativeFlutterEnabled(store, packageName),
+                Decision.isHyperOsNativeFlutterEnabled(store, packageName),
                 userId,
             ),
         )

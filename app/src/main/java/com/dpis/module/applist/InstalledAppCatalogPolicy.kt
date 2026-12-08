@@ -6,7 +6,7 @@ import android.content.pm.PackageInfo
 import android.graphics.drawable.Drawable
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageIdentity
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.SystemFrameworkScope
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec

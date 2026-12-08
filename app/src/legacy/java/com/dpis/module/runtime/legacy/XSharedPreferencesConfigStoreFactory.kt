@@ -5,13 +5,13 @@ import android.os.Process
 import com.dpis.module.BuildConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.RuntimePropertyConfigPreferences
-import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.runtime.XSharedPreferencesAdapter
 import com.dpis.module.runtime.systemserver.PackageUidResolver
 
 /** Legacy-only owner of the classic Xposed preference compatibility boundary. */
 object XSharedPreferencesConfigStoreFactory {
-    fun createFontLibrary(): FontLibraryStore = FontLibraryStore(legacyPreferences(), null)
+    fun createFontLibrary(): LibraryStore = LibraryStore(legacyPreferences(), null)
 
     fun create(): DpisConfigStore = DpisConfigStore(legacyPreferences(), currentUserId())
 

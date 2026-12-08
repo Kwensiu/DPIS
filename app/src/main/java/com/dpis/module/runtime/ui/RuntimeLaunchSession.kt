@@ -7,7 +7,7 @@ import com.dpis.module.appconfig.AppConfigProcessAction
 import com.dpis.module.appconfig.AppConfigSaveHandler
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertySyncer
+import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.process.ui.ProcessActionConfirm
 import com.dpis.module.process.ui.ProcessActionHandler
 import com.dpis.module.quirks.WechatDpiEditor
@@ -51,7 +51,7 @@ class RuntimeLaunchSession(
                 packageName,
                 store.packageConfigOwnerUserId()
             )
-            FontHookDomainPropertySyncer.clearTargetAsync(
+            PropertySyncer.clearTargetAsync(
                 packageName,
                 store.packageConfigOwnerUserId()
             )

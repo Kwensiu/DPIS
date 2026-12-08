@@ -70,10 +70,10 @@ import com.dpis.module.applist.AppListFilterState
 import com.dpis.module.applist.AppListPage
 import com.dpis.module.applist.ui.AppListPresentation
 import com.dpis.module.applist.ui.rememberInstalledAppIcon
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.SystemFontRegistry
-import com.dpis.module.fonts.FontLibraryStoreFactory
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.runtime.SystemFontRegistry
+import com.dpis.module.fonts.library.store.LibraryStoreFactory
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.home.HomeWorkspaceState
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.settings.SettingsUiState
@@ -286,7 +286,7 @@ private fun WearTypefacePickerPage(
     val secondaryNavigation = LocalSecondaryNavigation.current
     BackHandler(onBack = onBack)
     val systemFonts = SystemFontRegistry.listRecommendedFonts()
-    val library = FontLibraryStoreFactory.createLocalFontLibraryStore(context)
+    val library = LibraryStoreFactory.createLocalFontLibraryStore(context)
     val importedFonts = library.listFonts()
     WearWorkspaceList(title = R.string.dialog_typeface_dialog_title) {
         wearButton("default", context.getString(R.string.dialog_typeface_default), icon = if (selectedTypefaceId == null) R.drawable.ic_check_24 else R.drawable.ic_adjust_24, onClick = { onTypefaceSelected(null) })
@@ -370,8 +370,8 @@ private fun WearHookChainEditorPage(
                     onChanged("", true, effectiveViewportApplyMode, false)
                 }
             )
-            FontHookDomainRegistry.orderedCustomizableDisplayIdsList().forEach { id ->
-                wearSwitch("domain:$id", FontHookDomainRegistry.titleResFor(id), selected.contains(id), editable) { checked ->
+            Registry.orderedCustomizableDisplayIdsList().forEach { id ->
+                wearSwitch("domain:$id", Registry.titleResFor(id), selected.contains(id), editable) { checked ->
                     val next = selected.toMutableSet().apply { if (checked) add(id) else remove(id) }
                     val raw = HookDomainOverrideStore.rawValueForSelection(next, automaticDomains, unknown)
                     onChanged(raw.orEmpty(), raw == null, effectiveViewportApplyMode, false)
@@ -543,7 +543,7 @@ private fun WearTemplateEditorContent(
             destination = state.editorDestination,
             rawDomains = editorDraft.form.fontHookDomainsRaw,
             resetDomains = editorDraft.form.fontHookDomainsRaw == null,
-            automaticDomains = FontHookDomainRegistry.automaticCustomizableDomains(),
+            automaticDomains = Registry.automaticCustomizableDomains(),
             editable = editorDraft.form.fontMode == FontApplyMode.FIELD_REWRITE,
             viewportApplyMode = editorDraft.form.viewportApplyMode,
             onChanged = { raw, reset, mode, _ ->
