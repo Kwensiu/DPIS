@@ -2,11 +2,10 @@ package com.dpis.module.templates.ui
 
 import android.content.Context
 import com.dpis.module.ui.ConfigEditorDestination
-import com.dpis.module.runtime.ConfigStoreFactory
-import com.dpis.module.DpisApplication
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.R
 import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.FontLibraryStoreFactory
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.templates.QuickTemplateStore
 import com.dpis.module.templates.TemplateTypefaceResolver
@@ -91,10 +90,7 @@ object TemplateWorkspacePresentation {
         quickTemplateDraft: TemplateEditorDraft? = null,
         applyConfirmation: ApplyConfirmation? = null,
     ): State {
-        val store: FontLibraryStore = ConfigStoreFactory.createLocalUiFontLibraryStore(
-            context,
-            DpisApplication.xposedService,
-        )
+        val store: FontLibraryStore = FontLibraryStoreFactory.createLocalFontLibraryStore(context)
         val formatter = TemplateConfigSummaryFormatter(
             Text(context),
             TemplateTypefaceResolver(TemplateTypefaceResolver.importedFrom(store)),

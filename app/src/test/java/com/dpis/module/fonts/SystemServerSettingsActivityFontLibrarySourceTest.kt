@@ -12,7 +12,7 @@ class SystemServerSettingsActivityFontLibrarySourceTest {
         val source = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")
         val content = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
         val manifest = read("src/main/AndroidManifest.xml")
-        val factory = read("src/main/java/com/dpis/module/runtime/ConfigStoreFactory.kt")
+        val factory = read("src/main/java/com/dpis/module/fonts/FontLibraryStoreFactory.kt")
         val store = read("src/main/java/com/dpis/module/fonts/FontLibraryStore.kt")
 
         content.assertContainsAll("R.string.settings_font_library_label")
@@ -21,7 +21,7 @@ class SystemServerSettingsActivityFontLibrarySourceTest {
         )
         source.assertNotContainsAll("showFontLibraryDialog", "REQUEST_IMPORT_FONT")
         manifest.assertContainsAll("android:name=\".fonts.FontLibraryActivity\"")
-        factory.assertContainsAll("/data/local/tmp")
+        factory.assertContainsAll("/data/local/tmp", "File(context.filesDir, \"fonts\")")
         store.assertContainsAll(
             "\"dpis_\" + stagingFile.getName()",
             "publishFontFile",

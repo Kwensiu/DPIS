@@ -9,7 +9,6 @@ import android.os.Binder
 import android.os.ParcelFileDescriptor
 import com.dpis.module.BuildConfig
 import com.dpis.module.DpisApplication
-import com.dpis.module.runtime.ConfigStoreFactory
 import java.io.FileNotFoundException
 
 /** Exposes only the configured face for the calling target app. */
@@ -38,7 +37,7 @@ class FontFileProvider : ContentProvider() {
         ) {
             throw FileNotFoundException("Font face is unavailable for caller")
         }
-        val file = ConfigStoreFactory.createLocalUiFontLibraryStore(currentContext, null)
+        val file = FontLibraryStoreFactory.createLocalFontLibraryStore(currentContext)
             .resolveFontFile(typefaceId)
         if (file == null || !file.isFile) throw FileNotFoundException("Font file is missing")
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)

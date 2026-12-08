@@ -2,12 +2,12 @@ package com.dpis.module.fonts.ui
 
 import android.content.pm.PackageManager
 import android.widget.Toast
-import com.dpis.module.DpisApplication
 import com.dpis.module.R
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.FontLibraryConfigStore
 import com.dpis.module.fonts.FontLibraryEntry
 import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.FontLibraryStoreFactory
 import com.dpis.module.fonts.FontPublicationStatus
 import com.dpis.module.fonts.FontTypefaceLoader
 import com.dpis.module.fonts.TypefaceCatalogCache
@@ -31,11 +31,10 @@ class FontDetailSession(
     val presentation = FontDetailPresentation()
 
     fun start(): Boolean {
-        fontLibraryStore = ConfigStoreFactory.createLocalUiFontLibraryStore(
-            activity,
-            DpisApplication.xposedService,
+        fontLibraryStore = FontLibraryStoreFactory.createLocalFontLibraryStore(activity)
+        configStore = FontLibraryStoreFactory.createFontLibraryConfigStore(
+            ConfigStoreFactory.createLocalModuleConfigStore(activity),
         )
-        configStore = ConfigStoreFactory.createFontLibraryConfigStore(activity)
         return refreshDetails()
     }
 

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
-import com.dpis.module.DpisApplication
 import com.dpis.module.R
 import com.dpis.module.fonts.FontFileInspector
 import com.dpis.module.fonts.FontFileKind
@@ -15,6 +14,7 @@ import com.dpis.module.fonts.FontLibraryArchiveCodec
 import com.dpis.module.fonts.FontLibraryConfigStore
 import com.dpis.module.fonts.FontLibraryEntry
 import com.dpis.module.fonts.FontLibraryStore
+import com.dpis.module.fonts.FontLibraryStoreFactory
 import com.dpis.module.fonts.FontTypefaceLoader
 import com.dpis.module.fonts.TypefaceCatalogCache
 import com.dpis.module.runtime.ConfigStoreFactory
@@ -39,12 +39,11 @@ class FontLibrarySession(
     val presentation = FontLibraryPresentation()
 
     fun start() {
-        fontLibraryStore = ConfigStoreFactory.createLocalUiFontLibraryStore(
-            activity,
-            DpisApplication.xposedService,
-        )
+        fontLibraryStore = FontLibraryStoreFactory.createLocalFontLibraryStore(activity)
         fontLibraryStore.purgeOrphanedFiles()
-        configStore = ConfigStoreFactory.createFontLibraryConfigStore(activity)
+        configStore = FontLibraryStoreFactory.createFontLibraryConfigStore(
+            ConfigStoreFactory.createLocalModuleConfigStore(activity),
+        )
         archiveWorkflow = FontLibraryArchiveWorkflow(
             activity,
             fontLibraryStore,

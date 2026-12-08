@@ -1,11 +1,10 @@
 package com.dpis.module.appconfig.ui
 
 import android.content.Context
-import com.dpis.module.DpisApplication
 import com.dpis.module.R
 import com.dpis.module.fonts.FontLibraryEntry
 import com.dpis.module.fonts.SystemFontRegistry
-import com.dpis.module.runtime.ConfigStoreFactory
+import com.dpis.module.fonts.FontLibraryStoreFactory
 
 /** Formats the typeface selector label for Compose editors. */
 object AppConfigTypefaceLabels {
@@ -34,9 +33,6 @@ object AppConfigTypefaceLabels {
     }
 
     private fun listFontLibraryEntries(context: Context): List<FontLibraryEntry> {
-        return ConfigStoreFactory.createLocalUiFontLibraryStore(
-            context,
-            DpisApplication.xposedService,
-        ).listFonts()
+        return FontLibraryStoreFactory.createLocalFontLibraryStore(context).listFonts()
     }
 }

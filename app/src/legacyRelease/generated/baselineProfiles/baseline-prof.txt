@@ -14712,6 +14712,9 @@ Lcom/dpis/module/fonts/FontLibraryStore$JsonCursor;
 SPLcom/dpis/module/fonts/FontLibraryStore$JsonCursor;-><init>(Ljava/lang/String;)V
 SPLcom/dpis/module/fonts/FontLibraryStore$JsonCursor;->consume(C)Z
 SPLcom/dpis/module/fonts/FontLibraryStore$JsonCursor;->skipWhitespace()V
+Lcom/dpis/module/fonts/FontLibraryStoreFactory;
+SPLcom/dpis/module/fonts/FontLibraryStoreFactory;-><clinit>()V
+SPLcom/dpis/module/fonts/FontLibraryStoreFactory;->createLocalFontLibraryStore(Landroid/content/Context;)Lcom/dpis/module/fonts/FontLibraryStore;
 Lcom/dpis/module/fonts/SystemFontEntry;
 SPLcom/dpis/module/fonts/SystemFontEntry;-><init>(Ljava/lang/String;Ljava/lang/String;)V
 SPLcom/dpis/module/fonts/SystemFontEntry;->displayName()Ljava/lang/String;
@@ -14998,9 +15001,7 @@ SPLcom/dpis/module/root/RootAppProcessLauncher$Companion;-><init>()V
 SPLcom/dpis/module/root/RootAppProcessLauncher$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 Lcom/dpis/module/runtime/ConfigStoreFactory;
 SPLcom/dpis/module/runtime/ConfigStoreFactory;-><clinit>()V
-SPLcom/dpis/module/runtime/ConfigStoreFactory;->createLocalFontLibraryStore(Landroid/content/Context;)Lcom/dpis/module/fonts/FontLibraryStore;
 SPLcom/dpis/module/runtime/ConfigStoreFactory;->createLocalModuleConfigStore(Landroid/content/Context;)Lcom/dpis/module/config/DpisConfigStore;
-SPLcom/dpis/module/runtime/ConfigStoreFactory;->createLocalUiFontLibraryStore(Landroid/content/Context;Lio/github/libxposed/service/XposedService;)Lcom/dpis/module/fonts/FontLibraryStore;
 SPLcom/dpis/module/runtime/ConfigStoreFactory;->legacySharedPrefsFile(Landroid/content/Context;)Ljava/io/File;
 Lcom/dpis/module/runtime/delivery/RuntimeConfigDelivery;
 SPLcom/dpis/module/runtime/delivery/RuntimeConfigDelivery;-><clinit>()V

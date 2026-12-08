@@ -6,6 +6,7 @@ import com.dpis.module.applist.AppListPage
 import com.dpis.module.applist.InstalledAppCatalogPolicy
 import com.dpis.module.applist.ScopeState
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.fonts.FontLibraryStoreFactory
 import com.dpis.module.home.HomeActivationStateResolver
 import com.dpis.module.home.HomeUpdateUiState
 import com.dpis.module.home.HomeWorkspaceActions
@@ -13,7 +14,6 @@ import com.dpis.module.home.HomeWorkspaceLayout
 import com.dpis.module.home.HomeWorkspaceLayoutStore
 import com.dpis.module.home.HomeWorkspaceState
 import com.dpis.module.root.RootAccessProbe
-import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.settings.PageSettingsStore
 import com.dpis.module.settings.ui.isHomeActivationDetectionEnabled
 import com.dpis.module.settings.ui.isHomeEditButtonVisible
@@ -46,10 +46,7 @@ class HomeWorkspaceSession(
         return HomeWorkspaceState(
             isActivatedForHome(),
             visibleConfiguredAppCount,
-            ConfigStoreFactory.createLocalUiFontLibraryStore(
-                activity,
-                DpisApplication.xposedService,
-            ).listFonts().size,
+            FontLibraryStoreFactory.createLocalFontLibraryStore(activity).listFonts().size,
             quickItemCount(),
             RootAccessProbe.cachedResult(),
             homeUpdateUiState(),

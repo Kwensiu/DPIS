@@ -2,7 +2,6 @@ package com.dpis.module.fonts
 
 import android.content.Context
 import android.graphics.Typeface
-import com.dpis.module.runtime.ConfigStoreFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +94,7 @@ object TypefaceCatalogCache {
                 }
             }
             val importedEntries = async {
-                val store = ConfigStoreFactory.createLocalUiFontLibraryStore(context, null)
+                val store = FontLibraryStoreFactory.createLocalFontLibraryStore(context)
                 store.listFonts().mapNotNull { entry ->
                     val id = entry.id ?: return@mapNotNull null
                     Entry(

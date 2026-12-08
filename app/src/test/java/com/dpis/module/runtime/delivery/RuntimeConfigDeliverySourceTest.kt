@@ -101,17 +101,23 @@ class RuntimeConfigDeliverySourceTest {
     }
 
     @Test
-    fun activeFontLibraryStoreUsesLocalPreferencesOnly() {
-        val factory = read("src/main/java/com/dpis/module/runtime/ConfigStoreFactory.kt")
-        val activeFontFactory = activeFontLibraryFactoryBlock(factory)
+    fun startupMigratesFontCatalogBeforeModuleConfigInitialization() {
+        val application = read("src/main/java/com/dpis/module/DpisApplication.kt")
+        val fontCatalogMigration =
+            application.indexOf("FontLibraryStoreFactory.createLocalFontLibraryStore(this)")
+        val configStoreInitialization =
+            application.indexOf("configStore = ConfigStoreFactory.createLocalModuleConfigStore(this)")
 
-        assertTrue(activeFontFactory.contains("= createLocalFontLibraryStore(context)"))
-        assertFalse(activeFontFactory.contains("getRemotePreferences"))
+        assertTrue(fontCatalogMigration >= 0)
+        assertTrue(configStoreInitialization > fontCatalogMigration)
     }
 
-    private fun activeFontLibraryFactoryBlock(source: String): String {
-        val start = source.indexOf("fun createLocalUiFontLibraryStore(")
-        return source.substring(start)
+    @Test
+    fun runtimeConfigFactoryDoesNotDependOnFontLibrary() {
+        val factory = read("src/main/java/com/dpis/module/runtime/ConfigStoreFactory.kt")
+
+        assertFalse(factory.contains("com.dpis.module.fonts"))
+        assertFalse(factory.contains("FontLibrary"))
     }
 
     private fun occurrences(value: String, needle: String): Int {

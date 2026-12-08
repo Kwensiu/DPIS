@@ -72,10 +72,10 @@ import com.dpis.module.applist.ui.AppListPresentation
 import com.dpis.module.applist.ui.rememberInstalledAppIcon
 import com.dpis.module.fonts.FontApplyMode
 import com.dpis.module.fonts.SystemFontRegistry
+import com.dpis.module.fonts.FontLibraryStoreFactory
 import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
 import com.dpis.module.home.HomeWorkspaceState
 import com.dpis.module.hooks.HookDomainOverrideStore
-import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.settings.SettingsUiState
 import com.dpis.module.settings.ui.SettingsWorkspaceConfirmDialogs
 import com.dpis.module.templates.QuickTemplateStore
@@ -286,7 +286,7 @@ private fun WearTypefacePickerPage(
     val secondaryNavigation = LocalSecondaryNavigation.current
     BackHandler(onBack = onBack)
     val systemFonts = SystemFontRegistry.listRecommendedFonts()
-    val library = ConfigStoreFactory.createLocalUiFontLibraryStore(context, null)
+    val library = FontLibraryStoreFactory.createLocalFontLibraryStore(context)
     val importedFonts = library.listFonts()
     WearWorkspaceList(title = R.string.dialog_typeface_dialog_title) {
         wearButton("default", context.getString(R.string.dialog_typeface_default), icon = if (selectedTypefaceId == null) R.drawable.ic_check_24 else R.drawable.ic_adjust_24, onClick = { onTypefaceSelected(null) })
