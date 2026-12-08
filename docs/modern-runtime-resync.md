@@ -26,6 +26,16 @@ API101 fallback are removed; shared installers consume framework-neutral
 HookBackend/HookCapabilities. ModernRuntime converts lifecycle events while shared runtime/planning
 owns configuration, pure install selection, execution and package-ready supplements;
 ModernReloadSession owns saved-state conversion and old-handle handoff.
+Typeface package-ready and hot-reload supplements publish a capture-gated attempt separate from
+`execution_plan`, after their process and config gates. Only synchronous native `HookBuilder.intercept`
+return/throw receipts share that attempt; callback-nested registrations, retained backends after scope
+closure, and font effects remain independent evidence.
+QQ manager-metrics viewport registration has a separate capture-gated package-ready/hot-reload
+supplement attempt, emitted only after the package, classloader, isolation, and current-process
+owner gates. It carries `DpisConfigStore.packageConfigOwnerUserId()` plus the lifecycle process and
+source, and direct synchronous native `HookBuilder.intercept` return/throw receipts never reuse
+`execution_plan`. The existing hooks-ready hot-path event, partial rollback/retry, and later
+viewport-owner effects remain separate evidence.
 
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
