@@ -6,6 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExportBuilderEvidenceTest {
+    private val uiSnapshot = PerformanceSnapshot.Collector().apply {
+        call("font.ui_snapshot")
+        applied("font.ui_snapshot")
+        duration("font.ui_snapshot", 27_000L)
+    }.snapshot()
+
     @Test
     fun performanceSummaryPrefersTargetProcessAggregate() {
         val text = ExportBuilderFixtures.builder().buildDiagnosticText(
@@ -24,19 +30,46 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
-    fun performanceSummaryFallsBackToTargetMutationLogs() {
-        val text = ExportBuilderFixtures.builder().buildDiagnosticText(
-            ExportBuilderFixtures.result(
-                listOf(
-                    "11-15 06:13:20.100 source=lsposed-log category=runtime route=font " +
-                            "stage=mutation_applied level=I package=com.example.app process=com.example.app " +
-                            "message=DPIS DPIS_FONT Paint.setTextSize fallback applied: package=com.example.app, hookId=paint_set_text_size",
-                ),
+    fun performanceExportsPreferTargetMutationLogsOverUiSnapshot() {
+        val mutation = "11-15 06:13:20.100 source=lsposed-log category=runtime route=font " +
+            "stage=mutation_applied level=I package=com.example.app process=com.example.app " +
+            "message=DPIS DPIS_FONT Paint.setTextSize fallback applied: package=com.example.app, hookId=paint_set_text_size"
+        val files = ExportBuilderFixtures.unzip(
+            ExportBuilderFixtures.builder().buildZip(
+                ExportBuilderFixtures.result(listOf(mutation), performanceSnapshot = uiSnapshot),
             ),
         )
+        val text = files.getValue("diagnostic.txt")
+        val effects = files.getValue("module-effects.tsv")
 
         assertTrue(text.contains("source: target-process-log-fallback"))
         assertTrue(text.contains("route: paint_set_text_size,calls=1,applied=1"))
+        assertTrue(text.contains("p95Us=unknown"))
+        assertFalse(text.contains("source: ui-process-fallback"))
+        val row = effects.lineSequence().single { it.startsWith("target-process-log-fallback\t") }
+            .split('\t')
+        assertEquals(listOf("paint_set_text_size", "1", "1"), row.subList(4, 7))
+        assertEquals("unknown", row[11])
+        assertFalse(effects.contains("ui-process-fallback"))
+    }
+
+    @Test
+    fun performanceExportsUseUiSnapshotWhenTargetEvidenceIsUnavailable() {
+        val files = ExportBuilderFixtures.unzip(
+            ExportBuilderFixtures.builder().buildZip(
+                ExportBuilderFixtures.result(emptyList(), performanceSnapshot = uiSnapshot),
+            ),
+        )
+        val text = files.getValue("diagnostic.txt")
+        val effects = files.getValue("module-effects.tsv")
+
+        assertTrue(text.contains("source: ui-process-fallback\nentries: 1\nroute: font.ui_snapshot\n"))
+        assertTrue(text.contains("p95Us: 27"))
+        val row = effects.lineSequence().single { it.startsWith("ui-process-fallback\t") }.split('\t')
+        assertEquals("dpis-ui", row[1])
+        assertEquals(listOf("font.ui_snapshot", "1", "1"), row.subList(4, 7))
+        assertEquals("27", row[11])
+        assertEquals("ui_process_snapshot", row[17])
     }
 
     @Test
@@ -382,8 +415,11 @@ class ExportBuilderEvidenceTest {
                 "process=com.example.app,pid=456;route=font.resources.observe," +
                 "calls=9,applied=0,skipped=0,kept=0,measuredCalls=0"
         val builder = ExportBuilderFixtures.builder(rawLog = rawLog)
+        val mutation = "11-15 06:13:20.200 source=lsposed-log category=runtime route=font " +
+            "stage=mutation_applied package=com.example.app process=com.example.app " +
+            "message=Paint.setTextSize fallback applied: package=com.example.app, hookId=paint_set_text_size"
         val files = ExportBuilderFixtures.unzip(
-            builder.buildZip(ExportBuilderFixtures.result(emptyList())),
+            builder.buildZip(ExportBuilderFixtures.result(listOf(mutation), performanceSnapshot = uiSnapshot)),
         )
         val report = files.getValue("diagnostic.txt")
         val effects = files.getValue("module-effects.tsv")
@@ -391,6 +427,10 @@ class ExportBuilderEvidenceTest {
         assertTrue(report.contains("source: target-process-lsposed-aggregate"))
         assertTrue(report.contains("route: font.resources.observe,calls=9"))
         assertTrue(effects.contains("\tcom.example.app\t456\tfont\tfont.resources.observe\t9\t"))
+        assertFalse(report.contains("source: target-process-log-fallback"))
+        assertFalse(report.contains("source: ui-process-fallback"))
+        assertFalse(effects.contains("target-process-log-fallback"))
+        assertFalse(effects.contains("ui-process-fallback"))
     }
 
     @Test

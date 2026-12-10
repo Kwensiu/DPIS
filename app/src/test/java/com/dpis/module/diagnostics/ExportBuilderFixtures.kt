@@ -42,6 +42,7 @@ internal object ExportBuilderFixtures {
         wechatDpi: Int? = null,
         hookPlanDiagnostics: Coordinator.Host.HookPlanDiagnostics? = null,
         probeHooksEnabled: Boolean = false,
+        performanceSnapshot: PerformanceSnapshot? = null,
     ): Coordinator.Result {
         val request = Coordinator.Request(
             packageName,
@@ -71,7 +72,7 @@ internal object ExportBuilderFixtures {
             true,
             "summary",
             timelineEvents,
-            null,
+            performanceSnapshot,
             false,
             0L,
             false,

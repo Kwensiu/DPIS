@@ -1,7 +1,6 @@
 package com.dpis.module.diagnostics
 
 import com.dpis.module.diagnostics.LsposedTimelineParser.sortTimelineEvents
-import com.dpis.module.diagnostics.ProcessPerformanceParser.ProcessSummary
 import com.dpis.module.diagnostics.ProcessPerformanceParser.tokenField
 import java.net.URLDecoder
 import java.util.Locale
@@ -84,45 +83,34 @@ internal object StructuredEvidenceExporter {
     fun buildModuleEffectsTsv(
         result: Coordinator.Result?,
         runtimeEvents: List<String>?,
-        snapshot: PerformanceSnapshot?,
+        evidence: PerformanceEvidence,
     ): String {
         val selectedRoutes = selectedRoutes(result)
-        val aggregateSummaries = ProcessPerformanceParser.parse(runtimeEvents)
-        if (aggregateSummaries.isNotEmpty()) {
-            return buildProcessSummaryTsv(
-                "target-process-lsposed-aggregate",
-                aggregateSummaries,
-                "",
+        return when (evidence) {
+            is PerformanceEvidence.TargetProcesses -> buildProcessSummaryTsv(
+                evidence,
                 selectedRoutes,
                 runtimeEvents,
             )
+            is PerformanceEvidence.UiSnapshot -> buildUiSnapshotTsv(evidence, selectedRoutes, runtimeEvents)
+            PerformanceEvidence.Unavailable -> buildSelectedRouteOnlyTsv(selectedRoutes, runtimeEvents)
         }
-        val fallbackSummaries = ProcessPerformanceParser.parseMutationAppliedFallback(runtimeEvents)
-        if (fallbackSummaries.isNotEmpty()) {
-            return buildProcessSummaryTsv(
-                "target-process-log-fallback",
-                fallbackSummaries,
-                "aggregate transport missing; latency percentiles unavailable",
-                selectedRoutes,
-                runtimeEvents,
-            )
-        }
-        if (snapshot != null && snapshot.entries().isNotEmpty()) {
-            return buildUiSnapshotTsv(snapshot, selectedRoutes, runtimeEvents)
-        }
-        return buildSelectedRouteOnlyTsv(selectedRoutes, runtimeEvents)
     }
 
     private fun buildProcessSummaryTsv(
-        source: String,
-        summaries: List<ProcessSummary>,
-        note: String,
+        evidence: PerformanceEvidence.TargetProcesses,
         selectedRoutes: List<SelectedRoute>,
         runtimeEvents: List<String>?,
     ): String {
+        val source = evidence.source
+        val note = if (evidence.fromMutationLogs) {
+            "aggregate transport missing; latency percentiles unavailable"
+        } else {
+            ""
+        }
         val builder = StringBuilder(MODULE_EFFECTS_HEADER)
         val observedModules = ArrayList<String>()
-        for (process in summaries) {
+        for (process in evidence.summaries) {
             for (route in process.routes.values) {
                 val module = moduleFor(route.route, route.route)
                 observedModules.add(module)
@@ -145,12 +133,12 @@ internal object StructuredEvidenceExporter {
                     route.skipReasons.takeIf { route.skipped == 0L || it.isNotEmpty() },
                     route.pathCounts.takeIf { it.isNotEmpty() },
                     note,
-                    evidenceType = if (source == "target-process-lsposed-aggregate") {
+                    evidenceType = if (!evidence.fromMutationLogs) {
                         "route_aggregate"
                     } else {
                         "event_count_fallback"
                     },
-                    scope = if (source == "target-process-lsposed-aggregate") {
+                    scope = if (!evidence.fromMutationLogs) {
                         ROUTE_AGGREGATE_SCOPE
                     } else {
                         "captured mutation_applied event count; not a route aggregate"
@@ -209,18 +197,18 @@ internal object StructuredEvidenceExporter {
     }
 
     private fun buildUiSnapshotTsv(
-        snapshot: PerformanceSnapshot,
+        snapshot: PerformanceEvidence.UiSnapshot,
         selectedRoutes: List<SelectedRoute>,
         runtimeEvents: List<String>?,
     ): String {
         val builder = StringBuilder(MODULE_EFFECTS_HEADER)
         val observedModules = ArrayList<String>()
-        for (entry in snapshot.entries()) {
+        for (entry in snapshot.entries) {
             val module = moduleFor(entry.route, entry.route)
             observedModules.add(module)
             appendModuleEffectRow(
                 builder,
-                "ui-process-fallback",
+                snapshot.source,
                 "dpis-ui",
                 UNKNOWN,
                 module,

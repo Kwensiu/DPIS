@@ -17,7 +17,11 @@ internal object DiagnosticReportText {
         "SHADOW_MISMATCH",
     )
 
-    fun build(result: Coordinator.Result?, runtimeEvents: List<String>?): String {
+    fun build(
+        result: Coordinator.Result?,
+        runtimeEvents: List<String>?,
+        performanceEvidence: PerformanceEvidence,
+    ): String {
         if (result?.request == null) {
             return ""
         }
@@ -30,7 +34,7 @@ internal object DiagnosticReportText {
         appendRuntimeDensity(builder, runtimeStats)
         appendRuntimeAnomalies(builder, runtimeStats)
         appendWechatDpiEvidence(builder, result.request, runtimeEvents)
-        appendPerformanceSummary(builder, result, runtimeEvents)
+        appendPerformanceSummary(builder, result, performanceEvidence)
         appendPerfettoSummary(builder, result)
         appendRuntimeTimeline(builder, runtimeEvents)
         appendRuntimeSelfTest(builder, runtimeEvents)
@@ -356,7 +360,7 @@ internal object DiagnosticReportText {
     private fun appendPerformanceSummary(
         builder: StringBuilder,
         result: Coordinator.Result,
-        runtimeEvents: List<String>?,
+        evidence: PerformanceEvidence,
     ) {
         builder.append("[performance-summary]\n")
         builder.append("window: counter=")
@@ -373,32 +377,28 @@ internal object DiagnosticReportText {
         builder.append("counterIdentity: font.metrics.write/<from>_to_<to> records originalDensityDpi to targetDensityDpi from FontMetricsRead; no metrics field is identified\n")
         builder.append("routeCounterGapAttribution: unknown; no event correlation joins transition counters to route pathCounts\n")
         builder.append("mutationFieldScope: field labels describe mutation domains; measured before/after Configuration values identify changed fields\n")
-        val snapshot = result.performanceSnapshot
-        var processSummaries = ProcessPerformanceParser.parse(runtimeEvents)
-        if (processSummaries.isNotEmpty()) {
-            builder.append("source: target-process-lsposed-aggregate\n")
-            appendProcessPerformanceSummaries(builder, processSummaries)
-            builder.append('\n')
-            return
+        val uiSnapshot = when (evidence) {
+            is PerformanceEvidence.TargetProcesses -> {
+                builder.append("source: ").append(evidence.source).append('\n')
+                if (evidence.fromMutationLogs) {
+                    builder.append(
+                        "note: aggregate transport missing; counts are derived from LSPosed " +
+                                "mutation_applied events and do not include latency percentiles.\n",
+                    )
+                }
+                appendProcessPerformanceSummaries(builder, evidence.summaries)
+                builder.append('\n')
+                return
+            }
+            PerformanceEvidence.Unavailable -> {
+                builder.append("entries: 0\n\n")
+                return
+            }
+            is PerformanceEvidence.UiSnapshot -> evidence
         }
-        processSummaries = ProcessPerformanceParser.parseMutationAppliedFallback(runtimeEvents)
-        if (processSummaries.isNotEmpty()) {
-            builder.append("source: target-process-log-fallback\n")
-            builder.append(
-                "note: aggregate transport missing; counts are derived from LSPosed " +
-                        "mutation_applied events and do not include latency percentiles.\n",
-            )
-            appendProcessPerformanceSummaries(builder, processSummaries)
-            builder.append('\n')
-            return
-        }
-        if (snapshot.entries().isEmpty()) {
-            builder.append("entries: 0\n\n")
-            return
-        }
-        builder.append("source: ui-process-fallback\n")
-        builder.append("entries: ").append(snapshot.entries().size).append('\n')
-        for (entry in snapshot.entries()) {
+        builder.append("source: ").append(uiSnapshot.source).append('\n')
+        builder.append("entries: ").append(uiSnapshot.entries.size).append('\n')
+        for (entry in uiSnapshot.entries) {
             builder.append("route: ").append(entry.route).append('\n')
             builder.append("calls: ").append(entry.calls).append('\n')
             builder.append("applied: ").append(entry.applied).append('\n')

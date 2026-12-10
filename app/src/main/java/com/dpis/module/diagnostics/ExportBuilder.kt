@@ -159,16 +159,17 @@ class ExportBuilder {
         val lsposedLog = readLsposedLog()
         val window = DiagnosticLogExcerpt.windowFor(result)
         val runtimeEvents = DiagnosticLogExcerpt.sortedRuntimeEvents(result, lsposedLog, window)
+        val performanceEvidence = selectPerformanceEvidence(runtimeEvents, result?.performanceSnapshot)
         val workloadWindow = resolveWorkloadWindow(result)
         val workloadWindowEntry = workloadWindowEntry(workloadWindow, result)
-        val diagnostic = buildDiagnosticText(result, runtimeEvents) +
+        val diagnostic = DiagnosticReportText.build(result, runtimeEvents, performanceEvidence) +
             (context?.let { BuildIdentity.collect(it).asDiagnosticText() } ?: "") +
             workloadWindowSection(workloadWindow, result)
         val timeline = StructuredEvidenceExporter.buildTimelineTsv(runtimeEvents)
         val moduleEffects = StructuredEvidenceExporter.buildModuleEffectsTsv(
             result,
             runtimeEvents,
-            if (result != null) result.performanceSnapshot else null,
+            performanceEvidence,
         )
         val dpisLog = DiagnosticLogExcerpt.buildDpisLogText(dpisLogReader.read(), window)
         val lsposed = DiagnosticLogExcerpt.buildLsposedLogText(
@@ -281,10 +282,9 @@ class ExportBuilder {
 
     fun buildDiagnosticText(result: Coordinator.Result?): String {
         val window = DiagnosticLogExcerpt.windowFor(result)
-        return buildDiagnosticText(
-            result,
-            DiagnosticLogExcerpt.sortedRuntimeEvents(result, readLsposedLog(), window),
-        )
+        val runtimeEvents = DiagnosticLogExcerpt.sortedRuntimeEvents(result, readLsposedLog(), window)
+        val performanceEvidence = selectPerformanceEvidence(runtimeEvents, result?.performanceSnapshot)
+        return DiagnosticReportText.build(result, runtimeEvents, performanceEvidence)
     }
 
     fun buildFileName(result: Coordinator.Result?): String {
@@ -308,10 +308,24 @@ class ExportBuilder {
                 ".zip"
     }
 
-    private fun buildDiagnosticText(
-        result: Coordinator.Result?,
+    private fun selectPerformanceEvidence(
         runtimeEvents: List<String>,
-    ): String = DiagnosticReportText.build(result, runtimeEvents)
+        uiSnapshot: PerformanceSnapshot?,
+    ): PerformanceEvidence {
+        val aggregates = ProcessPerformanceParser.parse(runtimeEvents)
+        if (aggregates.isNotEmpty()) {
+            return PerformanceEvidence.TargetProcesses(aggregates, fromMutationLogs = false)
+        }
+        val mutations = ProcessPerformanceParser.parseMutationAppliedFallback(runtimeEvents)
+        if (mutations.isNotEmpty()) {
+            return PerformanceEvidence.TargetProcesses(mutations, fromMutationLogs = true)
+        }
+        val uiEntries = uiSnapshot?.entries().orEmpty()
+        if (uiEntries.isNotEmpty()) {
+            return PerformanceEvidence.UiSnapshot(uiEntries)
+        }
+        return PerformanceEvidence.Unavailable
+    }
 
     private fun readLsposedLog(): LogReadResult {
         return DiagnosticLogExcerpt.readLsposedLog(lsposedLogReader.read())
@@ -433,4 +447,19 @@ class ExportBuilder {
             }
         }
     }
+}
+
+internal sealed interface PerformanceEvidence {
+    class TargetProcesses(
+        val summaries: List<ProcessPerformanceParser.ProcessSummary>,
+        val fromMutationLogs: Boolean,
+    ) : PerformanceEvidence {
+        val source = if (fromMutationLogs) "target-process-log-fallback" else "target-process-lsposed-aggregate"
+    }
+
+    class UiSnapshot(val entries: List<PerformanceSnapshot.Entry>) : PerformanceEvidence {
+        val source = "ui-process-fallback"
+    }
+
+    data object Unavailable : PerformanceEvidence
 }
