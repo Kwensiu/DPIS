@@ -1,5 +1,6 @@
 package com.dpis.module.diagnostics
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -265,6 +266,134 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
+    fun runtimeSummarySeparatesSessionEventsFromTimelineTsvRows() {
+        val result = ExportBuilderFixtures.result(
+            listOf(
+                "11-15 06:13:20.100 source=runtime-hotpath category=runtime route=font stage=callback_entered process=com.example.app package=com.example.app message=callback",
+                "11-15 06:13:20.200 session requested",
+                "11-15 06:13:20.300 source=runtime-hotpath category=runtime route=font stage=applied process=com.example.app package=com.example.app message=applied",
+            ),
+        )
+        val files = ExportBuilderFixtures.unzip(ExportBuilderFixtures.builder().buildZip(result))
+        val diagnostic = files.getValue("diagnostic.txt")
+        val timeline = files.getValue("timeline.tsv")
+
+        assertTrue(diagnostic.contains("timelineEvents: 3"))
+        assertTrue(diagnostic.contains("timelineTsvDataRows: 2"))
+        assertTrue(diagnostic.contains("timelineEventScope: full captured session event list"))
+        assertEquals(2, timeline.lineSequence().drop(1).count { it.isNotBlank() })
+    }
+
+    @Test
+    fun performanceSummaryKeepsRouteAndCounterScopesSeparate() {
+        val events = listOf(
+            "11-15 18:08:13.714 source=runtime-transport category=performance route=runtime stage=aggregate package=com.example.app message=process=main,pid=123;route=resources_impl.stored_metrics.deferred,calls=16842,applied=0,skipped=0,kept=0,measuredCalls=0,sampleStride=50,p50Us=0,p95Us=0,p99Us=0,maxUs=0,pathCounts=changed:16842;counters=font.metrics.write/486_to_480:16712|delta/counter/font.metrics.write/486_to_480:12",
+            "11-15 18:08:13.700 source=runtime-hotpath category=runtime route=system_server stage=mutation_applied plane=system_server process=system_server package=com.example.app message=fields=viewport|font_scale",
+            "11-15 18:08:13.710 source=runtime-hotpath category=runtime route=system_server stage=configuration_observed plane=system_server process=system_server package=com.example.app message=before=fontScale:1.0,widthDp:411,heightDp:891,densityDpi:420;after=fontScale:1.3,widthDp:411,heightDp:891,densityDpi:420",
+        )
+        val result = ExportBuilderFixtures.result(events)
+        val builder = ExportBuilderFixtures.builder()
+        val text = builder.buildDiagnosticText(result)
+        val effects = ExportBuilderFixtures.unzip(builder.buildZip(result)).getValue("module-effects.tsv")
+        val rows = effects.lineSequence().drop(1).map { it.split('\t') }.toList()
+        val header = effects.lineSequence().first().split('\t')
+        fun field(row: List<String>, name: String): String = row[header.indexOf(name)]
+
+        assertTrue(text.contains("route: resources_impl.stored_metrics.deferred,calls=16842"))
+        assertTrue(text.contains("pathCounts=changed:16842"))
+        assertTrue(text.contains("counter: font.metrics.write/486_to_480=16712"))
+        assertTrue(text.contains("target-process counters have no Perfetto deadline gate"))
+        assertTrue(text.contains("countSemantics: route pathCounts and checkpoint counters are distinct populations and need not match"))
+        assertTrue(text.contains("counterIdentity: font.metrics.write/<from>_to_<to> records originalDensityDpi to targetDensityDpi from FontMetricsRead; no metrics field is identified"))
+        assertTrue(text.contains("routeCounterGapAttribution: unknown; no event correlation joins transition counters to route pathCounts"))
+        assertTrue(text.contains("mutationFieldScope: field labels describe mutation domains; measured before/after Configuration values identify changed fields"))
+        assertTrue(text.contains("fields=viewport|font_scale"))
+        assertTrue(text.contains("before=fontScale:1.0,widthDp:411,heightDp:891,densityDpi:420;after=fontScale:1.3,widthDp:411,heightDp:891,densityDpi:420"))
+
+        val route = rows.first {
+            field(it, "route") == "resources_impl.stored_metrics.deferred" &&
+                    field(it, "evidenceType") == "route_aggregate"
+        }
+        val counter = rows.first {
+            field(it, "counter") == "font.metrics.write/486_to_480" &&
+                    field(it, "evidenceType") == "counter_snapshot"
+        }
+        val checkpointCounter = rows.first {
+            field(it, "counter") == "font.metrics.write/486_to_480" &&
+                    field(it, "evidenceType") == "checkpoint_counter_delta"
+        }
+        assertEquals("16842", field(route, "calls"))
+        assertEquals("changed:16842", field(route, "pathCounts"))
+        assertTrue(field(route, "scope").contains("session-lifetime aggregate"))
+        assertEquals("16712", field(counter, "counterValue"))
+        assertTrue(field(counter, "scope").contains("diagnostic transport is active"))
+        assertTrue(field(counter, "counterIdentity").contains("originalDensityDpi/targetDensityDpi"))
+        assertTrue(field(counter, "note").contains("route attribution=unknown"))
+        assertEquals("12", field(checkpointCounter, "counterValue"))
+        assertTrue(field(checkpointCounter, "scope").contains("emitted process-local checkpoint deltas"))
+    }
+
+    @Test
+    fun probeConfigurationAndObservedStageUseDistinctSignals() {
+        val text = ExportBuilderFixtures.builder().buildDiagnosticText(
+            ExportBuilderFixtures.result(
+                timelineEvents = listOf(
+                    "11-15 18:08:13.700 source=runtime-hotpath category=runtime route=font stage=probe process=com.example.app package=com.example.app message=probe entered",
+                ),
+                probeHooksEnabled = false,
+            ),
+        )
+
+        assertTrue(text.contains("probeHooksEnabledConfigured: false"))
+        assertTrue(text.contains("probeStageEventsObserved: true"))
+        assertTrue(text.contains("probeStageEvents: 1"))
+        assertTrue(text.contains("probeStageEventScope: captured timeline entries with stage=probe"))
+        assertFalse(text.contains("probeHooksEnabledObserved:"))
+    }
+
+
+    @Test
+    fun eventOnlyProcessRemainsUnknownWithoutAggregate() {
+        val event =
+            "11-15 06:13:20.100 source=runtime-hotpath category=runtime route=font stage=callback_entered " +
+                "process=ilink.ServiceProcess package=com.example.app message=callback observed"
+        val files = ExportBuilderFixtures.unzip(
+            ExportBuilderFixtures.builder().buildZip(ExportBuilderFixtures.result(listOf(event))),
+        )
+        val performance = ExportBuilderFixtures.section(
+            files.getValue("diagnostic.txt"),
+            "[performance-summary]",
+            "[perfetto]",
+        )
+
+        assertTrue(performance.contains("timeline events may exist without an aggregate"))
+        assertTrue(performance.contains("entries: 0"))
+        assertFalse(performance.contains("process: ilink.ServiceProcess"))
+        assertTrue(files.getValue("timeline.tsv").contains("ilink.ServiceProcess"))
+    }
+
+
+    @Test
+    fun textAndTsvSummariesUseMergedLsposedPerformanceEvents() {
+        val rawLog =
+            "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
+                "(com.example.app)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
+                "DPIS DPIS_DIAG_PERF sessionId=capture-1 correlationId=capture-1 " +
+                "process=com.example.app,pid=456;route=font.resources.observe," +
+                "calls=9,applied=0,skipped=0,kept=0,measuredCalls=0"
+        val builder = ExportBuilderFixtures.builder(rawLog = rawLog)
+        val files = ExportBuilderFixtures.unzip(
+            builder.buildZip(ExportBuilderFixtures.result(emptyList())),
+        )
+        val report = files.getValue("diagnostic.txt")
+        val effects = files.getValue("module-effects.tsv")
+
+        assertTrue(report.contains("source: target-process-lsposed-aggregate"))
+        assertTrue(report.contains("route: font.resources.observe,calls=9"))
+        assertTrue(effects.contains("\tcom.example.app\t456\tfont\tfont.resources.observe\t9\t"))
+    }
+
+    @Test
     fun performanceAggregateKeepsOuterProcessAndOnlyExplicitRoutes() {
         val event =
             "11-15 06:13:20.100 source=runtime-hotpath category=performance route=runtime " +
@@ -273,7 +402,8 @@ class ExportBuilderEvidenceTest {
                 "plane=app-process process=unknown,pid=123;route=resources_impl.replay,calls=1," +
                 "applied=0,skipped=0,kept=0,measuredCalls=0,sampleStride=50," +
                 "p50Us=unknown,p95Us=unknown,p99Us=unknown,maxUs=1," +
-                "pathCounts=rewrite_required:1;counters=checkpoint/window_count:1|" +
+                "pathCounts=rewrite_required:1;counters=" +
+                "resources_impl.replay/font_needs_rewrite:2|checkpoint/window_count:1|" +
                 "delta/counter/resources_impl.replay/font_needs_rewrite:1"
         val builder = ExportBuilderFixtures.builder()
         val files = ExportBuilderFixtures.unzip(
@@ -287,10 +417,26 @@ class ExportBuilderEvidenceTest {
             .toList()
         fun field(row: List<String>, name: String): String = row[header.indexOf(name)]
 
-        val replayRows = rows.filter { field(it, "route") == "resources_impl.replay" }
+        val replayRows = rows.filter {
+            field(it, "route") == "resources_impl.replay" &&
+                    field(it, "evidenceType") == "route_aggregate"
+        }
         assertTrue(replayRows.size == 1)
         assertTrue(field(replayRows.single(), "process") == "com.example.app")
         assertFalse(rows.any { field(it, "route").startsWith("sessionId=") })
+        val counterSnapshot = rows.single {
+            field(it, "evidenceType") == "counter_snapshot" &&
+                    field(it, "counter") == "resources_impl.replay/font_needs_rewrite"
+        }
+        assertTrue(field(counterSnapshot, "process") == "com.example.app")
+        assertTrue(field(counterSnapshot, "counterValue") == "2")
+        val checkpoint = rows.single {
+            field(it, "evidenceType") == "checkpoint_counter_delta"
+        }
+        assertTrue(field(checkpoint, "process") == "com.example.app")
+        assertTrue(field(checkpoint, "pid") == "123")
+        assertTrue(field(checkpoint, "counter") == "resources_impl.replay/font_needs_rewrite")
+        assertTrue(field(checkpoint, "counterValue") == "1")
     }
 
     @Test
@@ -425,6 +571,8 @@ class ExportBuilderEvidenceTest {
             ),
         ).getValue("module-effects.tsv")
         assertTrue(wechat.contains("selected but no WeChat DPI route effect observed"))
+        val unobservedWechat = wechat.lineSequence().first { it.contains("\twechat_dpi\t") }
+        assertTrue(unobservedWechat.split('\t').drop(5).take(11).all { it == "unknown" })
 
         val viewport = ExportBuilderFixtures.unzip(
             ExportBuilderFixtures.builder().buildZip(
@@ -434,6 +582,51 @@ class ExportBuilderEvidenceTest {
             ),
         ).getValue("module-effects.tsv")
         assertTrue(viewport.contains("selected but no viewport route effect observed"))
+        val unobservedViewport = viewport.lineSequence().first { it.contains("\tviewport\t") }
+        assertTrue(unobservedViewport.split('\t').drop(5).take(11).all { it == "unknown" })
+    }
+
+    @Test
+    fun moduleEffectsReportOutcomePathsAndUnknownLatency() {
+        val event =
+            "11-15 06:13:20.100 source=runtime-transport category=performance " +
+                "route=runtime stage=aggregate package=com.example.app " +
+                "message=process=ilink.ServiceProcess,pid=28673;" +
+                "route=font.resources.metrics.apply,calls=4,applied=1,skipped=1,kept=2," +
+                "measuredCalls=0,sampleStride=50,p50Us=0,p95Us=0,p99Us=0,maxUs=18," +
+                "skipReasons=font_off:1," +
+                "pathCounts=write_attempt:2|changed:1|same_value_noop:1|skip_font_off:1;" +
+                "route=resources_impl.replay,calls=1,applied=0,skipped=0,kept=1," +
+                "measuredCalls=0,sampleStride=50,p50Us=0,p95Us=0,p99Us=0,maxUs=5," +
+                "pathCounts=replay_classified:1|same_value_replay:1"
+        val result = ExportBuilderFixtures.result(listOf(event), "com.example.app", 480)
+        val builder = ExportBuilderFixtures.builder()
+        val files = ExportBuilderFixtures.unzip(builder.buildZip(result))
+        val effects = files.getValue("module-effects.tsv")
+        val route = effects.lineSequence().first { it.contains("\tfont.resources.metrics.apply\t") }
+        val replay = effects.lineSequence().first { it.contains("\tresources_impl.replay\t") }
+        assertTrue(replay.split('\t')[3] == "font")
+        val columns = route.split('\t')
+
+        assertTrue(columns[5] == "4")
+        assertTrue(columns[6] == "1")
+        assertTrue(columns[7] == "1")
+        assertTrue(columns[8] == "2")
+        assertTrue(columns[10] == "unknown")
+        assertTrue(columns[11] == "unknown")
+        assertTrue(columns[12] == "unknown")
+        assertTrue(columns[13] == "18")
+        assertTrue(columns[14] == "font_off:1")
+        assertTrue(columns[15] == "write_attempt:2|changed:1|same_value_noop:1|skip_font_off:1")
+
+        val diagnosticText = builder.buildDiagnosticText(result)
+        assertTrue(diagnosticText.contains("p50Us=unknown"))
+        assertTrue(diagnosticText.contains("skipReasons=font_off:1"))
+        assertTrue(
+            diagnosticText.contains(
+                "pathCounts=write_attempt:2|changed:1|same_value_noop:1|skip_font_off:1",
+            ),
+        )
     }
 
     @Test

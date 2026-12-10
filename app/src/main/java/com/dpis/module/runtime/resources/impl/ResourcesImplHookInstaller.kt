@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.diagnostics.ProcessPerformanceOutcome
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.HookRuntimePolicy
@@ -152,18 +153,73 @@ object ResourcesImplHookInstaller {
         }
     }
 
-    /**
-     * Diagnostic-only classification of one `updateConfiguration` entry.
-     *
-     * Records whether the incoming configuration already carries the target font scale, so a
-     * capture can answer "did DPIS have to change anything on this replay" without guessing from
-     * hook microseconds. Counting only happens while a capture is active and only increments
-     * LongAdders, so the normal runtime cost is a single volatile read.
-     */
+    /** Counts the replay decision and aggregates only capture-gated outcomes. */
     @JvmStatic
     fun recordConfigurationReplay(packageName: String?, config: Configuration?) {
-        val classification = classifyConfigurationReplay(packageName, config) ?: return
+        val captureActive = RuntimeTransport.isCaptureActive
+        val startedAtNs = if (captureActive) System.nanoTime() else 0L
+        val classification = classifyConfigurationReplay(packageName, config)
+        if (classification == null) {
+            if (captureActive) {
+                val fontRoute = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.font
+                when {
+                    fontRoute == null -> recordReplaySkip(
+                        packageName, startedAtNs, "skip_process_font_route_missing",
+                        "process_font_route_missing",
+                    )
+                    !fontRoute.enabled -> recordReplaySkip(
+                        packageName, startedAtNs, "skip_font_route_off", "font_route_off",
+                    )
+                    else -> recordReplaySkip(
+                        packageName, startedAtNs, "skip_font_target_missing", "font_target_missing",
+                    )
+                }
+            }
+            return
+        }
         RuntimeHotPathEvents.countRoute(REPLAY_ROUTE, classification)
+        if (!captureActive) return
+        val durationNs = System.nanoTime() - startedAtNs
+        when (classification) {
+            "null_config" -> RuntimeHotPathEvents.recordBodySampleWithOutcome(
+                packageName,
+                REPLAY_ROUTE,
+                durationNs,
+                "skip_null_config",
+                ProcessPerformanceOutcome.SKIPPED,
+                "null_config",
+            )
+            "font_already_target" -> RuntimeHotPathEvents.recordBodySampleWithOutcome(
+                packageName,
+                REPLAY_ROUTE,
+                durationNs,
+                "replay_classified",
+                ProcessPerformanceOutcome.KEPT,
+                outcomePath = "same_value_replay",
+            )
+            else -> RuntimeHotPathEvents.recordBodySample(
+                packageName,
+                REPLAY_ROUTE,
+                durationNs,
+                "rewrite_required",
+            )
+        }
+    }
+
+    private fun recordReplaySkip(
+        packageName: String?,
+        startedAtNs: Long,
+        path: String,
+        reason: String,
+    ) {
+        RuntimeHotPathEvents.recordBodySampleWithOutcome(
+            packageName,
+            REPLAY_ROUTE,
+            System.nanoTime() - startedAtNs,
+            path,
+            ProcessPerformanceOutcome.SKIPPED,
+            reason,
+        )
     }
 
     /**

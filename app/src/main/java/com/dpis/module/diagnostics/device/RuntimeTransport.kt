@@ -399,11 +399,19 @@ object RuntimeTransport {
             if (snapshot.sampleStride > 1) {
                 message.append(",sampleStride=").append(snapshot.sampleStride)
             }
-            message
-                .append(",p50Us=").append(snapshot.p50Us)
-                .append(",p95Us=").append(snapshot.p95Us)
-                .append(",p99Us=").append(snapshot.p99Us)
-                .append(",maxUs=").append(snapshot.maxUs)
+            if (snapshot.measuredCalls > 0) {
+                message.append(",p50Us=").append(snapshot.p50Us)
+                    .append(",p95Us=").append(snapshot.p95Us)
+                    .append(",p99Us=").append(snapshot.p99Us)
+            } else {
+                message.append(",p50Us=unknown,p95Us=unknown,p99Us=unknown")
+            }
+            message.append(",maxUs=")
+            if (snapshot.measuredCalls > 0 || snapshot.sampleStride > 0) {
+                message.append(snapshot.maxUs)
+            } else {
+                message.append("unknown")
+            }
             if (!snapshot.skipReasons.isEmpty()) {
                 message.append(",skipReasons=")
                 var first = true

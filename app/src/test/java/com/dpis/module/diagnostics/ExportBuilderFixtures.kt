@@ -41,6 +41,7 @@ internal object ExportBuilderFixtures {
         packageName: String = "com.example.app",
         wechatDpi: Int? = null,
         hookPlanDiagnostics: Coordinator.Host.HookPlanDiagnostics? = null,
+        probeHooksEnabled: Boolean = false,
     ): Coordinator.Result {
         val request = Coordinator.Request(
             packageName,
@@ -77,6 +78,7 @@ internal object ExportBuilderFixtures {
             "",
             ByteArray(0),
             hookPlanDiagnostics = hookPlanDiagnostics,
+            probeHooksEnabled = probeHooksEnabled,
         )
     }
 

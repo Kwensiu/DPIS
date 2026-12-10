@@ -30,7 +30,7 @@ internal object DiagnosticReportText {
         appendRuntimeDensity(builder, runtimeStats)
         appendRuntimeAnomalies(builder, runtimeStats)
         appendWechatDpiEvidence(builder, result.request, runtimeEvents)
-        appendPerformanceSummary(builder, result)
+        appendPerformanceSummary(builder, result, runtimeEvents)
         appendPerfettoSummary(builder, result)
         appendRuntimeTimeline(builder, runtimeEvents)
         appendRuntimeSelfTest(builder, runtimeEvents)
@@ -190,18 +190,22 @@ internal object DiagnosticReportText {
         builder.append("probeHooksEnabledConfigured: ")
             .append(probeHooksEnabledConfigured)
             .append('\n')
-        builder.append("probeHooksEnabledObserved: ")
+        builder.append("probeStageEventsObserved: ")
             .append(probeStageEvents > 0)
             .append('\n')
         builder.append("probeStageEvents: ")
             .append(probeStageEvents)
             .append('\n')
+        builder.append("probeStageEventScope: captured timeline entries with stage=probe; event evidence is not config or install-state readback\n")
+        builder.append("timelineEvents: ").append(stats?.timelineEventCount ?: 0).append('\n')
+        builder.append("timelineTsvDataRows: ")
+            .append(stats?.timelineTsvDataRowCount ?: 0)
+            .append('\n')
+        builder.append("timelineEventScope: full captured session event list; timeline.tsv excludes entries without source and stage\n")
         if (stats == null || stats.timelineEventCount == 0) {
-            builder.append("timelineEvents: 0\n")
             builder.append("runtimeEvents: 0\n\n")
             return
         }
-        builder.append("timelineEvents: ").append(stats.timelineEventCount).append('\n')
         builder.append("runtimeEvents: ").append(stats.runtimeEventCount).append('\n')
         builder.append("firstEvent: ")
             .append(
@@ -349,17 +353,27 @@ internal object DiagnosticReportText {
             .append("\n\n")
     }
 
-    private fun appendPerformanceSummary(builder: StringBuilder, result: Coordinator.Result) {
+    private fun appendPerformanceSummary(
+        builder: StringBuilder,
+        result: Coordinator.Result,
+        runtimeEvents: List<String>?,
+    ) {
         builder.append("[performance-summary]\n")
         builder.append("window: counter=")
             .append(result.requestedPerfettoDurationMs)
             .append("ms, aggregate=session=")
             .append(result.durationMs)
             .append("ms\n")
-        builder.append("counterScope: frozen-at-perfetto-window\n")
+        builder.append("counterScope: process-local counters are collected while diagnostic transport is active; target-process counters have no Perfetto deadline gate\n")
         builder.append("routeScope: session-lifetime\n")
+        builder.append("processCoverage: process-local aggregates only; timeline events may exist without an aggregate; absent rows are unknown, not zero\n")
+        builder.append("checkpointScope: monotonic System.nanoTime; first window starts at first process observation; publish interval is at least 500ms and waits for a callback\n")
+        builder.append("aggregateSemantics: route values use each process's latest aggregate; delta counters accumulate emitted checkpoints; process cutoffs may differ\n")
+        builder.append("countSemantics: route pathCounts and checkpoint counters are distinct populations and need not match\n")
+        builder.append("counterIdentity: font.metrics.write/<from>_to_<to> records originalDensityDpi to targetDensityDpi from FontMetricsRead; no metrics field is identified\n")
+        builder.append("routeCounterGapAttribution: unknown; no event correlation joins transition counters to route pathCounts\n")
+        builder.append("mutationFieldScope: field labels describe mutation domains; measured before/after Configuration values identify changed fields\n")
         val snapshot = result.performanceSnapshot
-        val runtimeEvents = result.timelineEvents
         var processSummaries = ProcessPerformanceParser.parse(runtimeEvents)
         if (processSummaries.isNotEmpty()) {
             builder.append("source: target-process-lsposed-aggregate\n")
@@ -391,10 +405,10 @@ internal object DiagnosticReportText {
             builder.append("skipped: ").append(entry.skipped).append('\n')
             builder.append("kept: ").append(entry.kept).append('\n')
             builder.append("measuredCalls: ").append(entry.measuredCalls).append('\n')
-            builder.append("p50Us: ").append(entry.p50Us).append('\n')
-            builder.append("p95Us: ").append(entry.p95Us).append('\n')
-            builder.append("p99Us: ").append(entry.p99Us).append('\n')
-            builder.append("maxUs: ").append(entry.maxUs).append('\n')
+            builder.append("p50Us: ").append(if (entry.measuredCalls > 0) entry.p50Us else "unknown").append('\n')
+            builder.append("p95Us: ").append(if (entry.measuredCalls > 0) entry.p95Us else "unknown").append('\n')
+            builder.append("p99Us: ").append(if (entry.measuredCalls > 0) entry.p99Us else "unknown").append('\n')
+            builder.append("maxUs: ").append(if (entry.measuredCalls > 0) entry.maxUs else "unknown").append('\n')
             if (entry.skipReasons.isNotEmpty()) {
                 builder.append("skipReasons: ")
                     .append(joinCounts(entry.skipReasons))
@@ -435,15 +449,24 @@ internal object DiagnosticReportText {
                 if (route.sampleStride > 1) {
                     builder.append(",sampleStride=").append(route.sampleStride)
                 }
-                builder.append(",p50Us=").append(route.p50Us)
-                    .append(",p95Us=").append(route.p95Us)
-                    .append(",p99Us=").append(route.p99Us)
-                    .append(",maxUs=").append(route.maxUs)
+                val sampled = route.measuredCalls > 0
+                val maxObserved = sampled || route.sampleStride > 0
+                builder.append(",p50Us=").append(if (sampled) route.p50Us else "unknown")
+                    .append(",p95Us=").append(if (sampled) route.p95Us else "unknown")
+                    .append(",p99Us=").append(if (sampled) route.p99Us else "unknown")
+                    .append(",maxUs=").append(if (maxObserved) route.maxUs else "unknown")
+                if (route.skipReasons.isNotEmpty()) {
+                    builder.append(",skipReasons=").append(joinCounts(route.skipReasons))
+                } else if (route.skipped > 0L) {
+                    builder.append(",skipReasons=unknown")
+                }
                 if (route.pathCounts.isNotEmpty()) {
                     builder.append(",pathCounts=")
                         .append(route.pathCounts.entries.joinToString("|") { entry ->
                             entry.key + ":" + entry.value
                         })
+                } else {
+                    builder.append(",pathCounts=unknown")
                 }
                 builder.append('\n')
             }
@@ -584,6 +607,7 @@ internal object DiagnosticReportText {
 
     private class RuntimeStats(
         val timelineEventCount: Int,
+        val timelineTsvDataRowCount: Int,
         val runtimeEventCount: Int,
         val firstEventTime: String,
         val lastEventTime: String,
@@ -627,8 +651,12 @@ internal object DiagnosticReportText {
                 val orderedEvents = ArrayList<String?>(events.orEmpty())
                 sortTimelineEvents(orderedEvents)
                 val viewportAuditCountersByProcess = LinkedHashMap<String, MutableMap<String, Long>>()
+                var timelineTsvDataRowCount = 0
                 for (nullableEvent in orderedEvents) {
                     val event = nullableEvent ?: continue
+                    if (StructuredEvidenceExporter.isStructuredTimelineEvent(event)) {
+                        timelineTsvDataRowCount++
+                    }
                     val prefix = timePrefix(event)
                     if (firstEventTime.isEmpty() && prefix.isNotEmpty()) {
                         firstEventTime = prefix
@@ -682,6 +710,7 @@ internal object DiagnosticReportText {
                 }
                 return RuntimeStats(
                     orderedEvents.size,
+                    timelineTsvDataRowCount,
                     runtimeEventCount,
                     firstEventTime,
                     lastEventTime,

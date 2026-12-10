@@ -412,6 +412,81 @@ class RuntimeHotPathEventsTest {
         assertEquals(1L, RuntimeHotPathEvents.counterSnapshot()["font.metrics.write/480->486"])
     }
 
+    @Test
+    fun firstRouteCounterDeltaStartsBeforeItsFirstIncrement() {
+        val bridgeLines = ArrayList<String>()
+        RuntimeBridgeEvents.setBridgeSink { line -> bridgeLines.add(line) }
+        RuntimeTransport.start(
+            "com.example.app",
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+
+        RuntimeHotPathEvents.countRoute("resources_impl.replay", "incoming|420|480")
+        RuntimeHotPathEvents.recordBodySample(
+            "com.example.app",
+            "resources_impl.replay",
+            1_000L,
+            "rewrite_required",
+        )
+        RuntimeBridgeEvents.flushForTest()
+
+        val aggregate = bridgeLines.single { it.contains("DPIS_DIAG_PERF") }
+        assertTrue(aggregate.contains("resources_impl.replay/incoming%7C420%7C480:1"))
+        assertTrue(
+            aggregate.contains("delta/counter/resources_impl.replay/incoming%7C420%7C480:1"),
+        )
+        assertTrue(aggregate.contains("delta/route/resources_impl.replay/calls:1"))
+    }
+
+    @Test
+    fun bodyOutcomeSamplesAggregateChangeNoOpAndSkipWithoutTimelineRecords() {
+        val bridgeLines = ArrayList<String>()
+        RuntimeBridgeEvents.setBridgeSink { line -> bridgeLines.add(line) }
+        RuntimeTransport.start(
+            "com.example.app",
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+
+        RuntimeHotPathEvents.recordBodySampleWithOutcome(
+            "com.example.app",
+            "font.resources.metrics.apply",
+            10_000L,
+            "write_attempt",
+            ProcessPerformanceOutcome.APPLIED,
+            outcomePath = "changed",
+        )
+        RuntimeHotPathEvents.recordBodySampleWithOutcome(
+            "com.example.app",
+            "font.resources.metrics.apply",
+            8_000L,
+            "write_attempt",
+            ProcessPerformanceOutcome.KEPT,
+            outcomePath = "same_value_noop",
+        )
+        RuntimeHotPathEvents.recordBodySampleWithOutcome(
+            "com.example.app",
+            "font.resources.metrics.apply",
+            5_000L,
+            "skip_font_off",
+            ProcessPerformanceOutcome.SKIPPED,
+            reason = "font_off",
+        )
+
+        val route = RuntimeHotPathEvents.performanceSnapshotForTest()["font.resources.metrics.apply"]!!
+        assertEquals(3L, route.calls)
+        assertEquals(1L, route.applied)
+        assertEquals(1L, route.kept)
+        assertEquals(1L, route.skipped)
+        assertEquals(1L, route.skipReasons["font_off"])
+        assertEquals(2L, route.pathCounts["write_attempt"])
+        assertEquals(1L, route.pathCounts["changed"])
+        assertEquals(1L, route.pathCounts["same_value_noop"])
+        assertEquals(1L, route.pathCounts["skip_font_off"])
+        assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
+        RuntimeBridgeEvents.flushForTest()
+        assertTrue(bridgeLines.any { it.contains("p50Us=unknown") && it.contains("measuredCalls=0") })
+    }
+
     private fun request(): Coordinator.Request {
         return Coordinator.Request(
             "com.example.app",

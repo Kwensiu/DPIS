@@ -1,10 +1,12 @@
 package com.dpis.module.runtime.resources
 
+import com.dpis.module.diagnostics.ProcessPerformanceOutcome
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DensityWriteTrace
-import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.font.ResourcesFontScheduler
 import com.dpis.module.viewport.DensityOverride
@@ -56,8 +58,18 @@ internal object FontMetricsRead {
         store: DpisConfigStore?,
         metricsTargetFontOverrideEnabled: Boolean,
     ) {
+        val captureActive = RuntimeTransport.isCaptureActive
+        val applyStartedAt = if (captureActive) System.nanoTime() else 0L
         val targetDensityDpi = if (config.densityDpi > 0) config.densityDpi else metrics.densityDpi
         if (targetDensityDpi <= 0) {
+            recordMetricsApplyOutcome(
+                captureActive,
+                packageName,
+                applyStartedAt,
+                "skip_invalid_target_density",
+                ProcessPerformanceOutcome.SKIPPED,
+                "invalid_target_density",
+            )
             ResourcesReadHooker.recordMetricsSkip(
                 packageName,
                 "invalid_target_density",
@@ -88,13 +100,18 @@ internal object FontMetricsRead {
         if (targetFontFactor <= 0f &&
             !ResourcesFontScheduler.hasActiveMetricsSuppression(resourceScope, packageName)
         ) {
+            recordMetricsApplyOutcome(
+                captureActive,
+                packageName,
+                applyStartedAt,
+                "skip_font_off",
+                ProcessPerformanceOutcome.SKIPPED,
+                "font_off",
+            )
             ResourcesReadHooker.recordMetricsSkip(
                 packageName,
                 "font_off",
-                "source=ResourcesRead(getDisplayMetrics), reason=font_off" +
-                        ", caller=" + Throwable().stackTrace
-                    .drop(1).take(4)
-                    .joinToString("<-") { it.methodName + "@" + it.className.substringAfterLast('.') },
+                "source=ResourcesRead(getDisplayMetrics), reason=font_off",
             )
             return
         }
@@ -118,6 +135,13 @@ internal object FontMetricsRead {
                 sourceHeightPx = originalHeightPixels,
             )
         ) {
+            recordMetricsApplyOutcome(
+                captureActive,
+                packageName,
+                applyStartedAt,
+                "reuse_cached_metrics",
+                ProcessPerformanceOutcome.KEPT,
+            )
             ResourcesReadHooker.recordMetricsSkip(
                 packageName,
                 "reused_stable_metrics",
@@ -167,6 +191,14 @@ internal object FontMetricsRead {
             metrics.density = targetDensity
             metrics.scaledDensity = targetScaledDensity
         }
+        recordMetricsApplyOutcome(
+            captureActive,
+            packageName,
+            applyStartedAt,
+            "write_attempt",
+            if (metricsChanged) ProcessPerformanceOutcome.APPLIED else ProcessPerformanceOutcome.KEPT,
+            outcomePath = if (metricsChanged) "changed" else "same_value_noop",
+        )
         logFontMetricsIfChanged(
             metricsChanged,
             packageName,
@@ -194,6 +226,27 @@ internal object FontMetricsRead {
             originalScaledDensity,
             originalWidthPixels,
             originalHeightPixels,
+        )
+    }
+
+    private fun recordMetricsApplyOutcome(
+        captureActive: Boolean,
+        packageName: String?,
+        startedAtNs: Long,
+        path: String,
+        outcome: ProcessPerformanceOutcome,
+        reason: String? = null,
+        outcomePath: String? = null,
+    ) {
+        if (!captureActive) return
+        RuntimeHotPathEvents.recordBodySampleWithOutcome(
+            packageName,
+            "font.resources.metrics.apply",
+            System.nanoTime() - startedAtNs,
+            path,
+            outcome,
+            reason,
+            outcomePath,
         )
     }
 

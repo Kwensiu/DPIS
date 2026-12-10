@@ -9,6 +9,7 @@ internal object ProcessPerformanceParser {
             return emptyList()
         }
         val summaries = LinkedHashMap<String, ProcessSummary>()
+        val seenCheckpointWindows = HashSet<String>()
         val orderedEvents = ArrayList<String?>(events.size)
         orderedEvents.addAll(events)
         LsposedTimelineParser.sortTimelineEvents(orderedEvents)
@@ -38,8 +39,10 @@ internal object ProcessPerformanceParser {
                 ProcessSummary(process, pid)
             }
             val counters = field(message, "counters=")
+            val checkpointKey = checkpointWindowKey(event, structured, process, pid, message)
+            val includeDeltas = checkpointKey == null || seenCheckpointWindows.add(checkpointKey)
             if (counters.isNotBlank()) {
-                parseCounts(counters, summary.counters)
+                parseCounts(counters, summary.counters, includeDeltas)
             }
             val routeParts = message.split(";route=")
             for (routeIndex in 1 until routeParts.size) {
@@ -67,6 +70,8 @@ internal object ProcessPerformanceParser {
             process = columns[6],
             pid = field(columns[8], "pid="),
             message = columns[8],
+            sessionId = columns.getOrNull(16).orEmpty(),
+            correlationId = columns.getOrNull(17).orEmpty(),
         )
     }
 
@@ -76,6 +81,8 @@ internal object ProcessPerformanceParser {
         val process: String,
         val pid: String,
         val message: String,
+        val sessionId: String,
+        val correlationId: String,
     )
 
     @JvmStatic
@@ -104,7 +111,7 @@ internal object ProcessPerformanceParser {
     }
 
     private fun parseRoute(value: String): RouteSummary? {
-        val fields = value.split(',')
+        val fields = value.substringBefore(";counters=").split(',')
         if (fields.size < 2) {
             return null
         }
@@ -120,7 +127,8 @@ internal object ProcessPerformanceParser {
                 continue
             }
             val name = field.substring(0, separator)
-            val numericValue = parseLong(field.substring(separator + 1))
+            val rawValue = field.substring(separator + 1)
+            val numericValue = parseLong(rawValue)
             when (name) {
                 "calls" -> summary.calls = numericValue
                 "applied" -> summary.applied = numericValue
@@ -132,7 +140,8 @@ internal object ProcessPerformanceParser {
                 "p95Us" -> summary.p95Us = numericValue
                 "p99Us" -> summary.p99Us = numericValue
                 "maxUs" -> summary.maxUs = numericValue
-                "pathCounts" -> parseCounts(field.substring(separator + 1), summary.pathCounts)
+                "skipReasons" -> parseCounts(rawValue, summary.skipReasons)
+                "pathCounts" -> parseCounts(rawValue, summary.pathCounts)
             }
         }
         return summary
@@ -191,16 +200,59 @@ internal object ProcessPerformanceParser {
         return tokenField(event, "route=")
     }
 
-    private fun parseCounts(value: String, target: MutableMap<String, Long>) {
+    private fun parseCounts(
+        value: String,
+        target: MutableMap<String, Long>,
+        includeDeltas: Boolean = true,
+    ) {
         for (entry in value.split('|')) {
             val separator = entry.lastIndexOf(':')
             if (separator <= 0) {
                 continue
             }
-            target[entry.substring(0, separator)] =
-                entry.substring(separator + 1).toLongOrNull() ?: 0L
+            val key = decodeCounterKey(entry.substring(0, separator))
+            if (key.startsWith("delta/") && !includeDeltas) continue
+            val count = entry.substring(separator + 1).toLongOrNull() ?: 0L
+            target[key] = if (key.startsWith("delta/")) {
+                target.getOrDefault(key, 0L) + count
+            } else {
+                count
+            }
         }
     }
+
+    private fun checkpointWindowKey(
+        event: String,
+        structured: StructuredFields?,
+        process: String,
+        pid: String,
+        message: String,
+    ): String? {
+        val counters = field(message, "counters=")
+        val start = counterValue(counters, "checkpoint/window_start_monotonic_ms") ?: return null
+        val end = counterValue(counters, "checkpoint/window_end_monotonic_ms") ?: return null
+        val sessionId = structured?.sessionId?.takeIf { it.isNotBlank() }
+            ?: tokenField(event.substringBefore("message="), "sessionId=")
+        val correlationId = structured?.correlationId?.takeIf { it.isNotBlank() }
+            ?: tokenField(event.substringBefore("message="), "correlationId=")
+        val captureId = sequenceOf(sessionId, correlationId).firstOrNull {
+            it.isNotBlank() && !it.equals("unknown", ignoreCase = true)
+        } ?: return null
+        return "$captureId|$process|$pid|$start|$end"
+    }
+
+    private fun counterValue(counters: String, key: String): String? {
+        for (entry in counters.split('|')) {
+            val separator = entry.lastIndexOf(':')
+            if (separator > 0 && entry.substring(0, separator) == key) {
+                return entry.substring(separator + 1)
+            }
+        }
+        return null
+    }
+
+    private fun decodeCounterKey(value: String): String =
+        value.replace("%7C", "|", ignoreCase = true).replace("%25", "%")
 
     private fun processNameOrNull(value: String?): String? {
         val normalized = value?.trim().orEmpty()
@@ -241,6 +293,9 @@ internal object ProcessPerformanceParser {
 
         @JvmField
         var kept: Long = 0
+
+        @JvmField
+        val skipReasons: MutableMap<String, Long> = LinkedHashMap()
 
         @JvmField
         var measuredCalls: Long = 0

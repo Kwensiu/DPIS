@@ -1,7 +1,9 @@
 package com.dpis.module.runtime.resources.impl
 
-import android.util.DisplayMetrics
+import com.dpis.module.diagnostics.ProcessPerformanceOutcome
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import android.util.DisplayMetrics
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.model.ResourceProjectionDecision
 import com.dpis.module.runtime.resources.FieldLookupCache
@@ -71,11 +73,51 @@ internal object ResourcesImplStoredMetrics {
         widthPx: Int? = null,
         heightPx: Int? = null,
         path: String = "deferred",
+    ): Boolean = applyInternal(
+        resourcesImpl,
+        densityDpi,
+        fontScale,
+        widthPx,
+        heightPx,
+        path,
+        path,
+    )
+
+    private fun applyInternal(
+        resourcesImpl: Any?,
+        densityDpi: Int,
+        fontScale: Float,
+        widthPx: Int?,
+        heightPx: Int?,
+        counterPath: String,
+        diagnosticStage: String,
     ): Boolean {
-        if (resourcesImpl == null || densityDpi <= 0) return false
-        val field = metricsField(resourcesImpl.javaClass) ?: return false
+        val captureActive = RuntimeTransport.isCaptureActive
+        val startedAtNs = if (captureActive) System.nanoTime() else 0L
+        val route = aggregateRoute(diagnosticStage)
+        if (resourcesImpl == null || densityDpi <= 0) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_invalid_input",
+                ProcessPerformanceOutcome.SKIPPED, "invalid_input",
+            )
+            return false
+        }
+        val field = metricsField(resourcesImpl.javaClass)
+        if (field == null) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_metrics_field_unavailable",
+                ProcessPerformanceOutcome.SKIPPED, "metrics_field_unavailable",
+            )
+            return false
+        }
         val stored = runCatching { field.get(resourcesImpl) as? DisplayMetrics }.getOrNull()
-            ?: return false
+        if (stored == null) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_stored_metrics_unavailable",
+                ProcessPerformanceOutcome.SKIPPED, "stored_metrics_unavailable",
+            )
+            return false
+        }
         val density = DensityOverride.densityFromDpi(densityDpi)
         val scaledDensity =
             DensityOverride.scaledDensityFrom(densityDpi, if (fontScale > 0f) fontScale else 1f)
@@ -86,6 +128,10 @@ internal object ResourcesImplStoredMetrics {
             stored.scaledDensity == scaledDensity &&
             pixelsMatch
         ) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "write_attempt",
+                ProcessPerformanceOutcome.KEPT, outcomePath = "same_value_noop",
+            )
             return false
         }
         val densityBefore = stored.densityDpi
@@ -96,9 +142,13 @@ internal object ResourcesImplStoredMetrics {
             stored.widthPixels = widthPx
             stored.heightPixels = heightPx
         }
+        recordStoredMetricsOutcome(
+            captureActive, startedAtNs, route, "write_attempt",
+            ProcessPerformanceOutcome.APPLIED, outcomePath = "changed",
+        )
         RuntimeHotPathEvents.countRoute(
             "resources_impl.stored_metrics_write",
-            "from=" + densityBefore + "_to=" + densityDpi + "_path=" + path,
+            "from=" + densityBefore + "_to=" + densityDpi + "_path=" + counterPath,
         )
         return true
     }
@@ -109,12 +159,56 @@ internal object ResourcesImplStoredMetrics {
         decision: ResourceProjectionDecision,
         fontScale: Float,
     ): Boolean {
-        if (resourcesImpl == null || !decision.writable) return false
-        val field = metricsField(resourcesImpl.javaClass) ?: return false
+        val captureActive = RuntimeTransport.isCaptureActive
+        val startedAtNs = if (captureActive) System.nanoTime() else 0L
+        val route = aggregateRoute("decision")
+        if (resourcesImpl == null) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_resources_impl_unavailable",
+                ProcessPerformanceOutcome.SKIPPED, "resources_impl_unavailable",
+            )
+            return false
+        }
+        if (!decision.writable) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_decision_not_writable",
+                ProcessPerformanceOutcome.SKIPPED, "decision_not_writable",
+            )
+            return false
+        }
+        if (decision.target == null) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_decision_target_missing",
+                ProcessPerformanceOutcome.SKIPPED, "decision_target_missing",
+            )
+            return false
+        }
+        val field = metricsField(resourcesImpl.javaClass)
+        if (field == null) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_metrics_field_unavailable",
+                ProcessPerformanceOutcome.SKIPPED, "metrics_field_unavailable",
+            )
+            return false
+        }
         val stored = runCatching { field.get(resourcesImpl) as? DisplayMetrics }.getOrNull()
-            ?: return false
+        if (stored == null) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_stored_metrics_unavailable",
+                ProcessPerformanceOutcome.SKIPPED, "stored_metrics_unavailable",
+            )
+            return false
+        }
         val densityBefore = stored.densityDpi
         val applied = ResourceProjectionApplier.applyMetrics(decision, stored, fontScale)
+        recordStoredMetricsOutcome(
+            captureActive,
+            startedAtNs,
+            route,
+            if (applied) "write_attempt" else "decision_no_change",
+            if (applied) ProcessPerformanceOutcome.APPLIED else ProcessPerformanceOutcome.KEPT,
+            outcomePath = if (applied) "changed" else "same_value_noop",
+        )
         if (applied) {
             RuntimeHotPathEvents.countRoute(
                 "resources_impl.stored_metrics_write",
@@ -151,12 +245,51 @@ internal object ResourcesImplStoredMetrics {
         widthPx: Int? = null,
         heightPx: Int? = null,
     ): Boolean {
-        return !(resources == null || densityDpi <= 0) && apply(
-            resourcesImplOf(resources),
+        val resourcesImpl = if (resources == null || densityDpi <= 0) {
+            null
+        } else {
+            resourcesImplOf(resources)
+        }
+        return applyInternal(
+            resourcesImpl,
             densityDpi,
             fontScale,
             widthPx,
-            heightPx
+            heightPx,
+            "deferred",
+            "seed",
+        )
+    }
+
+    private fun aggregateRoute(stage: String): String = when (stage) {
+        "seed" -> "resources_impl.stored_metrics.seed"
+        "decision" -> "resources_impl.stored_metrics.decision"
+        "deferred" -> "resources_impl.stored_metrics.deferred"
+        "windowBorrow" -> "resources_impl.stored_metrics.window_borrow"
+        "stableTarget" -> "resources_impl.stored_metrics.stable_target"
+        "main" -> "resources_impl.stored_metrics.main"
+        "settledAfterUpdate" -> "resources_impl.stored_metrics.settled_after_update"
+        else -> "resources_impl.stored_metrics.other"
+    }
+
+    private fun recordStoredMetricsOutcome(
+        captureActive: Boolean,
+        startedAtNs: Long,
+        route: String,
+        path: String,
+        outcome: ProcessPerformanceOutcome,
+        reason: String? = null,
+        outcomePath: String? = null,
+    ) {
+        if (!captureActive) return
+        RuntimeHotPathEvents.recordBodySampleWithOutcome(
+            null,
+            route,
+            System.nanoTime() - startedAtNs,
+            path,
+            outcome,
+            reason,
+            outcomePath,
         )
     }
 

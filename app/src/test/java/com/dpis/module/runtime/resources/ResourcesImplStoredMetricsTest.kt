@@ -2,6 +2,10 @@ package com.dpis.module.runtime.resources
 
 import android.util.DisplayMetrics
 import com.dpis.module.runtime.resources.impl.ResourcesImplStoredMetrics
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.root.RootAppProcessLauncher.ShellResult
+import com.dpis.module.runtime.resources.impl.ResourcesImplProjectionWriter
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,12 +18,26 @@ import org.junit.Test
 class ResourcesImplStoredMetricsTest {
     @Before
     fun setUp() {
-        ResourcesImplStoredMetrics.resetForTest()
+        resetDiagnosticSession()
     }
 
     @After
     fun tearDown() {
+        resetDiagnosticSession()
+    }
+
+    private fun resetDiagnosticSession() {
+        RuntimeTransport.cancel { _ -> ShellResult(0, "") }
+        RuntimeTransport.flushForTest()
+        RuntimeHotPathEvents.resetForTest()
         ResourcesImplStoredMetrics.resetForTest()
+    }
+
+    private fun startCapture() {
+        RuntimeTransport.start(
+            "com.example.app",
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
     }
 
     @Test
@@ -32,6 +50,7 @@ class ResourcesImplStoredMetricsTest {
             scaledDensity = density
         }
         val implementation = MetricsImplementation(metrics)
+        startCapture()
 
         assertFalse(ResourcesImplStoredMetrics.apply(implementation, 436, 1f, 1080, 2208))
         assertEquals(436, metrics.densityDpi)
@@ -40,8 +59,43 @@ class ResourcesImplStoredMetricsTest {
 
         assertTrue(ResourcesImplStoredMetrics.apply(implementation, 440, 1f, 1080, 2208))
         assertEquals(440, metrics.densityDpi)
+        val route = RuntimeHotPathEvents.performanceSnapshotForTest()["resources_impl.stored_metrics.deferred"]!!
+        assertEquals(2L, route.calls)
+        assertEquals(1L, route.applied)
+        assertEquals(1L, route.kept)
+        assertEquals(2L, route.pathCounts["write_attempt"])
+        assertEquals(1L, route.pathCounts["changed"])
+        assertEquals(1L, route.pathCounts["same_value_noop"])
     }
 
+    @Test
+    fun creationSeedClassifies640To480WithoutChangingTheExistingCounterPath() {
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 1440
+            heightPixels = 2960
+            densityDpi = 640
+            density = 4f
+            scaledDensity = 4f
+        }
+        val resources = ChildWrapper(MetricsImplementation(metrics))
+        startCapture()
+
+        assertTrue(ResourcesImplProjectionWriter.applyCreationSeed(resources, 480, 1f))
+
+        assertEquals(480, metrics.densityDpi)
+        assertEquals(3f, metrics.density, 0.0001f)
+        val route = RuntimeHotPathEvents.performanceSnapshotForTest()["resources_impl.stored_metrics.seed"]!!
+        assertEquals(1L, route.calls)
+        assertEquals(1L, route.applied)
+        assertEquals(1L, route.pathCounts["write_attempt"])
+        assertEquals(1L, route.pathCounts["changed"])
+        assertEquals(
+            1L,
+            RuntimeHotPathEvents.counterSnapshot()[
+                "resources_impl.stored_metrics_write/from=640_to=480_path=deferred"
+            ],
+        )
+    }
     @Test
     fun cachedWrapperFieldReadsCurrentImplementationAfterReplacement() {
         val first = Implementation()

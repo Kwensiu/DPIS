@@ -79,11 +79,18 @@ object FontScaleOverride {
         val route = ProcessRuntimeSnapshotRegistry.forPackage(packageName)
         val snapshot = route?.font
         val targetFactor = snapshot?.targetFactor ?: targetFactorForResources(store, packageName)
+        val snapshotPath = when {
+            route == null -> "route_snapshot_missing"
+            snapshot == null -> "font_snapshot_missing"
+            snapshot.enabled -> "font_route_enabled"
+            else -> "font_route_off"
+        }
         if (captureActive) {
             RuntimeHotPathEvents.recordBodySample(
                 packageName,
                 "font.resources.snapshot",
                 System.nanoTime() - snapshotStartedAt,
+                snapshotPath,
             )
         }
         if (ownerReuseEnabled && resourceScope != null && route != null && snapshot != null) {
@@ -101,6 +108,7 @@ object FontScaleOverride {
                         packageName,
                         "font.resources.resolve",
                         System.nanoTime() - cacheCheckStartedAt,
+                        if (cached.changed) "owner_reuse_hit_changed" else "owner_reuse_hit_same_value",
                     )
                 }
                 return cached
@@ -121,6 +129,7 @@ object FontScaleOverride {
                     packageName,
                     "font.resources.observe",
                     System.nanoTime() - observeStartedAt,
+                    "scheduler_observe",
                 )
             }
         }
@@ -145,11 +154,18 @@ object FontScaleOverride {
                 result,
             )
         }
+        val resolvePath = when {
+            snapshot == null -> if (result.changed) "store_fallback_changed" else "store_fallback_same_value"
+            !snapshot.enabled -> if (result.changed) "font_route_off_changed" else "font_route_off_same_value"
+            result.changed -> "route_snapshot_changed"
+            else -> "route_snapshot_same_value"
+        }
         if (captureActive) {
             RuntimeHotPathEvents.recordBodySample(
                 packageName,
                 "font.resources.resolve",
                 System.nanoTime() - resolveStartedAt,
+                resolvePath,
             )
         }
         return result
