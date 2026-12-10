@@ -14,7 +14,6 @@ import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.InstallAttemptAwareHookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.ProcessScopedInstallGate
-import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.window.ViewRootProbeHookInstaller
 import com.dpis.module.runtime.window.WindowManagerProbeHookInstaller
 import com.dpis.module.runtime.window.WindowMetricsHookInstaller
@@ -23,11 +22,8 @@ import com.dpis.module.viewport.platform.display.DisplayHookInstaller
 import com.dpis.module.runtime.resources.QqMetricsOwner
 import com.dpis.module.runtime.resources.ResourcesHookPlanInstaller
 import com.dpis.module.runtime.resources.ResourcesProbeHookInstaller
-import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 
 object HookPlanRunner {
-    private const val PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE =
-        "debug.dpis.viewport.disable_display_supplement_package"
 
     fun run(
         xposed: HookBackend,
@@ -36,10 +32,11 @@ object HookPlanRunner {
         policy: HookRuntimePolicy?,
         plan: HookExecutionPlan,
         apiCapabilities: HookCapabilities,
+        viewportInstallIntent: ViewportInstallIntent,
         classLoader: ClassLoader? = null,
     ) {
         val installPlan = {
-            runPlan(xposed, packageName, store, policy, plan, apiCapabilities, classLoader)
+            runPlan(xposed, packageName, store, policy, plan, apiCapabilities, viewportInstallIntent, classLoader)
         }
         val attemptAwareBackend = xposed as? InstallAttemptAwareHookBackend
         if (attemptAwareBackend == null) {
@@ -56,6 +53,7 @@ object HookPlanRunner {
         policy: HookRuntimePolicy?,
         plan: HookExecutionPlan,
         apiCapabilities: HookCapabilities,
+        viewportInstallIntent: ViewportInstallIntent,
         classLoader: ClassLoader?,
     ) {
         if (ComposeFontRuntimeDiagnosticsInstaller.shouldInstall(plan)) {
@@ -83,6 +81,7 @@ object HookPlanRunner {
             policy = policy,
             apiCapabilities = apiCapabilities,
             viewportHandlingEnabled = viewportHandlingEnabled,
+            intent = viewportInstallIntent,
         )
         if (plan.activityThreadFontEnabled) {
             ActivityThreadFontHookInstaller.install(xposed, packageName, store, apiCapabilities)
@@ -112,32 +111,14 @@ object HookPlanRunner {
         if (plan.webViewTextZoomEnabled) {
             WebViewFontHookInstaller.install(xposed, packageName, store, apiCapabilities)
         }
-        if (shouldInstallAppProcessViewportObservationHooks(plan, packageName)) {
-            // System owns the display rectangle; these observations let the app restore
-            // smaller window-local geometry without writing display bounds back.
+        if (viewportInstallIntent.routes.getValue("display").selected) {
             WindowMetricsHookInstaller.install(xposed, packageName)
             DisplayHookInstaller.install(xposed, packageName, store)
-        } else if (shouldInstallCompatDisplayDensityHooks(plan)) {
-            /**
-             * Keep compat Resources and default Display density on one settled result.
-             *
-             * WHAT IT IS FOR. COMPAT's Resources route owns the app density, while leaving
-             * Display APIs physical made callers of the two API families observe different
-             * density for the same process. The density-only installer consumes the same
-             * generation's DISPLAY record and leaves pixel geometry and window bounds alone.
-             *
-             * WHY THIS IS A SEPARATE ROUTE. UNKNOWN DisplayMetrics cannot be used as a source
-             * and the system supplement also installs geometry hooks. The compat owner may
-             * copy only its already-settled density; it cannot resolve, derive, or write a
-             * Display/DisplayInfo size.
-             *
-             * WHEN TO OVERTURN. When compat no longer owns Resources density in the app
-             * process, or Display APIs are proven to share the projected Resources object.
-             */
+        } else if (viewportInstallIntent.routes.getValue("compatDisplayDensity").selected) {
             DisplayHookInstaller.installCompatDensityHooks(xposed, packageName, store, policy)
         }
         val qqMetricsOwnerIsolationEnabled =
-            shouldInstallQqManagerMetricsIsolation(packageName, plan)
+            viewportInstallIntent.routes.getValue("qqManagerMetricsSupplement").selected
         if (plan.resourcesProbeEnabled || qqMetricsOwnerIsolationEnabled) {
             ResourcesProbeHookInstaller.installForProcess(
                 xposed = xposed,
@@ -164,55 +145,4 @@ object HookPlanRunner {
     }
 
 
-    private fun shouldInstallAppProcessViewportHooks(plan: HookExecutionPlan?): Boolean =
-        plan != null && plan.viewportEnabled && plan.resolvedViewportMode == "system"
-
-    private fun shouldInstallAppProcessViewportObservationHooks(
-        plan: HookExecutionPlan?,
-        packageName: String?,
-    ): Boolean = !isViewportDisplaySupplementDisabled(packageName) &&
-            shouldInstallAppProcessViewportHooks(plan)
-
-    @JvmStatic
-    fun shouldInstallAppProcessViewportSupplementHooksForTest(plan: HookExecutionPlan?): Boolean =
-        shouldInstallAppProcessViewportHooks(plan)
-
-    @JvmStatic
-    fun shouldInstallAppProcessViewportObservationHooksForTest(
-        plan: HookExecutionPlan?,
-        packageName: String?,
-    ): Boolean = shouldInstallAppProcessViewportObservationHooks(plan, packageName)
-
-    @JvmStatic
-    fun shouldInstallDisplayMetricsHooksForTest(plan: HookExecutionPlan?): Boolean =
-        shouldInstallAppProcessViewportHooks(plan)
-
-    @JvmStatic
-    fun shouldInstallCompatDisplayDensityHooksForTest(plan: HookExecutionPlan?): Boolean =
-        shouldInstallCompatDisplayDensityHooks(plan)
-
-    @JvmStatic
-    fun shouldInstallQqManagerMetricsIsolationForTest(
-        plan: HookExecutionPlan?,
-        packageName: String?,
-    ): Boolean = shouldInstallQqManagerMetricsIsolation(packageName, plan)
-
-    private fun shouldInstallQqManagerMetricsIsolation(
-        packageName: String?,
-        plan: HookExecutionPlan?,
-    ): Boolean = QqCompatReadRoutePolicy.shouldIsolateManagerMetrics(
-        packageName,
-        viewportEnabled = plan?.viewportEnabled == true,
-        resourcesHooksEnabled = plan?.resourcesHooksEnabled == true,
-    )
-
-    private fun shouldInstallCompatDisplayDensityHooks(plan: HookExecutionPlan?): Boolean =
-        plan != null && plan.viewportEnabled &&
-                (plan.resolvedViewportMode == "compat" || plan.viewportCompatFallbackEnabled)
-
-    private fun isViewportDisplaySupplementDisabled(packageName: String?): Boolean =
-        isDebugPropertyPackageMatch(PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE, packageName)
-
-    private fun isDebugPropertyPackageMatch(propertyName: String, packageName: String?): Boolean =
-        DebugPackageOverride.matches(propertyName, packageName)
 }

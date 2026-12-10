@@ -27,15 +27,14 @@ HookBackend/HookCapabilities. `runtime.modern.ModernRuntime` converts lifecycle 
 `runtime.installation` owns configuration, pure install selection, execution and package-ready
 supplements. `runtime.modern.ModernReloadSession` owns saved-state conversion and old-handle handoff.
 Typeface package-ready and hot-reload supplements publish a capture-gated attempt separate from
-`execution_plan`, after their process and config gates. Only synchronous native `HookBuilder.intercept`
-return/throw receipts share that attempt; callback-nested registrations, retained backends after scope
-closure, and font effects remain independent evidence.
-QQ manager-metrics viewport registration has a separate capture-gated package-ready/hot-reload
-supplement attempt, emitted only after the package, classloader, isolation, and current-process
-owner gates. It carries `DpisConfigStore.packageConfigOwnerUserId()` plus the lifecycle process and
-source, and direct synchronous native `HookBuilder.intercept` return/throw receipts never reuse
-`execution_plan`. The existing hooks-ready hot-path event, partial rollback/retry, and later
-viewport-owner effects remain separate evidence.
+the flavor-resolved viewport installation intent, after their process and config gates. Modern
+viewport intent records resource, read-policy, system Display/WindowMetrics, compat density, and
+QQ manager-metrics supplement selection before registration. Observer-only `viewportProbe` and
+`resourcesProbe` hooks are not viewport effect routes. Only synchronous native
+`HookBuilder.intercept` return/throw receipts share the install attempt; callback-nested
+registrations, retained backends after scope closure, and runtime callback/effect evidence remain
+independent. QQ manager-metrics invocation/registration receipts remain separate actual-attempt
+evidence, distinct from the pre-install intent and later viewport-owner effects.
 
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its

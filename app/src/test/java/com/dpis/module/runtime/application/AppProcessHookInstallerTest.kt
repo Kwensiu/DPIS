@@ -11,6 +11,7 @@ import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.hooks.DebugFontOverride
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import com.dpis.module.runtime.installation.HookPlanRunner
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.viewport.ViewportApplyMode
@@ -56,12 +57,8 @@ class AppProcessHookInstallerTest {
         assertTrue(plan.resourcesImplHookEnabled)
         assertFalse(plan.resourcesReadHooksEnabled)
         assertFalse(plan.resourcesReadPolicy.viewportHandlingEnabled)
-        assertTrue(
-            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
-                plan
-            )
-        )
-        assertTrue(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertTrue(ViewportInstallIntent.modern(plan, null).routes.getValue("display").selected)
+        assertTrue(ViewportInstallIntent.modern(plan, null).routes.getValue("windowMetrics").selected)
     }
 
     @Test
@@ -82,12 +79,8 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.viewportEnabled)
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
-        assertFalse(
-            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
-                plan
-            )
-        )
-        assertFalse(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertFalse(ViewportInstallIntent.modern(plan, null).routes.getValue("display").selected)
+        assertFalse(ViewportInstallIntent.modern(plan, null).routes.getValue("windowMetrics").selected)
     }
 
     @Test
@@ -108,13 +101,10 @@ class AppProcessHookInstallerTest {
 
         assertTrue(plan.viewportEnabled)
         assertEquals(ViewportApplyMode.COMPAT, plan.resolvedViewportMode)
-        assertFalse(
-            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
-                plan
-            )
-        )
-        assertFalse(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
-        assertTrue(HookPlanRunner.shouldInstallCompatDisplayDensityHooksForTest(plan))
+        val intent = ViewportInstallIntent.modern(plan, null)
+        assertFalse(intent.routes.getValue("display").selected)
+        assertFalse(intent.routes.getValue("windowMetrics").selected)
+        assertTrue(intent.routes.getValue("compatDisplayDensity").selected)
     }
 
     @Test
@@ -133,7 +123,7 @@ class AppProcessHookInstallerTest {
             debugOverride = DebugFontOverride.none(),
         ))
 
-        assertFalse(HookPlanRunner.shouldInstallCompatDisplayDensityHooksForTest(plan))
+        assertFalse(ViewportInstallIntent.modern(plan, null).routes.getValue("compatDisplayDensity").selected)
     }
 
     @Test
@@ -166,8 +156,8 @@ class AppProcessHookInstallerTest {
         assertFalse(plan.resourcesReadPolicy.configurationFontOverrideEnabled)
         assertFalse(plan.resourcesReadPolicy.metricsTargetFontOverrideEnabled)
         assertFalse(plan.fontDomainPlan.resourcesFontEnabled)
-        assertFalse(HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(plan))
-        assertFalse(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
+        assertFalse(ViewportInstallIntent.modern(plan, null).routes.getValue("display").selected)
+        assertFalse(ViewportInstallIntent.modern(plan, null).routes.getValue("windowMetrics").selected)
     }
 
 
@@ -243,12 +233,9 @@ class AppProcessHookInstallerTest {
         ))
 
         assertTrue(plan.viewportEnabled)
-        assertTrue(
-            HookPlanRunner.shouldInstallAppProcessViewportSupplementHooksForTest(
-                plan
-            )
-        )
-        assertTrue(HookPlanRunner.shouldInstallDisplayMetricsHooksForTest(plan))
+        val intent = ViewportInstallIntent.modern(plan, null)
+        assertTrue(intent.routes.getValue("display").selected)
+        assertTrue(intent.routes.getValue("windowMetrics").selected)
     }
 
     @Test
@@ -301,12 +288,7 @@ class AppProcessHookInstallerTest {
 
         // The display result is confirmed, but later flexible-window Resources
         // objects still need the app-process observation route.
-        assertTrue(
-            HookPlanRunner.shouldInstallAppProcessViewportObservationHooksForTest(
-                viewportOnlyPlan,
-                packageName,
-            )
-        )
+        assertTrue(ViewportInstallIntent.modern(viewportOnlyPlan, packageName).routes.getValue("display").selected)
 
         // The same confirmed ownership also keeps the Resources font route.
         val resourcesFontPlan = HookExecutionPlanner.buildPlan(

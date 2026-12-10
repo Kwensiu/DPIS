@@ -194,12 +194,12 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
-    fun timelineIdentifiesTargetProcessPlanSeparatelyFromConfigExpectedPlan() {
+    fun timelineIdentifiesTargetProcessViewportIntentSeparatelyFromConfigExpectedPlan() {
         val raw = "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
                 "(com.example.app:worker)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
-                "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-hook-plan " +
-                "plane=app-process source=target-process-plan category=hook_plan " +
-                "route=execution_plan stage=selected/pre-install routeName=selected_hook_plan " +
+                "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-viewport-install-intent " +
+                "plane=app-process source=target-process-plan category=viewport_install_intent " +
+                "route=viewport_install_intent stage=selected/pre-install routeName=viewport_install_intent " +
                 "package=com.example.app process=com.example.app:worker " +
                 "message=ownerUserId=10,installSource=legacy-handle-load-package," +
                 "requestedViewportMode=auto,resolvedViewportMode=system,viewportEnabled=true"
@@ -231,17 +231,17 @@ class ExportBuilderEvidenceTest {
         val selectedPlan =
             "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
                     "(com.example.app:worker)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
-                    "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-hook-plan " +
-                    "plane=app-process source=target-process-plan category=hook_plan " +
-                    "route=execution_plan stage=selected/pre-install package=com.example.app " +
+                    "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-viewport-install-intent " +
+                    "plane=app-process source=target-process-plan category=viewport_install_intent " +
+                    "route=viewport_install_intent stage=selected/pre-install package=com.example.app " +
                     "process=com.example.app:worker attemptId=attempt-export-59 ownerUserId=10 " +
                     "installSource=modern-package-ready message=requestedViewportMode=auto"
         val registrationReceipt =
             "[ 2023-11-15T06:13:20.100     1000:  1234:  5678 I/LSPosedFramework ] " +
                     "(com.example.app:worker)[io.github.kwensiu.dpis,DPIS,id,0,1] " +
                     "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=hook-registration-receipt " +
-                    "plane=app-process source=target-process-plan category=hook_plan " +
-                    "route=execution_plan stage=registration/receipt package=com.example.app " +
+                    "plane=app-process source=target-process-plan category=hook_registration " +
+                    "route=viewport_install_intent stage=registration/receipt package=com.example.app " +
                     "process=com.example.app:worker attemptId=attempt-export-59 ownerUserId=10 " +
                     "installSource=modern-package-ready registrationFlavor=modern " +
                     "registrationOutcome=handle_returned hookId=dpis.test.registration " +

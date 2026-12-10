@@ -213,13 +213,15 @@ class RuntimeHookInstallation(
             )
         }
         RuntimeBridgeEvents.emitSessionDiscovery(packageName, currentProcessName)
-        val registrationAttempt = RuntimeBridgeEvents.emitSelectedPlan(
+        val viewportInstallIntent = ViewportInstallIntent.modern(executionPlan, packageName)
+        val registrationAttempt = RuntimeBridgeEvents.emitViewportInstallIntent(
             packageName = packageName,
             ownerUserId = store.packageConfigOwnerUserId(),
             processName = currentProcessName,
             source = source,
             packagePlan = finalPackagePlan,
             executionPlan = executionPlan,
+            viewportInstallIntent = viewportInstallIntent,
         )
         val attemptBackend = registrationAttempt?.let { attempt ->
             (backend as? InstallAttemptAwareHookBackend)?.forInstallAttempt(attempt)
@@ -231,6 +233,7 @@ class RuntimeHookInstallation(
                 policy,
                 finalPackagePlan,
                 executionPlan,
+                viewportInstallIntent,
                 configuration.apiCapabilities(),
                 classLoader,
                 openFontLibrary,

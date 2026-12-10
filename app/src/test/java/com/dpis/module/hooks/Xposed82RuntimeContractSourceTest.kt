@@ -125,10 +125,10 @@ class Xposed82RuntimeContractSourceTest {
     }
 
     @Test
-    fun selectedPlanEventsUseTheFinalFlavorEligiblePlansImmediatelyBeforeRegistration() {
+    fun flavorResolvedViewportIntentPrecedesRegistrationAndUsesFinalExecutionPlan() {
         val legacy = read("runtime/legacy/Xposed82Runtime.kt")
         val legacyEligible = legacy.indexOf("if (!plan.shouldInstallLegacyHooks(executionPlan))")
-        val legacyEvent = legacy.indexOf("RuntimeBridgeEvents.emitSelectedPlan(")
+        val legacyEvent = legacy.indexOf("RuntimeBridgeEvents.emitViewportInstallIntent(")
         val legacyRegistration = legacy.indexOf("ResourceWriteHooks(routeRegistration).installResourcesImplHook(")
         val legacyRouteRegistration = legacy.indexOf(
             "val routeRegistration = registration.withRegistrationAttempt(registrationAttempt)",
@@ -138,16 +138,21 @@ class Xposed82RuntimeContractSourceTest {
         assertTrue(legacyEvent < legacyRouteRegistration && legacyRouteRegistration < legacyRegistration)
         assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("packagePlan = plan"))
         assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("executionPlan = executionPlan"))
+        assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("viewportInstallIntent = viewportInstallIntent"))
+        assertTrue(legacy.contains("if (resourcesImplRoute.selected || resourcesImplFontOnlyRoute.selected)"))
+        assertTrue(legacy.contains("if (resourcesManagerRoute.selected || resourcesManagerFontOnlyRoute.selected)"))
+        assertTrue(legacy.contains("if (readViewportRoute.selected || readFontRoute.selected)"))
 
         val modern = readMain("runtime/installation/RuntimeHookInstallation.kt")
         val modernEligible = modern.indexOf("if (!finalPackagePlan.shouldInstallHooks(executionPlan))")
-        val modernEvent = modern.indexOf("RuntimeBridgeEvents.emitSelectedPlan(")
+        val modernEvent = modern.indexOf("RuntimeBridgeEvents.emitViewportInstallIntent(")
         val modernRegistration = modern.indexOf("AppProcessHookInstaller.install(", modernEvent)
 
         assertTrue(modernEligible >= 0 && modernEligible < modernEvent)
         assertTrue(modernEvent < modernRegistration)
         assertTrue(modern.substring(modernEvent, modernRegistration).contains("packagePlan = finalPackagePlan"))
         assertTrue(modern.substring(modernEvent, modernRegistration).contains("executionPlan = executionPlan"))
+        assertTrue(modern.substring(modernEvent, modernRegistration).contains("viewportInstallIntent = viewportInstallIntent"))
     }
 
 

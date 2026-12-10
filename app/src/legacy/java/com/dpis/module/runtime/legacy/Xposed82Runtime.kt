@@ -24,6 +24,7 @@ import com.dpis.module.runtime.resources.ResourceWriteHooks
 import com.dpis.module.runtime.systemserver.HostProcess
 import com.dpis.module.runtime.systemserver.SystemServerHooks
 import com.dpis.module.viewport.platform.display.DisplayHooks
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import com.highcapable.yukihookapi.hook.param.PackageParam
 import de.robv.android.xposed.XposedBridge
 
@@ -154,35 +155,52 @@ internal class Xposed82Runtime {
             executionPlan.viewportEnabled,
             store.isSystemServerHooksEnabled(),
         )
-        val resourceHooksNeeded = executionPlan.viewportEnabled ||
-                (plan.fontScaleActive && FontApplyMode.isEnabled(plan.targetFontMode))
-        val registrationAttempt = RuntimeBridgeEvents.emitSelectedPlan(
+        val viewportInstallIntent = LegacyViewportInstallIntentResolver.resolve(executionPlan, packageName)
+        val registrationAttempt = RuntimeBridgeEvents.emitViewportInstallIntent(
             packageName = packageName,
             ownerUserId = store.packageConfigOwnerUserId(),
             processName = param.processName,
             source = "legacy-handle-load-package",
             packagePlan = plan,
             executionPlan = executionPlan,
+            viewportInstallIntent = viewportInstallIntent,
         )
         val routeRegistration = registration.withRegistrationAttempt(registrationAttempt)
-        if (resourceHooksNeeded) {
+        val resourcesImplRoute = viewportInstallIntent.routes.getValue("resourcesImpl")
+        val resourcesImplFontOnlyRoute = viewportInstallIntent.routes.getValue("resourcesImplFontOnly")
+        if (resourcesImplRoute.selected || resourcesImplFontOnlyRoute.selected) {
             ResourceWriteHooks(routeRegistration).installResourcesImplHook(
                 packageName,
                 store,
-                executionPlan.viewportEnabled,
+                resourcesImplRoute.selected,
             )
+        }
+        val resourcesManagerRoute = viewportInstallIntent.routes.getValue("resourcesManager")
+        val resourcesManagerFontOnlyRoute = viewportInstallIntent.routes.getValue("resourcesManagerFontOnly")
+        if (resourcesManagerRoute.selected || resourcesManagerFontOnlyRoute.selected) {
             ResourceWriteHooks(routeRegistration).installResourcesManagerHook(
                 packageName,
                 store,
-                executionPlan.viewportEnabled,
+                resourcesManagerRoute.selected,
             )
-            if (executionPlan.resourcesReadHooksEnabled) {
-                ResourceReadHooks(routeRegistration).installResourcesReadHooks(
-                    packageName,
-                    store,
-                    executionPlan.resourcesReadPolicy,
-                )
-            }
+        }
+        val readViewportRoute = viewportInstallIntent.routes.getValue("resourcesRead")
+        val readFontRoute = viewportInstallIntent.routes.getValue("resourcesReadFont")
+        if (readViewportRoute.selected || readFontRoute.selected) {
+            ResourceReadHooks(routeRegistration).installResourcesReadHooks(
+                packageName,
+                store,
+                executionPlan.resourcesReadPolicy.copy(
+                    viewportHandlingEnabled = viewportInstallIntent.routes.getValue("resourcesReadViewport").selected,
+                    displayViewportHandlingEnabled = if (readViewportRoute.selected) {
+                        viewportInstallIntent.routes.getValue("resourcesReadDisplayViewport").selected
+                    } else {
+                        executionPlan.resourcesReadPolicy.displayViewportHandlingEnabled
+                    },
+                ),
+            )
+        } else if (readViewportRoute.reason == "debug-disabled" || readFontRoute.reason == "debug-disabled") {
+            debug("legacy Resources read hook skipped by debug property for $packageName")
         }
         if (plan.typefaceActive) {
             installTypefaceHooks(
@@ -192,8 +210,10 @@ internal class Xposed82Runtime {
                 store
             )
         }
-        if (executionPlan.viewportEnabled) {
+        if (viewportInstallIntent.routes.getValue("display").selected) {
             DisplayHooks(routeRegistration).installDisplayHooks(packageName, store)
+        }
+        if (viewportInstallIntent.routes.getValue("windowMetrics").selected) {
             DisplayHooks(routeRegistration).installWindowMetricsHook()
         }
         if (FontApplyMode.FIELD_REWRITE.equals(FontApplyMode.normalize(plan.targetFontMode))) {

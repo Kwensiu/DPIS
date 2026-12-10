@@ -313,6 +313,13 @@ user returns to DPIS; no second continuation or stop action is required.
 Runtime evidence distinguishes hook installation, callback entry, route
 decision, and actual mutation. Missing cross-process snapshots are transport
 incompleteness until proven otherwise, not evidence that the route did not run.
+
+App-process `selected/pre-install` evidence is the flavor-resolved viewport install intent:
+the already-selected Modern or Legacy resource, read-policy, display, and compat routes. It
+records selection, not successful hook registration. A `registration/receipt` records an actual
+native registration call outcome; callback/effect evidence records runtime execution and mutation.
+Keep observer-only `viewportProbe` and `resourcesProbe` hooks outside viewport effect routes, and
+keep font-only Resources hooks distinct from viewport handling.
 Performance correlation may classify evidence as observed, correlated, likely
 contributor, or not supported; it must not infer causation from a mutation log
 alone. Background collection accuracy remains an explicit open investigation

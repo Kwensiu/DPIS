@@ -55,6 +55,7 @@ class Xposed82HookRegistrationReceiptTest {
         assertEquals(1, registrationCalls)
         assertSame(unhook, returned)
         assertTrue(lines.single().contains("registrationFlavor=legacy"))
+        assertTrue(lines.single().contains("route=viewport_install_intent"))
         assertTrue(lines.single().contains("registrationOutcome=unhook_returned"))
         assertTrue(lines.single().contains("attemptId=${attempt.attemptId}"))
         assertTrue(lines.single().contains("package=${attempt.packageName}"))

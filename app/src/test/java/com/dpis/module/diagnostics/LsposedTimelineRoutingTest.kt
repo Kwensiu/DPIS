@@ -31,11 +31,11 @@ class LsposedTimelineRoutingTest {
         assertTrue(events[0].contains("package=com.example.app"))
     }
     @Test
-    fun selectedPlanReceiptAndRouteEffectRemainDistinctAndOrdered() {
+    fun selectedIntentReceiptAndRouteEffectRemainDistinctAndOrdered() {
         val plan = log(
-            "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-hook-plan " +
-                    "plane=app-process source=target-process-plan category=hook_plan " +
-                    "route=execution_plan stage=selected/pre-install routeName=selected_hook_plan " +
+            "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-viewport-install-intent " +
+                    "plane=app-process source=target-process-plan category=viewport_install_intent " +
+                    "route=viewport_install_intent stage=selected/pre-install routeName=viewport_install_intent " +
                     "package=com.example.app process=com.example.app:worker " +
                     "attemptId=attempt-timeline ownerUserId=10 installSource=modern-package-ready " +
                     "message=requestedViewportMode=auto",
@@ -43,8 +43,8 @@ class LsposedTimelineRoutingTest {
         )
         val receipt = log(
             "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=hook-registration-receipt " +
-                    "plane=app-process source=target-process-plan category=hook_plan " +
-                    "route=execution_plan stage=registration/receipt routeName=hook_registration " +
+                    "plane=app-process source=target-process-plan category=hook_registration " +
+                    "route=viewport_install_intent stage=registration/receipt routeName=hook_registration " +
                     "package=com.example.app process=com.example.app:worker " +
                     "attemptId=attempt-timeline ownerUserId=10 installSource=modern-package-ready " +
                     "registrationFlavor=modern registrationOutcome=handle_returned " +
@@ -83,8 +83,8 @@ class LsposedTimelineRoutingTest {
         ).joinToString("\n") { (process, correlation) ->
             log(
                 "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=$correlation " +
-                        "entry=selected-hook-plan plane=app-process source=target-process-plan " +
-                        "category=hook_plan route=execution_plan stage=selected/pre-install " +
+                        "entry=selected-viewport-install-intent plane=app-process source=target-process-plan " +
+                        "category=viewport_install_intent route=viewport_install_intent stage=selected/pre-install " +
                         "package=com.example.app process=$process attemptId=attempt-invalid " +
                         "ownerUserId=10 installSource=invalid",
                 process = process,

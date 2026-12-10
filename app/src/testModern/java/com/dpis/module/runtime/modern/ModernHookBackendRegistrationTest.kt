@@ -81,7 +81,7 @@ class ModernHookBackendRegistrationTest {
         assertEquals("dpis.test.registration", handle.id)
         assertEquals(1, framework.registrationCalls)
         assertNotNull(framework.registeredHooker)
-        assertTrue(bridgeLines.single().contains("registrationOutcome=handle_returned"))
+        assertTrue(bridgeLines.single().contains("route=viewport_install_intent"))
         assertTrue(bridgeLines.single().contains("attemptId=${attempt.attemptId}"))
         assertTrue(bridgeLines.single().contains("hookId=dpis.test.registration"))
         assertTrue(bridgeLines.single().contains("executable="))
@@ -422,7 +422,7 @@ class ModernHookBackendRegistrationTest {
         packageName: String,
         source: String,
         ownerUserId: Int = 10,
-        route: String = "execution_plan",
+        route: String = "viewport_install_intent",
     ) =
         RegistrationAttemptIdentity(
             packageName = packageName,

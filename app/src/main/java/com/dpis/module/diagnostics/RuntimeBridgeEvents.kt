@@ -3,6 +3,7 @@ package com.dpis.module.diagnostics
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.HookExecutionPlan
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import java.lang.reflect.Executable
 import java.lang.reflect.Member
 import java.net.URLEncoder
@@ -81,15 +82,16 @@ object RuntimeBridgeEvents {
         }
     }
 
-    /** Emits the final app-process plan selected by its flavor adapter before registration. */
+    /** Emits the flavor-resolved viewport installation intent before registration. */
     @JvmStatic
-    fun emitSelectedPlan(
+    fun emitViewportInstallIntent(
         packageName: String?,
         ownerUserId: Int,
         processName: String,
         source: String,
         packagePlan: ModulePackagePlan,
         executionPlan: HookExecutionPlan,
+        viewportInstallIntent: ViewportInstallIntent,
     ): RegistrationAttemptIdentity? {
         try {
             val targetPackage = packageName ?: return null
@@ -104,31 +106,33 @@ object RuntimeBridgeEvents {
                 correlationId = correlationId,
             )
             val message =
-                "$PLAN_PREFIX " + correlationFields("selected-hook-plan", "app-process", correlationId) +
-                        " source=target-process-plan category=hook_plan route=execution_plan" +
+                "$PLAN_PREFIX " + correlationFields("selected-viewport-install-intent", "app-process", correlationId) +
+                        " source=target-process-plan category=viewport_install_intent route=viewport_install_intent" +
                         " stage=selected/pre-install process=${attempt.processName} package=${attempt.packageName}" +
                         " attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId}" +
                         " installSource=${encodeToken(attempt.source)}" +
                         " message=requestedViewportMode=${executionPlan.requestedViewportMode}," +
                         "resolvedViewportMode=${executionPlan.resolvedViewportMode}," +
                         "viewportEnabled=${executionPlan.viewportEnabled}," +
+                        "viewportRoutes=${viewportInstallIntent.encode()}," +
                         "requestedFontMode=${packagePlan.targetFontMode}," +
                         "resolvedFontMode=${executionPlan.resolvedFontMode}," +
-                        "fontEnabled=${executionPlan.resolvedFontMode != "off"}," +
-                        "resourcesHooksEnabled=${executionPlan.resourcesHooksEnabled}," +
-                        "resourcesWriteHooksEnabled=${executionPlan.resourcesWriteHooksEnabled}," +
-                        "resourcesImplHookEnabled=${executionPlan.resourcesImplHookEnabled}," +
-                        "resourcesReadHooksEnabled=${executionPlan.resourcesReadHooksEnabled}," +
-                        "hookDomains=${executionPlan.hookDomains}," +
-                        "hookDomainSource=${executionPlan.hookDomainSource}," +
-                        "builtinDomains=${executionPlan.builtinDomains}," +
-                        "unknownCustomDomains=${executionPlan.unknownCustomDomains}"
+                        "fontEnabled=${executionPlan.resolvedFontMode != "off"}" +
+                        ",resourcesHooksEnabled=${executionPlan.resourcesHooksEnabled}" +
+                        ",resourcesWriteHooksEnabled=${executionPlan.resourcesWriteHooksEnabled}" +
+                        ",resourcesImplHookEnabled=${executionPlan.resourcesImplHookEnabled}" +
+                        ",resourcesReadHooksEnabled=${executionPlan.resourcesReadHooksEnabled}" +
+                        ",hookDomains=${executionPlan.hookDomains}" +
+                        ",hookDomainSource=${executionPlan.hookDomainSource}" +
+                        ",builtinDomains=${executionPlan.builtinDomains}" +
+                        ",unknownCustomDomains=${executionPlan.unknownCustomDomains}"
             return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
         } catch (_: Throwable) {
             // Diagnostic plan publication must never affect hook installation.
             return null
         }
     }
+
 
     /** Emits the start of one eligible Flutter package-ready supplement invocation. */
     fun emitFlutterSupplementAttempt(
@@ -250,12 +254,13 @@ object RuntimeBridgeEvents {
                 else -> executable.toString()
             }
             val source = when (identity.route) {
-                "execution_plan" -> "target-process-plan"
+                "viewport_install_intent" -> "target-process-plan"
                 "typeface_package_ready_supplement" -> "target-process-typeface-supplement"
                 "qq_manager_metrics_supplement" -> "target-process-qq-manager-metrics-supplement"
                 else -> "target-process-flutter-supplement"
             }
 
+            val category = if (identity.route == "viewport_install_intent") "hook_registration" else "hook_plan"
             val message =
                 "$PLAN_PREFIX " + correlationFields(
                     "hook-registration-receipt",
@@ -263,7 +268,7 @@ object RuntimeBridgeEvents {
                     identity.correlationId,
                 ) +
                         " source=$source" +
-                        " category=hook_plan route=${identity.route}" +
+                        " category=$category route=${identity.route}" +
                         " stage=registration/receipt process=${identity.processName} package=${identity.packageName}" +
                         " attemptId=${identity.attemptId} ownerUserId=${identity.ownerUserId}" +
                         " installSource=${encodeToken(identity.source)}" +

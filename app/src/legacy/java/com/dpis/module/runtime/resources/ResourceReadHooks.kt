@@ -9,15 +9,12 @@ import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import com.dpis.module.runtime.legacy.XposedHookLog.debug
 import com.dpis.module.runtime.legacy.XposedHookLog.error
-import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.resources.read.ResourcesReadHooker
 import com.dpis.module.runtime.resources.ResourceProjectionApplier
 import java.lang.reflect.Method
 
 internal class ResourceReadHooks(private val registration: Xposed82HookRegistration) {
     companion object {
-        private const val PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE =
-            "debug.dpis.viewport.disable_resources_read_package"
         private val RESOURCES_READ_GATE = LegacyResourceHookGate("legacy Resources read hook")
         private val RESOURCES_READ_INTERNAL_UPDATE = ThreadLocal.withInitial { false }
     }
@@ -27,13 +24,6 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
         store: DpisConfigStore?,
         policy: ResourcesReadHookPolicy,
     ) {
-        if (DebugPackageOverride.matches(
-                PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE, packageName,
-            )
-        ) {
-            debug("legacy Resources read hook skipped by debug property for $packageName")
-            return
-        }
         val owner: String = RESOURCES_READ_GATE.owner(packageName) ?: return
         when (RESOURCES_READ_GATE.enter(owner, store, policy)) {
             LegacyResourceHookGate.Decision.INSTALL -> Unit

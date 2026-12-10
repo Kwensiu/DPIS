@@ -9,6 +9,7 @@ import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.DebugFontOverride
 import com.dpis.module.hooks.ResourcesReadHookPolicy
 import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,16 +30,12 @@ class ResourcesHookPlanInstallerTest {
             DebugGateCase(PROP_DISABLE_RESOURCES_READ, listOf("manager", "impl")),
             DebugGateCase(PROP_DISABLE_DISPLAY_READ, listOf("manager", "impl", "read")),
         )
-        val expectedProperties = listOf(
-            PROP_DISABLE_RESOURCES_MANAGER,
-            PROP_DISABLE_RESOURCES_IMPL,
-            PROP_DISABLE_RESOURCES_READ,
-            PROP_DISABLE_DISPLAY_READ,
-        )
 
         cases.forEach { case ->
+            val intent = ViewportInstallIntent.modern(plan, PACKAGE_NAME) { propertyName, _ ->
+                propertyName == case.disabledProperty
+            }
             val installedRoutes = mutableListOf<String>()
-            val checkedProperties = mutableListOf<String>()
             val readPolicies = mutableListOf<ResourcesReadHookPolicy>()
             val managerViewportFlags = mutableListOf<Boolean>()
             val implViewportFlags = mutableListOf<Boolean>()
@@ -47,11 +44,7 @@ class ResourcesHookPlanInstallerTest {
                 plan = plan,
                 packageName = PACKAGE_NAME,
                 viewportHandlingEnabled = true,
-                isDebugPropertyPackageMatch = { propertyName, packageName ->
-                    assertEquals(PACKAGE_NAME, packageName)
-                    checkedProperties += propertyName
-                    propertyName == case.disabledProperty
-                },
+                intent = intent,
                 installResourcesManager = { enabled ->
                     installedRoutes += "manager"
                     managerViewportFlags += enabled
@@ -68,12 +61,6 @@ class ResourcesHookPlanInstallerTest {
             )
 
             assertEquals(case.expectedRoutes, installedRoutes)
-            val expectedChecks = if (case.disabledProperty == PROP_DISABLE_RESOURCES_READ) {
-                expectedProperties.take(3)
-            } else {
-                expectedProperties
-            }
-            assertEquals(expectedChecks, checkedProperties)
             assertEquals(
                 if ("manager" in case.expectedRoutes) listOf(true) else emptyList<Boolean>(),
                 managerViewportFlags,
@@ -125,8 +112,8 @@ class ResourcesHookPlanInstallerTest {
         assertTrue(plan.resourcesImplHookEnabled)
         assertTrue(plan.resourcesReadHooksEnabled)
 
+        val intent = ViewportInstallIntent.modern(plan, PACKAGE_NAME)
         val installedRoutes = mutableListOf<String>()
-        val checkedProperties = mutableListOf<String>()
         val implViewportFlags = mutableListOf<Boolean>()
         val readPolicies = mutableListOf<ResourcesReadHookPolicy>()
 
@@ -134,10 +121,7 @@ class ResourcesHookPlanInstallerTest {
             plan = plan,
             packageName = PACKAGE_NAME,
             viewportHandlingEnabled = plan.viewportEnabled,
-            isDebugPropertyPackageMatch = { propertyName, _ ->
-                checkedProperties += propertyName
-                false
-            },
+            intent = intent,
             installResourcesManager = { installedRoutes += "manager" },
             installResourcesImpl = { enabled ->
                 installedRoutes += "impl"
@@ -151,10 +135,6 @@ class ResourcesHookPlanInstallerTest {
         )
 
         assertEquals(listOf("impl", "read"), installedRoutes)
-        assertEquals(
-            listOf(PROP_DISABLE_RESOURCES_IMPL, PROP_DISABLE_RESOURCES_READ, PROP_DISABLE_DISPLAY_READ),
-            checkedProperties,
-        )
         assertEquals(listOf(false), implViewportFlags)
         val readPolicy = readPolicies.single()
         assertFalse(readPolicy.viewportHandlingEnabled)
@@ -177,15 +157,12 @@ class ResourcesHookPlanInstallerTest {
         assertFalse(plan.resourcesHooksEnabled)
 
         val installedRoutes = mutableListOf<String>()
-        var debugPropertyChecks = 0
+        val intent = ViewportInstallIntent.modern(plan, PACKAGE_NAME)
         ResourcesHookPlanInstaller.dispatch(
             plan = plan,
             packageName = PACKAGE_NAME,
             viewportHandlingEnabled = false,
-            isDebugPropertyPackageMatch = { _, _ ->
-                debugPropertyChecks++
-                false
-            },
+            intent = intent,
             installResourcesManager = { installedRoutes += "manager" },
             installResourcesImpl = { installedRoutes += "impl" },
             installResourcesRead = { installedRoutes += "read" },
@@ -193,7 +170,6 @@ class ResourcesHookPlanInstallerTest {
         )
 
         assertTrue(installedRoutes.isEmpty())
-        assertEquals(0, debugPropertyChecks)
     }
 
     private fun viewportPlan(): HookExecutionPlan = buildPlan(

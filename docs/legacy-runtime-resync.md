@@ -91,6 +91,7 @@ Viewport mode
     -> app-process resource/display/window route
     -> explicit app-process route when selected
 
+
 Font mode
   system
     -> internal system_server_font domain
@@ -105,6 +106,11 @@ Font mode
     -> resources_font remains manually selectable for read-path value rewrite
     -> custom hook-chain UI controls this mode only
 ```
+The app-process pre-install diagnostic records the flavor-resolved viewport intent: Legacy
+SYSTEM leaves the Display/WindowMetrics supplement unselected, while COMPAT selects the local
+resource/display/window routes. This is selection evidence only; synchronous Xposed registration
+receipts report actual call outcomes, and later callbacks/mutations remain independent runtime
+evidence.
 
 The process snapshot can remain `UNRESOLVED` until a display-scoped system marker is observed.
 ResourcesImpl and ResourcesManager may then consume that record for an effective SYSTEM route;

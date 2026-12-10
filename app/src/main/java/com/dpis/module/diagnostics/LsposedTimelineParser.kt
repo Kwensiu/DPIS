@@ -149,9 +149,9 @@ internal object LsposedTimelineParser {
             return null
         }
         val stage = fieldValue(planMessage, "stage", "selected/pre-install").orEmpty()
-        val route = fieldValue(planMessage, "route", "execution_plan").orEmpty()
+        val route = fieldValue(planMessage, "route", "viewport_install_intent").orEmpty()
         val source = fieldValue(planMessage, "source", "target-process-plan").orEmpty()
-        val validPlanEvent = route == "execution_plan" && source == "target-process-plan" &&
+        val validPlanEvent = route == "viewport_install_intent" && source == "target-process-plan" &&
                 (stage == "selected/pre-install" || stage == "registration/receipt")
         val supplementRouteSourceMatches =
                 (route == "flutter_package_ready_supplement" &&
@@ -166,7 +166,7 @@ internal object LsposedTimelineParser {
         val routeName = when {
             validSupplementEvent -> route
             stage == "registration/receipt" -> "hook_registration"
-            else -> "selected_hook_plan"
+            else -> "viewport_install_intent"
         }
         val detailStart = planMessage.indexOf("message=")
         val detail = if (detailStart >= 0) {
@@ -174,7 +174,11 @@ internal object LsposedTimelineParser {
         } else ""
         return formatTime(timestampMillis) +
                 " source=$source" +
-                " category=hook_plan" +
+                " category=" + when {
+                    validSupplementEvent -> "hook_plan"
+                    stage == "registration/receipt" -> "hook_registration"
+                    else -> "viewport_install_intent"
+                } +
                 " route=$route" +
                 " stage=$stage" +
                 " routeName=$routeName" +

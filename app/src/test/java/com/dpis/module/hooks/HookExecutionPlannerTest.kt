@@ -6,6 +6,7 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.runtime.installation.HookPlanRunner
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 import org.junit.Assert.assertEquals
@@ -156,17 +157,65 @@ class HookExecutionPlannerTest {
         )
 
         assertFalse(plan.resourcesProbeEnabled)
-        assertTrue(
-            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(plan, packageName),
-        )
-        assertFalse(
-            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(plan, "com.example.other"),
-        )
-
+        assertTrue(ViewportInstallIntent.modern(plan, packageName).routes.getValue("qqManagerMetricsSupplement").selected)
+        assertFalse(ViewportInstallIntent.modern(plan, "com.example.other").routes.getValue("qqManagerMetricsSupplement").selected)
         val disabledPlan = build(false, false, false, packageName = packageName)
-        assertFalse(
-            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(disabledPlan, packageName),
+        assertFalse(ViewportInstallIntent.modern(disabledPlan, packageName).routes.getValue("qqManagerMetricsSupplement").selected)
+    }
+
+    @Test
+    fun modernViewportIntentMatchesDispatchRoutesAndKeepsProbesOutOfEffects() {
+        val system = build(
+            false, true, false,
+            packageName = "com.example.app",
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
         )
+        val modernSystem = ViewportInstallIntent.modern(system, "com.example.app")
+        assertTrue(modernSystem.routes.getValue("resourcesManager").selected)
+        assertTrue(modernSystem.routes.getValue("display").selected)
+        assertTrue(modernSystem.routes.getValue("windowMetrics").selected)
+        assertFalse(modernSystem.routes.getValue("compatDisplayDensity").selected)
+        assertEquals("system-route-selected", modernSystem.routes.getValue("compatDisplayDensity").reason)
+        assertFalse(modernSystem.routes.containsKey("viewportProbe"))
+        assertFalse(modernSystem.routes.containsKey("resourcesProbe"))
+
+        val displayDebugSuppressed = ViewportInstallIntent.modern(system, "com.example.app") { property, _ ->
+            property == "debug.dpis.viewport.disable_display_supplement_package"
+        }
+        assertFalse(displayDebugSuppressed.routes.getValue("display").selected)
+        assertEquals("debug-disabled", displayDebugSuppressed.routes.getValue("display").reason)
+
+        val autoSystem = build(
+            false, true, false,
+            packageName = "com.example.app",
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.AUTO,
+        )
+        assertEquals(ViewportApplyMode.SYSTEM, autoSystem.resolvedViewportMode)
+        val compatFallback = ViewportInstallIntent.modern(autoSystem, "com.example.app") { property, _ ->
+            property == "debug.dpis.viewport.disable_display_supplement_package"
+        }
+        assertFalse(compatFallback.routes.getValue("display").selected)
+        assertTrue(compatFallback.routes.getValue("compatDisplayDensity").selected)
+        assertEquals("compat-density-route", compatFallback.routes.getValue("compatDisplayDensity").reason)
+
+        val compat = build(
+            false, false, false,
+            packageName = "com.example.app",
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.AUTO,
+        )
+        val modernCompat = ViewportInstallIntent.modern(compat, "com.example.app")
+        assertEquals(ViewportApplyMode.COMPAT, compat.resolvedViewportMode)
+        assertFalse(modernCompat.routes.getValue("display").selected)
+        assertTrue(modernCompat.routes.getValue("compatDisplayDensity").selected)
+
+        assertEquals("compat-density-route", modernCompat.routes.getValue("compatDisplayDensity").reason)
+        val qq = ViewportInstallIntent.modern(compat, QqCompatReadRoutePolicy.QQ_PACKAGE)
+        assertTrue(qq.routes.getValue("qqManagerMetricsSupplement").selected)
+        assertTrue(qq.routes.getValue("qqManagerMetricsSupplement").reason!!.isNotBlank())
+
     }
 
     /**

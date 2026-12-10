@@ -6,21 +6,13 @@ import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
-import com.dpis.module.runtime.probe.DebugPackageOverride
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import com.dpis.module.hooks.ResourcesReadHookPolicy
 import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller
 import com.dpis.module.runtime.resources.manager.ResourcesManagerHooker
 import com.dpis.module.runtime.resources.read.ResourcesReadHooker
 
 internal object ResourcesHookPlanInstaller {
-    private const val PROP_DISABLE_RESOURCES_MANAGER_PACKAGE =
-        "debug.dpis.viewport.disable_resources_manager_package"
-    private const val PROP_DISABLE_RESOURCES_IMPL_PACKAGE =
-        "debug.dpis.viewport.disable_resources_impl_package"
-    private const val PROP_DISABLE_RESOURCES_READ_PACKAGE =
-        "debug.dpis.viewport.disable_resources_read_package"
-    private const val PROP_DISABLE_DISPLAY_READ_PACKAGE =
-        "debug.dpis.viewport.disable_display_read_package"
 
     fun install(
         plan: HookExecutionPlan,
@@ -30,12 +22,13 @@ internal object ResourcesHookPlanInstaller {
         policy: HookRuntimePolicy?,
         apiCapabilities: HookCapabilities,
         viewportHandlingEnabled: Boolean,
+        intent: ViewportInstallIntent,
     ) {
         dispatch(
             plan = plan,
             packageName = packageName,
             viewportHandlingEnabled = viewportHandlingEnabled,
-            isDebugPropertyPackageMatch = DebugPackageOverride::matches,
+            intent = intent,
             installResourcesManager = { enabled ->
                 ResourcesManagerHooker.install(
                     xposed,
@@ -74,7 +67,7 @@ internal object ResourcesHookPlanInstaller {
         plan: HookExecutionPlan,
         packageName: String?,
         viewportHandlingEnabled: Boolean,
-        isDebugPropertyPackageMatch: (String, String?) -> Boolean,
+        intent: ViewportInstallIntent,
         installResourcesManager: (Boolean) -> Unit,
         installResourcesImpl: (Boolean) -> Unit,
         installResourcesRead: (ResourcesReadHookPolicy) -> Unit,
@@ -82,47 +75,37 @@ internal object ResourcesHookPlanInstaller {
     ) {
         if (!plan.resourcesHooksEnabled) return
 
-        if (!plan.resourcesWriteHooksEnabled) {
-            log("Resources write hooks skipped: package=$packageName")
-        } else if (isDebugPropertyPackageMatch(
-                PROP_DISABLE_RESOURCES_MANAGER_PACKAGE,
-                packageName,
-            )
-        ) {
-            log("ResourcesManager hook skipped by debug property for $packageName")
+        val managerSelected = intent.routes.getValue("resourcesManager").selected
+        val managerFontOnly = intent.routes.getValue("resourcesManagerFontOnly").selected
+        if (managerSelected || managerFontOnly) {
+            installResourcesManager(managerSelected)
         } else {
-            installResourcesManager(viewportHandlingEnabled)
+            log("ResourcesManager viewport route skipped: ${intent.routes.getValue("resourcesManager").reason}")
         }
 
-        if (!plan.resourcesWriteHooksEnabled && !plan.resourcesImplHookEnabled) {
-            log("ResourcesImpl hook skipped: package=$packageName")
-        } else if (isDebugPropertyPackageMatch(
-                PROP_DISABLE_RESOURCES_IMPL_PACKAGE,
-                packageName,
-            )
-        ) {
-            log("ResourcesImpl hook skipped by debug property for $packageName")
+        val implSelected = intent.routes.getValue("resourcesImpl").selected
+        val implFontOnly = intent.routes.getValue("resourcesImplFontOnly").selected
+        if (implSelected || implFontOnly) {
+            installResourcesImpl(implSelected)
         } else {
-            installResourcesImpl(viewportHandlingEnabled)
+            log("ResourcesImpl viewport route skipped: ${intent.routes.getValue("resourcesImpl").reason}")
         }
 
-        if (!plan.resourcesReadHooksEnabled) {
-            log("ResourcesRead hook skipped: package=$packageName")
-        } else if (isDebugPropertyPackageMatch(
-                PROP_DISABLE_RESOURCES_READ_PACKAGE,
-                packageName,
-            )
-        ) {
-            log("ResourcesRead hook skipped by debug property for $packageName")
-        } else {
+        val readSelected = intent.routes.getValue("resourcesRead").selected
+        val readFontSelected = intent.routes.getValue("resourcesReadFont").selected
+        if (readSelected || readFontSelected) {
             installResourcesRead(
                 plan.resourcesReadPolicy.copy(
-                    viewportHandlingEnabled =
-                        plan.resourcesReadPolicy.viewportHandlingEnabled && viewportHandlingEnabled,
-                    displayViewportHandlingEnabled =
-                        !isDebugPropertyPackageMatch(PROP_DISABLE_DISPLAY_READ_PACKAGE, packageName),
+                    viewportHandlingEnabled = intent.routes.getValue("resourcesReadViewport").selected,
+                    displayViewportHandlingEnabled = if (readSelected) {
+                        intent.routes.getValue("resourcesReadDisplayViewport").selected
+                    } else {
+                        plan.resourcesReadPolicy.displayViewportHandlingEnabled
+                    },
                 ),
             )
+        } else {
+            log("ResourcesRead viewport route skipped: ${intent.routes.getValue("resourcesRead").reason}")
         }
     }
 }

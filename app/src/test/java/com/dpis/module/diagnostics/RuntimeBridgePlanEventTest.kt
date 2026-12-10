@@ -12,6 +12,7 @@ import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -33,19 +34,20 @@ class RuntimeBridgePlanEventTest {
     }
 
     @Test
-    fun emitsFinalPlanIdentityAndRoutesOnlyWhenCaptureAndBridgeAreAvailable() {
+    fun emitsFlavorResolvedViewportIntentBeforeRegistrationOnlyWhenCaptureAndBridgeAreAvailable() {
         val (packagePlan, executionPlan) = selectedPlan()
         val bridgeLines = mutableListOf<String>()
 
         RuntimeTransport.start(PACKAGE) { ShellResult(0, "") }
         assertTrue(
-            RuntimeBridgeEvents.emitSelectedPlan(
+            RuntimeBridgeEvents.emitViewportInstallIntent(
                 PACKAGE,
                 OWNER_USER_ID,
                 PROCESS,
                 "modern-package-ready",
                 packagePlan,
                 executionPlan,
+                ViewportInstallIntent.modern(executionPlan, PACKAGE),
             ) == null,
         )
         assertTrue(bridgeLines.isEmpty())
@@ -53,31 +55,37 @@ class RuntimeBridgePlanEventTest {
         RuntimeBridgeEvents.setBridgeSink(bridgeLines::add)
         RuntimeTransport.cancel { ShellResult(0, "") }
         assertTrue(
-            RuntimeBridgeEvents.emitSelectedPlan(
+            RuntimeBridgeEvents.emitViewportInstallIntent(
                 PACKAGE,
                 OWNER_USER_ID,
                 PROCESS,
                 "modern-package-ready",
                 packagePlan,
                 executionPlan,
+                ViewportInstallIntent.modern(executionPlan, PACKAGE),
             ) == null,
         )
         assertTrue(bridgeLines.isEmpty())
 
         RuntimeTransport.start(PACKAGE) { ShellResult(0, "") }
         val attempt = requireNotNull(
-            RuntimeBridgeEvents.emitSelectedPlan(
+            RuntimeBridgeEvents.emitViewportInstallIntent(
                 PACKAGE,
                 OWNER_USER_ID,
                 PROCESS,
                 "modern-package-ready",
                 packagePlan,
                 executionPlan,
+                ViewportInstallIntent.modern(executionPlan, PACKAGE),
             ),
         )
         val event = bridgeLines.single()
         assertTrue(event.contains("DPIS_DIAG_PLAN"))
         assertTrue(event.contains("source=target-process-plan"))
+        assertTrue(event.contains("category=viewport_install_intent"))
+        assertTrue(event.contains("route=viewport_install_intent"))
+        assertTrue(event, event.contains("compatDisplayDensity=skipped:system-route-selected"))
+        assertTrue(attempt.route == "viewport_install_intent")
         assertTrue(event.contains("stage=selected/pre-install"))
         assertTrue(event.contains("package=$PACKAGE"))
         assertTrue(event.contains("process=$PROCESS"))
@@ -135,13 +143,14 @@ class RuntimeBridgePlanEventTest {
         assertTrue(bridgeLines.size == oldSessionEventCount)
 
         val retry = requireNotNull(
-            RuntimeBridgeEvents.emitSelectedPlan(
+            RuntimeBridgeEvents.emitViewportInstallIntent(
                 PACKAGE,
                 OWNER_USER_ID,
                 PROCESS,
                 "modern-retry",
                 packagePlan,
                 executionPlan,
+                ViewportInstallIntent.modern(executionPlan, PACKAGE),
             ),
         )
         assertTrue(retry.attemptId != attempt.attemptId)
@@ -149,23 +158,25 @@ class RuntimeBridgePlanEventTest {
         assertTrue(bridgeLines.last().contains("installSource=modern-retry"))
 
         assertTrue(
-            RuntimeBridgeEvents.emitSelectedPlan(
+            RuntimeBridgeEvents.emitViewportInstallIntent(
                 PACKAGE,
                 OWNER_USER_ID,
                 "system_server",
                 "invalid-system-process",
                 packagePlan,
                 executionPlan,
+                ViewportInstallIntent.modern(executionPlan, PACKAGE),
             ) == null,
         )
         assertTrue(
-            RuntimeBridgeEvents.emitSelectedPlan(
+            RuntimeBridgeEvents.emitViewportInstallIntent(
                 "com.example.other",
                 OWNER_USER_ID,
                 PROCESS,
                 "mismatched-process",
                 packagePlan,
                 executionPlan,
+                ViewportInstallIntent.modern(executionPlan, PACKAGE),
             ) == null,
         )
         assertTrue(bridgeLines.size == oldSessionEventCount + 1)

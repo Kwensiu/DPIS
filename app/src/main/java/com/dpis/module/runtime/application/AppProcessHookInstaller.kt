@@ -1,5 +1,6 @@
 package com.dpis.module.runtime.application
 
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
@@ -43,6 +44,7 @@ object AppProcessHookInstaller {
         policy: HookRuntimePolicy?,
         packagePlan: ModulePackagePlan,
         executionPlan: HookExecutionPlan,
+        viewportInstallIntent: ViewportInstallIntent,
         apiCapabilities: HookCapabilities,
         classLoader: ClassLoader?,
         openFontLibrary: () -> LibraryStore,
@@ -116,6 +118,7 @@ object AppProcessHookInstaller {
             policy,
             plan,
             apiCapabilities,
+            viewportInstallIntent,
             classLoader,
         )
         if (plan.probeHooksRequested) {

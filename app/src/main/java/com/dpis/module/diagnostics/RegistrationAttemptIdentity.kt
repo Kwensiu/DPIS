@@ -7,7 +7,7 @@ class RegistrationAttemptIdentity internal constructor(
     val source: String,
     val attemptId: String,
     val correlationId: String,
-    val route: String = "execution_plan",
+    val route: String = "viewport_install_intent",
 )
 
 internal fun isTargetAppProcess(packageName: String?, processName: String): Boolean {
