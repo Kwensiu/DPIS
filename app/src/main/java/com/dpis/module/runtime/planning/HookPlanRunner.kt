@@ -21,23 +21,13 @@ import com.dpis.module.runtime.window.WindowMetricsHookInstaller
 import com.dpis.module.runtime.window.WindowSessionProbeHookInstaller
 import com.dpis.module.viewport.platform.display.DisplayHookInstaller
 import com.dpis.module.viewport.platform.resources.QqMetricsOwner
+import com.dpis.module.viewport.platform.resources.ResourcesHookPlanInstaller
 import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
-import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
 import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 
 object HookPlanRunner {
     private const val PROP_DISABLE_VIEWPORT_DISPLAY_SUPPLEMENT_PACKAGE =
         "debug.dpis.viewport.disable_display_supplement_package"
-    private const val PROP_DISABLE_VIEWPORT_RESOURCES_MANAGER_PACKAGE =
-        "debug.dpis.viewport.disable_resources_manager_package"
-    private const val PROP_DISABLE_VIEWPORT_RESOURCES_IMPL_PACKAGE =
-        "debug.dpis.viewport.disable_resources_impl_package"
-    private const val PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE =
-        "debug.dpis.viewport.disable_resources_read_package"
-    private const val PROP_DISABLE_VIEWPORT_DISPLAY_READ_PACKAGE =
-        "debug.dpis.viewport.disable_display_read_package"
 
     fun run(
         xposed: HookBackend,
@@ -80,76 +70,20 @@ object HookPlanRunner {
         }
         // A confirmed system-server result owns the display, not every later
         // Activity Resources object. Keep the app-process resource hooks alive
-        // so a smaller flexible-window configuration can still be projected
-        // locally without publishing another display marker.
+        // so a smaller flexible-window configuration can still be projected locally
+        // without publishing another display marker.
         // Font-only Resources hooks must not enter the viewport resolver. The
         // font configuration/metrics paths remain installed independently.
         val viewportHandlingEnabled = plan.viewportEnabled
-        val resourcesReadViewportEnabled = plan.resourcesReadPolicy.viewportHandlingEnabled
-        if (plan.resourcesHooksEnabled) {
-            if (!plan.resourcesWriteHooksEnabled) {
-                DpisLog.i("Resources write hooks skipped: package=$packageName")
-            } else if (isDebugPropertyPackageMatch(
-                    PROP_DISABLE_VIEWPORT_RESOURCES_MANAGER_PACKAGE,
-                    packageName,
-                )
-            ) {
-                DpisLog.i("ResourcesManager hook skipped by debug property for $packageName")
-            } else {
-                ResourcesManagerHooker.install(
-                    xposed,
-                    packageName,
-                    store,
-                    policy,
-                    apiCapabilities,
-                    viewportHandlingEnabled,
-                )
-            }
-            if (!shouldInstallResourcesImplHook(plan)) {
-                DpisLog.i("ResourcesImpl hook skipped: package=$packageName")
-            } else if (isDebugPropertyPackageMatch(
-                    PROP_DISABLE_VIEWPORT_RESOURCES_IMPL_PACKAGE,
-                    packageName,
-                )
-            ) {
-                DpisLog.i("ResourcesImpl hook skipped by debug property for $packageName")
-            } else {
-                ResourcesImplHookInstaller.install(
-                    xposed,
-                    packageName,
-                    store,
-                    policy,
-                    apiCapabilities,
-                    viewportHandlingEnabled,
-                )
-            }
-            if (!plan.resourcesReadHooksEnabled) {
-                DpisLog.i("ResourcesRead hook skipped: package=$packageName")
-            } else if (isDebugPropertyPackageMatch(
-                    PROP_DISABLE_VIEWPORT_RESOURCES_READ_PACKAGE,
-                    packageName,
-                )
-            ) {
-                DpisLog.i("ResourcesRead hook skipped by debug property for $packageName")
-            } else {
-                ResourcesReadHooker.install(
-                    xposed,
-                    packageName,
-                    store,
-                    policy,
-                    plan.resourcesReadPolicy.copy(
-                        viewportHandlingEnabled =
-                            resourcesReadViewportEnabled && viewportHandlingEnabled,
-                        displayViewportHandlingEnabled =
-                            !isDebugPropertyPackageMatch(
-                                PROP_DISABLE_VIEWPORT_DISPLAY_READ_PACKAGE,
-                                packageName,
-                            ),
-                    ),
-                    apiCapabilities,
-                )
-            }
-        }
+        ResourcesHookPlanInstaller.install(
+            plan = plan,
+            xposed = xposed,
+            packageName = packageName,
+            store = store,
+            policy = policy,
+            apiCapabilities = apiCapabilities,
+            viewportHandlingEnabled = viewportHandlingEnabled,
+        )
         if (plan.activityThreadFontEnabled) {
             ActivityThreadFontHookInstaller.install(xposed, packageName, store, apiCapabilities)
         }
@@ -229,8 +163,6 @@ object HookPlanRunner {
         }
     }
 
-    private fun shouldInstallResourcesImplHook(plan: HookExecutionPlan?): Boolean =
-        plan != null && (plan.resourcesWriteHooksEnabled || plan.resourcesImplHookEnabled)
 
     private fun shouldInstallAppProcessViewportHooks(plan: HookExecutionPlan?): Boolean =
         plan != null && plan.viewportEnabled && plan.resolvedViewportMode == "system"
@@ -258,14 +190,6 @@ object HookPlanRunner {
     @JvmStatic
     fun shouldInstallCompatDisplayDensityHooksForTest(plan: HookExecutionPlan?): Boolean =
         shouldInstallCompatDisplayDensityHooks(plan)
-
-    @JvmStatic
-    fun shouldInstallResourcesManagerHooksForTest(plan: HookExecutionPlan?): Boolean =
-        plan?.resourcesHooksEnabled == true
-
-    @JvmStatic
-    fun shouldInstallResourcesImplHookForTest(plan: HookExecutionPlan?): Boolean =
-        shouldInstallResourcesImplHook(plan)
 
     @JvmStatic
     fun shouldInstallQqManagerMetricsIsolationForTest(
