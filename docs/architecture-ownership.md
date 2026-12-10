@@ -104,11 +104,15 @@ Compose rewrite, and do not grow `MainActivity` while extracting a host.
    scale gaps use `LocalSpacing`. Compose does not keep UI role colors or
    wizard arrows in XML.
    Do not restyle Settings or the editor to introduce the contract.
-2. **Move About update check** out of `AboutActivity` methods into the
-   existing prompt/download coordinators (partially `AboutUpdatePromptState`).
-3. **Peel `MainActivity` Host implementations** (update, disclaimer, download,
-   workspace `Content`) into those hosts. Keep the Activity as lifecycle and
-   dispatch wiring only.
+2. **Complete: About update-check ownership.** `StartupUpdateCheckCoordinator` owns
+   manifest checking, `UpdateDownloadCoordinator` owns download state/work, and
+   `UpdatePromptDialogCoordinator` owns the update prompt. `AboutActivity` keeps
+   lifecycle-bound host callbacks, the in-progress guard, and `AboutUpdatePromptState`
+   across recreation.
+3. **Complete: MainActivity Host implementations.** Update/disclaimer/download hosts
+   live in `MainUpdateSession`; workspace `Content` lives in
+   `MainWorkspaceSession` and assembly in `MainHostWiringSession`. `MainActivity`
+   forwards lifecycle and dispatch callbacks.
 4. **Replace remaining XML View binders with Compose** only when that surface
    is already the change. Do not convert the whole editor in one PR.
 5. **Drop `activity_status` as a coordinator assembly source** once no Java

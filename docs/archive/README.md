@@ -2,6 +2,12 @@
 
 此目录存放已不在当前主线执行路径上的历史规格、计划与报告。
 
+## 2026-12-11 归档
+
+clean-room 架构重写已通过 cycle 分支并入 `main`。handoff 仅保留重写阶段的目标、决策和验证记录；当前实现以主线源码与活文档为准。
+
+- `docs/architecture-refactor-handoff.md` -> `docs/archive/plans/architecture-refactor-handoff.md`
+
 ## 2026-09-16 归档
 
 Compose 主工作区切页和系统字体大小工具页设计已落地，从 `docs/` 根目录迁出，避免把完成基线误读成待办或当前外观契约。

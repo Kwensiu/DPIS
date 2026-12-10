@@ -40,6 +40,7 @@
 - [2026-09-08-app-config-prefill-session.md](./archive/plans/2026-09-08-app-config-prefill-session.md)
 - [2026-09-08-app-config-prefill-session-design.md](./archive/specs/2026-09-08-app-config-prefill-session-design.md)
 - [2026-09-05-compose-presentation-cleanup.md](./archive/plans/2026-09-05-compose-presentation-cleanup.md)
+- [architecture-refactor-handoff.md](./archive/plans/architecture-refactor-handoff.md)：clean-room 架构重写 handoff，已随 cycle 分支并入 main，留作历史记录。
 
 ## 归档
 
