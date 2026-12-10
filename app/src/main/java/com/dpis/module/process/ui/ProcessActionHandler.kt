@@ -8,6 +8,7 @@ import com.dpis.module.applist.AppListItem
 import com.dpis.module.process.ProcessActionPolicy
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.root.RootAppProcessLauncher
+import com.dpis.module.root.SystemUiRestart
 
 class ProcessActionHandler(
     private val activity: Activity,
@@ -29,8 +30,15 @@ class ProcessActionHandler(
     }
 
     private val rootLauncher = RootAppProcessLauncher(activity)
+    private val restartDialogs = RestartActionDialogs(activity)
 
     fun execute(item: AppListItem, action: Action) {
+        if (item.packageName == SystemUiRestart.PACKAGE_NAME) {
+            if (action == Action.RESTART) {
+                restartDialogs.restartSystemUi { syncBeforeTargetLaunch(item.packageName) }
+            }
+            return
+        }
         if (ProcessActionPolicy.requiresRoot(action)) {
             RootAccessProbe.refreshAsync { result ->
                 activity.runOnUiThread {

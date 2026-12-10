@@ -110,8 +110,8 @@ class RootAppProcessLauncher(private val context: Context) {
         internal fun buildForceStopCommand(packageName: String, userId: Int): String =
             "am force-stop --user $userId $packageName"
 
-        internal fun buildStartCommand(userId: Int, flattenedComponent: String): String =
-            "am start --user $userId" +
+        internal fun buildStartCommand(userId: Int, flattenedComponent: String, waitForLaunch: Boolean = false): String =
+            "am start" + (if (waitForLaunch) " -W" else "") + " --user $userId" +
                     " -a android.intent.action.MAIN" +
                     " -c android.intent.category.LAUNCHER" +
                     " -n " + shellQuote(flattenedComponent)

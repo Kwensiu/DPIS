@@ -61,6 +61,8 @@ import com.dpis.module.ui.design.rememberClickAction
 import com.dpis.module.ui.workspace.PageBarBehavior
 import com.dpis.module.ui.workspace.PageScaffold
 import com.dpis.module.ui.workspace.ToolbarIconButton
+import com.dpis.module.ui.workspace.ToolbarOverflowMenu
+import com.dpis.module.ui.workspace.ToolbarOverflowMenuItem
 import com.dpis.module.ui.workspace.rememberRestorableLazyListState
 
 private data class HomeCountItem(
@@ -119,16 +121,17 @@ fun HomeWorkspaceContent(
         bodyInsets = padding,
         listState = listState,
         extraBottomPadding = LocalSpacing.current.xl,
-        actions = if (state.showEditButton) {
-            {
-            ToolbarIconButton(
-                iconRes = if (editing) R.drawable.ic_save_24 else R.drawable.ic_edit_24,
-                descriptionRes = if (editing) R.string.home_workspace_action_save
-                else R.string.home_workspace_action_edit,
-                onClick = toggleEditing,
-            )
+        actions = {
+            if (state.showEditButton) {
+                ToolbarIconButton(
+                    iconRes = if (editing) R.drawable.ic_save_24 else R.drawable.ic_edit_24,
+                    descriptionRes = if (editing) R.string.home_workspace_action_save
+                    else R.string.home_workspace_action_edit,
+                    onClick = toggleEditing,
+                )
             }
-        } else ({}),
+            HomeRestartMenu(state)
+        },
         titleRes = R.string.app_name,
     ) {
             item { HomePrimaryStatus(state) }
@@ -239,6 +242,28 @@ fun HomeWorkspaceContent(
                     }
                 }
             }
+    }
+}
+
+@Composable
+private fun HomeRestartMenu(state: HomeWorkspaceState) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        ToolbarIconButton(R.drawable.ic_more_vert_24, R.string.restart_menu_description) { expanded = true }
+        ToolbarOverflowMenu(expanded = expanded, onDismiss = { expanded = false }) {
+            ToolbarOverflowMenuItem(R.string.restart_device_title) {
+                expanded = false
+                state.actions.rebootDevice()
+            }
+            ToolbarOverflowMenuItem(R.string.restart_hook_title) {
+                expanded = false
+                state.actions.reloadHook()
+            }
+            ToolbarOverflowMenuItem(R.string.restart_scope_title) {
+                expanded = false
+                state.actions.restartScope()
+            }
+        }
     }
 }
 

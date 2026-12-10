@@ -33,6 +33,9 @@ interface HomeWorkspaceActions {
     fun openDonate()
     fun refreshRootAccess()
     fun saveHomeWorkspaceLayout(layout: HomeWorkspaceLayout)
+    fun rebootDevice()
+    fun reloadHook()
+    fun restartScope()
 
     companion object {
         @JvmField
@@ -45,6 +48,9 @@ interface HomeWorkspaceActions {
             override fun openDonate() = Unit
             override fun refreshRootAccess() = Unit
             override fun saveHomeWorkspaceLayout(layout: HomeWorkspaceLayout) = Unit
+            override fun rebootDevice() = Unit
+            override fun reloadHook() = Unit
+            override fun restartScope() = Unit
         }
     }
 }
