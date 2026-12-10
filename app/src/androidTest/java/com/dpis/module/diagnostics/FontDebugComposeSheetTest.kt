@@ -6,12 +6,12 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.dpis.module.R
-import com.dpis.module.diagnostics.presentation.FontDebugSheetContent
-import com.dpis.module.diagnostics.presentation.FontDebugSheetState
+import com.dpis.module.diagnostics.ui.FontDebugSheetContent
+import com.dpis.module.diagnostics.ui.FontDebugSheetState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import com.dpis.module.ui.presentation.design.ComposeDesignSystem
+import com.dpis.module.ui.design.ComposeDesignSystem
 
 class FontDebugComposeSheetTest {
     @get:Rule

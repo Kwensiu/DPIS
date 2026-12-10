@@ -1,7 +1,6 @@
 package com.dpis.module.hooks
 
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
-import com.dpis.module.runtime.resources.ResourcesReadHookPolicy
+import com.dpis.module.fonts.hookdomain.Arbitration
 
 class HookExecutionPlan(
     @JvmField val fontMode: FontMode,
@@ -18,7 +17,7 @@ class HookExecutionPlan(
     @JvmField val hyperOsNativeFlutterEnabled: Boolean,
     @JvmField val resourcesProbeEnabled: Boolean,
     @JvmField val viewportProbeEnabled: Boolean,
-    @JvmField val fontDomainPlan: FontHookArbitration.FontDomainPlan,
+    @JvmField val fontDomainPlan: Arbitration.FontDomainPlan,
     @JvmField val domainPlan: HookDomainPlan,
     @JvmField val reason: PlanReason,
     @JvmField val resolvedViewportMode: String,

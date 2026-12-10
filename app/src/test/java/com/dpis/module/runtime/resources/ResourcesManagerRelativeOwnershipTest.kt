@@ -5,7 +5,7 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.viewport.TargetViewportWidthResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportOverride
@@ -14,7 +14,7 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.runtime.resources.manager.ResourcesManagerHooker
 import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After

@@ -1,6 +1,6 @@
 package com.dpis.module.viewport
 
-import com.dpis.module.viewport.platform.resources.QqMetricsOwnerScope
+import com.dpis.module.runtime.resources.QqMetricsOwnerScope
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

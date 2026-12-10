@@ -1,14 +1,11 @@
 package com.dpis.module.runtime.hooks
 
-import android.content.SharedPreferences
 import java.lang.reflect.Executable
 
 interface HookBackend {
     val apiVersion: Int
 
     fun hook(executable: Executable): HookBuilder
-
-    fun getRemotePreferences(group: String): SharedPreferences
 
     fun log(priority: Int, tag: String, message: String)
 

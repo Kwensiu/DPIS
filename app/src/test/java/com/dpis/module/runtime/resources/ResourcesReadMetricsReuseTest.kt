@@ -7,7 +7,7 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.runtime.font.ResourcesFontScheduler
@@ -26,8 +26,8 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.runtime.resources.read.ResourcesReadFallback
+import com.dpis.module.runtime.resources.read.ResourcesReadHooker
 import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState

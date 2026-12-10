@@ -1,5 +1,7 @@
 package com.dpis.module.backup
 
+import com.dpis.module.config.ConfigBackupKeyPolicy
+
 import org.json.JSONException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,12 +85,12 @@ class ConfigBackupCodecTest {
 
     @Test
     fun backupPolicy_rejectsUnknownFieldsInsideKnownDomains() {
-        assertTrue(BackupKeyPolicy.isImportable("package_config.com.example.viewport.width_dp"))
-        assertTrue(BackupKeyPolicy.isImportable("wechat.com.example.dpi"))
-        assertTrue(BackupKeyPolicy.isImportable("template.compact.config.font.typeface_id"))
-        assertFalse(BackupKeyPolicy.isImportable("ui.temporary_preview"))
-        assertFalse(BackupKeyPolicy.isImportable("global.debug_override"))
-        assertFalse(BackupKeyPolicy.isImportable("template.compact.temporary_state"))
+        assertTrue(ConfigBackupKeyPolicy.isImportable("package_config.com.example.viewport.width_dp"))
+        assertTrue(ConfigBackupKeyPolicy.isImportable("wechat.com.example.dpi"))
+        assertTrue(ConfigBackupKeyPolicy.isImportable("template.compact.config.font.typeface_id"))
+        assertFalse(ConfigBackupKeyPolicy.isImportable("ui.temporary_preview"))
+        assertFalse(ConfigBackupKeyPolicy.isImportable("global.debug_override"))
+        assertFalse(ConfigBackupKeyPolicy.isImportable("template.compact.temporary_state"))
     }
 
     @Test

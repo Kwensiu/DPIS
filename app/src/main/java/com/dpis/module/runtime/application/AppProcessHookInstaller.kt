@@ -1,23 +1,22 @@
 package com.dpis.module.runtime.application
 
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
-import com.dpis.module.hooks.FontMode
+import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.hooks.HookExecutionPlan
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.runtime.ConfigStoreFactory
-import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.hooks.DebugFontOverride
 import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.font.TypefaceOverrideHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
-import com.dpis.module.runtime.planning.HookPlanRunner
+import com.dpis.module.runtime.installation.HookPlanRunner
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.probe.RuntimeClock
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
@@ -36,10 +35,6 @@ object AppProcessHookInstaller {
         "debug.dpis.font.disable_textview_absolute_rewrite_package"
     private const val PROP_DISABLE_ACTIVITY_THREAD_PACKAGE =
         "debug.dpis.font.disable_activity_thread_package"
-    class FontHookPlan(
-        @JvmField val emulationEnabled: Boolean,
-        @JvmField val fieldRewriteEnabled: Boolean,
-    )
 
     @JvmStatic
     @Throws(Throwable::class)
@@ -48,13 +43,15 @@ object AppProcessHookInstaller {
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
         packagePlan: ModulePackagePlan,
+        executionPlan: HookExecutionPlan,
+        viewportInstallIntent: ViewportInstallIntent,
         apiCapabilities: HookCapabilities,
-        classLoader: ClassLoader? = null,
+        classLoader: ClassLoader?,
+        openFontLibrary: () -> LibraryStore,
     ) {
         val packageName = packagePlan.packageName
-        val debugOverride = resolveDebugFontOverrideForPackage(packageName)
-        val runtimePolicy = policy
-        val plan = packagePlan.buildExecutionPlan(requireNotNull(runtimePolicy), debugOverride)
+        val plan = executionPlan
+        val runtimePolicy = requireNotNull(policy)
         val confirmedSystemViewportOwnership =
             hasConfirmedSystemViewportOwnership(packageName, store, policy, plan)
         val runtimeSnapshot = ProcessRuntimeSnapshotRegistry.install(
@@ -87,8 +84,8 @@ object AppProcessHookInstaller {
                     ", unknownCustomDomains=" + plan.unknownCustomDomains +
                     ", reason={" + plan.reason.formatForLog() + "}",
         )
-        if (packagePlan.typefaceEnabled) {
-            installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId)
+        if (packagePlan.typefaceActive) {
+            installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId, openFontLibrary)
             HyperOsFlutterFontHookInstaller.installTypefaceProbe(xposed, packageName, store)
         }
         if (plan.viewportEnabled) {
@@ -121,6 +118,7 @@ object AppProcessHookInstaller {
             policy,
             plan,
             apiCapabilities,
+            viewportInstallIntent,
             classLoader,
         )
         if (plan.probeHooksRequested) {
@@ -167,77 +165,12 @@ object AppProcessHookInstaller {
     }
 
     @JvmStatic
-    fun resolveViewportHookEnabled(
-        policy: HookRuntimePolicy?,
-        viewportConfigured: Boolean,
-        viewportMode: String?,
-    ): Boolean {
-        return HookExecutionPlanner.resolveViewportHookEnabled(
-            policy,
-            viewportConfigured,
-            viewportMode,
-        )
-    }
-
-    @JvmStatic
-    fun resolveFontDomainPlan(fontHookPlan: FontHookPlan?): FontHookArbitration.FontDomainPlan {
-        return resolveFontDomainPlan(fontHookPlan, false)
-    }
-
-    @JvmStatic
-    fun resolveFontDomainPlan(
-        fontHookPlan: FontHookPlan?,
-        hyperOsNativeFlutterEnabled: Boolean,
-    ): FontHookArbitration.FontDomainPlan {
-        return resolveFontDomainPlan(fontHookPlan, false, hyperOsNativeFlutterEnabled)
-    }
-
-    @JvmStatic
-    fun resolveFontDomainPlan(
-        fontHookPlan: FontHookPlan?,
-        flutterSettingsEnabled: Boolean,
-        hyperOsNativeFlutterEnabled: Boolean,
-    ): FontHookArbitration.FontDomainPlan {
-        return FontHookArbitration.resolveDomainPlan(
-            fontHookPlan != null &&
-                    (fontHookPlan.emulationEnabled || fontHookPlan.fieldRewriteEnabled),
-            fontHookPlan != null && fontHookPlan.fieldRewriteEnabled,
-            flutterSettingsEnabled,
-            hyperOsNativeFlutterEnabled,
-        )
-    }
-
-    @JvmStatic
-    fun resolveResourcesHooksEnabled(
-        viewportEnabled: Boolean,
-        fontHookPlan: FontHookPlan?,
-        domainPlan: FontHookArbitration.FontDomainPlan?,
-    ): Boolean {
-        return viewportEnabled ||
-                (fontHookPlan != null && fontHookPlan.emulationEnabled) ||
-                (domainPlan != null && domainPlan.resourcesFontEnabled)
-    }
-
-    @JvmStatic
     fun isDebugPropertyPackageMatchForTest(
         propertyName: String?,
         packageName: String?,
         propertyValue: String?,
     ): Boolean {
         return DebugPackageOverride.matchesForTest(propertyName, packageName, propertyValue)
-    }
-
-    @JvmStatic
-    fun resolveFontHookPlan(
-        policy: HookRuntimePolicy?,
-        fontScaleActive: Boolean,
-        fontMode: String?,
-    ): FontHookPlan {
-        val resolved = HookExecutionPlanner.resolveFontMode(policy, fontScaleActive, fontMode)
-        return FontHookPlan(
-            resolved == FontMode.EMULATION,
-            resolved == FontMode.FIELD_REWRITE,
-        )
     }
 
     @JvmStatic
@@ -305,6 +238,7 @@ object AppProcessHookInstaller {
         packageName: String?,
         store: DpisConfigStore?,
         targetTypefaceId: String?,
+        openFontLibrary: () -> LibraryStore,
     ) {
         try {
             DpisLog.i(
@@ -315,7 +249,7 @@ object AppProcessHookInstaller {
                 requireNotNull(packageName),
                 targetTypefaceId,
                 store,
-                ConfigStoreFactory.createFontLibraryForXposedHost(xposed),
+                openFontLibrary(),
                 HookCapabilitiesResolver.fromBackend(xposed),
             )
         } catch (throwable: Throwable) {

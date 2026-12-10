@@ -1,10 +1,9 @@
-package com.dpis.module
+package com.dpis.module.appconfig
 
-import com.dpis.module.appconfig.AppConfigProcessAction
 import com.dpis.module.appconfig.editor.EditorActions
 import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
@@ -13,7 +12,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.dpis.module.quirks.presentation.WechatDpiHelp
 import com.dpis.module.ui.ConfigEditorDestination
 
 class AppConfigEditorPresentationControllerTest {

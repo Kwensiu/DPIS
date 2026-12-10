@@ -1,7 +1,7 @@
 package com.dpis.module.hooks
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.hookdomain.Registry
 
 class HookDomainOverrideStore(
     private val configStore: DpisConfigStore?,
@@ -18,7 +18,7 @@ class HookDomainOverrideStore(
     ): Boolean {
         if (configStore == null || packageName.isNullOrBlank()) return false
         val raw = formatCsv(
-            FontHookDomainRegistry.orderedCustomizableSubset(enabledKnownDomains.orEmpty()),
+            Registry.orderedCustomizableSubset(enabledKnownDomains.orEmpty()),
             unknownDomains,
         )
         return configStore.setPackageFontHookDomainsRaw(packageName, raw)
@@ -53,7 +53,7 @@ class HookDomainOverrideStore(
             parseCsv(raw, known, unknown)
             return HookDomainOverride(
                 true,
-                FontHookDomainRegistry.orderedCustomizableSubset(known),
+                Registry.orderedCustomizableSubset(known),
                 unknown,
             )
         }
@@ -96,11 +96,11 @@ class HookDomainOverrideStore(
         @JvmStatic
         fun formatCsv(enabledKnownDomains: Set<String>?, unknownDomains: Set<String>?): String {
             val ordered = LinkedHashSet(
-                FontHookDomainRegistry.orderedCustomizableSubset(enabledKnownDomains.orEmpty()),
+                Registry.orderedCustomizableSubset(enabledKnownDomains.orEmpty()),
             )
             unknownDomains.orEmpty().forEach { unknown ->
                 val id = unknown?.trim().orEmpty()
-                if (id.isNotEmpty() && !FontHookDomainRegistry.isKnown(id)) ordered.add(id)
+                if (id.isNotEmpty() && !Registry.isKnown(id)) ordered.add(id)
             }
             return ordered.joinToString(",")
         }
@@ -114,13 +114,13 @@ class HookDomainOverrideStore(
             .isEmpty()
 
         private fun normalizedCustomizableDomains(domains: Set<String>?): LinkedHashSet<String> =
-            LinkedHashSet(FontHookDomainRegistry.orderedCustomizableSubset(domains.orEmpty()))
+            LinkedHashSet(Registry.orderedCustomizableSubset(domains.orEmpty()))
 
         private fun parseCsv(raw: String, known: MutableSet<String>, unknown: MutableSet<String>) {
             raw.split(',').forEach { part ->
                 val id = part.trim()
                 if (id.isEmpty()) return@forEach
-                if (FontHookDomainRegistry.isKnown(id)) known.add(id) else unknown.add(id)
+                if (Registry.isKnown(id)) known.add(id) else unknown.add(id)
             }
         }
     }

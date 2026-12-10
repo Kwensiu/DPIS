@@ -1,5 +1,6 @@
-package com.dpis.module
+package com.dpis.module.runtime.resources
 
+import com.dpis.module.FakePrefs
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.config.DpisConfigStore
@@ -19,15 +20,15 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetResolution
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller.shouldPublishResourcesImplResultForTest
+import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller.shouldPublishResourcesImplResultForTest
 import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller.applyDensityOverride as applyDensityOverrideWithIdentity
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller.applyDensityOverrideForTest as applyDensityOverrideForTestWithIdentity
+import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller.applyDensityOverride as applyDensityOverrideWithIdentity
+import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller.applyDensityOverrideForTest as applyDensityOverrideForTestWithIdentity
 
 class ResourcesImplHookInstallerTest {
     private val resourceIdentityFixture = ResourceProjectionTestIdentityFixture()

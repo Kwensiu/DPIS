@@ -1,8 +1,7 @@
 package com.dpis.module.config
 
-import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.FakePrefs
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

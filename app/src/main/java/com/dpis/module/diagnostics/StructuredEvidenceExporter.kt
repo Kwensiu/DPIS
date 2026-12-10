@@ -1,8 +1,8 @@
 package com.dpis.module.diagnostics
 
 import com.dpis.module.diagnostics.LsposedTimelineParser.sortTimelineEvents
-import com.dpis.module.diagnostics.ProcessPerformanceParser.ProcessSummary
 import com.dpis.module.diagnostics.ProcessPerformanceParser.tokenField
+import java.net.URLDecoder
 import java.util.Locale
 
 /**
@@ -16,10 +16,24 @@ import java.util.Locale
 internal object StructuredEvidenceExporter {
     private const val UNKNOWN = "unknown"
     private const val TIMELINE_HEADER =
-        "time\tsource\tcategory\tmodule\troute\tstage\tprocess\tpackage\tmessage\n"
+        "time\tsource\tcategory\tmodule\troute\tstage\tprocess\tpackage\tmessage" +
+                "\tattemptId\townerUserId\tinstallSource\tregistrationFlavor" +
+                "\tregistrationOutcome\thookId\texecutable\tsessionId\tcorrelationId\tplane\n"
     private const val MODULE_EFFECTS_HEADER =
         "source\tprocess\tpid\tmodule\troute\tcalls\tapplied\tskipped\tkept\tmeasuredCalls" +
-                "\tp50Us\tp95Us\tp99Us\tmaxUs\tnote\n"
+                "\tp50Us\tp95Us\tp99Us\tmaxUs\tskipReasons\tpathCounts\tnote" +
+                "\tevidenceType\tcounter\tcounterValue\tscope\tcounterIdentity\n"
+    private const val ROUTE_AGGREGATE_SCOPE =
+        "latest process-local route snapshot; session-lifetime aggregate"
+    private const val COUNTER_SNAPSHOT_SCOPE =
+        "process-local cumulative counter while diagnostic transport is active; target Perfetto cutoff is not propagated"
+    private const val CHECKPOINT_COUNTER_SCOPE =
+        "sum of emitted process-local checkpoint deltas; callback windows may be incomplete"
+    private const val FONT_METRICS_WRITE_IDENTITY =
+        "from/to are originalDensityDpi/targetDensityDpi values observed by FontMetricsRead; " +
+                "no metrics field identified"
+    private const val UNCORRELATED_COUNTER_NOTE =
+        "route attribution=unknown; no event correlation joins this counter to route pathCounts"
 
     @JvmStatic
     fun buildTimelineTsv(runtimeEvents: List<String>?): String {
@@ -38,13 +52,23 @@ internal object StructuredEvidenceExporter {
                 .append(tsv(valueOrDefault(tokenField(event, "stage="), UNKNOWN))).append('\t')
                 .append(tsv(valueOrDefault(tokenField(event, "process="), UNKNOWN))).append('\t')
                 .append(tsv(valueOrDefault(tokenField(event, "package="), UNKNOWN))).append('\t')
-                .append(tsv(messageFor(event)))
+                .append(tsv(messageFor(event))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "attemptId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "ownerUserId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "installSource=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "registrationFlavor=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "registrationOutcome=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "hookId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "executable=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "sessionId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "correlationId=")))).append('\t')
+                .append(tsv(decodeToken(tokenField(event, "plane="))))
                 .append('\n')
         }
         return builder.toString()
     }
 
-    private fun isStructuredTimelineEvent(event: String?): Boolean {
+    internal fun isStructuredTimelineEvent(event: String?): Boolean {
         if (event.isNullOrBlank()) {
             return false
         }
@@ -59,45 +83,34 @@ internal object StructuredEvidenceExporter {
     fun buildModuleEffectsTsv(
         result: Coordinator.Result?,
         runtimeEvents: List<String>?,
-        snapshot: PerformanceSnapshot?,
+        evidence: PerformanceEvidence,
     ): String {
         val selectedRoutes = selectedRoutes(result)
-        val aggregateSummaries = ProcessPerformanceParser.parse(runtimeEvents)
-        if (aggregateSummaries.isNotEmpty()) {
-            return buildProcessSummaryTsv(
-                "target-process-lsposed-aggregate",
-                aggregateSummaries,
-                "",
+        return when (evidence) {
+            is PerformanceEvidence.TargetProcesses -> buildProcessSummaryTsv(
+                evidence,
                 selectedRoutes,
                 runtimeEvents,
             )
+            is PerformanceEvidence.UiSnapshot -> buildUiSnapshotTsv(evidence, selectedRoutes, runtimeEvents)
+            PerformanceEvidence.Unavailable -> buildSelectedRouteOnlyTsv(selectedRoutes, runtimeEvents)
         }
-        val fallbackSummaries = ProcessPerformanceParser.parseMutationAppliedFallback(runtimeEvents)
-        if (fallbackSummaries.isNotEmpty()) {
-            return buildProcessSummaryTsv(
-                "target-process-log-fallback",
-                fallbackSummaries,
-                "aggregate transport missing; latency percentiles unavailable",
-                selectedRoutes,
-                runtimeEvents,
-            )
-        }
-        if (snapshot != null && snapshot.entries().isNotEmpty()) {
-            return buildUiSnapshotTsv(snapshot, selectedRoutes, runtimeEvents)
-        }
-        return buildSelectedRouteOnlyTsv(selectedRoutes, runtimeEvents)
     }
 
     private fun buildProcessSummaryTsv(
-        source: String,
-        summaries: List<ProcessSummary>,
-        note: String,
+        evidence: PerformanceEvidence.TargetProcesses,
         selectedRoutes: List<SelectedRoute>,
         runtimeEvents: List<String>?,
     ): String {
+        val source = evidence.source
+        val note = if (evidence.fromMutationLogs) {
+            "aggregate transport missing; latency percentiles unavailable"
+        } else {
+            ""
+        }
         val builder = StringBuilder(MODULE_EFFECTS_HEADER)
         val observedModules = ArrayList<String>()
-        for (process in summaries) {
+        for (process in evidence.summaries) {
             for (route in process.routes.values) {
                 val module = moduleFor(route.route, route.route)
                 observedModules.add(module)
@@ -113,11 +126,68 @@ internal object StructuredEvidenceExporter {
                     route.skipped,
                     route.kept,
                     route.measuredCalls,
-                    route.p50Us,
-                    route.p95Us,
-                    route.p99Us,
-                    route.maxUs,
+                    route.p50Us.takeIf { route.measuredCalls > 0 },
+                    route.p95Us.takeIf { route.measuredCalls > 0 },
+                    route.p99Us.takeIf { route.measuredCalls > 0 },
+                    route.maxUs.takeIf { route.measuredCalls > 0 || route.sampleStride > 0 },
+                    route.skipReasons.takeIf { route.skipped == 0L || it.isNotEmpty() },
+                    route.pathCounts.takeIf { it.isNotEmpty() },
                     note,
+                    evidenceType = if (!evidence.fromMutationLogs) {
+                        "route_aggregate"
+                    } else {
+                        "event_count_fallback"
+                    },
+                    scope = if (!evidence.fromMutationLogs) {
+                        ROUTE_AGGREGATE_SCOPE
+                    } else {
+                        "captured mutation_applied event count; not a route aggregate"
+                    },
+                )
+            }
+            for ((counterKey, value) in process.counters) {
+                val checkpointDelta = counterKey.startsWith("delta/counter/")
+                val counter = if (checkpointDelta) {
+                    counterKey.removePrefix("delta/counter/")
+                } else {
+                    counterKey
+                }
+                if (!isResourceCounter(counter)) continue
+                val route = counter.substringBefore('/')
+                val module = moduleFor(route, route)
+                observedModules.add(module)
+                appendModuleEffectRow(
+                    builder,
+                    source,
+                    process.process,
+                    process.pid,
+                    module,
+                    route,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    UNCORRELATED_COUNTER_NOTE,
+                    evidenceType = if (checkpointDelta) {
+                        "checkpoint_counter_delta"
+                    } else {
+                        "counter_snapshot"
+                    },
+                    counter = counter,
+                    counterValue = value,
+                    scope = if (checkpointDelta) {
+                        CHECKPOINT_COUNTER_SCOPE
+                    } else {
+                        COUNTER_SNAPSHOT_SCOPE
+                    },
+                    counterIdentity = counterIdentity(counter),
                 )
             }
         }
@@ -127,18 +197,18 @@ internal object StructuredEvidenceExporter {
     }
 
     private fun buildUiSnapshotTsv(
-        snapshot: PerformanceSnapshot,
+        snapshot: PerformanceEvidence.UiSnapshot,
         selectedRoutes: List<SelectedRoute>,
         runtimeEvents: List<String>?,
     ): String {
         val builder = StringBuilder(MODULE_EFFECTS_HEADER)
         val observedModules = ArrayList<String>()
-        for (entry in snapshot.entries()) {
+        for (entry in snapshot.entries) {
             val module = moduleFor(entry.route, entry.route)
             observedModules.add(module)
             appendModuleEffectRow(
                 builder,
-                "ui-process-fallback",
+                snapshot.source,
                 "dpis-ui",
                 UNKNOWN,
                 module,
@@ -148,11 +218,15 @@ internal object StructuredEvidenceExporter {
                 entry.skipped,
                 entry.kept,
                 entry.measuredCalls,
-                entry.p50Us,
-                entry.p95Us,
-                entry.p99Us,
-                entry.maxUs,
+                entry.p50Us.takeIf { entry.measuredCalls > 0 },
+                entry.p95Us.takeIf { entry.measuredCalls > 0 },
+                entry.p99Us.takeIf { entry.measuredCalls > 0 },
+                entry.maxUs.takeIf { entry.measuredCalls > 0 },
+                null,
+                null,
                 "ui-process snapshot; not proof of target-process hook execution",
+                evidenceType = "ui_process_snapshot",
+                scope = "UI-process snapshot; not proof of target-process hook execution",
             )
         }
         observedModules.addAll(modulesObservedInEvents(runtimeEvents))
@@ -204,33 +278,66 @@ internal object StructuredEvidenceExporter {
         pid: String?,
         module: String?,
         route: String?,
-        calls: Long,
-        applied: Long,
-        skipped: Long,
-        kept: Long,
-        measuredCalls: Long,
-        p50Us: Long,
-        p95Us: Long,
-        p99Us: Long,
-        maxUs: Long,
+        calls: Long?,
+        applied: Long?,
+        skipped: Long?,
+        kept: Long?,
+        measuredCalls: Long?,
+        p50Us: Long?,
+        p95Us: Long?,
+        p99Us: Long?,
+        maxUs: Long?,
+        skipReasons: Map<String, Long>?,
+        pathCounts: Map<String, Long>?,
         note: String?,
+        evidenceType: String? = null,
+        counter: String? = null,
+        counterValue: Long? = null,
+        scope: String? = null,
+        counterIdentity: String? = null,
     ) {
         builder.append(tsv(valueOrDefault(source, UNKNOWN))).append('\t')
             .append(tsv(valueOrDefault(process, UNKNOWN))).append('\t')
             .append(tsv(valueOrDefault(pid, UNKNOWN))).append('\t')
             .append(tsv(valueOrDefault(module, UNKNOWN))).append('\t')
             .append(tsv(valueOrDefault(route, UNKNOWN))).append('\t')
-            .append(calls).append('\t')
-            .append(applied).append('\t')
-            .append(skipped).append('\t')
-            .append(kept).append('\t')
-            .append(measuredCalls).append('\t')
-            .append(p50Us).append('\t')
-            .append(p95Us).append('\t')
-            .append(p99Us).append('\t')
-            .append(maxUs).append('\t')
-            .append(tsv(note))
+            .append(tsv(valueOrUnknown(calls))).append('\t')
+            .append(tsv(valueOrUnknown(applied))).append('\t')
+            .append(tsv(valueOrUnknown(skipped))).append('\t')
+            .append(tsv(valueOrUnknown(kept))).append('\t')
+            .append(tsv(valueOrUnknown(measuredCalls))).append('\t')
+            .append(tsv(valueOrUnknown(p50Us))).append('\t')
+            .append(tsv(valueOrUnknown(p95Us))).append('\t')
+            .append(tsv(valueOrUnknown(p99Us))).append('\t')
+            .append(tsv(valueOrUnknown(maxUs))).append('\t')
+            .append(tsv(formatCounts(skipReasons))).append('\t')
+            .append(tsv(formatCounts(pathCounts))).append('\t')
+            .append(tsv(note)).append('\t')
+            .append(tsv(valueOrDefault(evidenceType, UNKNOWN))).append('\t')
+            .append(tsv(valueOrDefault(counter, UNKNOWN))).append('\t')
+            .append(tsv(valueOrUnknown(counterValue))).append('\t')
+            .append(tsv(valueOrDefault(scope, UNKNOWN))).append('\t')
+            .append(tsv(valueOrDefault(counterIdentity, UNKNOWN)))
             .append('\n')
+    }
+    private fun isResourceCounter(counter: String): Boolean =
+        counter.startsWith("font.") ||
+                counter.startsWith("resources") ||
+                counter.startsWith("resource_")
+
+    private fun counterIdentity(counter: String): String =
+        if (counter.startsWith("font.metrics.write/")) {
+            FONT_METRICS_WRITE_IDENTITY
+        } else {
+            UNKNOWN
+        }
+
+    private fun valueOrUnknown(value: Long?): String = value?.toString() ?: UNKNOWN
+
+    private fun formatCounts(counts: Map<String, Long>?): String {
+        if (counts == null) return UNKNOWN
+        if (counts.isEmpty()) return "none"
+        return counts.entries.joinToString("|") { entry -> entry.key + ":" + entry.value }
     }
 
     private fun sortedCopy(runtimeEvents: List<String>?): List<String> {
@@ -246,6 +353,8 @@ internal object StructuredEvidenceExporter {
         return when {
             value.contains("wechat") -> "wechat_dpi"
             value.contains("typeface") -> "typeface"
+            value.contains("resources_impl.replay") -> "font"
+            value.contains("resources_impl.stored_metrics") -> "viewport"
             value.contains("font") ||
                     value.contains("webview") ||
                     value.contains("text") ||
@@ -280,16 +389,20 @@ internal object StructuredEvidenceExporter {
                 UNKNOWN,
                 selectedRoute.module,
                 selectedRoute.route,
-                0L,
-                0L,
-                0L,
-                0L,
-                0L,
-                0L,
-                0L,
-                0L,
-                0L,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 selectedRoute.note,
+                evidenceType = "planned_route",
+                scope = "selected route with no observed effect; process and counts unknown",
             )
         }
     }
@@ -359,6 +472,15 @@ internal object StructuredEvidenceExporter {
         }
         return value.substring(start + prefix.length).trim()
     }
+    private fun decodeToken(value: String): String {
+        if (value.isBlank()) return ""
+        return try {
+            URLDecoder.decode(value, "UTF-8")
+        } catch (_: IllegalArgumentException) {
+            value
+        }
+    }
+
 
     private fun timePrefix(event: String?): String {
         if (event.isNullOrBlank()) {
@@ -366,6 +488,7 @@ internal object StructuredEvidenceExporter {
         }
         return if (event.length >= 18) event.substring(0, 18) else event
     }
+
 
     private fun valueOrDefault(value: String?, fallback: String): String {
         val normalized = value?.trim().orEmpty()

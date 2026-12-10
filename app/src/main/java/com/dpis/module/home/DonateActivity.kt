@@ -3,7 +3,7 @@ package com.dpis.module.home
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import com.dpis.module.home.presentation.installDonate
+import com.dpis.module.home.ui.installDonate
 import com.dpis.module.settings.LocalizedActivity
 
 class DonateActivity : LocalizedActivity() {

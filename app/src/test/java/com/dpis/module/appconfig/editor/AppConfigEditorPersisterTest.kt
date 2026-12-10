@@ -1,11 +1,10 @@
-package com.dpis.module
+package com.dpis.module.appconfig.editor
 
+import com.dpis.module.FakePrefs
 import com.dpis.module.appconfig.AppConfigSaveHandler
-import com.dpis.module.appconfig.editor.AppConfigEditorPersister
-import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType

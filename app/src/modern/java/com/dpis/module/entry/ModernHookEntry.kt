@@ -1,5 +1,12 @@
 package com.dpis.module.entry
+import com.dpis.module.runtime.modern.ModernHookBackend
+import com.dpis.module.runtime.modern.ModernRuntime
 
+import android.content.SharedPreferences
+import android.os.Process
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.fonts.library.store.LibraryStore
+import com.dpis.module.runtime.systemserver.PackageUidResolver
 import com.highcapable.yukihookapi.annotation.xposed.YukiHookLibXposedEntry
 import com.highcapable.yukihookapi.hook.xposed.YukiHookXposedModule
 import com.highcapable.yukihookapi.hook.xposed.bridge.event.registerFrameworkEvents
@@ -42,6 +49,29 @@ object ModernHookEntry : YukiHookXposedModule {
     private fun currentRuntime(api: XposedInterface): ModernRuntime = runtime ?: run {
         val currentBackend = ModernHookBackend(api)
         backend = currentBackend
-        ModernRuntime(currentBackend).also { runtime = it }
+        ModernRuntime(
+            currentBackend,
+            openConfigStore = { openConfigStore(api) },
+            openFontLibrary = { openFontLibrary(api) },
+        ).also { runtime = it }
     }
+
+    internal fun openConfigStore(api: XposedInterface): DpisConfigStore {
+        val preferences = readRuntimePreferences(api)
+        val userId = PackageUidResolver.userIdFromUid(Process.myUid())
+            ?: throw UnsupportedOperationException("Cannot resolve runtime archive owner")
+        return DpisConfigStore(preferences ?: remotePreferencesUnavailable(), userId)
+    }
+
+    internal fun openFontLibrary(api: XposedInterface): LibraryStore =
+        LibraryStore(readRuntimePreferences(api) ?: remotePreferencesUnavailable(), null)
+
+    private fun readRuntimePreferences(api: XposedInterface): SharedPreferences? = try {
+        api.getRemotePreferences(DpisConfigStore.GROUP)
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun remotePreferencesUnavailable(): Nothing =
+        throw UnsupportedOperationException("Modern runtime requires libxposed remote preferences")
 }

@@ -1,7 +1,14 @@
 package com.dpis.module.diagnostics
 
+import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.hooks.HookExecutionPlan
+import com.dpis.module.runtime.installation.ViewportInstallIntent
+import java.lang.reflect.Executable
+import java.lang.reflect.Member
+import java.net.URLEncoder
 import java.util.ArrayDeque
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -19,6 +26,7 @@ object RuntimeBridgeEvents {
     private const val BRIDGE_PREFIX = "DPIS "
     private const val SESSION_PREFIX = "DPIS_DIAG_SESSION"
     private const val HOT_PATH_PREFIX = "DPIS_DIAG_HOTPATH"
+    private const val PLAN_PREFIX = "DPIS_DIAG_PLAN"
     private const val PERFORMANCE_PREFIX = "DPIS_DIAG_PERF"
     private const val MAX_PENDING_HOT_PATH_EVENTS = 4096
     private const val MAX_RETAINED_APPLIED_EVENTS = 16
@@ -71,6 +79,205 @@ object RuntimeBridgeEvents {
             // Diagnostic discovery must not affect target app startup.
         } finally {
             flushRetainedApplied()
+        }
+    }
+
+    /** Emits the flavor-resolved viewport installation intent before registration. */
+    @JvmStatic
+    fun emitViewportInstallIntent(
+        packageName: String?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+        packagePlan: ModulePackagePlan,
+        executionPlan: HookExecutionPlan,
+        viewportInstallIntent: ViewportInstallIntent,
+    ): RegistrationAttemptIdentity? {
+        try {
+            val targetPackage = packageName ?: return null
+            if (!isTargetAppProcess(targetPackage, processName)) return null
+            val correlationId = captureCorrelationId() ?: return null
+            val attempt = RegistrationAttemptIdentity(
+                packageName = targetPackage,
+                ownerUserId = ownerUserId,
+                processName = processName,
+                source = source,
+                attemptId = UUID.randomUUID().toString(),
+                correlationId = correlationId,
+            )
+            val message =
+                "$PLAN_PREFIX " + correlationFields("selected-viewport-install-intent", "app-process", correlationId) +
+                        " source=target-process-plan category=viewport_install_intent route=viewport_install_intent" +
+                        " stage=selected/pre-install process=${attempt.processName} package=${attempt.packageName}" +
+                        " attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId}" +
+                        " installSource=${encodeToken(attempt.source)}" +
+                        " message=requestedViewportMode=${executionPlan.requestedViewportMode}," +
+                        "resolvedViewportMode=${executionPlan.resolvedViewportMode}," +
+                        "viewportEnabled=${executionPlan.viewportEnabled}," +
+                        "viewportRoutes=${viewportInstallIntent.encode()}," +
+                        "requestedFontMode=${packagePlan.targetFontMode}," +
+                        "resolvedFontMode=${executionPlan.resolvedFontMode}," +
+                        "fontEnabled=${executionPlan.resolvedFontMode != "off"}" +
+                        ",resourcesHooksEnabled=${executionPlan.resourcesHooksEnabled}" +
+                        ",resourcesWriteHooksEnabled=${executionPlan.resourcesWriteHooksEnabled}" +
+                        ",resourcesImplHookEnabled=${executionPlan.resourcesImplHookEnabled}" +
+                        ",resourcesReadHooksEnabled=${executionPlan.resourcesReadHooksEnabled}" +
+                        ",hookDomains=${executionPlan.hookDomains}" +
+                        ",hookDomainSource=${executionPlan.hookDomainSource}" +
+                        ",builtinDomains=${executionPlan.builtinDomains}" +
+                        ",unknownCustomDomains=${executionPlan.unknownCustomDomains}"
+            return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
+        } catch (_: Throwable) {
+            // Diagnostic plan publication must never affect hook installation.
+            return null
+        }
+    }
+
+
+    /** Emits the start of one eligible Flutter package-ready supplement invocation. */
+    fun emitFlutterSupplementAttempt(
+        packageName: String?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+    ): RegistrationAttemptIdentity? {
+        try {
+            val targetPackage = packageName ?: return null
+            if (!isTargetAppProcess(targetPackage, processName)) return null
+            val correlationId = captureCorrelationId() ?: return null
+            val attempt = RegistrationAttemptIdentity(
+                packageName = targetPackage,
+                ownerUserId = ownerUserId,
+                processName = processName,
+                source = source,
+                attemptId = UUID.randomUUID().toString(),
+                correlationId = correlationId,
+                route = "flutter_package_ready_supplement",
+            )
+            val message =
+                "$PLAN_PREFIX " + correlationFields("flutter-supplement-attempt", "app-process", correlationId) +
+                        " source=target-process-flutter-supplement category=hook_plan route=${attempt.route}" +
+                        " stage=supplement/invocation-began process=${attempt.processName} package=${attempt.packageName}" +
+                        " attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId}" +
+                        " installSource=${encodeToken(attempt.source)}"
+            return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
+        } catch (_: Throwable) {
+            // Diagnostic publication must never affect supplement installation.
+            return null
+        }
+    }
+
+    /** Emits the start of one eligible Modern typeface supplement invocation. */
+    fun emitTypefaceSupplementAttempt(
+        packageName: String?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+    ): RegistrationAttemptIdentity? {
+        try {
+            val targetPackage = packageName ?: return null
+            if (!isTargetAppProcess(targetPackage, processName)) return null
+            val correlationId = captureCorrelationId() ?: return null
+            val attempt = RegistrationAttemptIdentity(
+                packageName = targetPackage,
+                ownerUserId = ownerUserId,
+                processName = processName,
+                source = source,
+                attemptId = UUID.randomUUID().toString(),
+                correlationId = correlationId,
+                route = "typeface_package_ready_supplement",
+            )
+            val message =
+                "$PLAN_PREFIX " + correlationFields("typeface-supplement-attempt", "app-process", correlationId) +
+                        " source=target-process-typeface-supplement category=hook_plan route=${attempt.route}" +
+                        " stage=supplement/invocation-began process=${attempt.processName} package=${attempt.packageName}" +
+                        " attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId}" +
+                        " installSource=${encodeToken(attempt.source)}"
+            return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
+        } catch (_: Throwable) {
+            // Diagnostic publication must never affect supplement installation.
+            return null
+        }
+    }
+    /** Emits one eligible Modern QQ manager-metrics viewport supplement invocation. */
+    fun emitQqManagerMetricsSupplementAttempt(
+        packageName: String?,
+        ownerUserId: Int,
+        processName: String,
+        source: String,
+    ): RegistrationAttemptIdentity? {
+        try {
+            val targetPackage = packageName ?: return null
+            if (!isTargetAppProcess(targetPackage, processName)) return null
+            val correlationId = captureCorrelationId() ?: return null
+            val attempt = RegistrationAttemptIdentity(
+                packageName = targetPackage,
+                ownerUserId = ownerUserId,
+                processName = processName,
+                source = source,
+                attemptId = UUID.randomUUID().toString(),
+                correlationId = correlationId,
+                route = "qq_manager_metrics_supplement",
+            )
+            val message =
+                "$PLAN_PREFIX " + correlationFields("qq-manager-metrics-supplement-attempt", "app-process", correlationId) +
+                        " source=target-process-qq-manager-metrics-supplement category=hook_plan " +
+                        "route=${attempt.route} stage=supplement/invocation-began " +
+                        "process=${attempt.processName} package=${attempt.packageName} " +
+                        "attemptId=${attempt.attemptId} ownerUserId=${attempt.ownerUserId} " +
+                        "installSource=${encodeToken(attempt.source)}"
+            return if (emitCaptureGatedBridgeMessage(message, correlationId)) attempt else null
+        } catch (_: Throwable) {
+            // Diagnostic publication must never affect QQ hook installation.
+            return null
+        }
+    }
+
+
+    /** Emits a synchronous framework registration receipt for one attempt-scoped route. */
+    fun emitRegistrationReceipt(
+        attempt: RegistrationAttemptIdentity?,
+        flavor: String,
+        outcome: String,
+        hookId: String,
+        executable: Member,
+    ) {
+        try {
+            val identity = attempt ?: return
+            if (!isTargetAppProcess(identity.packageName, identity.processName) ||
+                captureCorrelationId() != identity.correlationId
+            ) {
+                return
+            }
+            val executableName = when (executable) {
+                is Executable -> executable.toGenericString()
+                else -> executable.toString()
+            }
+            val source = when (identity.route) {
+                "viewport_install_intent" -> "target-process-plan"
+                "typeface_package_ready_supplement" -> "target-process-typeface-supplement"
+                "qq_manager_metrics_supplement" -> "target-process-qq-manager-metrics-supplement"
+                else -> "target-process-flutter-supplement"
+            }
+
+            val category = if (identity.route == "viewport_install_intent") "hook_registration" else "hook_plan"
+            val message =
+                "$PLAN_PREFIX " + correlationFields(
+                    "hook-registration-receipt",
+                    "app-process",
+                    identity.correlationId,
+                ) +
+                        " source=$source" +
+                        " category=$category route=${identity.route}" +
+                        " stage=registration/receipt process=${identity.processName} package=${identity.packageName}" +
+                        " attemptId=${identity.attemptId} ownerUserId=${identity.ownerUserId}" +
+                        " installSource=${encodeToken(identity.source)}" +
+                        " registrationFlavor=${encodeToken(flavor)} registrationOutcome=${encodeToken(outcome)}" +
+                        " hookId=${encodeToken(hookId.ifBlank { executableName })}" +
+                        " executable=${encodeToken(executableName)}"
+            emitCaptureGatedBridgeMessage(message, identity.correlationId)
+        } catch (_: Throwable) {
+            // Diagnostic receipt publication must never affect hook installation.
         }
     }
 
@@ -134,6 +341,8 @@ object RuntimeBridgeEvents {
         }
     }
 
+
+
     /** Emits sampled diagnostic evidence even when Java transport writability is unavailable. */
     @JvmStatic
     fun emitDiagnosticHotPath(
@@ -160,10 +369,19 @@ object RuntimeBridgeEvents {
 
     /** Records the first remote-session resolution outcome in the LSPosed log. */
     @JvmStatic
-    fun emitTransportDiagnostic(packageName: String?, processName: String?, detail: String?) {
+    fun emitTransportDiagnostic(
+        packageName: String?,
+        processName: String?,
+        detail: String?,
+        correlationId: String? = null,
+    ) {
         emitBridgeMessage(
             "$SESSION_PREFIX transport-record: package=$packageName, process=$processName, " +
-                    correlationFields("transport", "app-process") + ", " +
+                    correlationFields(
+                        "transport",
+                        "app-process",
+                        correlationId ?: RuntimeTransport.activeCorrelationId(),
+                    ) + ", " +
                     "detail=" + valueOrDefault(detail, "unknown"),
         )
     }
@@ -192,6 +410,24 @@ object RuntimeBridgeEvents {
             // Diagnostics must never affect hooked app behavior.
         }
     }
+
+    private fun captureCorrelationId(): String? {
+        if (bridgeSink == null || !RuntimeTransport.isCaptureAdvertised()) return null
+        return RuntimeTransport.activeCorrelationId().takeUnless { it.isBlank() || it == "unknown" }
+    }
+
+    private fun emitCaptureGatedBridgeMessage(message: String, correlationId: String): Boolean {
+        val sink = bridgeSink ?: return false
+        if (bridgeSink !== sink || captureCorrelationId() != correlationId) return false
+        return try {
+            sink.log(BRIDGE_PREFIX + message)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun encodeToken(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun enqueueHotPathMessage(message: String): Boolean {
         if (!pendingHotPathEvents.offer(PendingHotPathEvent.Message(message))) {
@@ -307,8 +543,10 @@ object RuntimeBridgeEvents {
         return if (normalized.isEmpty()) fallback else normalized
     }
 
-    private fun correlationFields(entry: String, plane: String): String {
-        val correlationId = RuntimeTransport.activeCorrelationId()
-        return "sessionId=$correlationId correlationId=$correlationId entry=$entry plane=$plane"
-    }
+    private fun correlationFields(
+        entry: String,
+        plane: String,
+        correlationId: String = RuntimeTransport.activeCorrelationId(),
+    ): String =
+        "sessionId=$correlationId correlationId=$correlationId entry=$entry plane=$plane"
 }

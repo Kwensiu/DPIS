@@ -9,16 +9,16 @@ class RestoreScopePromptSourceSmokeTest {
     @Test
     fun restorePromptIsOneShotForBackupScopeAndReusesBatchScopeRequest() {
         val workspace = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/applist/presentation/AppListContent.kt",
+            "src/main/java/com/dpis/module/applist/ui/AppListContent.kt",
         )
         val hostWiring = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/ui/presentation/MainHostWiringSession.kt",
+            "src/main/java/com/dpis/module/ui/MainHostWiringSession.kt",
         )
         val settings = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/settings/presentation/SystemServerSettingsPageController.kt",
+            "src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt",
         )
         val session = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt",
+            "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt",
         )
 
         assertTrue(workspace.contains("RestoreScopePromptDialog("))

@@ -24,9 +24,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.dpis.module.R
-import com.dpis.module.ui.presentation.design.ComposeDesignSystem
-import com.dpis.module.ui.presentation.design.LocalSpacing
-import com.dpis.module.ui.presentation.design.rememberClickAction
+import com.dpis.module.ui.design.ComposeDesignSystem
+import com.dpis.module.ui.design.LocalSpacing
+import com.dpis.module.ui.design.rememberClickAction
 
 /** Visual contract shared by ordinary phone/tablet dialogs with cancel/confirm actions. */
 internal object ConfirmDialogUiTokens {

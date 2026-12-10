@@ -30,6 +30,70 @@ class LsposedTimelineRoutingTest {
         assertTrue(events[0].contains("stage=config_resolved"))
         assertTrue(events[0].contains("package=com.example.app"))
     }
+    @Test
+    fun selectedIntentReceiptAndRouteEffectRemainDistinctAndOrdered() {
+        val plan = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=selected-viewport-install-intent " +
+                    "plane=app-process source=target-process-plan category=viewport_install_intent " +
+                    "route=viewport_install_intent stage=selected/pre-install routeName=viewport_install_intent " +
+                    "package=com.example.app process=com.example.app:worker " +
+                    "attemptId=attempt-timeline ownerUserId=10 installSource=modern-package-ready " +
+                    "message=requestedViewportMode=auto",
+            process = "com.example.app:worker",
+        )
+        val receipt = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=s entry=hook-registration-receipt " +
+                    "plane=app-process source=target-process-plan category=hook_registration " +
+                    "route=viewport_install_intent stage=registration/receipt routeName=hook_registration " +
+                    "package=com.example.app process=com.example.app:worker " +
+                    "attemptId=attempt-timeline ownerUserId=10 installSource=modern-package-ready " +
+                    "registrationFlavor=modern registrationOutcome=handle_returned " +
+                    "hookId=dpis.test.registration executable=public+int+java.lang.String.length%28%29",
+            process = "com.example.app:worker",
+        )
+        val effect = log(
+            "DPIS DPIS_DIAG_HOTPATH sessionId=s correlationId=s entry=paint_text_size " +
+                    "plane=app-process route=font stage=mutation_applied " +
+                    "routeName=paint_text_size package=com.example.app detail=applied=true",
+            process = "com.example.app:worker",
+        )
+
+        val events = parse("$plan\n$receipt\n$effect")
+
+        assertEquals(3, events.size)
+        val selectedIndex = events.indexOfFirst { it.contains("stage=selected/pre-install") }
+        val receiptIndex = events.indexOfFirst { it.contains("stage=registration/receipt") }
+        val effectIndex = events.indexOfFirst { it.contains("stage=mutation_applied") }
+        assertTrue(selectedIndex >= 0 && selectedIndex < receiptIndex)
+        assertTrue(receiptIndex < effectIndex)
+        assertTrue(events[receiptIndex].contains("attemptId=attempt-timeline"))
+        assertTrue(events[receiptIndex].contains("registrationOutcome=handle_returned"))
+        assertTrue(events[receiptIndex].contains("hookId=dpis.test.registration"))
+        assertTrue(events[effectIndex].contains("sessionId=s"))
+        assertTrue(events[effectIndex].contains("correlationId=s"))
+        assertTrue(!events[effectIndex].contains("attemptId=attempt-timeline"))
+    }
+
+    @Test
+    fun appProcessPlansRejectSystemAndMismatchedCaptureIdentities() {
+        val raw = listOf(
+            "zygote" to "s",
+            "system_server" to "s",
+            "com.example.app:worker" to "other-session",
+        ).joinToString("\n") { (process, correlation) ->
+            log(
+                "DPIS DPIS_DIAG_PLAN sessionId=s correlationId=$correlation " +
+                        "entry=selected-viewport-install-intent plane=app-process source=target-process-plan " +
+                        "category=viewport_install_intent route=viewport_install_intent stage=selected/pre-install " +
+                        "package=com.example.app process=$process attemptId=attempt-invalid " +
+                        "ownerUserId=10 installSource=invalid",
+                process = process,
+            )
+        }
+
+        assertTrue(parse(raw).isEmpty())
+    }
+
 
     @Test
     fun disabledConfigMarksUnexpectedViewportHit() = assertEvent(
@@ -164,6 +228,145 @@ class LsposedTimelineRoutingTest {
         "stage=session_discovered",
         "markerVisible=true",
     )
+
+    @Test
+    fun flutterSupplementTimelinePreservesLifecycleAttemptIdentityAndRoute() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-63 correlationId=capture-63 " +
+                "entry=flutter-supplement-attempt plane=app-process " +
+                "source=target-process-flutter-supplement category=hook_plan " +
+                "route=flutter_package_ready_supplement stage=supplement/invocation-began " +
+                "process=com.example.app package=com.example.app attemptId=supplement-attempt " +
+                "ownerUserId=10 installSource=hot-reload-replay"
+        assertEvent(
+            message,
+            app(),
+            "source=target-process-flutter-supplement",
+            "route=flutter_package_ready_supplement",
+            "stage=supplement/invocation-began",
+            "package=com.example.app",
+            "process=com.example.app",
+            "attemptId=supplement-attempt",
+            "ownerUserId=10",
+            "installSource=hot-reload-replay",
+            "sessionId=capture-63 correlationId=capture-63",
+        )
+    }
+
+    @Test
+    fun flutterSupplementReceiptTimelinePreservesRegistrationOutcomeAndCorrelation() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-63 correlationId=capture-63 " +
+                "entry=hook-registration-receipt plane=app-process " +
+                "source=target-process-flutter-supplement category=hook_plan " +
+                "route=flutter_package_ready_supplement stage=registration/receipt " +
+                "process=com.example.app package=com.example.app attemptId=supplement-attempt " +
+                "ownerUserId=10 installSource=package-ready registrationFlavor=modern " +
+                "registrationOutcome=handle_returned hookId=dpis.flutter.supplement executable=example"
+        val timeline = parse(log(message)).single()
+        listOf(
+            "source=target-process-flutter-supplement",
+            "route=flutter_package_ready_supplement",
+            "stage=registration/receipt",
+            "attemptId=supplement-attempt",
+            "ownerUserId=10",
+            "installSource=package-ready",
+            "registrationFlavor=modern",
+            "registrationOutcome=handle_returned",
+            "hookId=dpis.flutter.supplement",
+            "sessionId=capture-63 correlationId=capture-63",
+        ).forEach { assertTrue("missing $it in $timeline", timeline.contains(it)) }
+    }
+
+    @Test
+    fun typefaceSupplementTimelinePreservesLifecycleAttemptIdentityAndRoute() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-64 correlationId=capture-64 " +
+                "entry=typeface-supplement-attempt plane=app-process " +
+                "source=target-process-typeface-supplement category=hook_plan " +
+                "route=typeface_package_ready_supplement stage=supplement/invocation-began " +
+                "process=com.example.app package=com.example.app attemptId=typeface-package-ready " +
+                "ownerUserId=10 installSource=package-ready"
+        assertEvent(
+            message,
+            app(),
+            "source=target-process-typeface-supplement",
+            "route=typeface_package_ready_supplement",
+            "routeName=typeface_package_ready_supplement",
+            "stage=supplement/invocation-began",
+            "package=com.example.app",
+            "process=com.example.app",
+            "attemptId=typeface-package-ready",
+            "ownerUserId=10",
+            "installSource=package-ready",
+        )
+    }
+
+    @Test
+    fun typefaceSupplementReceiptTimelinePreservesNativeOutcomeAndAttemptIdentity() {
+        val message = "DPIS DPIS_DIAG_PLAN sessionId=capture-64 correlationId=capture-64 " +
+                "entry=hook-registration-receipt plane=app-process " +
+                "source=target-process-typeface-supplement category=hook_plan " +
+                "route=typeface_package_ready_supplement stage=registration/receipt " +
+                "process=com.example.app package=com.example.app attemptId=typeface-hot-reload " +
+                "ownerUserId=10 installSource=hot-reload-replay registrationFlavor=modern " +
+                "registrationOutcome=intercept_threw hookId=dpis.typeface.direct executable=example"
+        val timeline = parse(log(message)).single()
+        listOf(
+            "source=target-process-typeface-supplement",
+            "route=typeface_package_ready_supplement",
+            "routeName=typeface_package_ready_supplement",
+            "stage=registration/receipt",
+            "attemptId=typeface-hot-reload",
+            "ownerUserId=10",
+            "installSource=hot-reload-replay",
+            "registrationFlavor=modern",
+            "registrationOutcome=intercept_threw",
+            "hookId=dpis.typeface.direct",
+            "sessionId=capture-64 correlationId=capture-64",
+        ).forEach { assertTrue("missing $it in $timeline", timeline.contains(it)) }
+    }
+    @Test
+    fun qqManagerMetricsSupplementTimelineSeparatesAttemptReceiptReadinessAndEffect() {
+        val attempt = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=capture-65 correlationId=capture-65 " +
+                    "entry=qq-manager-metrics-supplement-attempt plane=app-process " +
+                    "source=target-process-qq-manager-metrics-supplement category=hook_plan " +
+                    "route=qq_manager_metrics_supplement stage=supplement/invocation-began " +
+                    "package=com.example.app process=com.example.app attemptId=qq-hot-reload " +
+                    "ownerUserId=31 installSource=hot-reload-replay",
+        )
+        val receipt = log(
+            "DPIS DPIS_DIAG_PLAN sessionId=capture-65 correlationId=capture-65 " +
+                    "entry=hook-registration-receipt plane=app-process " +
+                    "source=target-process-qq-manager-metrics-supplement category=hook_plan " +
+                    "route=qq_manager_metrics_supplement stage=registration/receipt " +
+                    "package=com.example.app process=com.example.app attemptId=qq-hot-reload " +
+                    "ownerUserId=31 installSource=hot-reload-replay registrationFlavor=modern " +
+                    "registrationOutcome=intercept_threw hookId=dpis.qq.direct_throw executable=example",
+        )
+        val ready = log(
+            "DPIS DPIS_DIAG_HOTPATH sessionId=capture-65 correlationId=capture-65 " +
+                    "route=viewport stage=ready routeName=qq_manager_metrics_hooks " +
+                    "package=com.example.app detail=loader=test",
+        )
+        val effect = log(
+            "DPIS DPIS_DIAG_HOTPATH sessionId=capture-65 correlationId=capture-65 " +
+                    "route=viewport stage=owner routeName=qq_manager_metrics_isolation " +
+                    "package=com.example.app detail=live=1,owner=2",
+        )
+
+        val events = parse(listOf(attempt, receipt, ready, effect).joinToString("\n"))
+        assertEquals(4, events.size)
+        val attemptRow = events.single { it.contains("stage=supplement/invocation-began") }
+        val receiptRow = events.single { it.contains("stage=registration/receipt") }
+        val readyRow = events.single { it.contains("routeName=qq_manager_metrics_hooks") }
+        val effectRow = events.single { it.contains("routeName=qq_manager_metrics_isolation") }
+        assertTrue(attemptRow.contains("ownerUserId=31"))
+        assertTrue(attemptRow.contains("installSource=hot-reload-replay"))
+        assertTrue(receiptRow.contains("registrationOutcome=intercept_threw"))
+        assertTrue(receiptRow.contains("attemptId=qq-hot-reload"))
+        assertTrue(!readyRow.contains("attemptId=qq-hot-reload"))
+        assertTrue(!effectRow.contains("attemptId=qq-hot-reload"))
+    }
+
 
     @Test
     fun diagnosticHotPathKeepsExpandedFontRouteName() = assertEvent(

@@ -8,5 +8,8 @@ object ProcessScopedInstallGate {
 
     @JvmStatic
     fun isInstalledForCurrentProcess(installedPid: Int): Boolean =
-        installedPid == currentPid()
+        isInstalledForProcess(installedPid, currentPid())
+
+    internal fun isInstalledForProcess(installedPid: Int, currentPid: Int): Boolean =
+        installedPid == currentPid
 }

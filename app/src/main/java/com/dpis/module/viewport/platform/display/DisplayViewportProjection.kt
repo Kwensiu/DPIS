@@ -11,7 +11,7 @@ import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
-import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.DisplayCallbackGeometry
 import com.dpis.module.viewport.EffectiveModeResolver

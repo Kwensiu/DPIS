@@ -7,8 +7,8 @@ import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
-import com.dpis.module.fonts.FontDebugStatsStore
-import com.dpis.module.fonts.FontDebugStatsUpdateWriter
+import com.dpis.module.fonts.diagnostics.DebugStatsStore
+import com.dpis.module.fonts.diagnostics.DebugStatsUpdateWriter
 
 object FontDebugLogcatBridge {
     private const val MAX_LINES = 300
@@ -61,15 +61,15 @@ object FontDebugLogcatBridge {
         }
         val formatted = formatCounts(counts)
         val extras = Bundle()
-        extras.putString(FontDebugStatsStore.EXTRA_CHAIN_5S, formatted)
-        extras.putString(FontDebugStatsStore.EXTRA_CHAIN_30S, formatted)
-        extras.putString(FontDebugStatsStore.EXTRA_CHAIN_ALL, formatted)
+        extras.putString(DebugStatsStore.EXTRA_CHAIN_5S, formatted)
+        extras.putString(DebugStatsStore.EXTRA_CHAIN_30S, formatted)
+        extras.putString(DebugStatsStore.EXTRA_CHAIN_ALL, formatted)
         extras.putInt(
-            FontDebugStatsStore.EXTRA_EVENT_TOTAL,
+            DebugStatsStore.EXTRA_EVENT_TOTAL,
             counts.values.stream().mapToInt { obj: Int? -> obj!!.toInt() }.sum()
         )
-        extras.putLong(FontDebugStatsStore.EXTRA_UPDATED_AT, System.currentTimeMillis())
-        FontDebugStatsUpdateWriter.applyExtras(context, extras)
+        extras.putLong(DebugStatsStore.EXTRA_UPDATED_AT, System.currentTimeMillis())
+        DebugStatsUpdateWriter.applyExtras(context, extras)
         return true
     }
 

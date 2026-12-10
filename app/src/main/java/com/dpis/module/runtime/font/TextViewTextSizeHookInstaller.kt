@@ -5,10 +5,10 @@ import android.widget.TextView
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport.isCaptureActive
-import com.dpis.module.fonts.FontDebugStatsReporter
-import com.dpis.module.fonts.FontMutationScheduler
-import com.dpis.module.fonts.PaintProvenanceTracker
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.diagnostics.DebugStatsReporter
+import com.dpis.module.fonts.runtime.MutationScheduler
+import com.dpis.module.fonts.diagnostics.ProvenanceTracker
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 import com.dpis.module.runtime.font.FontScaleOverride.toPx
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
@@ -139,17 +139,17 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                         return@Hooker result
                     }
                     val forcedPx = originalPx * factor
-                    val schedule = FontMutationScheduler.decide(
+                    val schedule = MutationScheduler.decide(
                         originalPx,
                         thisObject.textSize,
                         forcedPx,
                         factor,
                         false,
-                        FontMutationScheduler.currentTransactionTarget(),
+                        MutationScheduler.currentTransactionTarget(),
                         false
                     )
-                    if (schedule.action() != FontMutationScheduler.Action.APPLY) {
-                        if (schedule.action() == FontMutationScheduler.Action.KEEP_CURRENT) {
+                    if (schedule.action() != MutationScheduler.Action.APPLY) {
+                        if (schedule.action() == MutationScheduler.Action.KEEP_CURRENT) {
                             RuntimeHotPathEvents.kept(packageName, ForceTextSizeHookRuntime.routeNameForTextViewSetTextSize(unit),
                                 "reason=scheduler_keep, view=" + thisObject.javaClass.name
                             )
@@ -206,7 +206,7 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                         )
                         ForceTextSizeDiagnostics.logCallerSample(packageName, "text-size-unit")
                     }
-                    FontDebugStatsReporter.recordUnit(
+                    DebugStatsReporter.recordUnit(
                         unit,
                         thisObject.javaClass.name,
                         thisObject.context
@@ -326,17 +326,17 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                         return@Hooker result
                     }
                     val forcedPx = originalPx * factor
-                    val schedule = FontMutationScheduler.decide(
+                    val schedule = MutationScheduler.decide(
                         originalPx,
                         thisObject.textSize,
                         forcedPx,
                         factor,
                         false,
-                        FontMutationScheduler.currentTransactionTarget(),
+                        MutationScheduler.currentTransactionTarget(),
                         false
                     )
-                    if (schedule.action() != FontMutationScheduler.Action.APPLY) {
-                        if (schedule.action() == FontMutationScheduler.Action.KEEP_CURRENT) {
+                    if (schedule.action() != MutationScheduler.Action.APPLY) {
+                        if (schedule.action() == MutationScheduler.Action.KEEP_CURRENT) {
                             RuntimeHotPathEvents.kept(packageName, "textview_sp_rewrite",
                                 "reason=scheduler_keep, view=" + thisObject.javaClass.name
                             )
@@ -390,7 +390,7 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                         )
                         ForceTextSizeDiagnostics.logCallerSample(packageName, "text-size-float")
                     }
-                    FontDebugStatsReporter.record(
+                    DebugStatsReporter.record(
                         "text-size-float",
                         thisObject.javaClass.name,
                         thisObject.context
@@ -417,11 +417,11 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
         try {
             val diagnosticCaptureActive = isCaptureActive
             val frameworkStartedAt = if (diagnosticCaptureActive) System.nanoTime() else 0L
-            FontMutationScheduler.withMutation(forcedPx, factor) {
+            MutationScheduler.withMutation(forcedPx, factor) {
                 textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, forcedPx)
             }
             textView.paint?.let { paint ->
-                PaintProvenanceTracker.recordApplied(paint, forcedPx, factor)
+                ProvenanceTracker.recordApplied(paint, forcedPx, factor)
             }
             val frameworkDurationNs =
                 if (diagnosticCaptureActive) max(0L, System.nanoTime() - frameworkStartedAt) else 0L

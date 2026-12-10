@@ -1,7 +1,9 @@
-package com.dpis.module
+package com.dpis.module.shell
 
-import com.dpis.module.applist.presentation.StatusFormatter
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.SourceSmokeTestPaths
+
+import com.dpis.module.applist.ui.StatusFormatter
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import java.util.Locale
@@ -48,7 +50,7 @@ class LegacyUiSourceSmokeTest {
 
     @Test
     fun scopeActionIsEnabledOnlyWhenScopeIsKnown() {
-        val editor = read("src/main/java/com/dpis/module/appconfig/presentation/AppConfigEditorContent.kt")
+        val editor = read("src/main/java/com/dpis/module/appconfig/ui/AppConfigEditorContent.kt")
 
         assertTrue(editor.contains("enabled = state.item.scopeKnown"))
     }

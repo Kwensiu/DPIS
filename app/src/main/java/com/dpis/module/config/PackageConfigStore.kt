@@ -1,7 +1,6 @@
 package com.dpis.module.config
 
 import android.content.SharedPreferences
-import com.dpis.module.backup.BackupReplaceResult
 import com.dpis.module.templates.TemplateConfigValue
 import com.dpis.module.viewport.ViewportTargetSpec
 import java.io.File
@@ -117,6 +116,10 @@ open class PackageConfigStore internal constructor(
         return packageReader.viewportScaleMilliPercent(packageName)
     }
 
+    fun hasTargetViewportScale(packageName: String): Boolean {
+        return packageReader.hasViewportScale(packageName)
+    }
+
     fun getTargetViewportType(packageName: String): String {
         return packageReader.viewportType(packageName)
     }
@@ -190,6 +193,20 @@ open class PackageConfigStore internal constructor(
 
     fun setGlobalLogEnabled(enabled: Boolean): Boolean {
         return globalConfigStore.setGlobalLogEnabled(enabled)
+    }
+
+    val isDebugAgentAdapterEnabled: Boolean
+        get() = globalConfigStore.debugAgentAdapterEnabled()
+
+    fun setDebugAgentAdapterEnabled(enabled: Boolean): Boolean {
+        return globalConfigStore.setDebugAgentAdapterEnabled(enabled)
+    }
+
+    val isMcpAgentAdapterEnabled: Boolean
+        get() = globalConfigStore.mcpAgentAdapterEnabled()
+
+    fun setMcpAgentAdapterEnabled(enabled: Boolean): Boolean {
+        return globalConfigStore.setMcpAgentAdapterEnabled(enabled)
     }
 
     val interfaceScalePercent: Int
@@ -543,7 +560,7 @@ open class PackageConfigStore internal constructor(
         return snapshotRepository.replaceBackup(entries)
     }
 
-    fun replaceBackupResult(entries: MutableMap<String, Any?>?): BackupReplaceResult {
+    fun replaceBackupResult(entries: MutableMap<String, Any?>?): ConfigBackupReplaceResult {
         return snapshotRepository.replaceBackupResult(entries)
     }
 

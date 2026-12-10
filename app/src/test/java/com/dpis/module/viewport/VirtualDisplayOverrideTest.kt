@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.viewport
+
+import com.dpis.module.FakePrefs
 
 import android.graphics.Point
 import android.util.DisplayMetrics
@@ -6,17 +8,9 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.Coordinator
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.probe.RuntimeClock
-import com.dpis.module.viewport.ViewportApplyMode
-import com.dpis.module.viewport.ViewportOverride
-import com.dpis.module.viewport.ViewportRuntimeMarkerBridge
-import com.dpis.module.viewport.ViewportRuntimeRecord
-import com.dpis.module.viewport.ViewportSourceSnapshot
-import com.dpis.module.viewport.ViewportTargetSpec
-import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.VirtualDisplayPlan
 import com.dpis.module.viewport.platform.display.DisplayHookInstaller
 import com.dpis.module.viewport.platform.display.DisplayViewportFallback
 import com.dpis.module.viewport.platform.display.DisplayViewportProjection

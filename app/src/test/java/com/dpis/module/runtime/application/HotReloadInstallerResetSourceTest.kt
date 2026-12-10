@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.runtime.application
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,7 +39,7 @@ class HotReloadInstallerResetSourceTest {
             "fun resetForHotReload()",
             "ForceTextSizeTargets.resetForHotReload()",
             "ForceTextSizeDiagnostics.resetForHotReload()",
-            "FontMutationScheduler.resetForHotReload()",
+            "MutationScheduler.resetForHotReload()",
         )
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java",
@@ -66,10 +68,13 @@ class HotReloadInstallerResetSourceTest {
             "installedPid = -1",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/ResourcesProbeHookInstaller.kt",
+            "src/main/java/com/dpis/module/runtime/resources/QqMetricsOwner.kt",
             "fun resetForHotReload()",
-            "clearCapturedContextLocked()",
-            "clearQqManagerMetricsHooksLocked()",
+            "installedPid = -1",
+            "clearManagerHooksLocked()",
+            "targetPackageName = null",
+            "targetClassLoader = null",
+            "DisplayMetricsProviderRegistry.clear()",
         )
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/systemserver/HookInstaller.kt",
@@ -118,7 +123,7 @@ class HotReloadInstallerResetSourceTest {
             "DisplayHookInstaller.resetForHotReload()",
             "ForceTextSizeHookInstaller.resetForHotReload()",
             "FlutterSettingsFontHookInstaller.resetForHotReload()",
-            "PaintTextSizeFallbackHookInstaller.resetForHotReload()",
+            "QqMetricsOwner.resetForHotReload()",
             "ResourcesProbeHookInstaller.resetForHotReload()",
             "ResourcesManagerHooker.resetForHotReload()",
             "ResourcesImplHookInstaller.resetForHotReload()",
@@ -137,17 +142,17 @@ class HotReloadInstallerResetSourceTest {
     @Test
     fun sharedHookInstallersClearInstalledFlagsForHotReload() {
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/impl/ResourcesImplHookInstaller.kt",
+            "src/main/java/com/dpis/module/runtime/resources/impl/ResourcesImplHookInstaller.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesManagerHooker.kt",
+            "src/main/java/com/dpis/module/runtime/resources/manager/ResourcesManagerHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadHooker.kt",
+            "src/main/java/com/dpis/module/runtime/resources/read/ResourcesReadHooker.kt",
             "fun resetForHotReload()",
             "hookInstalled = false",
         )

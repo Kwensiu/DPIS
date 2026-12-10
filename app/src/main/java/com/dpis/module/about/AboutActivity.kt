@@ -10,18 +10,19 @@ import androidx.lifecycle.ViewModelProvider
 import com.dpis.module.BuildConfig
 import com.dpis.module.settings.LocalizedActivity
 import com.dpis.module.R
-import com.dpis.module.about.presentation.installAbout
+import com.dpis.module.diagnostics.DiagnosticViewportConfigActivity
+import com.dpis.module.about.ui.installAbout
 import com.dpis.module.updates.GitHubReleaseNotesFetcher
 import com.dpis.module.updates.ReleaseNotesCacheStore
 import com.dpis.module.updates.ReleaseNotesController
 import com.dpis.module.updates.StartupUpdateDownloadExecutor
 import com.dpis.module.updates.StartupUpdateCheckCoordinator
 import com.dpis.module.updates.StartupUpdateManifest
-import com.dpis.module.updates.presentation.StartupUpdatePackageHandler
-import com.dpis.module.updates.presentation.UpdateAvailableDialog
+import com.dpis.module.updates.ui.StartupUpdatePackageHandler
+import com.dpis.module.updates.ui.UpdateAvailableDialog
 import com.dpis.module.updates.UpdateCoordinator
-import com.dpis.module.updates.presentation.UpdateDownloadCoordinator
-import com.dpis.module.updates.presentation.UpdatePromptDialogCoordinator
+import com.dpis.module.updates.ui.UpdateDownloadCoordinator
+import com.dpis.module.updates.ui.UpdatePromptDialogCoordinator
 import com.dpis.module.updates.UpdatePromptRequest
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -80,13 +81,23 @@ class AboutActivity : LocalizedActivity() {
         )
 
         installAbout(
-            getString(R.string.about_version_format, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-            BuildConfig.DEBUG,
-            { checkForUpdates(false) },
-            { checkForUpdates(true) },
-            { openUrl(getString(R.string.about_source_url)) },
-            { openUrl(getString(R.string.about_issues_url)) },
-            { startActivity(Intent(this, OpenSourceLicenseActivity::class.java)) },
+            versionText = getString(
+                R.string.about_version_format,
+                BuildConfig.VERSION_NAME,
+                BuildConfig.VERSION_CODE,
+            ),
+            showDebugUpdateEntry = BuildConfig.DEBUG,
+            onCheckUpdates = { checkForUpdates(false) },
+            onShowDebugUpdate = { checkForUpdates(true) },
+            onOpenSource = { openUrl(getString(R.string.about_source_url)) },
+            onOpenFeedback = { openUrl(getString(R.string.about_issues_url)) },
+            onOpenLicenses = { startActivity(Intent(this, OpenSourceLicenseActivity::class.java)) },
+            showDebugViewportConfigEntry = BuildConfig.DEBUG,
+            onOpenDebugViewportConfig = {
+                if (BuildConfig.DEBUG) {
+                    startActivity(Intent(this, DiagnosticViewportConfigActivity::class.java))
+                }
+            },
         )
 
         showPendingUpdatePrompt()

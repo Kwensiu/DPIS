@@ -3,6 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <provider
+            android:name=".agent.AgentProvider"
+            android:authorities="${applicationId}.agent"
+            android:enabled="true"
+            android:exported="false"
+            android:grantUriPermissions="false" />
         <!-- Internal automation entry point; the activity still requires the debug token. -->
         <activity
             android:name=".diagnostics.DiagnosticAutomationActivity"
@@ -23,13 +29,9 @@
                 <action android:name="com.dpis.module.action.AUTOMATION_DIAGNOSTIC_STOP" />
             </intent-filter>
         </receiver>
-        <receiver
-            android:name=".diagnostics.DiagnosticViewportConfigReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.dpis.module.action.AUTOMATION_VIEWPORT_CONFIG" />
-            </intent-filter>
-        </receiver>
+        <activity
+            android:name=".diagnostics.DiagnosticViewportConfigActivity"
+            android:exported="false" />
         <activity
             android:name=".DebugConfigActivity"
             android:excludeFromRecents="true"

@@ -3,7 +3,7 @@ package com.dpis.module.config
 import android.content.SharedPreferences
 import com.dpis.module.appconfig.AppConfigInput
 import com.dpis.module.appconfig.WechatDpiConfig
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.templates.TemplateConfigValue
 import com.dpis.module.templates.TemplateConfigValueAdapters
 import com.dpis.module.viewport.ViewportApplyMode
@@ -40,6 +40,15 @@ internal class PackageConfigReader(
             AppConfigInput::fromLegacyScalePermille
         )
     }
+
+    fun hasViewportScale(packageName: String): Boolean =
+        containsPackageValue(
+            persistence.keyForViewportScaleMilliPercent(packageName),
+            persistence.keyForPackageViewportScaleMilliPercent(packageName),
+        ) || containsPackageValue(
+            persistence.keyForViewportScalePermille(packageName),
+            persistence.keyForPackageViewportScalePermille(packageName),
+        )
 
     fun viewportType(packageName: String): String {
         val key = persistence.keyForViewportTargetType(packageName)

@@ -3,6 +3,7 @@ package com.dpis.module.config
 import com.dpis.module.FakePrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DpisConfigStoreCompatibilityTest {
@@ -18,6 +19,27 @@ class DpisConfigStoreCompatibilityTest {
         )
     }
 
+
+    @Test
+    fun agentAdapterLabFlagsDefaultOffPersistIndependentlyAndReload() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+
+        assertFalse(store.isDebugAgentAdapterEnabled)
+        assertFalse(store.isMcpAgentAdapterEnabled)
+
+        assertTrue(store.setDebugAgentAdapterEnabled(true))
+        assertTrue(store.isDebugAgentAdapterEnabled)
+        assertFalse(store.isMcpAgentAdapterEnabled)
+
+        assertTrue(store.setMcpAgentAdapterEnabled(true))
+        assertTrue(store.isDebugAgentAdapterEnabled)
+        assertTrue(store.isMcpAgentAdapterEnabled)
+
+        val reloaded = DpisConfigStore(preferences)
+        assertTrue(reloaded.isDebugAgentAdapterEnabled)
+        assertTrue(reloaded.isMcpAgentAdapterEnabled)
+    }
     @Test
     fun fallbackConstructorReadsSystemServerFlagsFromSecondaryPreferences() {
         val primary = FakePrefs()

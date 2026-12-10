@@ -1,7 +1,7 @@
 package com.dpis.module.runtime.delivery
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertySyncer
+import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.quirks.WechatDpiPropertySyncer
 import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.viewport.ViewportPropertySyncer
@@ -63,7 +63,7 @@ object RuntimePropertyRecoveryCoordinator {
         )
         ViewportPropertySyncer.syncConfiguredTargetsAsync(store)
         FontRuntimePropertySyncer.syncConfiguredTargetsAsync(store)
-        FontHookDomainPropertySyncer.syncConfiguredTargetsAsync(store)
+        PropertySyncer.syncConfiguredTargetsAsync(store)
         WechatDpiPropertySyncer.syncConfiguredTargetsAsync(store)
     }
 }

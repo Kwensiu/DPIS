@@ -1,9 +1,12 @@
 package com.dpis.module.runtime.resources
 
 import android.content.res.Configuration
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.diagnostics.RuntimeHotPathEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
+import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -19,12 +22,20 @@ import org.junit.Test
 class ResourcesImplHookInstallerReplayTest {
     @Before
     fun setUp() {
+        resetDiagnosticSession()
         ProcessRuntimeSnapshotRegistry.clearForTest()
     }
 
     @After
     fun tearDown() {
+        resetDiagnosticSession()
         ProcessRuntimeSnapshotRegistry.clearForTest()
+    }
+
+    private fun resetDiagnosticSession() {
+        RuntimeTransport.cancel { _ -> ShellResult(0, "") }
+        RuntimeTransport.flushForTest()
+        RuntimeHotPathEvents.resetForTest()
     }
 
     @Test
@@ -90,6 +101,64 @@ class ResourcesImplHookInstallerReplayTest {
         )
     }
 
+    @Test
+    fun fontOnlySameValueReplayIsCountedWhileViewportRouteIsOff() {
+        RuntimeTransport.start(
+            PACKAGE,
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+        installFontTarget(PACKAGE, TARGET_PERCENT)
+        val config = configuration(TARGET_PERCENT / 100.0f)
+
+        ResourcesImplHookInstaller.recordConfigurationReplay(PACKAGE, config)
+
+        assertEquals(
+            "font_already_target",
+            ResourcesImplHookInstaller.classifyConfigurationReplay(PACKAGE, config),
+        )
+        assertEquals(TARGET_PERCENT / 100.0f, config.fontScale, 0f)
+        assertEquals(
+            1L,
+            RuntimeHotPathEvents.counterSnapshot()["resources_impl.replay/font_already_target"],
+        )
+        val route = RuntimeHotPathEvents.performanceSnapshotForTest()["resources_impl.replay"]!!
+        assertEquals(1L, route.calls)
+        assertEquals(1L, route.kept)
+        assertEquals(1L, route.pathCounts["same_value_replay"])
+    }
+    @Test
+    fun disabledFontReplayIsReportedAsAFontRouteSkip() {
+        RuntimeTransport.start(
+            PACKAGE,
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+        ProcessRuntimeSnapshotRegistry.installFontOnly(PACKAGE, null, FontApplyMode.OFF)
+
+        ResourcesImplHookInstaller.recordConfigurationReplay(PACKAGE, configuration(1.0f))
+
+        val route = RuntimeHotPathEvents.performanceSnapshotForTest()["resources_impl.replay"]!!
+        assertEquals(1L, route.calls)
+        assertEquals(1L, route.skipped)
+        assertEquals(1L, route.skipReasons["font_route_off"])
+        assertEquals(1L, route.pathCounts["skip_font_route_off"])
+    }
+
+    @Test
+    fun unselectedProcessReplayReportsTheMissingFontRoute() {
+        RuntimeTransport.start(
+            PACKAGE,
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+
+        ResourcesImplHookInstaller.recordConfigurationReplay(PACKAGE, configuration(1.0f))
+
+        val route = RuntimeHotPathEvents.performanceSnapshotForTest()["resources_impl.replay"]!!
+        assertEquals(1L, route.calls)
+        assertEquals(1L, route.skipped)
+        assertEquals(1L, route.skipReasons["process_font_route_missing"])
+        assertEquals(1L, route.pathCounts["skip_process_font_route_missing"])
+        assertEquals(null, RuntimeHotPathEvents.counterSnapshot()["resources_impl.replay/font_already_target"])
+    }
     private fun installFontTarget(packageName: String, percent: Int) {
         ProcessRuntimeSnapshotRegistry.installFontOnly(
             packageName,

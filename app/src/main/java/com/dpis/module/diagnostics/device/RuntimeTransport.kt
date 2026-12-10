@@ -11,15 +11,8 @@ import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.Volatile
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 
@@ -41,54 +34,57 @@ object RuntimeTransport {
     private val STATE_LOCK = Any()
     private val CLOSED_EVENT_PATHS = ConcurrentHashMap.newKeySet<String>()
 
-    /**
-     * Short-lived cache for the hot-path writability probe.
-     *
-     * [isWritableEventPath] is called from app-process hook events, so an unbuffered
-     * `File.isFile` + `canWrite` pair per event showed up as lock contention and syscall cost on
-     * the target's main thread. The path set is tiny (one active session), so a bounded map with
-     * a short TTL removes the repeated stat without changing session semantics.
-     */
-    private val WRITABLE_PATH_CACHE = ConcurrentHashMap<String, WritablePathCheck>()
-    private const val WRITABLE_PATH_TTL_NS = 1_000_000_000L
-    private const val WRITABLE_PATH_CACHE_LIMIT = 16
     @Volatile
     private var transportClosing = false
+
     @Volatile
     private var pendingDiscoveryDiagnostic: String? = null
+    @Volatile
+    private var appendSuccessHookForTest: (() -> Unit)? = null
+    @Volatile
+    private var appendAttemptHookForTest: (() -> Unit)? = null
     private var discoveryAttempts = 0L
     private var unavailableDiscoveryCount = 0L
     private var firstUnavailableAtMillis = 0L
     private var lastUnavailableAtMillis = 0L
     private var lastDiscoveryEventPath = ""
-    private const val MAX_PENDING_LINES = 8192
-    private val PENDING_LINES: LinkedBlockingQueue<PendingLine> = LinkedBlockingQueue<PendingLine>(
-        MAX_PENDING_LINES
+    private val eventWriter: RuntimeEventWriter = RuntimeEventWriter(
+        isPathClosed = ::isEventPathClosed,
+        appendBatch = { eventPath, bytes ->
+            appendAttemptHookForTest?.invoke()
+            val appendResult = synchronized(STATE_LOCK) {
+                if (!eventWriter.isWritableEventPath(eventPath)) {
+                    RuntimeEventWriter.AppendResult(
+                        succeeded = false,
+                        correlationId = "unknown",
+                        failureMessage = "event path unavailable: $eventPath",
+                    )
+                } else {
+                    Files.write(
+                        File(eventPath).toPath(),
+                        bytes,
+                        StandardOpenOption.APPEND,
+                    )
+                    RuntimeEventWriter.AppendResult(
+                        succeeded = true,
+                        correlationId = correlationIdForEventPath(eventPath),
+                    )
+                }
+            }
+            if (appendResult.succeeded) {
+                appendSuccessHookForTest?.invoke()
+            }
+            appendResult
+        },
+        emitState = ::emitTransportState,
+        exceptionSummary = ::exceptionSummary,
     )
-    private val WRITER_LOCK = Any()
-    private val ENQUEUED_LINES = AtomicLong()
-    private val WRITE_ATTEMPTS = AtomicLong()
-    private val WRITE_SUCCESSES = AtomicLong()
-    private val WRITE_FAILURES = AtomicLong()
-    private val TOTAL_DROPPED_LINES = AtomicLong()
-    private val LAST_WRITE_ERROR = AtomicReference("")
-    private val DROPPED_LINES = AtomicLong()
+
     private val TRANSPORT_DIAGNOSTIC_LOCK = Any()
     private val LOGGED_TRANSPORT_STATES = HashSet<String>()
     private var loggedTransportSessionId = ""
     private const val MAX_TRANSPORT_STATE_DIAGNOSTICS = 16
 
-    @Volatile
-    private var writerThread: Thread? = null
-
-    /**
-     * Lines enqueued but not yet written or rejected.
-     *
-     * Counted from the enqueue side so a flush cannot observe an empty queue while a writer is
-     * between taking a batch and accounting for it. [PENDING_LINES] alone misses the window
-     * where the batch has left the queue but the write has not started.
-     */
-    private val OUTSTANDING_LINES = java.util.concurrent.atomic.AtomicLong(0L)
 
     data class WriteStats(
         val enqueueCount: Long,
@@ -151,7 +147,7 @@ object RuntimeTransport {
         val session = beginClosing()
         // Records that entered before the closing gate still belong to this
         // snapshot. Flush them before the path is marked closed and removed.
-        flushPendingWrites()
+        eventWriter.flush()
         closeEventPath(session)
         if (session == null) {
             return Snapshot.unavailable("runtime transport unavailable: not started")
@@ -183,7 +179,7 @@ object RuntimeTransport {
                 fileMetrics.bytes > MAX_EXPORT_BYTES,
             )
         }
-        val events = parseEvents(readResult.output())
+        val events = RuntimeEventCodec.parse(readResult.output())
         return Snapshot.available(
             events,
             fileMetrics.bytes,
@@ -217,7 +213,7 @@ object RuntimeTransport {
                 "runtime transport unavailable: " + compact(readResult.output())
             )
         }
-        return Snapshot.available(parseEvents(readResult.output()))
+        return Snapshot.available(RuntimeEventCodec.parse(readResult.output()))
     }
 
     @JvmStatic
@@ -283,7 +279,11 @@ object RuntimeTransport {
         if (local != null && local.available) {
             enqueueLine(
                 local.eventPath,
-                toLine(local.eventPath, local.sessionId, category, route, routeName, stage, packageName, message, entry, plane)
+                RuntimeEventCodec.encode(
+                    System.currentTimeMillis(),
+                    local.sessionId ?: sessionIdFromEventPath(local.eventPath),
+                    category, route, routeName, stage, packageName, message, entry, plane,
+                ),
             )
             return
         }
@@ -291,7 +291,11 @@ object RuntimeTransport {
         if (remote != null) {
             enqueueLine(
                 remote.eventPath,
-                toLine(remote.eventPath, remote.sessionId, category, route, routeName, stage, packageName, message, entry, plane)
+                RuntimeEventCodec.encode(
+                    System.currentTimeMillis(),
+                    remote.sessionId ?: sessionIdFromEventPath(remote.eventPath),
+                    category, route, routeName, stage, packageName, message, entry, plane,
+                ),
             )
         }
     }
@@ -325,15 +329,19 @@ object RuntimeTransport {
 
     @JvmStatic
     fun flushForTest() {
-        flushPendingWrites()
+        eventWriter.flush()
     }
 
     /** Test seam for exercising target-process discovery without shell globals. */
-    internal fun installRemoteSessionForTest(eventPath: String, checkedAtMillis: Long = 0L) {
+    internal fun installRemoteSessionForTest(
+        eventPath: String,
+        checkedAtMillis: Long = 0L,
+        sessionId: String? = null,
+    ) {
         synchronized(STATE_LOCK) {
             transportClosing = false
             activeSession = null
-            remoteSession = RemoteSession.connected(eventPath)
+            remoteSession = RemoteSession.connected(eventPath, sessionId)
             lastMarkerCheckMillis = checkedAtMillis
             CLOSED_EVENT_PATHS.remove(eventPath)
         }
@@ -349,7 +357,12 @@ object RuntimeTransport {
             CLOSED_EVENT_PATHS.remove(eventPath)
         }
     }
-
+    internal fun setAppendSuccessHookForTest(hook: (() -> Unit)?) {
+        appendSuccessHookForTest = hook
+    }
+    internal fun setAppendAttemptHookForTest(hook: (() -> Unit)?) {
+        appendAttemptHookForTest = hook
+    }
     /**
      * Publishes a compact process-local performance aggregate. Unlike
      * [.record], this is emitted at a
@@ -368,9 +381,9 @@ object RuntimeTransport {
             return
         }
         val message = StringBuilder()
-        message.append("process=").append(valueOrDefault(processName, "unknown"))
+        message.append("process=").append(RuntimeEventCodec.valueOrDefault(processName, "unknown"))
             .append(",pid=").append(pid)
-        val droppedLines = DROPPED_LINES.getAndSet(0L)
+        val droppedLines = eventWriter.consumeDroppedLines()
         if (droppedLines > 0L) {
             message.append(",transportDroppedLines=").append(droppedLines)
         }
@@ -386,11 +399,19 @@ object RuntimeTransport {
             if (snapshot.sampleStride > 1) {
                 message.append(",sampleStride=").append(snapshot.sampleStride)
             }
-            message
-                .append(",p50Us=").append(snapshot.p50Us)
-                .append(",p95Us=").append(snapshot.p95Us)
-                .append(",p99Us=").append(snapshot.p99Us)
-                .append(",maxUs=").append(snapshot.maxUs)
+            if (snapshot.measuredCalls > 0) {
+                message.append(",p50Us=").append(snapshot.p50Us)
+                    .append(",p95Us=").append(snapshot.p95Us)
+                    .append(",p99Us=").append(snapshot.p99Us)
+            } else {
+                message.append(",p50Us=unknown,p95Us=unknown,p99Us=unknown")
+            }
+            message.append(",maxUs=")
+            if (snapshot.measuredCalls > 0 || snapshot.sampleStride > 0) {
+                message.append(snapshot.maxUs)
+            } else {
+                message.append("unknown")
+            }
             if (!snapshot.skipReasons.isEmpty()) {
                 message.append(",skipReasons=")
                 var first = true
@@ -517,11 +538,11 @@ object RuntimeTransport {
         val runner = if (shellRunner != null)
             shellRunner
         else ShellRunner { command -> runSuCommand(command) }
-        val line = toLine(
-            eventPath,
+        val line = RuntimeEventCodec.encode(
+            System.currentTimeMillis(),
             sessionIdFromEventPath(eventPath),
             "runtime", "self_test", "self_test", "self_test",
-            packageName, message, "self-test", "app-process"
+            packageName, message, "self-test", "app-process",
         )
         val result = runner.run(
             "printf %s\\\\n " + shellQuote(line) + " >> " + shellQuote(eventPath)
@@ -723,195 +744,31 @@ object RuntimeTransport {
     }
 
     private fun enqueueLine(eventPath: String?, line: String?) {
-        if (eventPath.isNullOrBlank() || transportClosing) {
-            return
-        }
-        if (!PENDING_LINES.offer(PendingLine(eventPath, line + "\n"))) {
-            DROPPED_LINES.incrementAndGet()
-            TOTAL_DROPPED_LINES.incrementAndGet()
-            return
-        }
-        OUTSTANDING_LINES.incrementAndGet()
-        ENQUEUED_LINES.incrementAndGet()
-        ensureWriter()
-    }
-
-    private fun ensureWriter() {
-        if (writerThread?.isAlive == true) {
-            return
-        }
-        synchronized(WRITER_LOCK) {
-            if (writerThread?.isAlive == true) {
-                return
-            }
-            val thread = Thread(Runnable {
-                while (true) {
-                    try {
-                        val first = PENDING_LINES.take()
-                        val batches = LinkedHashMap<String?, StringBuilder>()
-                        appendToBatch(batches, first)
-                        for (i in 1..63) {
-                            val next = PENDING_LINES.poll()
-                            if (next == null) {
-                                break
-                            }
-                            appendToBatch(batches, next)
-                        }
-                        val batchLineCount = countLines(batches)
-                        try {
-                            for (entry in batches.entries) {
-                                val eventPath = entry.key ?: continue
-                                WRITE_ATTEMPTS.incrementAndGet()
-                                emitTransportState(
-                                    eventPath,
-                                    "write-attempt",
-                                    "batchLines=${countLines(entry.value)}",
-                                )
-                                if (!isWritableEventPath(eventPath)) {
-                                    recordWriteFailure("event path unavailable: $eventPath")
-                                    continue
-                                }
-                                try {
-                                    synchronized(STATE_LOCK) {
-                                        if (!isWritableEventPath(eventPath)) {
-                                            continue
-                                        }
-                                        Files.write(
-                                            File(eventPath).toPath(),
-                                            entry.value.toString().toByteArray(StandardCharsets.UTF_8),
-                                            StandardOpenOption.APPEND
-                                        )
-                                        WRITE_SUCCESSES.incrementAndGet()
-                                        emitTransportState(eventPath, "write-success", "")
-                                    }
-                                } catch (ignored: IOException) {
-                                    recordWriteFailure(exceptionSummary(ignored))
-                                } catch (ignored: RuntimeException) {
-                                    recordWriteFailure(exceptionSummary(ignored))
-                                }
-                            }
-                        } finally {
-                            synchronized(WRITER_LOCK) {
-                                OUTSTANDING_LINES.addAndGet(-batchLineCount.toLong())
-                                (WRITER_LOCK as Object).notifyAll()
-                            }
-                        }
-                    } catch (ignored: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        return@Runnable
-                    } catch (ignored: Throwable) {
-                        recordWriteFailure("writer thread: " + exceptionSummary(ignored))
-                    } finally {
-                        synchronized(WRITER_LOCK) {
-                            if (writerThread === Thread.currentThread()) {
-                                writerThread = null
-                            }
-                            (WRITER_LOCK as Object).notifyAll()
-                        }
-                    }
-                }
-            }, "DPIS-diagnostic-transport")
-            thread.isDaemon = true
-            writerThread = thread
-            thread.start()
-        }
-    }
-
-    private fun appendToBatch(
-        batches: MutableMap<String?, StringBuilder>,
-        line: PendingLine
-    ) {
-        val builder =
-            batches.computeIfAbsent(line.eventPath) { ignored: String? -> StringBuilder() }
-        builder.append(line.content)
-    }
-
-    private fun countLines(batches: MutableMap<String?, StringBuilder>): Int {
-        var count = 0
-        for (batch in batches.values) {
-            count += countLines(batch)
-        }
-        return count
-    }
-
-    private fun countLines(batch: StringBuilder): Int {
-        var count = 0
-        for (i in 0..<batch.length) {
-            if (batch[i] == '\n') {
-                count++
-            }
-        }
-        return count
-    }
-
-    private fun flushPendingWrites() {
-        ensureWriter()
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2L)
-        synchronized(WRITER_LOCK) {
-            // A line leaves PENDING_LINES on take() before the write starts, so the
-            // queue alone can read as drained while a batch is still in flight.
-            // OUTSTANDING_LINES is decremented only after a line is written or rejected.
-            while (OUTSTANDING_LINES.get() > 0L && System.nanoTime() < deadline) {
-                try {
-                    (WRITER_LOCK as Object).wait(25L)
-                } catch (ignored: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    return
-                }
-            }
-        }
+        if (transportClosing) return
+        eventWriter.enqueueLine(eventPath, line + "\n")
     }
 
     @JvmStatic
     fun writeStats(): WriteStats {
+        val stats = eventWriter.writeStats()
         return WriteStats(
-            enqueueCount = ENQUEUED_LINES.get(),
-            writeAttempt = WRITE_ATTEMPTS.get(),
-            writeSuccess = WRITE_SUCCESSES.get(),
-            writeFailure = WRITE_FAILURES.get(),
-            lastWriteError = LAST_WRITE_ERROR.get(),
-            pending = PENDING_LINES.size,
-            dropped = TOTAL_DROPPED_LINES.get(),
-            writerAlive = writerThread?.isAlive == true,
+            enqueueCount = stats.enqueueCount,
+            writeAttempt = stats.writeAttempt,
+            writeSuccess = stats.writeSuccess,
+            writeFailure = stats.writeFailure,
+            lastWriteError = stats.lastWriteError,
+            pending = stats.pending,
+            dropped = stats.dropped,
+            writerAlive = stats.writerAlive,
         )
     }
 
     internal fun resetWriteStatsForTest() {
-        // The writer is asynchronous. Drain any line left by the preceding
-        // test before resetting counters, otherwise a late completion can
-        // contaminate the next test's success/failure totals.
-        flushPendingWrites()
-        ENQUEUED_LINES.set(0L)
-        WRITE_ATTEMPTS.set(0L)
-        WRITE_SUCCESSES.set(0L)
-        WRITE_FAILURES.set(0L)
-        TOTAL_DROPPED_LINES.set(0L)
-        LAST_WRITE_ERROR.set("")
-        OUTSTANDING_LINES.set(0L)
-        // A temp path can be recreated between tests while its previous
-        // writability verdict is still inside the TTL, which would make a
-        // fresh writable file look closed. The production cache is keyed by
-        // path and only invalidated on close, so tests must drop it too.
-        WRITABLE_PATH_CACHE.clear()
+        eventWriter.resetWriteStatsForTest()
         synchronized(TRANSPORT_DIAGNOSTIC_LOCK) {
             LOGGED_TRANSPORT_STATES.clear()
             loggedTransportSessionId = ""
         }
-    }
-
-    private fun recordWriteFailure(message: String) {
-        WRITE_FAILURES.incrementAndGet()
-        val normalized = message.take(240)
-        LAST_WRITE_ERROR.set(normalized)
-        // The target app cannot read the UI-side write counters. Publish the first
-        // failure for each path/error pair through the existing LSPosed bridge so
-        // a capture can distinguish a rejected append from a dropped queue entry.
-        emitTransportState(
-            eventPath = normalized.substringAfterLast("event path unavailable: ", ""),
-            state = "write-failure",
-            detail = "error=${diagnosticValue(normalized)}," +
-                "attempts=${WRITE_ATTEMPTS.get()},failures=${WRITE_FAILURES.get()}",
-        )
     }
 
     /**
@@ -927,10 +784,15 @@ object RuntimeTransport {
      * WHEN TO OVERTURN. Replace this set when transport emits one bounded state summary per
      * session instead of individual path transitions.
      */
-    private fun emitTransportState(eventPath: String, state: String, detail: String) {
+    private fun emitTransportState(
+        eventPath: String,
+        state: String,
+        detail: String,
+        correlationId: String? = null,
+    ) {
         val key = "$state|$eventPath"
         val shouldEmit = synchronized(TRANSPORT_DIAGNOSTIC_LOCK) {
-            val sessionId = activeCorrelationId()
+            val sessionId = correlationId ?: activeCorrelationId()
             if (loggedTransportSessionId != sessionId) {
                 LOGGED_TRANSPORT_STATES.clear()
                 loggedTransportSessionId = sessionId
@@ -944,6 +806,7 @@ object RuntimeTransport {
             null,
             null,
             "state=$state,eventPath=${diagnosticValue(eventPath)},$detail",
+            correlationId,
         )
     }
 
@@ -963,75 +826,7 @@ object RuntimeTransport {
         }
     }
 
-    private fun toLine(
-        eventPath: String,
-        sessionIdHint: String?,
-        category: String?,
-        route: String?,
-        routeName: String?,
-        stage: String?,
-        packageName: String?,
-        message: String?,
-        entry: String?,
-        plane: String?,
-    ): String {
-        val now = System.currentTimeMillis()
-        val sessionId = sessionIdHint ?: sessionIdFromEventPath(eventPath) ?: "unknown"
-        return ("{\"timestampMillis\":" + now
-                + ",\"displayTime\":\"" + jsonEscape(formatTime(now)) + "\""
-                + ",\"source\":\"runtime-transport\""
-                + ",\"sessionId\":\"" + jsonEscape(sessionId) + "\""
-                + ",\"correlationId\":\"" + jsonEscape(sessionId) + "\""
-                + ",\"entry\":\"" + jsonEscape(valueOrDefault(entry, "unknown")) + "\""
-                + ",\"plane\":\"" + jsonEscape(valueOrDefault(plane, "unknown")) + "\""
-                + ",\"category\":\"" + jsonEscape(valueOrDefault(category, "runtime")) + "\""
-                + ",\"route\":\"" + jsonEscape(valueOrDefault(route, "")) + "\""
-                + ",\"routeName\":\"" + jsonEscape(valueOrDefault(routeName, "")) + "\""
-                + ",\"stage\":\"" + jsonEscape(valueOrDefault(stage, "event")) + "\""
-                + ",\"package\":\"" + jsonEscape(valueOrDefault(packageName, "unknown")) + "\""
-                + ",\"message\":\"" + jsonEscape(sanitize(message)) + "\""
-                + "}")
-    }
 
-    private fun parseEvents(raw: String?): MutableList<String?> {
-        if (raw == null || raw.isBlank()) {
-            return mutableListOf<String?>()
-        }
-        val events: MutableList<String?> = ArrayList<String?>()
-        for (line in raw.split("\\R".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()) {
-            val timestampMillis = readLongField(line, "timestampMillis", 0L)
-            val displayTime = readStringField(line, "displayTime")
-            val sessionId = readStringField(line, "sessionId")
-            val correlationId = readStringField(line, "correlationId")
-            val entry = readStringField(line, "entry")
-            val plane = readStringField(line, "plane")
-            val category = readStringField(line, "category")
-            val route = readStringField(line, "route")
-            val routeName = readStringField(line, "routeName")
-            val stage = readStringField(line, "stage")
-            val packageName = readStringField(line, "package")
-            val message = readStringField(line, "message")
-            if (timestampMillis <= 0L || message.isBlank()) {
-                continue
-            }
-            events.add(
-                (valueOrDefault(displayTime, formatTime(timestampMillis))
-                        + " source=runtime-transport"
-                        + optionalPart("sessionId", sessionId)
-                        + optionalPart("correlationId", correlationId)
-                        + optionalPart("entry", entry)
-                        + optionalPart("plane", plane)
-                        + " category=" + valueOrDefault(category, "runtime")
-                        + routePart(route)
-                        + routeNamePart(routeName)
-                        + " stage=" + valueOrDefault(stage, "event")
-                        + " package=" + valueOrDefault(packageName, "unknown")
-                        + " message=" + message)
-            )
-        }
-        events.sortWith(compareBy { it.orEmpty() })
-        return events
-    }
 
     private fun readFileMetrics(runner: ShellRunner, eventPath: String): FileMetrics {
         val result = runner.run(
@@ -1068,34 +863,11 @@ object RuntimeTransport {
         synchronized(STATE_LOCK) {
             CLOSED_EVENT_PATHS.add(session.eventPath)
         }
-        WRITABLE_PATH_CACHE.remove(session.eventPath)
+        eventWriter.invalidatePath(session.eventPath)
     }
 
-    private fun isWritableEventPath(eventPath: String?): Boolean {
-        if (eventPath.isNullOrBlank()) {
-            return false
-        }
-        if (isEventPathClosed(eventPath)) {
-            return false
-        }
-        // This runs on the target app's hot path, so the stat pair is cached for a short
-        // interval instead of hitting the filesystem on every hook event. A closed path is
-        // still rejected immediately above, and the cache is invalidated on close.
-        val now = System.nanoTime()
-        WRITABLE_PATH_CACHE[eventPath]?.let { cached ->
-            if (now - cached.checkedAtNs < WRITABLE_PATH_TTL_NS) {
-                return cached.writable
-            }
-        }
-        val file = File(eventPath)
-        val writable = file.isFile && file.canWrite()
-        WRITABLE_PATH_CACHE[eventPath] = WritablePathCheck(writable, now)
-        if (WRITABLE_PATH_CACHE.size > WRITABLE_PATH_CACHE_LIMIT) {
-            WRITABLE_PATH_CACHE.clear()
-            WRITABLE_PATH_CACHE[eventPath] = WritablePathCheck(writable, now)
-        }
-        return writable
-    }
+    private fun isWritableEventPath(eventPath: String?): Boolean =
+        eventWriter.isWritableEventPath(eventPath)
 
     private fun isEventPathClosed(eventPath: String): Boolean {
         if (CLOSED_EVENT_PATHS.isEmpty()) {
@@ -1104,10 +876,6 @@ object RuntimeTransport {
         return synchronized(STATE_LOCK) { CLOSED_EVENT_PATHS.contains(eventPath) }
     }
 
-    private class WritablePathCheck(
-        @JvmField val writable: Boolean,
-        @JvmField val checkedAtNs: Long,
-    )
 
     private fun guardedMarkerCleanup(eventPath: String): String {
         return "if [ \"$(cat " + shellQuote(MARKER_FILE) +
@@ -1122,6 +890,17 @@ object RuntimeTransport {
                 " ]; then setprop " + shellQuote(SESSION_PROPERTY) + " ''; fi"
     }
 
+    private fun correlationIdForEventPath(eventPath: String): String {
+        val local = activeSession
+        if (local != null && local.available && local.eventPath == eventPath) {
+            return local.sessionId ?: sessionIdFromEventPath(eventPath) ?: "unknown"
+        }
+        val remote = remoteSession
+        if (remote != null && remote.available && remote.eventPath == eventPath) {
+            return remote.sessionId ?: sessionIdFromEventPath(eventPath) ?: "unknown"
+        }
+        return sessionIdFromEventPath(eventPath) ?: "unknown"
+    }
     private fun sessionIdFromEventPath(eventPath: String): String? {
         val prefix = DIRECTORY + "/"
         val suffix = "-" + EVENT_FILE_NAME
@@ -1132,20 +911,6 @@ object RuntimeTransport {
             .takeIf { it.matches("[0-9a-fA-F-]{36}".toRegex()) }
     }
 
-    private fun routePart(route: String?): String {
-        val normalized = valueOrDefault(route, "")
-        return if (normalized.isEmpty()) "" else " route=" + normalized
-    }
-
-    private fun routeNamePart(routeName: String?): String {
-        val normalized = valueOrDefault(routeName, "")
-        return if (normalized.isEmpty()) "" else " routeName=" + normalized
-    }
-
-    private fun optionalPart(name: String, value: String?): String {
-        val normalized = valueOrDefault(value, "")
-        return if (normalized.isEmpty()) "" else " $name=" + normalized
-    }
 
     private fun runSuCommand(command: String?): ShellResult {
         var process: Process? = null
@@ -1186,73 +951,13 @@ object RuntimeTransport {
         }
     }
 
-    private fun readStringField(line: String, fieldName: String): String {
-        val prefix = "\"" + fieldName + "\":\""
-        var start = line.indexOf(prefix)
-        if (start < 0) {
-            return ""
-        }
-        start += prefix.length
-        val value = StringBuilder()
-        var escaped = false
-        for (i in start..<line.length) {
-            val ch = line.get(i)
-            if (escaped) {
-                value.append(ch)
-                escaped = false
-            } else if (ch == '\\') {
-                escaped = true
-            } else if (ch == '"') {
-                break
-            } else {
-                value.append(ch)
-            }
-        }
-        return value.toString()
-    }
-
-    private fun readLongField(line: String, fieldName: String, fallback: Long): Long {
-        val prefix = "\"" + fieldName + "\":"
-        var start = line.indexOf(prefix)
-        if (start < 0) {
-            return fallback
-        }
-        start += prefix.length
-        var end = start
-        while (end < line.length && Character.isDigit(line.get(end))) {
-            end++
-        }
-        try {
-            return line.substring(start, end).toLong()
-        } catch (exception: NumberFormatException) {
-            return fallback
-        }
-    }
-
-    private fun formatTime(millis: Long): String {
-        return SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date(millis))
-    }
 
     private fun shellQuote(value: String): String {
         return "'" + value.replace("'", "'\\''") + "'"
     }
 
-    private fun jsonEscape(value: String): String {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"")
-    }
-
-    private fun sanitize(value: String?): String {
-        return if (value == null) "" else value.replace('\n', ' ').replace('\r', ' ')
-            .trim { it <= ' ' }
-    }
-
-    private fun valueOrDefault(value: String?, fallback: String): String {
-        val normalized = if (value != null) value.trim { it <= ' ' } else ""
-        return if (normalized.isEmpty()) fallback else normalized
-    }
-
     private fun compact(value: String?): String {
-        val normalized = sanitize(value)
+        val normalized = RuntimeEventCodec.sanitize(value)
         return if (normalized.isEmpty()) "unknown" else normalized
     }
 
@@ -1267,7 +972,6 @@ object RuntimeTransport {
         fun run(command: String): ShellResult
     }
 
-    private class PendingLine(val eventPath: String?, val content: String?)
 
     private data class FileMetrics(
         val bytes: Long = 0L,
@@ -1384,19 +1088,22 @@ object RuntimeTransport {
             this.sessionId = sessionIdFromEventPath(this.eventPath)
         }
     }
-
-    private class RemoteSession(val available: Boolean, eventPath: String?) {
+    private class RemoteSession(
+        val available: Boolean,
+        eventPath: String?,
+        sessionIdOverride: String? = null,
+    ) {
         val eventPath: String
         val sessionId: String?
 
         init {
             this.eventPath = if (eventPath != null) eventPath else ""
-            this.sessionId = sessionIdFromEventPath(this.eventPath)
+            this.sessionId = sessionIdOverride ?: sessionIdFromEventPath(this.eventPath)
         }
 
         companion object {
-            fun connected(eventPath: String?): RemoteSession {
-                return RemoteSession(true, eventPath)
+            fun connected(eventPath: String?, sessionId: String? = null): RemoteSession {
+                return RemoteSession(true, eventPath, sessionId)
             }
 
             fun unavailable(): RemoteSession {

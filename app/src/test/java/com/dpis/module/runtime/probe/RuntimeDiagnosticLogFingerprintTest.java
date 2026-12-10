@@ -1,4 +1,4 @@
-package com.dpis.module;
+package com.dpis.module.runtime.probe;
 
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint;
 

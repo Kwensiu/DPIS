@@ -1,7 +1,7 @@
 package com.dpis.module.config
 
 import com.dpis.module.FakePrefs
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.settings.AppUiScaleManager
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.templates.QuickTemplateStore

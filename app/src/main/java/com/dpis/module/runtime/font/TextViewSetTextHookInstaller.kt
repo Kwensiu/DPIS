@@ -5,8 +5,8 @@ import android.widget.TextView
 import android.widget.TextView.BufferType
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontDebugStatsReporter
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.diagnostics.DebugStatsReporter
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
 import com.dpis.module.runtime.hooks.HookBackend.Hooker
@@ -117,7 +117,7 @@ val setTextMethod = textViewClass.getDeclaredMethod(
                         HOT_LOG_INTERVAL
                     )
                 }
-                FontDebugStatsReporter.record(
+                DebugStatsReporter.record(
                     "textview-span",
                     thisObject.javaClass.name,
                     thisObject.context
@@ -143,7 +143,7 @@ val setTextMethod = textViewClass.getDeclaredMethod(
                 incomingPx,
                 textView.textSize
             )
-            FontDebugStatsReporter.record(
+            DebugStatsReporter.record(
                 "textview-settext-reinforce",
                 textView.javaClass.name,
                 textView.context

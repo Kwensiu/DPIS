@@ -1,10 +1,10 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.FakePrefs
 
 import com.dpis.module.config.ConfigSnapshotLoader
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
-import com.dpis.module.hooks.HookDomainOverride
-import com.dpis.module.hooks.HookDomainOverrideStore
+import com.dpis.module.fonts.hookdomain.Registry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -72,7 +72,7 @@ class HookDomainOverrideStoreTest {
                 linkedSetOf(
                     "activity_thread_font",
                     "system_server_font",
-                    FontHookDomainRegistry.ID_RESOURCES_FONT,
+                    Registry.ID_RESOURCES_FONT,
                     "webview_text_zoom"
                 ),
                 emptySet()

@@ -61,9 +61,15 @@ class QuickTemplateStore {
 
     fun restoreFromBackup(entries: MutableMap<String, Any?>?): Boolean {
         if (!containsTemplateEntries(entries)) return false
+        return restoreExactFromBackup(entries)
+    }
+
+    /** Replaces the complete template catalog, including when the backup is empty. */
+    fun restoreExactFromBackup(entries: MutableMap<String, Any?>?): Boolean {
+        if (entries == null) return false
         val editor = preferences.edit()
         for (key in preferences.all.keys) if (key.startsWith("template.")) editor.remove(key)
-        for (entry in entries!!.entries) {
+        for (entry in entries.entries) {
             if (entry.key!!.startsWith("template.")) putTypedValue(editor, entry.key, entry.value)
         }
         return editor.commit()

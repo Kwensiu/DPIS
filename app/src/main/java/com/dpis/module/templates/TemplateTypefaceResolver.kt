@@ -1,7 +1,7 @@
 package com.dpis.module.templates
 
-import com.dpis.module.fonts.FontLibraryStore
-import com.dpis.module.fonts.SystemFontRegistry
+import com.dpis.module.fonts.library.store.LibraryStore
+import com.dpis.module.fonts.runtime.SystemFontRegistry
 import com.dpis.module.templates.TemplateConfigSummaryFormatter.TypefaceResolver
 import com.dpis.module.templates.TemplateConfigSummaryFormatter.TypefaceStatus
 
@@ -68,7 +68,7 @@ class TemplateTypefaceResolver @JvmOverloads constructor(
 
     companion object {
         @JvmStatic
-        fun importedFrom(store: FontLibraryStore): ImportedTypefaceProvider =
+        fun importedFrom(store: LibraryStore): ImportedTypefaceProvider =
             ImportedTypefaceProvider { typefaceId ->
                 val imported = store.findById(typefaceId)
                     ?: return@ImportedTypefaceProvider TypefaceStatus.absent(typefaceId)

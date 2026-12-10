@@ -1,9 +1,9 @@
 package com.dpis.module.settings;
 
-import com.dpis.module.fonts.FontDebugStatsFileBridge;
-import com.dpis.module.fonts.FontDebugStatsStore;
+import com.dpis.module.fonts.diagnostics.DebugStatsFileBridge;
+import com.dpis.module.fonts.diagnostics.DebugStatsStore;
 
-import com.dpis.module.updates.presentation.UpdatePackageInstaller;
+import com.dpis.module.updates.ui.UpdatePackageInstaller;
 
 import com.dpis.module.updates.ReleaseNotesCacheStore;
 
@@ -29,7 +29,7 @@ public final class SafeCacheCleaner {
         deleteChildren(context.getCacheDir());
         deleteChildren(context.getExternalCacheDir());
         clearFontDebugCaches(context);
-        FontDebugStatsStore.clearStats(context);
+        DebugStatsStore.clearStats(context);
         clearUpdateCaches(context);
         clearReleaseNotesCache(context);
     }
@@ -40,7 +40,7 @@ public final class SafeCacheCleaner {
     }
 
     private static void clearFontDebugCaches(Context context) {
-        File appSpecificDir = FontDebugStatsFileBridge.resolveAppSpecificStatsFile(
+        File appSpecificDir = DebugStatsFileBridge.resolveAppSpecificStatsFile(
                 context.getExternalFilesDir(null));
         deleteRecursively(appSpecificDir == null ? null : appSpecificDir.getParentFile());
         File legacyFile = legacyFontDebugFile();
@@ -65,7 +65,7 @@ public final class SafeCacheCleaner {
         total += folderSize(context.getCacheDir());
         total += folderSize(context.getExternalCacheDir());
         total += folderSize(appSpecificFontDebugDir(context));
-        total += FontDebugStatsStore.estimateStatsBytes(context);
+        total += DebugStatsStore.estimateStatsBytes(context);
         total += fileSize(legacyFontDebugFile());
         total += folderSize(updateCacheDir(context));
         total += new ReleaseNotesCacheStore(context).estimateCacheBytes();
@@ -73,7 +73,7 @@ public final class SafeCacheCleaner {
     }
 
     private static File appSpecificFontDebugDir(Context context) {
-        File file = FontDebugStatsFileBridge.resolveAppSpecificStatsFile(
+        File file = DebugStatsFileBridge.resolveAppSpecificStatsFile(
                 context.getExternalFilesDir(null));
         return file == null ? null : file.getParentFile();
     }
@@ -82,7 +82,7 @@ public final class SafeCacheCleaner {
         // Historical builds wrote this debug cache into public Downloads. Current
         // builds only report it and ask the user to delete it manually because
         // scoped storage makes silent removal unreliable across install UIDs.
-        return FontDebugStatsFileBridge.resolveLegacyPublicStatsFile(
+        return DebugStatsFileBridge.resolveLegacyPublicStatsFile(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS));
     }
 

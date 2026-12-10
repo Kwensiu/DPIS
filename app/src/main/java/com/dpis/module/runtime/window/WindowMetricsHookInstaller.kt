@@ -12,7 +12,7 @@ import com.dpis.module.runtime.hooks.HookBackend.Hooker
 import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
 import com.dpis.module.runtime.probe.RuntimeHotPathEvidenceSampler
-import com.dpis.module.viewport.ViewportConsistencyDiagnostics
+import com.dpis.module.diagnostics.viewport.ViewportConsistencyDiagnostics
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.policy.ViewportProjectionDecision
 import com.dpis.module.viewport.state.VirtualDisplayState

@@ -4,8 +4,8 @@ import android.view.View
 import android.widget.TextView
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontDebugStatsReporter
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.diagnostics.DebugStatsReporter
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
 import com.dpis.module.runtime.hooks.HookBackend.Hooker
@@ -97,7 +97,7 @@ try {
                                 HOT_LOG_INTERVAL
                             )
                         }
-                        FontDebugStatsReporter.record(
+                        DebugStatsReporter.record(
                             "textview-attach",
                             thisObject.javaClass.name,
                             thisObject.context

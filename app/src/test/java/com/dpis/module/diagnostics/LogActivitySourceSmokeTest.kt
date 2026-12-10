@@ -9,7 +9,7 @@ class LogActivitySourceSmokeTest {
     @Test
     fun logPageUsesVirtualizedListForLargeLsposedLogs() {
         assertTrue(
-            read("src/main/java/com/dpis/module/diagnostics/presentation/LogContent.kt")
+            read("src/main/java/com/dpis/module/diagnostics/ui/LogContent.kt")
                 .contains("LazyColumn("),
         )
     }
@@ -17,7 +17,7 @@ class LogActivitySourceSmokeTest {
     @Test
     fun messageExpansionStateUsesEntryKeys() {
         assertTrue(
-            read("src/main/java/com/dpis/module/diagnostics/presentation/LogActivitySession.kt")
+            read("src/main/java/com/dpis/module/diagnostics/ui/LogActivitySession.kt")
                 .contains("expandedEntryKeys"),
         )
     }
@@ -25,7 +25,7 @@ class LogActivitySourceSmokeTest {
     @Test
     fun lsposedLogsUseSharedRootProbeBeforeReadingFiles() {
         assertTrue(
-            read("src/main/java/com/dpis/module/diagnostics/presentation/LogActivitySession.kt")
+            read("src/main/java/com/dpis/module/diagnostics/ui/LogActivitySession.kt")
                 .contains("RootAccessProbe.cachedResult()"),
         )
     }
@@ -33,7 +33,7 @@ class LogActivitySourceSmokeTest {
     @Test
     fun autoRefreshReadsLsposedLogsThroughTheSelectedPage() {
         assertTrue(
-            read("src/main/java/com/dpis/module/diagnostics/presentation/LogActivitySession.kt")
+            read("src/main/java/com/dpis/module/diagnostics/ui/LogActivitySession.kt")
                 .contains("selectedPage == Page.LSPOSED_RELATED"),
         )
     }
@@ -41,7 +41,7 @@ class LogActivitySourceSmokeTest {
     @Test
     fun logExportUsesSystemFilePickerForDiagnosticZip() {
         assertTrue(
-            read("src/main/java/com/dpis/module/diagnostics/presentation/LogActivitySession.kt")
+            read("src/main/java/com/dpis/module/diagnostics/ui/LogActivitySession.kt")
                 .contains("Intent.ACTION_CREATE_DOCUMENT"),
         )
     }

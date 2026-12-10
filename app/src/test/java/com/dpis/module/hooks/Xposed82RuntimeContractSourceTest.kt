@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,7 +23,7 @@ class Xposed82RuntimeContractSourceTest {
     @Test
     fun legacyResourceWritesUseTheResolvedViewportRoute() {
         assertTrue(
-            read("entry/Xposed82Runtime.kt").contains("executionPlan.viewportEnabled")
+            read("runtime/legacy/Xposed82Runtime.kt").contains("executionPlan.viewportEnabled")
         )
         assertTrue(
             read("runtime/resources/ResourceWriteHooks.kt").contains(
@@ -111,6 +113,52 @@ class Xposed82RuntimeContractSourceTest {
         )
     }
 
+    @Test
+    fun appProcessPlannerUsesTheLegacyStoreOwnerUser() {
+        val source = read("runtime/legacy/Xposed82Runtime.kt")
+
+        assertTrue(
+            source.contains(
+                "ownerUserId = store.packageConfigOwnerUserId(),",
+            )
+        )
+    }
+
+    @Test
+    fun flavorResolvedViewportIntentPrecedesRegistrationAndUsesFinalExecutionPlan() {
+        val legacy = read("runtime/legacy/Xposed82Runtime.kt")
+        val legacyEligible = legacy.indexOf("if (!plan.shouldInstallLegacyHooks(executionPlan))")
+        val legacyEvent = legacy.indexOf("RuntimeBridgeEvents.emitViewportInstallIntent(")
+        val legacyRegistration = legacy.indexOf("ResourceWriteHooks(routeRegistration).installResourcesImplHook(")
+        val legacyRouteRegistration = legacy.indexOf(
+            "val routeRegistration = registration.withRegistrationAttempt(registrationAttempt)",
+        )
+
+        assertTrue(legacyEligible >= 0 && legacyEligible < legacyEvent)
+        assertTrue(legacyEvent < legacyRouteRegistration && legacyRouteRegistration < legacyRegistration)
+        assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("packagePlan = plan"))
+        assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("executionPlan = executionPlan"))
+        assertTrue(legacy.substring(legacyEvent, legacyRegistration).contains("viewportInstallIntent = viewportInstallIntent"))
+        assertTrue(legacy.contains("if (resourcesImplRoute.selected || resourcesImplFontOnlyRoute.selected)"))
+        assertTrue(legacy.contains("if (resourcesManagerRoute.selected || resourcesManagerFontOnlyRoute.selected)"))
+        assertTrue(legacy.contains("if (readViewportRoute.selected || readFontRoute.selected)"))
+
+        val modern = readMain("runtime/installation/RuntimeHookInstallation.kt")
+        val modernEligible = modern.indexOf("if (!finalPackagePlan.shouldInstallHooks(executionPlan))")
+        val modernEvent = modern.indexOf("RuntimeBridgeEvents.emitViewportInstallIntent(")
+        val modernRegistration = modern.indexOf("AppProcessHookInstaller.install(", modernEvent)
+
+        assertTrue(modernEligible >= 0 && modernEligible < modernEvent)
+        assertTrue(modernEvent < modernRegistration)
+        assertTrue(modern.substring(modernEvent, modernRegistration).contains("packagePlan = finalPackagePlan"))
+        assertTrue(modern.substring(modernEvent, modernRegistration).contains("executionPlan = executionPlan"))
+        assertTrue(modern.substring(modernEvent, modernRegistration).contains("viewportInstallIntent = viewportInstallIntent"))
+    }
+
+
     private fun read(path: String): String =
         SourceSmokeTestPaths.read("src/legacy/java/com/dpis/module/$path")
+
+    private fun readMain(path: String): String =
+        SourceSmokeTestPaths.read("src/main/java/com/dpis/module/$path")
 }

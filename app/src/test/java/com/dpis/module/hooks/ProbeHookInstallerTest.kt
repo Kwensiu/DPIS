@@ -1,10 +1,10 @@
-package com.dpis.module
+package com.dpis.module.hooks
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import com.dpis.module.runtime.window.ViewRootProbeHookInstaller
 import com.dpis.module.viewport.DensityOverride
-import com.dpis.module.viewport.platform.resources.ResourcesProbeHookInstaller
+import com.dpis.module.runtime.resources.ResourcesProbeHookInstaller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Test

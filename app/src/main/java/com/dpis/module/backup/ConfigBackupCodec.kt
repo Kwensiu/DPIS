@@ -1,6 +1,7 @@
 package com.dpis.module.backup
 
 import com.dpis.module.BuildConfig
+import com.dpis.module.config.ConfigBackupKeyPolicy
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -77,7 +78,7 @@ object ConfigBackupCodec {
         val encodedTemplates = JSONObject()
         val keys = entries.keys.sorted()
         for (key in keys) {
-            if (!BackupKeyPolicy.isImportable(key)) {
+            if (!ConfigBackupKeyPolicy.isImportable(key)) {
                 continue
             }
             val value = entries.get(key)

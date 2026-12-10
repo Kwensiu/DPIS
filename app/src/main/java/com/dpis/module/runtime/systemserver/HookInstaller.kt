@@ -1,5 +1,6 @@
 package com.dpis.module.runtime.systemserver
 
+import android.os.SystemClock
 import android.content.res.Configuration
 import android.graphics.Rect
 import com.dpis.module.config.ConfigSnapshotLoader
@@ -8,7 +9,6 @@ import com.dpis.module.config.PerAppDisplayConfig
 import com.dpis.module.config.PerAppDisplayConfigSource
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
@@ -30,6 +30,8 @@ class HookInstaller private constructor() {
         private val PACKAGE_UID_RESOLVER = PackageUidResolver(
             ConfigRefreshTtl.SYSTEM_SERVER_TTL_MILLIS,
         )
+        private val SNAPSHOT_CLOCK =
+            PerAppDisplayConfigSource.RefreshingSnapshotProvider.Clock(SystemClock::elapsedRealtime)
         private val installedEntries = LinkedHashSet<String>()
         private var installedPid = -1
 
@@ -88,15 +90,14 @@ class HookInstaller private constructor() {
          * Atomically moves API 102 hooks to the new module generation. The old handle remains the
          * owner of the executable, so replay does not need to resolve system_server classes again.
          */
-        @JvmStatic
-        fun replaceOldGenerationHooks(
-            xposed: HookBackend,
-            store: DpisConfigStore,
+        internal fun replaceOldGenerationHooks(
+            openConfigStore: () -> DpisConfigStore,
             apiCapabilities: HookCapabilities,
             oldHandles: Iterable<Any?>,
+            snapshotClock: PerAppDisplayConfigSource.RefreshingSnapshotProvider.Clock = SNAPSHOT_CLOCK,
         ): Int {
             if (!apiCapabilities.supportsHotReloadCallbacks()) return 0
-            val source = createSource(xposed)
+            val source = createSource(openConfigStore, snapshotClock)
             var replaced = 0
             for (rawHandle in oldHandles) {
                 val handle = rawHandle as? HookBackend.HookHandle
@@ -139,29 +140,25 @@ class HookInstaller private constructor() {
             }
         }
 
-        private fun createSource(xposed: HookBackend): PerAppDisplayConfigSource =
+        private fun createSource(
+            openConfigStore: () -> DpisConfigStore,
+            snapshotClock: PerAppDisplayConfigSource.RefreshingSnapshotProvider.Clock,
+        ): PerAppDisplayConfigSource =
             PerAppDisplayConfigSource.withLegacyRuntimePropertyFallback(
                 PerAppDisplayConfigSource.RefreshingSnapshotProvider(
-                    {
-                        ConfigSnapshotLoader.fromStore(
-                            ConfigStoreFactory.createForXposedHost(xposed),
-                        )
-                    },
+                    { ConfigSnapshotLoader.fromStore(openConfigStore()) },
                     ConfigRefreshTtl.SYSTEM_SERVER_TTL_MILLIS,
+                    snapshotClock,
                 ),
             )
 
-        fun install(
-            xposed: HookBackend,
-            store: DpisConfigStore?,
-            apiCapabilities: HookCapabilities,
-        ): InstallResult = install(xposed, store, apiCapabilities, null)
-
-        fun install(
+        internal fun install(
             xposed: HookBackend,
             store: DpisConfigStore?,
             apiCapabilities: HookCapabilities,
             systemServerClassLoader: ClassLoader?,
+            openConfigStore: () -> DpisConfigStore,
+            snapshotClock: PerAppDisplayConfigSource.RefreshingSnapshotProvider.Clock = SNAPSHOT_CLOCK,
         ): InstallResult {
             if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
                 HookDiagnostics.recordPending(
@@ -207,16 +204,7 @@ class HookInstaller private constructor() {
                         installedPid = ProcessScopedInstallGate.currentPid()
                         return InstallResult(0, 0, false)
                     }
-                    val source = PerAppDisplayConfigSource.withLegacyRuntimePropertyFallback(
-                        PerAppDisplayConfigSource.RefreshingSnapshotProvider(
-                            {
-                                ConfigSnapshotLoader.fromStore(
-                                    ConfigStoreFactory.createForXposedHost(xposed),
-                                )
-                            },
-                            ConfigRefreshTtl.SYSTEM_SERVER_TTL_MILLIS,
-                        ),
-                    )
+                    val source = createSource(openConfigStore, snapshotClock)
                     var installedCount = 0
                     var missingCount = 0
                     val installedEntrySummary = StringBuilder()

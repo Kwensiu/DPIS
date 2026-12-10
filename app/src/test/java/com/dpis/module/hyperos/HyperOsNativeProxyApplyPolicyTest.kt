@@ -4,7 +4,7 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertFalse

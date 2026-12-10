@@ -1,4 +1,4 @@
-package com.dpis.module.fonts
+package com.dpis.module.fonts.diagnostics
 
 import android.app.Service
 import android.content.Intent
@@ -23,8 +23,9 @@ import android.widget.Toast
 import com.dpis.module.DpisApplication
 import com.dpis.module.R
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontDebugDataDiagnostics.NoDataReason
+import com.dpis.module.fonts.diagnostics.DebugDataDiagnostics.NoDataReason
 import com.dpis.module.fonts.device.FontDebugLogcatBridge
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.runtime.ConfigStoreFactory
 import java.util.Locale
 import java.util.regex.Matcher
@@ -168,12 +169,12 @@ class FontDebugOverlayService : Service() {
         }
         val current = store!!.fontDebugSelectedWindow
         val next: Int
-        if (current == FontDebugStatsStore.WINDOW_5S) {
-            next = FontDebugStatsStore.WINDOW_30S
-        } else if (current == FontDebugStatsStore.WINDOW_30S) {
-            next = FontDebugStatsStore.WINDOW_ALL
+        if (current == DebugStatsStore.WINDOW_5S) {
+            next = DebugStatsStore.WINDOW_30S
+        } else if (current == DebugStatsStore.WINDOW_30S) {
+            next = DebugStatsStore.WINDOW_ALL
         } else {
-            next = FontDebugStatsStore.WINDOW_5S
+            next = DebugStatsStore.WINDOW_5S
         }
         store!!.setFontDebugSelectedWindow(next)
         renderOverlayText()
@@ -184,10 +185,10 @@ class FontDebugOverlayService : Service() {
             return
         }
         val current = store!!.fontDebugSelectedMode
-        val next = if (current == FontDebugStatsStore.MODE_CHAIN)
-            FontDebugStatsStore.MODE_CHAIN_VIEW
+        val next = if (current == DebugStatsStore.MODE_CHAIN)
+            DebugStatsStore.MODE_CHAIN_VIEW
         else
-            FontDebugStatsStore.MODE_CHAIN
+            DebugStatsStore.MODE_CHAIN
         store!!.setFontDebugSelectedMode(next)
         renderOverlayText()
     }
@@ -197,35 +198,35 @@ class FontDebugOverlayService : Service() {
             return
         }
         scheduleBridgeImportIfNeeded()
-        val preferences = FontDebugStatsStore.getPreferences(this)
-        val eventTotal = preferences.getInt(FontDebugStatsStore.KEY_EVENT_TOTAL, 0)
-        val updatedAt = preferences.getLong(FontDebugStatsStore.KEY_UPDATED_AT, 0L)
+        val preferences = DebugStatsStore.getPreferences(this)
+        val eventTotal = preferences.getInt(DebugStatsStore.KEY_EVENT_TOTAL, 0)
+        val updatedAt = preferences.getLong(DebugStatsStore.KEY_UPDATED_AT, 0L)
         val mode =
-            if (store != null) store!!.fontDebugSelectedMode else FontDebugStatsStore.MODE_CHAIN
+            if (store != null) store!!.fontDebugSelectedMode else DebugStatsStore.MODE_CHAIN
         val window =
-            if (store != null) store!!.fontDebugSelectedWindow else FontDebugStatsStore.WINDOW_ALL
+            if (store != null) store!!.fontDebugSelectedWindow else DebugStatsStore.WINDOW_ALL
         val now = System.currentTimeMillis()
 
-        val statsKey = FontDebugStatsSchema.statsKeyFor(mode, window)
-        var statsText: String = preferences.getString(statsKey, FontDebugStatsSchema.NO_DATA_TEXT)!!
+        val statsKey = DebugStatsSchema.statsKeyFor(mode, window)
+        var statsText: String = preferences.getString(statsKey, DebugStatsSchema.NO_DATA_TEXT)!!
         if (isWindowExpired(window, updatedAt, now)) {
-            statsText = FontDebugStatsSchema.NO_DATA_TEXT
+            statsText = DebugStatsSchema.NO_DATA_TEXT
         }
-        val hasFontStats = FontDebugStatsSchema.isNonEmptyStatsText(statsText)
+        val hasFontStats = DebugStatsSchema.isNonEmptyStatsText(statsText)
         var unitBreakdown: String = buildUnitBreakdownFromStats(statsText)
         if ("unit: 0=0 1=0 2=0" == unitBreakdown) {
             unitBreakdown = preferences.getString(
-                FontDebugStatsStore.KEY_UNIT_BREAKDOWN_5S,
+                DebugStatsStore.KEY_UNIT_BREAKDOWN_5S,
                 "unit: 0=0 1=0 2=0"
             )!!
         }
         val topLimit = if (store != null) max(
             3,
-            store!!.getDebugInt(FontDebugStatsStore.KEY_FONT_DEBUG_OVERLAY_TOP_LIMIT, 3)
+            store!!.getDebugInt(DebugStatsStore.KEY_FONT_DEBUG_OVERLAY_TOP_LIMIT, 3)
         ) else
             3
         val lines: Array<String?> =
-            (if (statsText == null) FontDebugStatsSchema.NO_DATA_TEXT else statsText).split("\n".toRegex())
+            (if (statsText == null) DebugStatsSchema.NO_DATA_TEXT else statsText).split("\n".toRegex())
                 .dropLastWhile { it.isEmpty() }.toTypedArray()
         val top = StringBuilder()
         if (hasFontStats) {
@@ -240,22 +241,22 @@ class FontDebugOverlayService : Service() {
             top.append("等待字体链路命中（需开启字体调节）")
         }
 
-        val modeText = if (mode == FontDebugStatsStore.MODE_CHAIN) "链路" else "链路+视图"
+        val modeText = if (mode == DebugStatsStore.MODE_CHAIN) "链路" else "链路+视图"
         val windowText = when (window) {
-            FontDebugStatsStore.WINDOW_5S -> "5秒"
-            FontDebugStatsStore.WINDOW_30S -> "30秒"
+            DebugStatsStore.WINDOW_5S -> "5秒"
+            DebugStatsStore.WINDOW_30S -> "30秒"
             else -> "累计"
         }
         val viewportSummary = if (store != null)
             store!!.getDebugString(
-                FontDebugStatsStore.KEY_VIEWPORT_DEBUG_SUMMARY,
-                FontDebugStatsSchema.NO_VIEWPORT_TEXT
+                DebugStatsStore.KEY_VIEWPORT_DEBUG_SUMMARY,
+                DebugStatsSchema.NO_VIEWPORT_TEXT
             )
         else
-            FontDebugStatsSchema.NO_VIEWPORT_TEXT
+            DebugStatsSchema.NO_VIEWPORT_TEXT
         val viewportSection: String = formatViewportSection(viewportSummary)
         val fontModeText = resolveFontModeText(viewportSummary)
-        val hasViewportSummary = FontDebugStatsSchema.isViewportSignal(viewportSummary)
+        val hasViewportSummary = DebugStatsSchema.isViewportSignal(viewportSummary)
         val loggingEnabled = store == null || store!!.isGlobalLogEnabled()
         val loggingNotice = if (loggingEnabled)
             ""
@@ -276,7 +277,7 @@ class FontDebugOverlayService : Service() {
         )
         if (!hasFontStats) {
             val reason =
-                FontDebugDataDiagnostics.resolveNoDataReason(store, preferences)
+                DebugDataDiagnostics.resolveNoDataReason(store, preferences)
             if (reason != NoDataReason.NONE) {
                 body = String.format(
                     Locale.US,
@@ -312,7 +313,7 @@ class FontDebugOverlayService : Service() {
         val now = System.currentTimeMillis()
         try {
             if (now - lastBridgeImportAt >= BRIDGE_IMPORT_INTERVAL_MS) {
-                FontDebugStatsFileBridge.importIfNewer(this)
+                DebugStatsFileBridge.importIfNewer(this)
                 lastBridgeImportAt = now
             }
             if (now - lastLogcatImportAt >= LOGCAT_IMPORT_INTERVAL_MS) {
@@ -346,8 +347,8 @@ class FontDebugOverlayService : Service() {
     }
 
     private fun clearDebugStatsData() {
-        val preferences = FontDebugStatsStore.getPreferences(this)
-        FontDebugStatsStore.clearStats(preferences)
+        val preferences = DebugStatsStore.getPreferences(this)
+        DebugStatsStore.clearStats(preferences)
         Toast.makeText(this, getString(R.string.font_debug_clear_done), Toast.LENGTH_SHORT).show()
         renderOverlayText()
     }
@@ -460,11 +461,11 @@ class FontDebugOverlayService : Service() {
         }
         val current = max(
             3, store!!.getDebugInt(
-                FontDebugStatsStore.KEY_FONT_DEBUG_OVERLAY_TOP_LIMIT, 3
+                DebugStatsStore.KEY_FONT_DEBUG_OVERLAY_TOP_LIMIT, 3
             )
         )
         val next = if (current >= 10) 3 else 10
-        store!!.setDebugInt(FontDebugStatsStore.KEY_FONT_DEBUG_OVERLAY_TOP_LIMIT, next)
+        store!!.setDebugInt(DebugStatsStore.KEY_FONT_DEBUG_OVERLAY_TOP_LIMIT, next)
         renderOverlayText()
     }
 
@@ -480,7 +481,7 @@ class FontDebugOverlayService : Service() {
         private val VIEWPORT_PACKAGE_PATTERN: Pattern = Pattern.compile("^视口\\s++([^|\\s]++).*+")
 
         private fun formatViewportSection(viewportSummary: String?): String {
-            if (!FontDebugStatsSchema.isViewportSignal(viewportSummary)) {
+            if (!DebugStatsSchema.isViewportSignal(viewportSummary)) {
                 return "暂无"
             }
             val normalized = viewportSummary!!.trim { it <= ' ' }
@@ -544,10 +545,10 @@ class FontDebugOverlayService : Service() {
                 return false
             }
             val elapsedMs = now - updatedAt
-            if (window == FontDebugStatsStore.WINDOW_5S) {
+            if (window == DebugStatsStore.WINDOW_5S) {
                 return elapsedMs > WINDOW_5S_STALE_MS
             }
-            if (window == FontDebugStatsStore.WINDOW_30S) {
+            if (window == DebugStatsStore.WINDOW_30S) {
                 return elapsedMs > WINDOW_30S_STALE_MS
             }
             return false

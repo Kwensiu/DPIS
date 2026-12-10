@@ -2,9 +2,9 @@ package com.dpis.module.templates
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigRepository
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainDecision
-import com.dpis.module.fonts.hookdomain.FontHookDomainPropertySyncer
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Decision
+import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.runtime.font.FontRuntimePropertySyncer
@@ -97,7 +97,7 @@ object QuickTemplateApplyAdapters {
             val plan = RuntimePublishPlan.from(
                 value,
                 HookDomainOverrideStore(store).read(packageName),
-                FontHookDomainDecision.isHyperOsNativeFlutterEnabled(store, packageName),
+                Decision.isHyperOsNativeFlutterEnabled(store, packageName),
             )
             if (plan.publishViewport) {
                 ViewportPropertySyncer.publishTargetAsync(
@@ -128,13 +128,13 @@ object QuickTemplateApplyAdapters {
                 store.packageConfigOwnerUserId()
             )
             if (plan.publishFontHookDomains) {
-                FontHookDomainPropertySyncer.publishTargetAsync(
+                PropertySyncer.publishTargetAsync(
                     packageName,
                     plan.fontHookDomains,
                     store.packageConfigOwnerUserId()
                 )
             } else {
-                FontHookDomainPropertySyncer.clearTargetAsync(
+                PropertySyncer.clearTargetAsync(
                     packageName,
                     store.packageConfigOwnerUserId()
                 )

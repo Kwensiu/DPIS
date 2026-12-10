@@ -1,4 +1,7 @@
-package com.dpis.module
+package com.dpis.module.fonts
+
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -6,19 +9,19 @@ import org.junit.Test
 class SystemServerSettingsActivityFontLibrarySourceTest {
     @Test
     fun settingsActivityWiresFontLibraryEntryToDedicatedPage() {
-        val source = read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceSession.kt")
-        val content = read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceContent.kt")
+        val source = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")
+        val content = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
         val manifest = read("src/main/AndroidManifest.xml")
-        val factory = read("src/main/java/com/dpis/module/runtime/ConfigStoreFactory.kt")
-        val store = read("src/main/java/com/dpis/module/fonts/store/FontLibraryStore.kt")
+        val factory = read("src/main/java/com/dpis/module/fonts/library/store/LibraryStoreFactory.kt")
+        val store = read("src/main/java/com/dpis/module/fonts/library/store/LibraryStore.kt")
 
         content.assertContainsAll("R.string.settings_font_library_label")
         source.assertContainsAll(
             "SecondaryDestination.FontLibrary",
         )
         source.assertNotContainsAll("showFontLibraryDialog", "REQUEST_IMPORT_FONT")
-        manifest.assertContainsAll("android:name=\".fonts.FontLibraryActivity\"")
-        factory.assertContainsAll("/data/local/tmp")
+        manifest.assertContainsAll("android:name=\".fonts.ui.FontLibraryActivity\"")
+        factory.assertContainsAll("/data/local/tmp", "File(context.filesDir, \"fonts\")")
         store.assertContainsAll(
             "\"dpis_\" + stagingFile.getName()",
             "publishFontFile",
@@ -28,8 +31,8 @@ class SystemServerSettingsActivityFontLibrarySourceTest {
 
     @Test
     fun fontLibraryAndDetailActivitiesOwnTheirSeparateWorkflows() {
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
-        val detail = read("src/main/java/com/dpis/module/fonts/presentation/FontDetailSession.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
+        val detail = read("src/main/java/com/dpis/module/fonts/ui/FontDetailSession.kt")
         val importMethod = source.substring(
             source.indexOf("private fun promptImportName(uri: Uri)"),
             source.indexOf("fun onNameSubmit(name: String)"),
@@ -58,23 +61,23 @@ class SystemServerSettingsActivityFontLibrarySourceTest {
 
     @Test
     fun settingsLayoutContainsFontLibraryRow() {
-        read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceContent.kt")
+        read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
             .assertContainsAll("R.string.settings_font_library_label")
     }
 
     @Test
     fun fontLibraryPageUsesComposeToolbarListAndImportFab() {
-        val content = read("src/main/java/com/dpis/module/fonts/presentation/FontLibraryContent.kt")
-        val source = read("src/main/java/com/dpis/module/fonts/presentation/FontLibrarySession.kt")
+        val content = read("src/main/java/com/dpis/module/fonts/ui/FontLibraryContent.kt")
+        val source = read("src/main/java/com/dpis/module/fonts/ui/FontLibrarySession.kt")
 
         content.assertContainsAll(
             "font_library_page_title",
             "SecondaryPageScaffold",
             "FloatingActionButton",
-            "LazyColumn",
+            "items(items, key = { it.id })",
             "font_library_empty",
         )
-        read("src/main/java/com/dpis/module/fonts/FontLibraryActivity.kt")
+        read("src/main/java/com/dpis/module/fonts/ui/FontLibraryActivity.kt")
             .assertContainsAll("installFontLibrary")
         source.assertNotContainsAll("setContentView(R.layout.activity_font_library)")
     }

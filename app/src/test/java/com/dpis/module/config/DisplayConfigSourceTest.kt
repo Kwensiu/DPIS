@@ -1,8 +1,8 @@
 package com.dpis.module.config
 
 import com.dpis.module.FakePrefs
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.viewport.ViewportApplyMode
 import org.junit.Assert.assertEquals
@@ -301,7 +301,7 @@ class DisplayConfigSourceTest {
         assertTrue(
             HookDomainOverrideStore(store).save(
                 "com.miui.gallery",
-                setOf(FontHookDomainRegistry.ID_RESOURCES_FONT),
+                setOf(Registry.ID_RESOURCES_FONT),
                 emptySet(),
             ),
         )

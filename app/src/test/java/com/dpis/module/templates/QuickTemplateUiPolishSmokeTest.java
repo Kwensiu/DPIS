@@ -1,4 +1,7 @@
-package com.dpis.module;
+package com.dpis.module.templates;
+
+import com.dpis.module.R;
+import com.dpis.module.SourceSmokeTestPaths;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -11,7 +14,7 @@ public class QuickTemplateUiPolishSmokeTest {
     @Test
     public void quickTemplateCopyUsesStringResources() throws IOException {
         String content = read(
-                "src/main/java/com/dpis/module/templates/presentation/QuickTemplateTargetsContent.kt");
+                "src/main/java/com/dpis/module/templates/ui/QuickTemplateTargetsContent.kt");
         String strings = read("src/main/res/values/strings.xml");
         String zhStrings = read("src/main/res/values-zh-rCN/strings.xml");
 
@@ -42,7 +45,7 @@ public class QuickTemplateUiPolishSmokeTest {
 
     @Test
     public void quickTemplateApplyCopyAvoidsFailureZeroMessage() throws IOException {
-        String workspace = read("src/main/java/com/dpis/module/templates/presentation/TemplateWorkspaceCoordinator.kt");
+        String workspace = read("src/main/java/com/dpis/module/templates/ui/TemplateWorkspaceCoordinator.kt");
 
         assertTrue(workspace.contains("if (result.failureCount() > 0)"));
         assertTrue(workspace.contains("quick_template_apply_result_partial"));

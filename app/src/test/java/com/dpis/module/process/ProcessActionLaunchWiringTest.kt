@@ -9,7 +9,7 @@ class ProcessActionLaunchWiringTest {
     @Test
     fun appLaunchUsesExplicitLauncherIntentAndNeverMonkey() {
         val handler = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/process/presentation/ProcessActionHandler.kt",
+            "src/main/java/com/dpis/module/process/ui/ProcessActionHandler.kt",
         )
 
         assertFalse(handler.contains("monkey -p"))

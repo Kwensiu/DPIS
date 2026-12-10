@@ -10,7 +10,8 @@ import com.dpis.module.config.RuntimeConfigSnapshotPublisher
 import com.dpis.module.diagnostics.DpisAppLogStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.DpisLog.AppLogSink
-import com.dpis.module.fonts.TypefaceCatalogCache.preload
+import com.dpis.module.fonts.library.store.LibraryStoreFactory
+import com.dpis.module.fonts.library.store.TypefaceCatalogCache.preload
 import com.dpis.module.onboarding.OnboardingCoordinator
 import com.dpis.module.onboarding.OnboardingStore
 import com.dpis.module.root.RootAccessProbe
@@ -19,7 +20,7 @@ import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.runtime.delivery.RuntimePropertyInstallCleanup
 import com.dpis.module.runtime.delivery.RuntimePropertyRecoveryCoordinator
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyAssetExporter
-import com.dpis.module.updates.presentation.UpdatePackageInstaller
+import com.dpis.module.updates.ui.UpdatePackageInstaller
 import com.google.android.material.color.DynamicColors
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
@@ -65,7 +66,7 @@ class DpisApplication : Application(), OnServiceListener {
                 )
             })
         // Migrate the private catalog before remote config mirroring can touch the old XML.
-        ConfigStoreFactory.createLocalFontLibraryStore(this)
+        LibraryStoreFactory.createLocalFontLibraryStore(this)
         preload(this)
         configStore = ConfigStoreFactory.createLocalModuleConfigStore(this)
         migrateLocalConfigStore(configStore)
@@ -213,14 +214,20 @@ class DpisApplication : Application(), OnServiceListener {
 
         @JvmStatic
         fun getActiveHookConfigStore(context: Context?): DpisConfigStore? {
-            val sharedStore: DpisConfigStore? = configStore
-            if (sharedStore != null) {
-                return sharedStore
+            return selectActiveHookConfigStore(configStore, context) {
+                ConfigStoreFactory.createLocalModuleConfigStore(context!!)
             }
-            if (context == null) {
-                return null
+        }
+
+        internal fun selectActiveHookConfigStore(
+            activeStore: DpisConfigStore?,
+            context: Context?,
+            createFallback: () -> DpisConfigStore,
+        ): DpisConfigStore? {
+            if (activeStore != null) {
+                return activeStore
             }
-            return ConfigStoreFactory.createLocalModuleConfigStore(context)
+            return if (context == null) null else createFallback()
         }
 
         fun reloadConfigStore() {

@@ -1,6 +1,6 @@
 package com.dpis.module.about
 
-import com.dpis.module.about.presentation.OpenSourceLicenseItems
+import com.dpis.module.about.ui.OpenSourceLicenseItems
 import com.mikepenz.aboutlibraries.entity.Library
 import com.mikepenz.aboutlibraries.entity.License
 import com.mikepenz.aboutlibraries.entity.Organization

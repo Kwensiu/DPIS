@@ -230,7 +230,7 @@ and aggregate lines remain direct. A full queue is a transport completeness
 gap and must not be interpreted as a missing callback or mutation.
 
 As of 2026-08-15, compat field-rewrite setters use a shared synchronous
-`FontMutationScheduler` decision boundary. Paint/TextPaint fallback and
+`MutationScheduler` decision boundary. Paint/TextPaint fallback and
 TextView `setTextSize` retain an already-target-sized object when the same
 recorded base size is submitted again, avoiding a redundant native setter and
 the TextView old-size-then-target double write. External drift, factor changes,
@@ -309,3 +309,17 @@ component-enable attempts did not restore Activity launch; both flavors showed t
 failure. The device was left with the Modern APK installed. This is a
 diagnostic-entry/PackageManager blocker, not evidence about viewport behavior; no Modern performance
 conclusion is drawn from the failed post-reboot runs.
+## 2026-12-07 App-process viewport intent and registration receipt evidence
+
+The selected app-process viewport intent is resolved by the Modern adapter and records the
+effective resource, display, and compat routes before registration; observer hooks such as
+`viewportProbe` and `resourcesProbe` are not viewport effect routes. The intent carries an
+immutable capture-attempt identity. Modern `registration/receipt` events are emitted only for
+native `HookBuilder.intercept` calls made directly on the selected-intent installation thread
+while `HookPlanRunner.run` is synchronously active. Reentrant registrations from hook callbacks,
+including calls through a captured backend after the plan scope closes, do not inherit that
+parent attempt identity. Eligible direct calls preserve the existing `handle_returned` or
+`intercept_threw` outcome and executable identity. A returned handle proves only that the native
+registration call returned. Later callback and mutation events remain independent runtime-effect
+evidence grouped by their own session, package, and process fields; they are not attributed to a
+specific receipt. Zygote and system-server registrations are not labeled as target app attempts.

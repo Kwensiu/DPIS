@@ -6,8 +6,12 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookArbitration
+import com.dpis.module.diagnostics.RuntimeBridgeEvents
+import com.dpis.module.diagnostics.device.RuntimeTransport
+import com.dpis.module.root.RootAppProcessLauncher.ShellResult
+import com.dpis.module.runtime.font.FontScaleOverride
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Arbitration
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.font.ComposeResourcesFontEvidence
@@ -23,9 +27,9 @@ import com.dpis.module.viewport.ViewportRuntimeRecord
 import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplStoredMetrics
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadFallback
-import com.dpis.module.viewport.platform.resources.read.ResourcesReadHooker
+import com.dpis.module.runtime.resources.impl.ResourcesImplStoredMetrics
+import com.dpis.module.runtime.resources.read.ResourcesReadFallback
+import com.dpis.module.runtime.resources.read.ResourcesReadHooker
 import com.dpis.module.viewport.state.ResourcesMetricsReadReuse
 import com.dpis.module.viewport.state.SettledResourceState
 import com.dpis.module.viewport.state.VirtualDisplayState
@@ -104,7 +108,7 @@ class ResourcesReadFontMetricsTest {
         val resources = StoredResources(StoredImplementation(stored))
         assertEquals(720, ResourcesImplStoredMetrics.snapshot(resources)?.widthPixels)
         val evidence = ComposeResourcesFontEvidence.summarize(
-            FontHookArbitration.resolveDomainPlan(true, false),
+            Arbitration.resolveDomainPlan(true, false),
             1.5f, 3f, 4.5f, 1.5f, true,
         )
         ResourcesFontScheduler.observe(
@@ -261,7 +265,7 @@ class ResourcesReadFontMetricsTest {
 
     @Test
     fun composeResourcesSuppressionDowngradesResourcesFontScale() {
-        val plan = FontHookArbitration.resolveDomainPlan(true, false)
+        val plan = Arbitration.resolveDomainPlan(true, false)
         val evidence = ComposeResourcesFontEvidence.summarize(
             plan,
             1.5f,
@@ -301,7 +305,7 @@ class ResourcesReadFontMetricsTest {
 
     @Test
     fun metricsUseSuppressedComposeResourcesFontScale() {
-        val plan = FontHookArbitration.resolveDomainPlan(true, false)
+        val plan = Arbitration.resolveDomainPlan(true, false)
         val evidence = ComposeResourcesFontEvidence.summarize(
             plan,
             1.5f,
@@ -563,5 +567,128 @@ class ResourcesReadFontMetricsTest {
         assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2208, metrics.heightPixels)
+    }
+    @Test
+    fun offFontReadWithoutASelectedProcessRouteIsCountedAsSkip() {
+        startDiagnosticCapture()
+        try {
+            ProcessRuntimeSnapshotRegistry.installFontOnly(
+                "com.example.other",
+                140,
+                FontApplyMode.SYSTEM_EMULATION,
+            )
+            val store = DpisConfigStore(FakePrefs()).also {
+                it.setTargetFontApplyMode(PACKAGE_NAME, FontApplyMode.OFF)
+            }
+            assertEquals(0f, FontScaleOverride.targetFactorForResources(store, PACKAGE_NAME), 0f)
+            val resourceScope = Any()
+            val resolution = FontScaleOverride.resolveForResources(
+                resourceScope,
+                store,
+                PACKAGE_NAME,
+                1.4f,
+            )
+            assertFalse(resolution.changed)
+            assertNull(ProcessRuntimeSnapshotRegistry.forPackage(PACKAGE_NAME))
+            assertFalse(ResourcesFontScheduler.hasActiveMetricsSuppression(resourceScope, PACKAGE_NAME))
+
+            val config = Configuration().apply {
+                densityDpi = 480
+                fontScale = 1.4f
+            }
+            val metrics = DisplayMetrics().apply {
+                densityDpi = 480
+                density = 3f
+                scaledDensity = 4.2f
+                widthPixels = 1080
+                heightPixels = 2208
+            }
+            FontMetricsRead.apply(resourceScope, metrics, config, PACKAGE_NAME, store, true)
+
+            assertEquals(480, metrics.densityDpi)
+            assertEquals(3f, metrics.density, 0.0001f)
+            assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
+            val routes = RuntimeHotPathEvents.performanceSnapshotForTest()
+            assertEquals(1L, routes["font.resources.snapshot"]!!.pathCounts["route_snapshot_missing"])
+            assertEquals(1L, routes["font.resources.resolve"]!!.pathCounts["store_fallback_same_value"])
+            val apply = routes["font.resources.metrics.apply"]!!
+            assertEquals(
+                "calls=${apply.calls}, skipped=${apply.skipped}, kept=${apply.kept}, " +
+                        "reasons=${apply.skipReasons}, paths=${apply.pathCounts}",
+                1L,
+                apply.skipped,
+            )
+            assertEquals(1L, apply.skipReasons["font_off"])
+            assertEquals(1L, apply.pathCounts["skip_font_off"])
+            assertNull(apply.pathCounts["write_attempt"])
+        } finally {
+            resetDiagnosticCapture()
+        }
+    }
+
+    @Test
+    fun fontOnlyMetricsWriteChanges486To480AndCountsTheSameValueReplay() {
+        startDiagnosticCapture()
+        try {
+            val store = DpisConfigStore(FakePrefs()).also {
+                it.setTargetFontScalePercent(PACKAGE_NAME, 120)
+                it.setTargetFontApplyMode(PACKAGE_NAME, FontApplyMode.SYSTEM_EMULATION)
+            }
+            ProcessRuntimeSnapshotRegistry.installFontOnly(
+                PACKAGE_NAME,
+                120,
+                FontApplyMode.SYSTEM_EMULATION,
+            )
+            val config = Configuration().apply {
+                densityDpi = 480
+                fontScale = 1.2f
+            }
+            val metrics = DisplayMetrics().apply {
+                densityDpi = 486
+                density = 486f / DisplayMetrics.DENSITY_DEFAULT
+                scaledDensity = density * 1.2f
+                widthPixels = 1080
+                heightPixels = 2208
+            }
+
+            repeat(2) {
+                FontMetricsRead.apply(null, metrics, config, PACKAGE_NAME, store, true)
+            }
+
+            assertEquals(480, metrics.densityDpi)
+            assertEquals(3f, metrics.density, 0.0001f)
+            assertEquals(3.6f, metrics.scaledDensity, 0.0001f)
+            assertEquals(1080, metrics.widthPixels)
+            assertEquals(2208, metrics.heightPixels)
+            val route = RuntimeHotPathEvents.performanceSnapshotForTest()["font.resources.metrics.apply"]!!
+            assertEquals(2L, route.calls)
+            assertEquals(1L, route.applied)
+            assertEquals(1L, route.kept)
+            assertEquals(2L, route.pathCounts["write_attempt"])
+            assertEquals(1L, route.pathCounts["changed"])
+            assertEquals(1L, route.pathCounts["same_value_noop"])
+        } finally {
+            resetDiagnosticCapture()
+        }
+    }
+
+    private fun startDiagnosticCapture() {
+        resetDiagnosticCapture()
+        RuntimeTransport.start(
+            PACKAGE_NAME,
+            RuntimeTransport.ShellRunner { ShellResult(0, "") },
+        )
+    }
+
+    private fun resetDiagnosticCapture() {
+        RuntimeEvents.cancel()
+        RuntimeTransport.cancel { _ -> ShellResult(0, "") }
+        RuntimeBridgeEvents.setBridgeSink(null)
+        RuntimeTransport.flushForTest()
+        RuntimeBridgeEvents.flushForTest()
+        RuntimeHotPathEvents.resetForTest()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
+        ResourcesFontScheduler.clearForTest()
+        ResourcesMetricsReadReuse.clearForTest()
     }
 }

@@ -1,15 +1,12 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.FakePrefs
 
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.fonts.hookdomain.FontHookDomainRegistry
-import com.dpis.module.hooks.FontMode
-import com.dpis.module.hooks.HookDomainOverride
-import com.dpis.module.hooks.HookExecutionPlan
-import com.dpis.module.hooks.HookExecutionPlanner
-import com.dpis.module.hooks.HookRuntimePolicy
-import com.dpis.module.runtime.font.DebugFontOverride
-import com.dpis.module.runtime.planning.HookPlanRunner
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.hookdomain.Registry
+import com.dpis.module.runtime.installation.HookPlanRunner
+import com.dpis.module.runtime.installation.ViewportInstallIntent
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.policy.QqCompatReadRoutePolicy
 import org.junit.Assert.assertEquals
@@ -19,9 +16,16 @@ import org.junit.Test
 
 class HookExecutionPlannerTest {
     @Test
-    fun fontOffDisablesFontRoutes() {
-        val plan =
-            build(false, true, false, fontEnabled = false, fontMode = FontApplyMode.FIELD_REWRITE)
+    fun inactiveFontScaleDisablesFontRoutesEvenWithSupplementsRequested() {
+        val plan = build(
+            false,
+            true,
+            false,
+            fontEnabled = false,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+            flutterSettingsEnabled = true,
+            hyperOsFlutterEnabled = true,
+        )
         assertEquals(FontMode.OFF, plan.fontMode)
         assertFalse(plan.resourcesHooksEnabled)
         assertFalse(plan.activityThreadFontEnabled)
@@ -76,6 +80,57 @@ class HookExecutionPlannerTest {
     }
 
     @Test
+    fun fontSupplementsAreIndependentlyEnabled() {
+        val flutterSettings = build(
+            false,
+            true,
+            false,
+            fontEnabled = true,
+            fontMode = FontApplyMode.SYSTEM_EMULATION,
+            flutterSettingsEnabled = true,
+        )
+        val hyperOs = build(
+            false,
+            true,
+            false,
+            fontEnabled = true,
+            fontMode = FontApplyMode.FIELD_REWRITE,
+            hyperOsFlutterEnabled = true,
+        )
+
+        assertTrue(flutterSettings.flutterSettingsEnabled)
+        assertFalse(flutterSettings.hyperOsNativeFlutterEnabled)
+        assertFalse(hyperOs.flutterSettingsEnabled)
+        assertTrue(hyperOs.hyperOsNativeFlutterEnabled)
+        assertFalse(hyperOs.resourcesHooksEnabled)
+    }
+
+    @Test
+    fun safeModeKeepsFieldRewriteRegardlessOfSystemHookAvailability() {
+        val withSystemHooks = policy(safeMode = true, systemHooksEnabled = true)
+        val withoutSystemHooks = policy(safeMode = true, systemHooksEnabled = false)
+
+        assertEquals(
+            FontMode.FIELD_REWRITE,
+            HookExecutionPlanner.resolveFontMode(withSystemHooks, true, FontApplyMode.FIELD_REWRITE),
+        )
+        assertEquals(
+            FontMode.FIELD_REWRITE,
+            HookExecutionPlanner.resolveFontMode(withoutSystemHooks, true, FontApplyMode.FIELD_REWRITE),
+        )
+    }
+
+    @Test
+    fun safeModeKeepsEmulationWhenSystemHooksAreEnabled() {
+        val withSystemHooks = policy(safeMode = true, systemHooksEnabled = true)
+
+        assertEquals(
+            FontMode.EMULATION,
+            HookExecutionPlanner.resolveFontMode(withSystemHooks, true, FontApplyMode.SYSTEM_EMULATION),
+        )
+    }
+
+    @Test
     fun viewportOnlyStillEnablesResourcesHooks() {
         val plan = build(
             false,
@@ -102,17 +157,65 @@ class HookExecutionPlannerTest {
         )
 
         assertFalse(plan.resourcesProbeEnabled)
-        assertTrue(
-            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(plan, packageName),
-        )
-        assertFalse(
-            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(plan, "com.example.other"),
-        )
-
+        assertTrue(ViewportInstallIntent.modern(plan, packageName).routes.getValue("qqManagerMetricsSupplement").selected)
+        assertFalse(ViewportInstallIntent.modern(plan, "com.example.other").routes.getValue("qqManagerMetricsSupplement").selected)
         val disabledPlan = build(false, false, false, packageName = packageName)
-        assertFalse(
-            HookPlanRunner.shouldInstallQqManagerMetricsIsolationForTest(disabledPlan, packageName),
+        assertFalse(ViewportInstallIntent.modern(disabledPlan, packageName).routes.getValue("qqManagerMetricsSupplement").selected)
+    }
+
+    @Test
+    fun modernViewportIntentMatchesDispatchRoutesAndKeepsProbesOutOfEffects() {
+        val system = build(
+            false, true, false,
+            packageName = "com.example.app",
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
         )
+        val modernSystem = ViewportInstallIntent.modern(system, "com.example.app")
+        assertTrue(modernSystem.routes.getValue("resourcesManager").selected)
+        assertTrue(modernSystem.routes.getValue("display").selected)
+        assertTrue(modernSystem.routes.getValue("windowMetrics").selected)
+        assertFalse(modernSystem.routes.getValue("compatDisplayDensity").selected)
+        assertEquals("system-route-selected", modernSystem.routes.getValue("compatDisplayDensity").reason)
+        assertFalse(modernSystem.routes.containsKey("viewportProbe"))
+        assertFalse(modernSystem.routes.containsKey("resourcesProbe"))
+
+        val displayDebugSuppressed = ViewportInstallIntent.modern(system, "com.example.app") { property, _ ->
+            property == "debug.dpis.viewport.disable_display_supplement_package"
+        }
+        assertFalse(displayDebugSuppressed.routes.getValue("display").selected)
+        assertEquals("debug-disabled", displayDebugSuppressed.routes.getValue("display").reason)
+
+        val autoSystem = build(
+            false, true, false,
+            packageName = "com.example.app",
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.AUTO,
+        )
+        assertEquals(ViewportApplyMode.SYSTEM, autoSystem.resolvedViewportMode)
+        val compatFallback = ViewportInstallIntent.modern(autoSystem, "com.example.app") { property, _ ->
+            property == "debug.dpis.viewport.disable_display_supplement_package"
+        }
+        assertFalse(compatFallback.routes.getValue("display").selected)
+        assertTrue(compatFallback.routes.getValue("compatDisplayDensity").selected)
+        assertEquals("compat-density-route", compatFallback.routes.getValue("compatDisplayDensity").reason)
+
+        val compat = build(
+            false, false, false,
+            packageName = "com.example.app",
+            viewportEnabled = true,
+            viewportMode = ViewportApplyMode.AUTO,
+        )
+        val modernCompat = ViewportInstallIntent.modern(compat, "com.example.app")
+        assertEquals(ViewportApplyMode.COMPAT, compat.resolvedViewportMode)
+        assertFalse(modernCompat.routes.getValue("display").selected)
+        assertTrue(modernCompat.routes.getValue("compatDisplayDensity").selected)
+
+        assertEquals("compat-density-route", modernCompat.routes.getValue("compatDisplayDensity").reason)
+        val qq = ViewportInstallIntent.modern(compat, QqCompatReadRoutePolicy.QQ_PACKAGE)
+        assertTrue(qq.routes.getValue("qqManagerMetricsSupplement").selected)
+        assertTrue(qq.routes.getValue("qqManagerMetricsSupplement").reason!!.isNotBlank())
+
     }
 
     /**
@@ -294,8 +397,8 @@ class HookExecutionPlannerTest {
             override = HookDomainOverride(
                 true,
                 setOf(
-                    FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE,
-                    FontHookDomainRegistry.ID_ACTIVITY_THREAD_FONT
+                    Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE,
+                    Registry.ID_ACTIVITY_THREAD_FONT
                 ),
                 setOf("removed_domain")
             ),
@@ -339,7 +442,7 @@ class HookExecutionPlannerTest {
             fontMode = FontApplyMode.SYSTEM_EMULATION,
             override = HookDomainOverride(
                 true,
-                setOf(FontHookDomainRegistry.ID_TEXTVIEW_ABSOLUTE_REWRITE),
+                setOf(Registry.ID_TEXTVIEW_ABSOLUTE_REWRITE),
                 setOf("ignored_domain")
             )
         )
@@ -352,31 +455,35 @@ class HookExecutionPlannerTest {
 
     @Test
     fun builtinDomainsAreReplacedByCustomFieldRewritePath() {
-        val builtin = setOf(FontHookDomainRegistry.ID_HYPEROS_NATIVE_FLUTTER)
+        val builtin = setOf(Registry.ID_HYPEROS_NATIVE_FLUTTER)
         val automatic = HookExecutionPlanner.buildPlanWithBuiltinDomainsForTest(
-            policy(),
-            "com.example.app",
-            false,
-            ViewportApplyMode.OFF,
-            true,
-            FontApplyMode.FIELD_REWRITE,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
+            HookExecutionPlanner.BuildRequest(
+                policy = policy(),
+                packageName = "com.example.app",
+                viewportConfigured = false,
+                viewportMode = ViewportApplyMode.OFF,
+                fontScaleActive = true,
+                fontMode = FontApplyMode.FIELD_REWRITE,
+                flutterSettingsFontEnabled = false,
+                hyperOsNativeFlutterEnabled = false,
+                hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+                debugOverride = DebugFontOverride.none(),
+            ),
             builtin
         )
         val custom = HookExecutionPlanner.buildPlanWithBuiltinDomainsForTest(
-            policy(),
-            "com.example.app",
-            false,
-            ViewportApplyMode.OFF,
-            true,
-            FontApplyMode.FIELD_REWRITE,
-            false,
-            false,
-            HookDomainOverride(true, setOf(FontHookDomainRegistry.ID_RESOURCES_FONT), emptySet()),
-            DebugFontOverride.none(),
+            HookExecutionPlanner.BuildRequest(
+                policy = policy(),
+                packageName = "com.example.app",
+                viewportConfigured = false,
+                viewportMode = ViewportApplyMode.OFF,
+                fontScaleActive = true,
+                fontMode = FontApplyMode.FIELD_REWRITE,
+                flutterSettingsFontEnabled = false,
+                hyperOsNativeFlutterEnabled = false,
+                hookDomainOverride = HookDomainOverride(true, setOf(Registry.ID_RESOURCES_FONT), emptySet()),
+                debugOverride = DebugFontOverride.none(),
+            ),
             builtin
         )
         assertEquals("hyperos_native_flutter", automatic.builtinDomains)
@@ -484,16 +591,18 @@ class HookExecutionPlannerTest {
         override: HookDomainOverride = HookDomainOverride.automatic(),
         debug: DebugFontOverride = DebugFontOverride.none(),
     ): HookExecutionPlan = HookExecutionPlanner.buildPlan(
-        policy(safeMode, systemHooksEnabled, globalLogEnabled),
-        packageName,
-        viewportEnabled,
-        viewportMode,
-        fontEnabled,
-        fontMode,
-        flutterSettingsEnabled,
-        hyperOsFlutterEnabled,
-        override,
-        debug,
+        HookExecutionPlanner.BuildRequest(
+            policy = policy(safeMode, systemHooksEnabled, globalLogEnabled),
+            packageName = packageName,
+            viewportConfigured = viewportEnabled,
+            viewportMode = viewportMode,
+            fontScaleActive = fontEnabled,
+            fontMode = fontMode,
+            flutterSettingsFontEnabled = flutterSettingsEnabled,
+            hyperOsNativeFlutterEnabled = hyperOsFlutterEnabled,
+            hookDomainOverride = override,
+            debugOverride = debug,
+        ),
     )
 
     private fun policy(

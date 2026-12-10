@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dpis-agent-mcp"
+version = "0.1.0"
+description = "Local stdio MCP tools for the DPIS debug agent"
+requires-python = ">=3.11"
+dependencies = ["mcp==2.3.0"]
+
+[project.scripts]
+dpis-agent-mcp = "dpis_agent.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

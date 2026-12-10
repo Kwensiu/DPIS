@@ -84,7 +84,7 @@ Queue overflow is an evidence-completeness limitation, not evidence that the
 Legacy route did not execute.
 
 As of 2026-08-15, shared compat field-rewrite setters use a synchronous
-`FontMutationScheduler` decision boundary. Paint/TextPaint fallback keeps an
+`MutationScheduler` decision boundary. Paint/TextPaint fallback keeps an
 already-target-sized object when the same recorded base size repeats, avoiding
 redundant native setters. Legacy keeps required synchronous mutations and still
 re-arbitrates after external drift, factor changes, or a new base size.
@@ -132,3 +132,17 @@ makes callback and mutation evidence expected; without that config, callback or
 mutation hits are unexpected route activity. The legacy load-package route and
 DisplayMetrics hook emit structured evidence for route entry, install attempt,
 hook ready, callback, applied mutation, and skipped or failed locator paths.
+## 2026-12-07 App-process viewport intent and registration receipt evidence
+
+The selected app-process viewport intent is resolved by the Legacy adapter and records its
+effective resource/read/display routes before registration. Legacy SYSTEM does not select the
+app-process Display/WindowMetrics supplement; Legacy COMPAT owns its app-process resource,
+display-density, and window routes. Font-only Resources hooks are reported separately from
+viewport handling. Synchronous Legacy `XposedBridge.hookMethod` results share the same
+capture-attempt identity as the intent. Timeline stage `selected/pre-install` is intent, not
+registration success; `registration/receipt` records either `unhook_returned` or
+`hook_method_threw`, with the hooked member identity. A returned `Unhook` proves only that the
+native registration call returned. Later callback and mutation events remain independent
+runtime-effect evidence grouped by their own session, package, and process fields; they are not
+attributed to a specific receipt. Zygote and system-server registrations are not labeled as
+target app attempts.

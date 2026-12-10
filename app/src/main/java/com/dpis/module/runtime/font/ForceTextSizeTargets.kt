@@ -3,11 +3,11 @@ package com.dpis.module.runtime.font
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
-import com.dpis.module.fonts.FontFieldRewriteMath
-import com.dpis.module.fonts.FontMutationScheduler
-import com.dpis.module.fonts.TextViewFontProvenanceTracker
-import com.dpis.module.fonts.TextViewFontProvenanceTracker.UnitKind
-import com.dpis.module.fonts.hookdomain.FontHookArbitration.FontDomainPlan
+import com.dpis.module.fonts.runtime.FieldRewriteMath
+import com.dpis.module.fonts.runtime.MutationScheduler
+import com.dpis.module.fonts.diagnostics.TextViewProvenanceTracker
+import com.dpis.module.fonts.diagnostics.TextViewProvenanceTracker.UnitKind
+import com.dpis.module.fonts.hookdomain.Arbitration.FontDomainPlan
 import com.dpis.module.runtime.font.ForceTextSizeHookRuntime.INTERNAL_UPDATE
 import java.util.Collections
 import java.util.WeakHashMap
@@ -26,7 +26,7 @@ internal object ForceTextSizeTargets {
         LAST_TARGET_TEXT_SIZES.clear()
         TEXT_VIEW_BASE_TEXT_SIZES.clear()
         COMMENT_TEXT_BASE_TEXT_SIZES.clear()
-        TextViewFontProvenanceTracker.resetForHotReload()
+        TextViewProvenanceTracker.resetForHotReload()
     }
 
     internal fun reinforceTextViewTarget(
@@ -46,14 +46,14 @@ internal object ForceTextSizeTargets {
             if (!isCommentLikeNode(textView) || !TextSizePolicy.isScaleFactorActive(factor)) {
                 return false
             }
-            if (TextViewFontProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
+            if (TextViewProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
                     textView, factor
                 )
             ) {
                 return false
             }
             val currentPx = textView.textSize
-            desiredPx = FontFieldRewriteMath.resolveScaledTextSize<TextView?>(
+            desiredPx = FieldRewriteMath.resolveScaledTextSize<TextView?>(
                 currentPx, factor, COMMENT_TEXT_BASE_TEXT_SIZES, textView
             )
             if (desiredPx <= 0f) {
@@ -77,7 +77,7 @@ internal object ForceTextSizeTargets {
         textView: TextView,
         factor: Float
     ): Float {
-        return FontFieldRewriteMath.resolveScaledTextSize(
+        return FieldRewriteMath.resolveScaledTextSize(
             textView.textSize, factor, TEXT_VIEW_BASE_TEXT_SIZES, textView
         )
     }
@@ -112,7 +112,7 @@ internal object ForceTextSizeTargets {
     }
 
     private fun containsCommentHint(text: String?): Boolean {
-        return FontFieldRewriteMath.containsCommentHint(text)
+        return FieldRewriteMath.containsCommentHint(text)
     }
 
     internal fun applyTextViewSizeOverride(
@@ -124,13 +124,13 @@ internal object ForceTextSizeTargets {
         if (isKnownAppliedTextSize(textView, currentPx, factor)) {
             return false
         }
-        if (TextViewFontProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
+        if (TextViewProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
                 textView, factor
             )
         ) {
             return false
         }
-        val expectedPx = FontFieldRewriteMath.resolveScaledTextSize<TextView?>(
+        val expectedPx = FieldRewriteMath.resolveScaledTextSize<TextView?>(
             currentPx, factor, TEXT_VIEW_BASE_TEXT_SIZES, textView
         )
         if (!shouldApplyTargetSize(textView, expectedPx)) {
@@ -140,12 +140,12 @@ internal object ForceTextSizeTargets {
         try {
             textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, expectedPx)
             markAppliedTargetSize(textView, expectedPx, factor)
-            TextViewFontProvenanceTracker.recordApplied(
+            TextViewProvenanceTracker.recordApplied(
                 textView,
                 currentPx,
                 expectedPx,
                 factor,
-                TextViewFontProvenanceTracker.Source.TEXTVIEW_CURRENT_PX_FALLBACK,
+                TextViewProvenanceTracker.Source.TEXTVIEW_CURRENT_PX_FALLBACK,
                 UnitKind.UNKNOWN
             )
             return true
@@ -166,13 +166,13 @@ internal object ForceTextSizeTargets {
         if (isKnownAppliedTextSize(textView, currentPx, factor)) {
             return true
         }
-        if (TextViewFontProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
+        if (TextViewProvenanceTracker.hasStrongerProvenanceForCurrentPxFallback(
                 textView, factor
             )
         ) {
             return false
         }
-        val expectedPx = FontFieldRewriteMath.resolveScaledTextSize<TextView?>(
+        val expectedPx = FieldRewriteMath.resolveScaledTextSize<TextView?>(
             currentPx, factor, TEXT_VIEW_BASE_TEXT_SIZES, textView
         )
         return expectedPx > 0f && !shouldApplyTargetSize(textView, expectedPx)
@@ -201,21 +201,21 @@ internal object ForceTextSizeTargets {
         else
             null
         if (targetPx == null) {
-            targetPx = TextViewFontProvenanceTracker.appliedTargetForFactor(textView, factor)
+            targetPx = TextViewProvenanceTracker.appliedTargetForFactor(textView, factor)
         }
         if (targetPx == null) {
             return false
         }
         val basePx = TEXT_VIEW_BASE_TEXT_SIZES.get(textView)
         return !(basePx == null
-                || (!FontFieldRewriteMath.approximatelyEqual(incomingPx, basePx)
-                && !FontFieldRewriteMath.approximatelyEqual(incomingPx, targetPx))) && FontMutationScheduler.decide(
+                || (!FieldRewriteMath.approximatelyEqual(incomingPx, basePx)
+                && !FieldRewriteMath.approximatelyEqual(incomingPx, targetPx))) && MutationScheduler.decide(
             incomingPx,
             currentPx,
             targetPx,
             factor,
             false
-        ).action() == FontMutationScheduler.Action.KEEP_CURRENT
+        ).action() == MutationScheduler.Action.KEEP_CURRENT
     }
 
     internal fun markAppliedTargetSize(textView: TextView?, targetPx: Float, factor: Float) {
@@ -242,7 +242,7 @@ internal object ForceTextSizeTargets {
         }
         val target = LAST_TARGET_TEXT_SIZES.get(textView)
         return target != null && target.matchesFactor(factor)
-                && FontFieldRewriteMath.isKnownScaledTextSize(
+                && FieldRewriteMath.isKnownScaledTextSize(
             currentPx,
             factor,
             target.px
@@ -257,7 +257,7 @@ internal object ForceTextSizeTargets {
         if (textView == null || basePx <= 0f) {
             return
         }
-        if (FontFieldRewriteMath.shouldRecordTextBase(
+        if (FieldRewriteMath.shouldRecordTextBase(
                 basePx,
                 factor,
                 TEXT_VIEW_BASE_TEXT_SIZES.get(textView),
@@ -286,7 +286,7 @@ internal object ForceTextSizeTargets {
             TEXT_VIEW_BASE_TEXT_SIZES.put(textView, inferredBasePx)
         }
         markAppliedTargetSize(textView, currentPx, factor)
-        TextViewFontProvenanceTracker.recordResourcesHandled(textView, currentPx, factor)
+        TextViewProvenanceTracker.recordResourcesHandled(textView, currentPx, factor)
     }
 
     internal fun recordTextViewRewrite(
@@ -296,16 +296,16 @@ internal object ForceTextSizeTargets {
         factor: Float,
         unit: Int
     ) {
-        val source: TextViewFontProvenanceTracker.Source?
+        val source: TextViewProvenanceTracker.Source?
         val unitKind: UnitKind?
         if (unit == TypedValue.COMPLEX_UNIT_SP) {
-            source = TextViewFontProvenanceTracker.Source.TEXTVIEW_SP_REWRITE
+            source = TextViewProvenanceTracker.Source.TEXTVIEW_SP_REWRITE
             unitKind = UnitKind.SP
         } else {
-            source = TextViewFontProvenanceTracker.Source.TEXTVIEW_ABSOLUTE_REWRITE
+            source = TextViewProvenanceTracker.Source.TEXTVIEW_ABSOLUTE_REWRITE
             unitKind = UnitKind.ABSOLUTE
         }
-        TextViewFontProvenanceTracker.recordApplied(
+        TextViewProvenanceTracker.recordApplied(
             textView,
             originalPx,
             forcedPx,

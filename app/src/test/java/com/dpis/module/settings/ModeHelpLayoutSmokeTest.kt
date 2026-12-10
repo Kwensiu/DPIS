@@ -1,4 +1,8 @@
-package com.dpis.module
+package com.dpis.module.settings
+
+import com.dpis.module.MainActivity
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,13 +13,13 @@ class ModeHelpLayoutSmokeTest {
     fun helpAndGuidePreserveNavigationAndAllGuideContentInCompose() {
         val helpSource = read("src/main/java/com/dpis/module/home/ModeHelpActivity.kt")
         val guideSource = read("src/main/java/com/dpis/module/home/ModeGuideActivity.kt")
-        val activityContent = read("src/main/java/com/dpis/module/home/presentation/ModeHelpContent.kt")
-        val compose = read("src/main/java/com/dpis/module/home/presentation/ModeHelpContent.kt")
-        val cards = read("src/main/java/com/dpis/module/home/presentation/ModeGuideContent.kt")
+        val activityContent = read("src/main/java/com/dpis/module/home/ui/ModeHelpContent.kt")
+        val compose = read("src/main/java/com/dpis/module/home/ui/ModeHelpContent.kt")
+        val cards = read("src/main/java/com/dpis/module/home/ui/ModeGuideContent.kt")
         val manifest = read("src/main/AndroidManifest.xml")
         val mainActivity = read("src/main/java/com/dpis/module/MainActivity.kt")
         val homeSession = read(
-            "src/main/java/com/dpis/module/home/presentation/HomeWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/home/ui/HomeWorkspaceSession.kt"
         )
 
         assertTrue(helpSource.contains("installModeHelp()"))

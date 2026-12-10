@@ -645,7 +645,10 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="font_debug_reason_no_events_hint">Injected, but no font paths hit. Open a text page or view totals.</string>
     <string name="settings_experimental_title">Laboratory</string>
     <string name="settings_experimental_hint">Try unverified features</string>
-    <string name="settings_experimental_empty">No experimental features available</string>
+    <string name="settings_debug_agent_adapter_label">Debug agent adapter</string>
+    <string name="settings_debug_agent_adapter_summary">Allow the app-local debug agent to run laboratory operations.</string>
+    <string name="settings_mcp_agent_adapter_label">MCP agent adapter</string>
+    <string name="settings_mcp_agent_adapter_summary">Advertise the agent through the MCP adapter.</string>
     <string name="settings_font_library_label">Font library</string>
     <string name="settings_font_library_hint">Import and manage fonts for per-app replacement</string>
     <string name="settings_interface_scale_label">Interface scale</string>
@@ -742,6 +745,13 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="about_link_update_desc">Get the latest version</string>
     <string name="about_link_update_dialog_debug_only_title">Debug only: update dialog</string>
     <string name="about_link_update_dialog_debug_only_desc">Development entry. Opens the dialog without version gate.</string>
+    <string name="about_link_viewport_config_debug_only_title">Debug only: viewport config</string>
+    <string name="about_link_viewport_config_debug_only_desc">Read or set a package viewport scale. Set saves config and syncs viewport properties.</string>
+    <string name="diagnostic_viewport_config_title_debug_only">Viewport config diagnostic</string>
+    <string name="diagnostic_viewport_config_package_debug_only">Target package</string>
+    <string name="diagnostic_viewport_config_scale_debug_only">Scale percentage</string>
+    <string name="diagnostic_viewport_config_get_debug_only">Read config</string>
+    <string name="diagnostic_viewport_config_set_debug_only">Save scale</string>
     <string name="about_link_feedback_title">Feedback</string>
     <string name="about_link_feedback_desc">Report issues or view known ones</string>
     <string name="donate_title">Buy me a coffee</string>

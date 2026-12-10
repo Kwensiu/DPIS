@@ -192,7 +192,7 @@ module paths or optimized code.
 - Prefer behavior tests for parsers, caches, and policy classes. Source smoke tests are acceptable for wiring checks, but should not be the only coverage for business logic.
 - JVM coverage exclusions are a directory contract, decided when the file is
   created, not after Sonar fails. Put JVM-untestable code under
-  `**/presentation/**`, `ui/**`, `runtime/**`, `root/**`, or a flavor tree
+  `**/ui/**`, `runtime/**`, `root/**`, or a flavor tree
   (`legacy/**`, `modern/**`). Put stores, parsers, codecs, and policy next to
   other measurable domain code and write a behavior test in the same change.
   Do not append a file to `sonar.coverage.exclusions` to make the gate pass.

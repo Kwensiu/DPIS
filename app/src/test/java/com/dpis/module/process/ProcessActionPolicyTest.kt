@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.dpis.module.process.presentation.ProcessActionHandler
+import com.dpis.module.process.ui.ProcessActionHandler
 
 class ProcessActionPolicyTest {
     @Test

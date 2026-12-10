@@ -26,12 +26,12 @@ migrates the shell.
 ### Policy versus host
 
 JVM-testable rules (filter, sort, restore normalization, prompt decisions,
-byte formatting) stay outside `presentation/`, `ui/`, `runtime/`, and flavor
+byte formatting) stay outside feature `ui/`, root `ui/`, `runtime/`, and flavor
 trees, and ship with a behavior test.
 
-Android dialog, Activity, binder, and installer glue goes under the feature
-`presentation/` directory so coverage exclusions follow the directory
-contract. Do not add one-off Sonar file exclusions.
+Feature UI hosts and screen glue belong under the owning feature's `ui/`
+directory, not a generic presentation layer. Hook installers belong to their
+runtime owner. Do not add one-off Sonar file exclusions.
 
 Stores, codecs, and coordinators already in this repository are the domain
 layer. Do not introduce a repository or use-case type per action unless the
@@ -46,10 +46,10 @@ an externally observed JVM signature makes that unsafe.
 
 ### Where files live
 
-`ui/` is shell, appearance, scaffold, and shared chrome only. Feature screens
-belong in the feature package (`about/presentation`, `settings/presentation`,
-`applist`, `templates/presentation`, and so on). Do not add a new About,
-Settings, or editor screen under `ui/`.
+Root `ui/` owns shell, appearance, scaffolds, and shared chrome only. Feature
+screens belong to the actual owner under `feature/ui` (`about/ui`, `settings/ui`,
+`appconfig/ui`, `fonts/ui`, and so on). Do not add feature screens under root
+`ui/`.
 
 Appearance authority is `CONTEXT.md` **Appearance**: `ThemeModeStore` →
 `ColorSchemeFactory` → `ComposeDesignSystem`. Do not put a second palette,
@@ -58,7 +58,7 @@ are already `LocalSpacing` or Material 3 defaults. Names stay short
 (`SegmentedRow`, not `DpisSegmentedListItemPolicy`). Do not add
 `ui/.../theme/tokens` layers; shared files stay next to the existing design
 and workspace packages. Shared Compose files use the package that matches
-their directory under `ui/presentation/{design,dialogs,editor,interop,wear,workspace}`
+their directory under `ui/{design,dialogs,editor,interop,wear,workspace}`
 and `ui/dialog`.
 
 Physical directory and Kotlin package must match.
@@ -82,14 +82,14 @@ feature PR to rewrite the whole tree.
    the feature package. If this change already edits a nested workflow in
    `MainActivity`, extract it in the same change.
 2. **Policy then host.** If a host contains a pure rule, extract the policy,
-   add a behavior test, then move the Android host to `presentation/` and
-   convert Java when the class is in the Kotlin/Compose boundary.
+   add a behavior test, then move the UI host to the owning feature's `ui/`
+   package and convert Java when the class is in the Kotlin/Compose boundary.
 3. **Fix directory and package together.** Feature composables belong in
-   `feature/presentation` with that package. Shared scaffolds stay in `ui/`.
+   `feature/ui` with that package. Shared scaffolds stay in root `ui/`.
 4. **Do not add XML.** Convert or replace View binders when the change already
    owns them.
 5. **Coverage.** Measurable policy stays outside excluded globs. Untestable
-   glue goes in `presentation/`, `ui/`, `runtime/`, `root/`, or flavor trees.
+   glue goes in feature `ui/`, root `ui/`, `runtime/`, `root/`, or flavor trees.
    Never a one-off file exclusion.
 
 ## Next slices

@@ -13,8 +13,8 @@ import android.view.View;
 import com.dpis.module.BuildConfig;
 import com.dpis.module.config.DpisConfigStore;
 import com.dpis.module.diagnostics.DpisLog;
-import com.dpis.module.fonts.FontApplyMode;
-import com.dpis.module.fonts.PublishedFontFileResolver;
+import com.dpis.module.fonts.runtime.FontApplyMode;
+import com.dpis.module.fonts.library.file.PublishedFontFileResolver;
 import com.dpis.module.runtime.hooks.HookBackend;
 
 import java.io.BufferedReader;

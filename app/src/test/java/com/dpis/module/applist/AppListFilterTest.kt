@@ -1,8 +1,6 @@
-package com.dpis.module
+package com.dpis.module.applist
 
-import com.dpis.module.applist.AppListFilter
-import com.dpis.module.applist.AppListFilterState
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

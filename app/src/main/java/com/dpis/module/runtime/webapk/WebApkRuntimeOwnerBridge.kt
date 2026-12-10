@@ -10,8 +10,8 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.systemserver.PackageUidResolver
-import com.dpis.module.viewport.platform.resources.impl.ResourcesImplHookInstaller
-import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.runtime.resources.impl.ResourcesImplHookInstaller
+import com.dpis.module.runtime.resources.manager.ResourcesManagerHooker
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 

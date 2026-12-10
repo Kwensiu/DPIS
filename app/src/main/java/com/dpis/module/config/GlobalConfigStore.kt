@@ -2,7 +2,7 @@ package com.dpis.module.config
 
 import android.content.SharedPreferences
 import com.dpis.module.BuildConfig
-import com.dpis.module.fonts.FontDebugStatsStore
+import com.dpis.module.fonts.diagnostics.DebugStatsStore
 import com.dpis.module.settings.AppUiScaleManager
 
 /**
@@ -40,6 +40,20 @@ internal class GlobalConfigStore(
         putBoolean(ConfigPreferenceKeys.GLOBAL_LOG_ENABLED, enabled)
     }
 
+    fun debugAgentAdapterEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DEBUG_AGENT_ADAPTER_ENABLED, false)
+
+    fun setDebugAgentAdapterEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DEBUG_AGENT_ADAPTER_ENABLED, enabled)
+    }
+
+    fun mcpAgentAdapterEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.MCP_AGENT_ADAPTER_ENABLED, false)
+
+    fun setMcpAgentAdapterEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.MCP_AGENT_ADAPTER_ENABLED, enabled)
+    }
+
     fun interfaceScalePercent(): Int = AppUiScaleManager.normalizeScalePercent(
         getLocalOnlyInt(KEY_INTERFACE_SCALE_PERCENT, AppUiScaleManager.DEFAULT_SCALE_PERCENT)
     )
@@ -59,9 +73,9 @@ internal class GlobalConfigStore(
         putBoolean(ConfigPreferenceKeys.FONT_DEBUG_OVERLAY_ENABLED, enabled)
     }
 
-    fun fontDebugSelectedMode(): Int = getInt(KEY_FONT_DEBUG_SELECTED_MODE, FontDebugStatsStore.MODE_CHAIN)
+    fun fontDebugSelectedMode(): Int = getInt(KEY_FONT_DEBUG_SELECTED_MODE, DebugStatsStore.MODE_CHAIN)
     fun setFontDebugSelectedMode(mode: Int) = commitPrimary { putInt(KEY_FONT_DEBUG_SELECTED_MODE, mode) }
-    fun fontDebugSelectedWindow(): Int = getInt(KEY_FONT_DEBUG_SELECTED_WINDOW, FontDebugStatsStore.WINDOW_ALL)
+    fun fontDebugSelectedWindow(): Int = getInt(KEY_FONT_DEBUG_SELECTED_WINDOW, DebugStatsStore.WINDOW_ALL)
     fun setFontDebugSelectedWindow(window: Int) = commitPrimary { putInt(KEY_FONT_DEBUG_SELECTED_WINDOW, window) }
 
     fun hyperOsFlutterFontHookEnabled(): Boolean = getBoolean(KEY_HYPEROS_FLUTTER_FONT_HOOK_ENABLED, false)

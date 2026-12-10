@@ -1,15 +1,19 @@
-package com.dpis.module
+package com.dpis.module.about
+
+import com.dpis.module.BuildConfig
+import com.dpis.module.R
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.dpis.module.updates.presentation.UpdateAvailableDialog
-import com.dpis.module.updates.presentation.UpdateDownloadCoordinator
+import com.dpis.module.updates.ui.UpdateAvailableDialog
+import com.dpis.module.updates.ui.UpdateDownloadCoordinator
 
 class AboutActivitySourceSmokeTest {
     @Test
     fun aboutActivityWiresOpenSourceLicenseEntryToDedicatedPage() {
         val source = read("src/main/java/com/dpis/module/about/AboutActivity.kt")
-        val content = read("src/main/java/com/dpis/module/about/presentation/AboutContent.kt")
+        val content = read("src/main/java/com/dpis/module/about/ui/AboutContent.kt")
 
         source.assertContainsAll(
             "installAbout(",
@@ -24,8 +28,8 @@ class AboutActivitySourceSmokeTest {
     @Test
     fun aboutActivityUpdateFlowUsesSharedDownloadCoordinatorAndHttpsOnly() {
         val source = read("src/main/java/com/dpis/module/about/AboutActivity.kt")
-        val dialogSource = read("src/main/java/com/dpis/module/updates/presentation/UpdateAvailableDialog.kt")
-        val textInteropSource = read("src/main/java/com/dpis/module/ui/presentation/interop/AndroidTextInterop.kt")
+        val dialogSource = read("src/main/java/com/dpis/module/updates/ui/UpdateAvailableDialog.kt")
+        val textInteropSource = read("src/main/java/com/dpis/module/ui/interop/AndroidTextInterop.kt")
         val manifestFetcherSource = read("src/main/java/com/dpis/module/updates/UpdateManifestFetcher.java")
 
         source.assertContainsAll(
@@ -64,8 +68,8 @@ class AboutActivitySourceSmokeTest {
     fun aboutActivityDoesNotApplyLocalApkSignatureGate() {
         val source = read("src/main/java/com/dpis/module/about/AboutActivity.kt")
         val coordinatorSource =
-            read("src/main/java/com/dpis/module/updates/presentation/UpdateDownloadCoordinator.kt")
-        val packageHandlerSource = read("src/main/java/com/dpis/module/updates/presentation/StartupUpdatePackageHandler.kt")
+            read("src/main/java/com/dpis/module/updates/ui/UpdateDownloadCoordinator.kt")
+        val packageHandlerSource = read("src/main/java/com/dpis/module/updates/ui/StartupUpdatePackageHandler.kt")
 
         source.assertNotContainsAll("extractSigningFingerprints", "about_update_download_untrusted")
         coordinatorSource.assertNotContainsAll("verifyDownloadedApk(", "UntrustedUpdateException")
@@ -95,11 +99,11 @@ class AboutActivitySourceSmokeTest {
 
     @Test
     fun aboutComposePageUsesSharedThemeAndSemanticActions() {
-        val content = read("src/main/java/com/dpis/module/about/presentation/AboutContent.kt")
+        val content = read("src/main/java/com/dpis/module/about/ui/AboutContent.kt")
         val source = read("src/main/java/com/dpis/module/about/AboutActivity.kt")
 
         content.assertContainsAll(
-            "package com.dpis.module.about.presentation",
+            "package com.dpis.module.about.ui",
             "fun AboutContent(", "SecondaryPageScaffold(", "SegmentedListItem(",
             "verticalAlignment = Alignment.CenterVertically", "dpisSegmentedShapes(index, total)",
             "item {", "rememberClickAction", "showDebugUpdateEntry", "AboutContentPreview",

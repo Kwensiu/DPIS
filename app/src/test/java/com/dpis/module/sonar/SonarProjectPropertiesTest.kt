@@ -12,9 +12,9 @@ class SonarProjectPropertiesTest {
             SourceSmokeTestPaths.readRepositoryRoot("sonar-project.properties"),
         )
         val exclusions = properties.getValue("sonar.coverage.exclusions")
-        assertTrue(exclusions.contains("**/presentation/**"))
+        assertTrue(exclusions.contains("**/ui/**"))
         assertTrue(exclusions.contains("**/device/**"))
-        assertTrue(exclusions.contains("app/src/main/java/com/dpis/module/ui/**"))
+        assertTrue(exclusions.contains("app/src/main/java/com/dpis/module/**/ui/**"))
         assertTrue(exclusions.contains("*Activity.kt"))
         assertFalse(exclusions.contains("FontDebugLogcatBridge.kt"))
         assertFalse(exclusions.contains("LsposedLogReader.kt"))
@@ -33,6 +33,6 @@ class SonarProjectPropertiesTest {
                 val separator = line.indexOf('=')
                 line.substring(0, separator).trim() to line.substring(separator + 1).trim()
             }
-        assertFalse(broken.getValue("sonar.coverage.exclusions").contains("**/presentation/**"))
+        assertFalse(broken.getValue("sonar.coverage.exclusions").contains("**/ui/**"))
     }
 }

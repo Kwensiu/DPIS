@@ -1,4 +1,6 @@
-package com.dpis.module
+package com.dpis.module.applist
+
+import com.dpis.module.FakePrefs
 
 import com.dpis.module.applist.AppListFilterState
 import com.dpis.module.applist.AppListFilterStateStore

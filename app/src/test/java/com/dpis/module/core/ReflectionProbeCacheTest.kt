@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.core
 
 import com.dpis.module.runtime.systemserver.ReflectionProbeCache
 import org.junit.Assert.assertEquals

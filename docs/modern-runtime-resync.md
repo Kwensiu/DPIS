@@ -21,11 +21,20 @@
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 
 ModernHookEntry requests min/target API102 and AUTO reload, registers official Yuki framework
-lifecycle callbacks in onInit, and delegates to ModernRuntime/RuntimeCoordinator. ModuleMain and
-API101 fallback are removed; shared installers consume framework-neutral
-HookBackend/HookCapabilities. ModernRuntime converts lifecycle events while shared runtime/planning
-owns configuration, pure install selection, execution and package-ready supplements;
-ModernReloadSession owns saved-state conversion and old-handle handoff.
+lifecycle callbacks in onInit, and delegates to `runtime.modern.ModernRuntime`/RuntimeCoordinator.
+ModuleMain and API101 fallback are removed; shared installers consume framework-neutral
+HookBackend/HookCapabilities. `runtime.modern.ModernRuntime` converts lifecycle events while shared
+`runtime.installation` owns configuration, pure install selection, execution and package-ready
+supplements. `runtime.modern.ModernReloadSession` owns saved-state conversion and old-handle handoff.
+Typeface package-ready and hot-reload supplements publish a capture-gated attempt separate from
+the flavor-resolved viewport installation intent, after their process and config gates. Modern
+viewport intent records resource, read-policy, system Display/WindowMetrics, compat density, and
+QQ manager-metrics supplement selection before registration. Observer-only `viewportProbe` and
+`resourcesProbe` hooks are not viewport effect routes. Only synchronous native
+`HookBuilder.intercept` return/throw receipts share the install attempt; callback-nested
+registrations, retained backends after scope closure, and runtime callback/effect evidence remain
+independent. QQ manager-metrics invocation/registration receipts remain separate actual-attempt
+evidence, distinct from the pre-install intent and later viewport-owner effects.
 
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
@@ -98,6 +107,67 @@ general regression verdict, but it does not prove a jank improvement; the broad 
 remains open. The current cold-mini run produced the mini frame (759,144,1020,608) but timed out
 waiting for package_ready, and the subsequent resize attempt timed out waiting for
 host_backgrounded, so those runs are geometry/diagnostic-boundary evidence only.
+
+### 2026-12-04 authorized cold-mini baseline: route evidence incomplete
+
+Device `192.168.5.130:5555` (PJZ110, Android 17/API 37) ran the repository
+`run_qq_viewport_regression.py` cold-mini scenario from the `68212c4b` worktree
+with `--no-perfetto`. The run reached `workload_started`, `workload_ended`,
+`package_ready`, and `target_stopped`; the exported ZIP was 16,347 bytes with
+SHA-256 `18ca93e5d22c95bbf5416a8fa8d91d0ff10c25c57350ac2e41cea69a5a59f2f1`,
+and `workloadAvailable=true`. QQ reached `onPackageReady`; the saved mini
+caption frame was `(759,144,1020,608)`, and the screenshot showed a visible QQ
+mini window over the launcher.
+
+This is not a ResourcesImpl projection pass. The exported `timeline.tsv` and
+`module-effects.tsv` contained QQ app-process lifecycle and font-route evidence
+but no `viewport`/`ResourcesImpl`/`ResourcesManager` route or stored-metrics
+write event. The post-run top-resumed activity was Launcher, so the capture
+does not establish same-screen QQ content state beyond the visible mini-window
+control. No scale write was performed. Re-run after installing a debug APK
+whose identity matches the current source and after restoring/validating the
+viewport diagnostic GET path; then cover cold start, mini entry, resize, and
+fullscreen restore before changing the ResourcesRead fallback.
+
+### 2026-12-04 Modern writer boundary sample at 150% COMPAT
+
+After the 150% COMPAT cold-mini run, `diagnostic.txt` (not `timeline.tsv`)
+contained repeated `resources_impl.replay_metrics_boundary` records for QQ:
+the incoming Configuration density was 480, the stored metrics density before
+DPIS was 320, `dpis_after` reported `storedMetricsApplied=true` and storedDpi
+320, and `framework_after` reported storedDpi 480. This confirms the centralized
+writer ran at the DPIS callback boundary and the framework subsequently rewrote
+the stored metrics. It does not establish visible content scale: the captured
+activity dump was QQ `SplashActivity`, so this is route/callback evidence only.
+The archive SHA-256 is `0a2301133bd83f267157474c8ea2aebaec7d6f3150d3e5e8937e6a910f46c2b4`;
+its manifest reports a valid workload and mini caption frame.
+
+The device's pre-run `dpi_config.xml` exposed a legacy QQ scale key at 150%
+with no owner-scoped QQ viewport keys; the config GET returned mode `off` and
+omitted scale. The debug setter migrated/saved owner-scoped values for the
+capture. Restoring `off` through that setter clears viewport values by design.
+The final GET verifies effective/stored mode `off`, but the old legacy-key
+storage shape is not restored. No further viewport write was made. Treat the
+runtime policy as restored to off; exact legacy storage-shape restoration is
+unverified and must not be described as lossless. Before more device scenarios,
+use a complete configuration backup/restore or extend the debug GET contract to
+return absolute width, explicit scale presence, owner identity, and package
+membership; do not infer those from the current GET response.
+
+### Hooked Modern app-process policy preserves the configured system route
+
+When Modern app-process hook installation is already executing, that callback is
+evidence that the target process was admitted by the framework scope. The route
+policy must not re-query the UI's `XposedService` handle and downgrade the
+app-process plan merely because the handle is unavailable in that process. The
+bounded `RuntimeConfiguration.hookedPolicy` path therefore preserves the stored
+system-hook enablement for Modern while leaving `SystemScopeCoordinator`'s UI
+and effective-state resolver, and all Legacy behavior, unchanged.
+
+Status: `RuntimeConfigurationTest` and `SystemScopeCoordinatorBehaviorTest` passed
+for Modern and Legacy debug variants under Gradle workflow
+`b277f07abdfe2aa4adf19a62e0f9354a` (sequence 3, `exit_status=0`). This is
+source/JVM evidence only; no device validation or rendered-route claim is made.
 
 Stable or candidate route rules. Source status and verification limits remain inside each record.
 
@@ -292,7 +362,7 @@ Current structure note:
 ```text
 101-only
   |
-  +-- app/src/modern/java/com/dpis/module/ModuleMain.kt
+  +-- app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
   +-- libxposed XposedModule lifecycle
   +-- runtime.systemserver.HookInstaller installation through XposedInterface
   +-- API 102 target enhancements are optional: stable hook ids and hot-reload
@@ -300,7 +370,7 @@ Current structure note:
 
 100-only
   |
-  +-- app/src/legacy/java/com/dpis/module/LegacyModuleHook.java
+  +-- app/src/legacy/java/com/dpis/module/entry/LegacyHookEntry.kt
   +-- legacy IXposedHookLoadPackage / IXposedHookZygoteInit lifecycle
   +-- LegacySystemServerHookInstaller
   +-- Legacy-specific WebView layout JS supplement
@@ -309,9 +379,9 @@ shared
   |
   +-- runtime.application.AppProcessHookInstaller
   +-- HookExecutionPlanner
-  +-- viewport.platform.resources.manager.ResourcesManagerHooker
-  +-- viewport.platform.resources.impl.ResourcesImplHookInstaller
-  +-- viewport.platform.resources.read.ResourcesReadHooker
+  +-- runtime.resources.manager.ResourcesManagerHooker
+  +-- runtime.resources.impl.ResourcesImplHookInstaller
+  +-- runtime.resources.read.ResourcesReadHooker
   +-- viewport.platform.display.DisplayHookInstaller / runtime.window.WindowMetricsHookInstaller
   +-- ViewportModePolicy / EffectiveModeResolver
 ```
@@ -368,7 +438,7 @@ installed and gated separately, so a change that opens one does not open the oth
 
 ```text
 1. Configuration and stored-metrics writer
-   viewport.platform.resources.impl.ResourcesImplHookInstaller.applyDensityOverride
+   runtime.resources.impl.ResourcesImplHookInstaller.applyDensityOverride
      entry   ResourcesImpl.updateConfiguration callback
      writes  Configuration.screenWidthDp / screenHeightDp / smallestScreenWidthDp
              / densityDpi
@@ -381,14 +451,14 @@ installed and gated separately, so a change that opens one does not open the oth
              Resources.getDisplayMetrics() returns
 
 2. Resource-manager writer
-   viewport.platform.resources.manager.ResourcesManagerHooker
+   runtime.resources.manager.ResourcesManagerHooker
      entry   ResourcesManager creation callbacks, plus ActivityThread seeding
      writes  Configuration, then mMetrics on the created Resources
      gate    HookExecutionPlanner: resourcesWrite = emulationEnabled || viewportEnabledBase
      note    this is what keeps one process from holding two densities
 
 3. Metrics reader
-   viewport.platform.resources.read.ResourcesReadCallbacks.metrics
+   runtime.resources.read.ResourcesReadCallbacks.metrics
      entry   Resources.getDisplayMetrics callback
      writes  DisplayMetrics.densityDpi / density / scaledDensity / widthPixels
              / heightPixels
@@ -527,9 +597,11 @@ and the density still did not reach a reader — but writing to
 ```text
 DPIS modern target package
   |
-  +-- entry
+  +-- entry/runtime owners
   |     |
-  |     +-- app/src/modern/java/com/dpis/module/ModuleMain.kt
+  |     +-- framework entry: app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
+  |     +-- lifecycle coordinator: runtime.modern.ModernRuntime
+  |     +-- reload/handoff owner: runtime.modern.ModernReloadSession
   |           |
   |           +-- onModuleLoaded
   |           |     |
@@ -603,16 +675,19 @@ DPIS modern target package
         +-- installer:
               runtime.application.AppProcessHookInstaller.install
                 |
-                +-- viewport.platform.resources.manager.ResourcesManagerHooker
+                +-- runtime.resources.ResourcesHookPlanInstaller
+                |     plan-based dispatch and debug gates for the ResourcesManager,
+                |     ResourcesImpl, and ResourcesRead route handlers
+                +-- runtime.resources.manager.ResourcesManagerHooker
                 |     ResourcesManager.applyConfigurationToResources
                 |     ResourcesManager.updateResourcesForActivity
                 |     ResourcesManager create/get resource methods
                 |     ResourcesKey override fill
                 |
-                +-- viewport.platform.resources.impl.ResourcesImplHookInstaller
+                +-- runtime.resources.impl.ResourcesImplHookInstaller
                 |     ResourcesImpl.updateConfiguration
                 |
-                +-- viewport.platform.resources.read.ResourcesReadHooker
+                +-- runtime.resources.read.ResourcesReadHooker
                 |     Resources.getConfiguration -> ResourcesConfigurationRead
                 |     Resources.getDisplayMetrics -> ResourcesMetricsRead
                 |     Resources.getSystem
@@ -630,9 +705,9 @@ DPIS modern target package
                 +-- system-font semantic supplements
                 |     ActivityThreadFontHookInstaller
                 |       ActivityThread.handleBindApplication
-                |     viewport.platform.resources.manager.ResourcesManagerHooker
-                |     viewport.platform.resources.impl.ResourcesImplHookInstaller
-                |     viewport.platform.resources.read.ResourcesReadHooker
+                |     runtime.resources.manager.ResourcesManagerHooker
+                |     runtime.resources.impl.ResourcesImplHookInstaller
+                |     runtime.resources.read.ResourcesReadHooker
                 |     WebViewFontHookInstaller
                 |
                 +-- compat-font field-rewrite routes
@@ -771,9 +846,9 @@ Living-document, safety, status transition, and shared Modern/Legacy review rule
 
 - Changes under `app/src/main/java/` are shared and must be reviewed for both
   100 and 101.
-- Any change to `viewport.platform.resources.manager.ResourcesManagerHooker`,
-  `viewport.platform.resources.impl.ResourcesImplHookInstaller`,
-  `viewport.platform.resources.read.ResourcesReadHooker`,
+- Any change to `runtime.resources.manager.ResourcesManagerHooker`,
+  `runtime.resources.impl.ResourcesImplHookInstaller`,
+  `runtime.resources.read.ResourcesReadHooker`,
   `viewport.platform.display.DisplayHookInstaller`,
   `runtime.window.WindowMetricsHookInstaller`, `HookExecutionPlanner`, or
   `ViewportModePolicy` is a 101-impacting change.

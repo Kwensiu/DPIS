@@ -1,7 +1,7 @@
 package com.dpis.module.config
 
 import com.dpis.module.appconfig.WechatDpiConfig
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType

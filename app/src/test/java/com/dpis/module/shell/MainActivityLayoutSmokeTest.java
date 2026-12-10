@@ -1,4 +1,8 @@
-package com.dpis.module;
+package com.dpis.module.shell;
+
+import com.dpis.module.MainActivity;
+import com.dpis.module.R;
+import com.dpis.module.SourceSmokeTestPaths;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -12,7 +16,7 @@ public class MainActivityLayoutSmokeTest {
     public void mainActivityStartsComposeWorkspaceShell() throws IOException {
         String activity = read("src/main/java/com/dpis/module/MainActivity.kt");
         String workspace = read(
-                "src/main/java/com/dpis/module/ui/presentation/MainWorkspaceSession.kt");
+                "src/main/java/com/dpis/module/ui/MainWorkspaceSession.kt");
         String strings = read("src/main/res/values/strings.xml");
 
         assertFalse(activity.contains("setContentView(R.layout.activity_status)"));
@@ -28,7 +32,7 @@ public class MainActivityLayoutSmokeTest {
     @Test
     public void composeWorkspaceDestinationsKeepEstablishedNavigationOrder() throws IOException {
         String shell = read(
-                "src/main/java/com/dpis/module/ui/presentation/workspace/WorkspaceShell.kt");
+                "src/main/java/com/dpis/module/ui/workspace/WorkspaceShell.kt");
 
         assertTrue(shell.contains("APP(R.string.workspace_app, R.drawable.ic_apps_24, \"workspace-nav-app\")"));
         assertTrue(shell.contains("TEMPLATE(R.string.workspace_template, R.drawable.ic_template_24, \"workspace-nav-template\")"));
@@ -46,9 +50,9 @@ public class MainActivityLayoutSmokeTest {
     @Test
     public void toolsWorkspaceComposeOwnsFontScaleAndLogSurfaces() throws IOException {
         String content = read(
-                "src/main/java/com/dpis/module/tools/presentation/ToolsWorkspaceContent.kt");
+                "src/main/java/com/dpis/module/tools/ui/ToolsWorkspaceContent.kt");
         String workspace = read(
-                "src/main/java/com/dpis/module/tools/presentation/ToolsWorkspace.kt");
+                "src/main/java/com/dpis/module/tools/ui/ToolsWorkspace.kt");
 
         assertTrue(content.contains("R.string.system_font_scale_title"));
         assertTrue(content.contains("R.string.workspace_tools"));

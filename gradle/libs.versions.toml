@@ -10,6 +10,7 @@ xposed-service = "101.0.0"
 xposed-legacy-api = "82"
 dexkit = "2.2.0"
 junit4 = "4.13.2"
+kotest = "6.2.6"
 appcompat = "1.8.0"
 recyclerview = "1.4.0"
 material = "1.14.0"
@@ -32,6 +33,7 @@ yukihook = "1.5.1"
 agp-app = { id = "com.android.application", version.ref = "agp" }
 agp-test = { id = "com.android.test", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutLibraries" }
@@ -49,6 +51,7 @@ yukihook-runtime-libxposed = { group = "com.highcapable.yukihookapi", name = "yu
 yukihook-runtime-xposed82 = { group = "com.highcapable.yukihookapi", name = "yukihook-runtime-xposed82" }
 dexkit = { module = "org.luckypray:dexkit", version.ref = "dexkit" }
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
+kotest-property = { module = "io.kotest:kotest-property", version.ref = "kotest" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }

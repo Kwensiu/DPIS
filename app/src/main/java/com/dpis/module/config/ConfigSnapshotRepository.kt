@@ -1,9 +1,6 @@
 package com.dpis.module.config
 
 import android.content.SharedPreferences
-import com.dpis.module.backup.BackupKeyPolicy
-import com.dpis.module.backup.BackupReplaceResult
-import com.dpis.module.backup.BackupReplaceStage
 
 /**
  * Owns export and restore snapshots for the package configuration store.
@@ -83,28 +80,28 @@ internal class ConfigSnapshotRepository(
 
     fun replaceBackup(entries: MutableMap<String, Any?>?): Boolean = replaceBackupResult(entries).isSuccess()
 
-    fun replaceBackupResult(entries: MutableMap<String, Any?>?): BackupReplaceResult {
-        if (entries == null) return BackupReplaceResult.failed(BackupReplaceStage.MANAGED_CONFIG)
+    fun replaceBackupResult(entries: MutableMap<String, Any?>?): ConfigBackupReplaceResult {
+        if (entries == null) return ConfigBackupReplaceResult.failed(ConfigBackupReplaceStage.MANAGED_CONFIG)
         val previous = snapshotBackup()
         val previousIdentityEntries = preferences.all
             .filterKeys { it.startsWith(IDENTITY_PREFIX) || it.startsWith(IDENTITY_RESIDUAL_PREFIX) }
         val previousLegacyEntries = preferences.all.filterKeys(isLegacyPackageConfigKey)
-        if (!replaceBackupEntries(entries)) return BackupReplaceResult.failed(BackupReplaceStage.MANAGED_CONFIG)
+        if (!replaceBackupEntries(entries)) return ConfigBackupReplaceResult.failed(ConfigBackupReplaceStage.MANAGED_CONFIG)
         if (!migrateLegacyPackageConfig() || !migrateOwnerScopedPackageConfig()) {
             return if (rollback(previous, previousIdentityEntries, previousLegacyEntries)) {
-                BackupReplaceResult.failed(BackupReplaceStage.LEGACY_MIGRATION)
+                ConfigBackupReplaceResult.failed(ConfigBackupReplaceStage.LEGACY_MIGRATION)
             } else {
-                BackupReplaceResult.failed(BackupReplaceStage.ROLLBACK)
+                ConfigBackupReplaceResult.failed(ConfigBackupReplaceStage.ROLLBACK)
             }
         }
         if (!mirrorLegacyPreferences()) {
             return if (rollback(previous, previousIdentityEntries, previousLegacyEntries)) {
-                BackupReplaceResult.failed(BackupReplaceStage.LEGACY_MIRROR)
+                ConfigBackupReplaceResult.failed(ConfigBackupReplaceStage.LEGACY_MIRROR)
             } else {
-                BackupReplaceResult.failed(BackupReplaceStage.ROLLBACK)
+                ConfigBackupReplaceResult.failed(ConfigBackupReplaceStage.ROLLBACK)
             }
         }
-        return BackupReplaceResult.success()
+        return ConfigBackupReplaceResult.success()
     }
 
     private fun rollback(
@@ -128,13 +125,13 @@ internal class ConfigSnapshotRepository(
     private fun replaceBackupEntries(entries: Map<String, Any?>): Boolean {
         val preserved = LinkedHashMap<String, Any?>()
         for ((key, value) in preferences.all) {
-            if (BackupKeyPolicy.isLocalOnly(key) && !key.startsWith(ownerScopedConfigPrefix)) {
+            if (ConfigBackupKeyPolicy.isLocalOnly(key) && !key.startsWith(ownerScopedConfigPrefix)) {
                 normalizeValue(value)?.let { preserved[key] = it }
             }
         }
         val editor = preferences.edit().clear()
         for ((key, value) in preserved) putTypedValue(editor, key, value)
-        for ((key, value) in entries) if (BackupKeyPolicy.isImportable(key)) putTypedValue(editor, key, value)
+        for ((key, value) in entries) if (ConfigBackupKeyPolicy.isImportable(key)) putTypedValue(editor, key, value)
         return editor.commit()
     }
 
@@ -147,7 +144,7 @@ internal class ConfigSnapshotRepository(
     }
 
     private fun isBackupConfigKey(key: String): Boolean =
-        BackupKeyPolicy.isImportable(key) && key != targetPackagesKey &&
+        ConfigBackupKeyPolicy.isImportable(key) && key != targetPackagesKey &&
                 !isLegacyPackageConfigKey(key) &&
                 (!key.startsWith(PACKAGE_CONFIG_PREFIX) ||
                         isValidAggregatedPackageConfigEntry(key, preferences.all[key]))

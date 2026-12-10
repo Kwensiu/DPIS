@@ -14,7 +14,7 @@ import com.dpis.module.runtime.hooks.HookBackend.Hooker
 import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
 import com.dpis.module.runtime.probe.DebugPackageOverride
 import com.dpis.module.runtime.probe.RuntimeDiagnosticLogFingerprint
-import com.dpis.module.viewport.AppProcessDensityProjection
+import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.VirtualDisplayOverride
 import com.dpis.module.viewport.platform.display.DisplayViewportProjection.handleAppProcessDisplayMetrics

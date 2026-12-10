@@ -92,6 +92,40 @@ class RuntimeTransportTest {
     }
 
     @Test
+    fun stopSnapshotFlushesAcceptedWritesBeforeReadingAndDeletingFile() {
+        val eventPath = Files.createTempFile("dpis-runtime-stop-", ".jsonl")
+        RuntimeTransport.installLocalSessionForTest(eventPath.toString())
+        val shell = RuntimeTransport.ShellRunner { command ->
+            if (command.startsWith("wc -c")) {
+                val content = Files.readString(eventPath, StandardCharsets.UTF_8)
+                RootAppProcessLauncher.ShellResult(
+                    0,
+                    "${content.toByteArray(StandardCharsets.UTF_8).size} $eventPath\n" +
+                        "${content.lineSequence().count { it.isNotEmpty() }} $eventPath\n",
+                )
+            } else if (command.startsWith("cat ")) {
+                val content = Files.readString(eventPath, StandardCharsets.UTF_8)
+                Files.deleteIfExists(eventPath)
+                RootAppProcessLauncher.ShellResult(0, content)
+            } else {
+                RootAppProcessLauncher.ShellResult(0, "")
+            }
+        }
+
+        RuntimeTransport.record(
+            "runtime",
+            "probe",
+            "com.example.app",
+            "accepted before stop",
+        )
+        val snapshot = RuntimeTransport.stopSnapshot(shell)
+
+        assertTrue(snapshot.available)
+        assertTrue(snapshot.events.single().orEmpty().contains("accepted before stop"))
+        assertFalse(Files.exists(eventPath))
+    }
+
+    @Test
     fun legacyTransportEventsRemainReadableWhenOptionalCorrelationFieldsAreAbsent() {
         val shell = FakeShell(
             "{\"timestampMillis\":1700000000100,\"displayTime\":\"11-14 22:13:20.100\", " +
@@ -245,6 +279,88 @@ class RuntimeTransportTest {
     }
 
     @Test
+    fun successfulWriteDiagnosticRetainsSessionAcrossCaptureSwitch() {
+        val firstPath = Files.createTempFile("dpis-runtime-first-", ".jsonl")
+        val secondPath = Files.createTempFile("dpis-runtime-second-", ".jsonl")
+        val firstSessionId = "11111111-1111-1111-1111-111111111111"
+        val secondSessionId = "22222222-2222-2222-2222-222222222222"
+        val appendFinished = CountDownLatch(1)
+        val allowDiagnostic = CountDownLatch(1)
+        val bridgeLines = ArrayList<String>()
+        RuntimeBridgeEvents.setBridgeSink { bridgeLines.add(it) }
+        RuntimeTransport.setAppendSuccessHookForTest {
+            appendFinished.countDown()
+            var interrupted = false
+            while (allowDiagnostic.count != 0L) {
+                try {
+                    allowDiagnostic.await()
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
+            }
+            if (interrupted) Thread.currentThread().interrupt()
+        }
+        try {
+            RuntimeTransport.installRemoteSessionForTest(
+                firstPath.toString(),
+                checkedAtMillis = System.currentTimeMillis(),
+                sessionId = firstSessionId,
+            )
+            RuntimeTransport.record("runtime", "probe", "com.example.app", "first session")
+
+            assertTrue(appendFinished.await(2L, TimeUnit.SECONDS))
+            RuntimeTransport.installRemoteSessionForTest(
+                secondPath.toString(),
+                checkedAtMillis = System.currentTimeMillis(),
+                sessionId = secondSessionId,
+            )
+            allowDiagnostic.countDown()
+            RuntimeTransport.flushForTest()
+
+            val success = bridgeLines.single { it.contains("state=write-success") }
+            assertTrue(success.contains("eventPath=${firstPath.toString().replace(',', ';')}"))
+            assertTrue("success=$success", success.contains("sessionId=$firstSessionId"))
+            assertTrue(success.contains("correlationId=$firstSessionId"))
+            assertFalse(success.contains(secondSessionId))
+        } finally {
+            RuntimeTransport.setAppendSuccessHookForTest(null)
+            allowDiagnostic.countDown()
+            RuntimeBridgeEvents.setBridgeSink(null)
+            Files.deleteIfExists(firstPath)
+            Files.deleteIfExists(secondPath)
+        }
+    }
+
+    @Test
+    fun appendRejectedAfterCloseRetainsFailureAccounting() {
+        val eventPath = Files.createTempFile("dpis-runtime-close-race-", ".jsonl")
+        val appendStarted = CountDownLatch(1)
+        val allowAppend = CountDownLatch(1)
+        val bridgeLines = ArrayList<String>()
+        RuntimeBridgeEvents.setBridgeSink { bridgeLines.add(it) }
+        RuntimeTransport.setAppendAttemptHookForTest {
+            appendStarted.countDown()
+            allowAppend.await()
+        }
+        try {
+            RuntimeTransport.installLocalSessionForTest(eventPath.toString())
+            RuntimeTransport.record("runtime", "probe", "com.example.app", "close race")
+            assertTrue(appendStarted.await(2L, TimeUnit.SECONDS))
+            RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+            allowAppend.countDown()
+            RuntimeTransport.flushForTest()
+
+            assertEquals(1L, RuntimeTransport.writeStats().writeFailure)
+            assertTrue(bridgeLines.any { it.contains("state=write-failure") })
+        } finally {
+            RuntimeTransport.setAppendAttemptHookForTest(null)
+            allowAppend.countDown()
+            RuntimeBridgeEvents.setBridgeSink(null)
+            Files.deleteIfExists(eventPath)
+        }
+    }
+
+    @Test
     fun stopSnapshotCloseGatePreventsConcurrentRecordFromRecreatingFile() {
         val eventPath = Files.createTempFile("dpis-runtime-close-", ".jsonl")
         val cleanupEntered = CountDownLatch(1)
@@ -287,6 +403,29 @@ class RuntimeTransportTest {
             allowCleanup.countDown()
             Files.deleteIfExists(eventPath)
         }
+    }
+
+    @Test
+    fun stopSnapshotReportsExportLimitWhenFileMetricsExceedLimit() {
+        val event = "{\"timestampMillis\":1700000000100,\"message\":\"kept\"}\n"
+        val shell = RuntimeTransport.ShellRunner { command ->
+            when {
+                command.startsWith("wc -c") -> RootAppProcessLauncher.ShellResult(
+                    0,
+                    "262145 /data/local/tmp/event\n1 /data/local/tmp/event\n",
+                )
+                command.startsWith("cat ") -> RootAppProcessLauncher.ShellResult(0, event)
+                else -> RootAppProcessLauncher.ShellResult(0, "")
+            }
+        }
+
+        RuntimeTransport.start("com.example.app", shell)
+        val snapshot = RuntimeTransport.stopSnapshot(shell)
+
+        assertTrue(snapshot.available)
+        assertTrue(snapshot.exportTruncated)
+        assertEquals(256L * 1024L, snapshot.exportLimitBytes)
+        assertEquals(1, snapshot.parsedEventCount)
     }
 
     private class FakeShell(private val readOutput: String) {

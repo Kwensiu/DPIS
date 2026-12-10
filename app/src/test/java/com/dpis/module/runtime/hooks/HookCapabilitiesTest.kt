@@ -1,6 +1,5 @@
 package com.dpis.module.runtime.hooks
 
-import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -61,9 +60,6 @@ class HookCapabilitiesTest {
     private class Backend(override val apiVersion: Int) : HookBackend {
         override fun hook(executable: Executable): HookBackend.HookBuilder =
             error("Unexpected registration")
-
-        override fun getRemotePreferences(group: String): SharedPreferences =
-            error("Unexpected preferences read")
 
         override fun log(priority: Int, tag: String, message: String) = Unit
     }

@@ -1,9 +1,9 @@
 package com.dpis.module.applist
 
 import com.dpis.module.FakePrefs
-import com.dpis.module.applist.presentation.AppListBatchActionCoordinator
+import com.dpis.module.applist.ui.AppListBatchActionCoordinator
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

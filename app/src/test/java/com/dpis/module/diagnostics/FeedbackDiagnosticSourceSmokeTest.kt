@@ -13,7 +13,7 @@ class FeedbackDiagnosticSourceSmokeTest {
     @Test
     fun composeEditorExposesFeedbackDiagnosticEntry() {
         assertTrue(
-            read("src/main/java/com/dpis/module/appconfig/presentation/ComposeAppEditorActivityGateway.kt")
+            read("src/main/java/com/dpis/module/appconfig/ui/ComposeAppEditorActivityGateway.kt")
                 .contains("feedbackDiagnostic?.showPreparation("),
         )
     }
@@ -21,7 +21,7 @@ class FeedbackDiagnosticSourceSmokeTest {
     @Test
     fun feedbackDiagnosticOwnsSessionOutsideActivity() {
         assertTrue(
-            read("src/main/java/com/dpis/module/ui/presentation/MainStartupSession.kt")
+            read("src/main/java/com/dpis/module/ui/MainStartupSession.kt")
                 .contains("FeedbackDiagnosticActivitySession("),
         )
     }
@@ -37,7 +37,7 @@ class FeedbackDiagnosticSourceSmokeTest {
     @Test
     fun feedbackDiagnosticRestartsTargetThroughRootLauncher() {
         assertTrue(
-            read("src/main/java/com/dpis/module/diagnostics/presentation/FeedbackDiagnosticActivitySession.kt")
+            read("src/main/java/com/dpis/module/diagnostics/ui/FeedbackDiagnosticActivitySession.kt")
                 .contains("launcher.restartForDiagnostic(packageName)"),
         )
     }
@@ -53,7 +53,7 @@ class FeedbackDiagnosticSourceSmokeTest {
     @Test
     fun feedbackDiagnosticResultWiresShareActionToPackagedEvidence() {
         assertTrue(
-            read("src/main/java/com/dpis/module/diagnostics/presentation/ResultSheet.kt")
+            read("src/main/java/com/dpis/module/diagnostics/ui/ResultSheet.kt")
                 .contains("host.shareFeedbackDiagnostic(diagnosticPackage)"),
         )
     }

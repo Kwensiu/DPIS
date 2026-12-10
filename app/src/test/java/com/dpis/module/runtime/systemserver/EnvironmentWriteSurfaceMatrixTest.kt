@@ -3,12 +3,12 @@ package com.dpis.module.runtime.systemserver
 import android.content.res.Configuration
 import android.graphics.Rect
 import com.dpis.module.config.PerAppDisplayConfig
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
-import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
+import com.dpis.module.diagnostics.viewport.ViewportRuntimeAudit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

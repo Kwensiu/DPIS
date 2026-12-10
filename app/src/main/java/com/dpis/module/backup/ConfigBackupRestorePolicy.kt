@@ -1,5 +1,7 @@
 package com.dpis.module.backup
 
+import com.dpis.module.config.ConfigBackupKeyPolicy
+
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -11,7 +13,7 @@ object ConfigBackupRestorePolicy {
     private val TARGET_PACKAGE_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
 
     fun hasUnknownKeys(entries: Map<String, *>): Boolean =
-        entries.keys.any { !BackupKeyPolicy.isImportable(it) }
+        entries.keys.any { !ConfigBackupKeyPolicy.isImportable(it) }
 
     fun normalizeIncoming(entries: MutableMap<String, Any?>) {
         normalizeLegacyResolutionKeys(entries)

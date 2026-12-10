@@ -8,7 +8,7 @@ import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
 import com.dpis.module.hooks.FontRouteDecision
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.DensityOverride
 import com.dpis.module.viewport.EffectiveModeResolver
 import kotlin.math.abs
@@ -52,37 +52,84 @@ object FontScaleOverride {
         resourceScope: Any?,
         store: DpisConfigStore?,
         packageName: String,
-        currentFontScale: Float
+        currentFontScale: Float,
+    ): Result = resolveForResourcesInternal(
+        resourceScope, store, packageName, currentFontScale, false,
+    )
+
+    @JvmStatic
+    fun resolveForResourcesWithOwnerReuse(
+        resourceScope: Any?,
+        store: DpisConfigStore?,
+        packageName: String,
+        currentFontScale: Float,
+    ): Result = resolveForResourcesInternal(
+        resourceScope, store, packageName, currentFontScale, true,
+    )
+
+    private fun resolveForResourcesInternal(
+        resourceScope: Any?,
+        store: DpisConfigStore?,
+        packageName: String,
+        currentFontScale: Float,
+        ownerReuseEnabled: Boolean,
     ): Result {
         val captureActive = RuntimeTransport.isCaptureActive
         val snapshotStartedAt = if (captureActive) System.nanoTime() else 0L
-        val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.font
+        val route = ProcessRuntimeSnapshotRegistry.forPackage(packageName)
+        val snapshot = route?.font
         val targetFactor = snapshot?.targetFactor ?: targetFactorForResources(store, packageName)
+        val snapshotPath = when {
+            route == null -> "route_snapshot_missing"
+            snapshot == null -> "font_snapshot_missing"
+            snapshot.enabled -> "font_route_enabled"
+            else -> "font_route_off"
+        }
         if (captureActive) {
             RuntimeHotPathEvents.recordBodySample(
                 packageName,
                 "font.resources.snapshot",
                 System.nanoTime() - snapshotStartedAt,
+                snapshotPath,
             )
         }
-        // The owner-aware scheduler can only retain state for a concrete Resources owner.
-        // ResourcesImpl/ResourcesManager callers use the overload without an owner; keep their
-        // font result unchanged but avoid a guaranteed invalid_resourceScope observation.
-        // Additionally, skip scheduler observe when targetFactor is zero (font=off) to avoid
-        // 70k+ invalid_targetFactor observations per session.
+        if (ownerReuseEnabled && resourceScope != null && route != null && snapshot != null) {
+            val cacheCheckStartedAt = if (captureActive) System.nanoTime() else 0L
+            val cached = ResourcesFontScheduler.cachedResolution(
+                resourceScope,
+                packageName,
+                route.generation,
+                currentFontScale,
+                targetFactor,
+            )
+            if (cached != null) {
+                if (captureActive) {
+                    RuntimeHotPathEvents.recordBodySample(
+                        packageName,
+                        "font.resources.resolve",
+                        System.nanoTime() - cacheCheckStartedAt,
+                        if (cached.changed) "owner_reuse_hit_changed" else "owner_reuse_hit_same_value",
+                    )
+                }
+                return cached
+            }
+        }
+        // Store-backed fallbacks stay uncached; only a concrete owner with an
+        // immutable process route can safely reuse scheduler arbitration.
         if (resourceScope != null && targetFactor > 0f) {
             val observeStartedAt = if (captureActive) System.nanoTime() else 0L
             ResourcesFontScheduler.observeResourcesFontScale(
                 resourceScope,
                 packageName,
                 if (currentFontScale > 0f) currentFontScale else 1.0f,
-                targetFactor
+                targetFactor,
             )
             if (captureActive) {
                 RuntimeHotPathEvents.recordBodySample(
                     packageName,
                     "font.resources.observe",
                     System.nanoTime() - observeStartedAt,
+                    "scheduler_observe",
                 )
             }
         }
@@ -90,16 +137,35 @@ object FontScaleOverride {
         val resolved = snapshot?.let {
             resolveFromSnapshot(it, currentFontScale)
         } ?: resolve(store, packageName, currentFontScale)
+        val stateVersionBeforeSuppression = ResourcesFontScheduler.stateVersion()
         val result = ResourcesFontScheduler.maybeSuppressResourcesFont(
             resourceScope,
             packageName,
             resolved,
         )
+        if (ownerReuseEnabled && resourceScope != null && route != null && snapshot != null) {
+            ResourcesFontScheduler.rememberResolution(
+                resourceScope,
+                packageName,
+                route.generation,
+                currentFontScale,
+                targetFactor,
+                stateVersionBeforeSuppression,
+                result,
+            )
+        }
+        val resolvePath = when {
+            snapshot == null -> if (result.changed) "store_fallback_changed" else "store_fallback_same_value"
+            !snapshot.enabled -> if (result.changed) "font_route_off_changed" else "font_route_off_same_value"
+            result.changed -> "route_snapshot_changed"
+            else -> "route_snapshot_same_value"
+        }
         if (captureActive) {
             RuntimeHotPathEvents.recordBodySample(
                 packageName,
                 "font.resources.resolve",
                 System.nanoTime() - resolveStartedAt,
+                resolvePath,
             )
         }
         return result

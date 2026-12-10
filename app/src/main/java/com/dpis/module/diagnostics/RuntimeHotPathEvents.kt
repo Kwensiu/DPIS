@@ -1,5 +1,6 @@
 package com.dpis.module.diagnostics
 
+import java.util.LinkedHashMap
 import android.annotation.SuppressLint
 import android.os.SystemClock
 import com.dpis.module.diagnostics.device.RuntimeTransport
@@ -18,12 +19,15 @@ object RuntimeHotPathEvents {
      * and lets percentiles cover a full scroll.
      */
     const val BODY_SAMPLE_STRIDE = 50
+    private const val MAX_LOGGED_ONCE_KEYS = 4096
 
+    private val performanceCheckpoint = ProcessPerformanceCheckpoint()
     private val performance = ProcessPerformance()
     private val routeCounters = ConcurrentHashMap<String, LongAdder>()
+    private val performanceSessionLock = Any()
     private val probeDiagnosticEmitted = AtomicBoolean(false)
     /** Keys whose first observation was already logged by [countRouteOnce]. */
-    private val loggedOnceKeys = ConcurrentHashMap.newKeySet<String>()
+    private val loggedOnceKeys = BoundedLoggedOnceKeys(MAX_LOGGED_ONCE_KEYS)
 
     @Volatile
     private var performanceSessionPath = ""
@@ -31,7 +35,7 @@ object RuntimeHotPathEvents {
     @Volatile
     private var counterDeadlineElapsedMs = 0L
 
-    /** Aligns diagnostic aggregate counters with the Perfetto capture window. */
+    /** The deadline is process-local; target processes need their own explicit arm call. */
     @JvmStatic
     fun armCounterWindow(durationMs: Long) {
         counterDeadlineElapsedMs = if (durationMs > 0L) {
@@ -169,6 +173,29 @@ object RuntimeHotPathEvents {
         recordPerformanceIfDue(packageName)
     }
 
+    internal fun recordBodySampleWithOutcome(
+        packageName: String?,
+        routeName: String?,
+        durationNs: Long,
+        path: String,
+        outcome: ProcessPerformanceOutcome,
+        reason: String? = null,
+        outcomePath: String? = null,
+    ) {
+        if (!RuntimeTransport.isCaptureActive || !counterWindowOpen()) return
+        preparePerformanceSession()
+        performance.recordBodySampleWithOutcome(
+            routeName,
+            durationNs,
+            BODY_SAMPLE_STRIDE,
+            path,
+            outcome,
+            reason,
+            outcomePath,
+        )
+        recordPerformanceIfDue(packageName)
+    }
+
     /**
      * Counts one branch without building a label on the hot path.
      *
@@ -190,8 +217,11 @@ object RuntimeHotPathEvents {
         if (!RuntimeTransport.isCaptureActive || !counterWindowOpen()) {
             return
         }
-        val key = valueOrDefault(route, "unknown") + "/" +
-                valueOrDefault(path, "unspecified")
+        preparePerformanceSession()
+        val normalizedPath = valueOrDefault(path, "unspecified")
+            .replace("%", "%25")
+            .replace("|", "%7C")
+        val key = valueOrDefault(route, "unknown") + "/" + normalizedPath
         routeCounters.computeIfAbsent(key) { LongAdder() }.increment()
     }
 
@@ -300,6 +330,7 @@ object RuntimeHotPathEvents {
         active.clear()
         performance.reset()
         routeCounters.clear()
+        performanceCheckpoint.reset(0L)
         probeDiagnosticEmitted.set(false)
         loggedOnceKeys.clear()
         performanceSessionPath = ""
@@ -311,6 +342,7 @@ object RuntimeHotPathEvents {
         routeCounters.clear()
         loggedOnceKeys.clear()
         counterDeadlineElapsedMs = 0L
+        performanceCheckpoint.resetCounterBaseline(monotonicNowMs())
     }
 
     private fun recordDurationIfNeeded(
@@ -383,16 +415,25 @@ object RuntimeHotPathEvents {
         if (!RuntimeTransport.isCaptureActive) {
             return
         }
-        val now = System.currentTimeMillis()
-        if (!performance.shouldPublish(now)) {
+        val wallClockNow = System.currentTimeMillis()
+        if (!performance.shouldPublish(wallClockNow)) {
             return
         }
+        val routes = performance.snapshot()
+        val counters = LinkedHashMap(counterSnapshot())
+        counters.putAll(
+            performanceCheckpoint.snapshotDeltas(
+                routes,
+                counters,
+                monotonicNowMs(),
+            ),
+        )
         RuntimeTransport.recordPerformanceSnapshot(
             packageName,
             currentProcessName(),
             currentPid(),
-            performance.snapshot(),
-            counterSnapshot(),
+            routes,
+            counters,
         )
     }
 
@@ -419,15 +460,22 @@ object RuntimeHotPathEvents {
         }
     }
 
+    private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
+
     private fun preparePerformanceSession() {
         val eventPath = RuntimeTransport.activeEventPath()
         if (eventPath.isBlank()) {
             return
         }
         if (eventPath != performanceSessionPath) {
-            performance.reset()
-            probeDiagnosticEmitted.set(false)
-            performanceSessionPath = eventPath
+            synchronized(performanceSessionLock) {
+                if (eventPath != performanceSessionPath) {
+                    performance.reset()
+                    performanceCheckpoint.reset(monotonicNowMs(), counterSnapshot())
+                    probeDiagnosticEmitted.set(false)
+                    performanceSessionPath = eventPath
+                }
+            }
         }
     }
 

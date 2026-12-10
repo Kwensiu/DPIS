@@ -1,6 +1,6 @@
 package com.dpis.module.diagnostics
 
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
@@ -41,6 +41,8 @@ internal object ExportBuilderFixtures {
         packageName: String = "com.example.app",
         wechatDpi: Int? = null,
         hookPlanDiagnostics: Coordinator.Host.HookPlanDiagnostics? = null,
+        probeHooksEnabled: Boolean = false,
+        performanceSnapshot: PerformanceSnapshot? = null,
     ): Coordinator.Result {
         val request = Coordinator.Request(
             packageName,
@@ -70,13 +72,14 @@ internal object ExportBuilderFixtures {
             true,
             "summary",
             timelineEvents,
-            null,
+            performanceSnapshot,
             false,
             0L,
             false,
             "",
             ByteArray(0),
             hookPlanDiagnostics = hookPlanDiagnostics,
+            probeHooksEnabled = probeHooksEnabled,
         )
     }
 

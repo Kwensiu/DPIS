@@ -1,4 +1,4 @@
-package com.dpis.module.fonts
+package com.dpis.module.fonts.diagnostics
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -23,7 +23,7 @@ class FontDebugStatsProvider : ContentProvider() {
         if (method != METHOD_APPLY_UPDATE) return super.call(method, arg, extras)
         val appContext = context?.applicationContext ?: context ?: return result(false)
         if (!isAuthorizedCaller(appContext, extras)) return result(false)
-        FontDebugStatsUpdateWriter.applyExtras(appContext, extras)
+        DebugStatsUpdateWriter.applyExtras(appContext, extras)
         return result(true)
     }
 
@@ -39,7 +39,7 @@ class FontDebugStatsProvider : ContentProvider() {
             ?.forEach { packageName ->
                 if (packageName != null) configuredPackages += packageName
             }
-        return FontDebugStatsCallerPolicy.isAuthorized(
+        return DebugStatsCallerPolicy.isAuthorized(
             sourcePackage,
             callerPackages,
             configuredPackages,

@@ -115,14 +115,14 @@ Keep token depth shallow:
 Shared chrome belongs in `ui/` under short names (`SegmentedRow`,
 `FeedbackButton`, `ModalDialog`, `SecondaryPageScaffold`). Do not nest
 `theme/contract/tokens` packages. Shared Compose files use the package that
-matches their directory under `ui/presentation/{design,dialogs,editor,interop,wear,workspace}`
+matches their directory under `ui/ui/{design,dialogs,editor,interop,wear,workspace}`
 and `ui/dialog`.
 
 Appearance work is bottom-up: lock this contract first, then shared chrome in
 `ui/`, then feature screens. Do not restyle Settings or the editor to
 "introduce" the contract. How-to for new UI is `docs/ui-guidelines.md`.
 
-## Presentation And Code Ownership
+## Feature UI And Code Ownership
 
 These rules are binding for new work and for any change that already touches
 the relevant host. See `docs/architecture-ownership.md` for the expanded
@@ -138,21 +138,20 @@ rules and remaining migration slices.
    long I/O. Durable work lives in a coordinator, presenter, store, or
    ViewModel that the screen already uses.
 3. Split policy from host. JVM-testable rules (filter, sort, restore
-   normalization, prompt decisions, byte formatting) stay outside
-   `presentation/`, `ui/`, `runtime/`, and flavor trees, and ship with a
-   behavior test. Android dialog, Activity, binder, and installer glue goes
-   under the feature `presentation/` directory so coverage exclusions follow
-   the directory contract. Do not add one-off Sonar file exclusions.
+   normalization, prompt decisions, byte formatting) stay outside `ui/`,
+   `runtime/`, and flavor trees, and ship with a behavior test. Feature UI
+   hosts and screen glue belong under the owning feature's `ui/` package;
+   runtime installers stay with their runtime owner. Do not add one-off Sonar
+   file exclusions.
 4. One UI toolkit. New screens, dialogs, sheets, list rows, and controls are
    Compose. Do not add XML View binders. Convert a Java host in the same
    change when this task already materially edits it, unless reflection, JNI,
    a flavor Xposed entry, or an externally observed JVM signature makes that
    unsafe.
-5. `ui/` is shell, appearance, scaffold, and shared chrome only. Feature screens
-   belong in the feature package (`about/presentation`, `settings/presentation`,
-   `applist`, `templates/presentation`, and so on). Do not add a new About,
-   Settings, or editor screen under `ui/`. Physical directory and Kotlin
-   package must match.
+5. Root `ui/` owns shell, appearance, scaffolds, and shared chrome only. Feature
+   screens belong to the actual owner under `feature/ui` (`about/ui`,
+   `appconfig/ui`, `fonts/ui`, `settings/ui`, and so on). Do not add feature
+   screens under root `ui/`. Physical directory and Kotlin package must match.
 6. Java remains only where the contract requires it: flavor Xposed entrypoints,
    reflection or JNI boundaries, the pinned Quick Settings tile FQCN
    `com.dpis.module.QuickConfigTileService`, or another externally observed
@@ -274,7 +273,7 @@ not user-customizable chain switches. See `docs/font-routing.md`.
 
 The font catalog and imported font files are local-only user data. The catalog
 is stored in the dedicated `font_library` preference store and is owned solely
-by `FontLibraryStore`; imported files are owned by that same store under the
+by `LibraryStore`; imported files are owned by that same store under the
 app-private font directory.
 
 `dpi_config` is for package configuration and its Legacy XML mirror only. Do
@@ -314,6 +313,13 @@ user returns to DPIS; no second continuation or stop action is required.
 Runtime evidence distinguishes hook installation, callback entry, route
 decision, and actual mutation. Missing cross-process snapshots are transport
 incompleteness until proven otherwise, not evidence that the route did not run.
+
+App-process `selected/pre-install` evidence is the flavor-resolved viewport install intent:
+the already-selected Modern or Legacy resource, read-policy, display, and compat routes. It
+records selection, not successful hook registration. A `registration/receipt` records an actual
+native registration call outcome; callback/effect evidence records runtime execution and mutation.
+Keep observer-only `viewportProbe` and `resourcesProbe` hooks outside viewport effect routes, and
+keep font-only Resources hooks distinct from viewport handling.
 Performance correlation may classify evidence as observed, correlated, likely
 contributor, or not supported; it must not infer causation from a mutation log
 alone. Background collection accuracy remains an explicit open investigation

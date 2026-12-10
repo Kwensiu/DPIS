@@ -11,10 +11,10 @@ import com.dpis.module.settings.AppLocaleManager
 import com.dpis.module.settings.AppUiScaleManager
 import com.dpis.module.settings.ThemeModeStore
 import com.dpis.module.ui.WatchUiMode
-import com.dpis.module.settings.presentation.interfaceScaleStore
-import com.dpis.module.settings.presentation.isPredictiveBackEnabled
-import com.dpis.module.ui.presentation.wrapInterfaceScaleContext
-import com.dpis.module.ui.presentation.design.applyComposeWindowBackground
+import com.dpis.module.settings.ui.interfaceScaleStore
+import com.dpis.module.settings.ui.isPredictiveBackEnabled
+import com.dpis.module.ui.wrapInterfaceScaleContext
+import com.dpis.module.ui.design.applyComposeWindowBackground
 
 /** Applies app-level locale, interface scale, and theme changes across activity boundaries. */
 abstract class LocalizedActivity : ComponentActivity() {

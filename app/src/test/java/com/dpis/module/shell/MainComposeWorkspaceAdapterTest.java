@@ -1,10 +1,10 @@
-package com.dpis.module;
+package com.dpis.module.shell;
 
 import static org.junit.Assert.assertEquals;
 
 import java.util.Arrays;
 
-import com.dpis.module.ui.presentation.workspace.WorkspaceDestination;
+import com.dpis.module.ui.workspace.WorkspaceDestination;
 import org.junit.Test;
 import com.dpis.module.ui.MainComposeWorkspaceAdapter;
 import com.dpis.module.ui.MainUiState;

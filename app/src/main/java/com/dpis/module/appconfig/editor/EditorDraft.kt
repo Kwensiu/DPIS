@@ -2,7 +2,7 @@ package com.dpis.module.appconfig.editor
 
 import com.dpis.module.appconfig.AppConfigInput
 import com.dpis.module.applist.AppListItem
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetType
 

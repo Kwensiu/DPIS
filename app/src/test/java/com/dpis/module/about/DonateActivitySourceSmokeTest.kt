@@ -12,16 +12,16 @@ class DonateActivitySourceSmokeTest {
     fun donateEntrypointsPreserveActivityContractAndComposePresentation() {
         val source = read("src/main/java/com/dpis/module/home/DonateActivity.kt")
         val compose =
-            read("src/main/java/com/dpis/module/home/presentation/DonateContent.kt")
+            read("src/main/java/com/dpis/module/home/ui/DonateContent.kt")
         val cards = compose
         val activityContent = compose
         val manifest = read("src/main/AndroidManifest.xml")
         val homeState = read("src/main/java/com/dpis/module/home/HomeWorkspaceState.kt")
         val settingsController =
-            read("src/main/java/com/dpis/module/settings/presentation/SettingsWorkspaceSession.kt")
+            read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")
         val mainActivity = read("src/main/java/com/dpis/module/MainActivity.kt")
         val homeSession = read(
-            "src/main/java/com/dpis/module/home/presentation/HomeWorkspaceSession.kt"
+            "src/main/java/com/dpis/module/home/ui/HomeWorkspaceSession.kt"
         )
 
         assertTrue(source.contains("fun createIntent(context: Context)"))
@@ -62,7 +62,7 @@ class DonateActivitySourceSmokeTest {
         val wall = read("src/main/java/com/dpis/module/home/DonationSupportWall.kt")
         val ledger = read("src/main/res/raw/donations.json")
         val loader =
-            read("src/main/java/com/dpis/module/home/presentation/DonationCatalogLoader.kt")
+            read("src/main/java/com/dpis/module/home/ui/DonationCatalogLoader.kt")
         assertTrue(catalog.contains("fun parseRecords(rawJson: String)"))
         assertTrue(wall.contains("fun from(records: List<DonationRecord>)"))
         assertTrue(loader.contains("R.raw.donations"))

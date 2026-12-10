@@ -1,11 +1,12 @@
-package com.dpis.module
+package com.dpis.module.runtime.resources
 
+import com.dpis.module.FakePrefs
 import android.content.res.Configuration
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.Coordinator
 import com.dpis.module.diagnostics.RuntimeEvents
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.hooks.RuntimeOwner
 import com.dpis.module.runtime.font.ResourcesFontScheduler
@@ -20,7 +21,7 @@ import com.dpis.module.viewport.ViewportSourceSnapshot
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
 import com.dpis.module.viewport.VirtualDisplayOverride
-import com.dpis.module.viewport.platform.resources.manager.ResourcesManagerHooker
+import com.dpis.module.runtime.resources.manager.ResourcesManagerHooker
 import com.dpis.module.viewport.state.VirtualDisplayState
 import com.dpis.module.viewport.window.WindowBoundsState
 import org.junit.After
@@ -449,7 +450,7 @@ class ResourcesManagerHookerTest {
     fun debugResourcesManagerKeyDisablePropertyIsPackageScoped() {
         val source = String(
             Files.readAllBytes(
-                Path.of("src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesKeyOverrides.kt"),
+                Path.of("src/main/java/com/dpis/module/runtime/resources/manager/ResourcesKeyOverrides.kt"),
             ),
             StandardCharsets.UTF_8,
         )

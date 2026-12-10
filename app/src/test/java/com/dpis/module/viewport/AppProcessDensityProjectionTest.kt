@@ -6,13 +6,13 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.RuntimeHotPathEvents
 import com.dpis.module.diagnostics.device.RuntimeTransport
-import com.dpis.module.fonts.FontApplyMode
-import com.dpis.module.hooks.HookDomainOverride
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
-import com.dpis.module.runtime.font.DebugFontOverride
+import com.dpis.module.hooks.DebugFontOverride
+import com.dpis.module.runtime.resources.AppProcessDensityProjection
 import com.dpis.module.runtime.probe.RuntimeClock
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -332,17 +332,18 @@ class AppProcessDensityProjectionTest {
         store.setTargetViewportSpec(packageName, target)
         store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM)
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            packageName,
-            true,
-            ViewportApplyMode.SYSTEM,
-            true,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = packageName,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
         ProcessRuntimeSnapshotRegistry.install(
             packageName,
             target,
@@ -519,17 +520,18 @@ class AppProcessDensityProjectionTest {
             it.setTargetViewportSpec(packageName, ViewportTargetSpec.relativeScale(80000))
         }
         val plan = HookExecutionPlanner.buildPlan(
-            HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
-            packageName,
-            true,
-            ViewportApplyMode.SYSTEM,
-            true,
-            FontApplyMode.OFF,
-            false,
-            false,
-            HookDomainOverride.automatic(),
-            DebugFontOverride.none(),
-        )
+            HookExecutionPlanner.BuildRequest(
+            policy = HookRuntimePolicy.fromEffectiveSystemHookState(null, true),
+            packageName = packageName,
+            viewportConfigured = true,
+            viewportMode = ViewportApplyMode.SYSTEM,
+            fontScaleActive = true,
+            fontMode = FontApplyMode.OFF,
+            flutterSettingsFontEnabled = false,
+            hyperOsNativeFlutterEnabled = false,
+            hookDomainOverride = com.dpis.module.hooks.HookDomainOverride.automatic(),
+            debugOverride = DebugFontOverride.none(),
+        ))
         ProcessRuntimeSnapshotRegistry.install(
             packageName,
             ViewportTargetSpec.relativeScale(80000),

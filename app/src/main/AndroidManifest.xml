@@ -39,10 +39,10 @@
         android:enableOnBackInvokedCallback="true"
         tools:ignore="MissingApplicationIcon">
         <activity
-            android:name=".fonts.FontLibraryActivity"
+            android:name=".fonts.ui.FontLibraryActivity"
             android:exported="false" />
         <activity
-            android:name=".fonts.FontDetailActivity"
+            android:name=".fonts.ui.FontDetailActivity"
             android:exported="false" />
         <activity
             android:name=".templates.QuickTemplateTargetSelectionActivity"
@@ -122,7 +122,7 @@
         </receiver>
 
         <service
-            android:name=".fonts.FontDebugOverlayService"
+            android:name=".fonts.diagnostics.FontDebugOverlayService"
             android:enabled="true"
             android:exported="false" />
 
@@ -152,13 +152,13 @@
         </service>
 
         <provider
-            android:name=".fonts.FontDebugStatsProvider"
+            android:name=".fonts.diagnostics.FontDebugStatsProvider"
             android:authorities="${applicationId}.fontdebugstats"
             android:enabled="true"
             android:exported="true" />
 
         <provider
-            android:name=".fonts.FontFileProvider"
+            android:name=".fonts.provider.FontFileProvider"
             android:authorities="${applicationId}.fonts"
             android:enabled="true"
             android:exported="true" />

@@ -1,9 +1,8 @@
-package com.dpis.module
+package com.dpis.module.appconfig.editor
 
-import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.applist.AppListFilterState
 import com.dpis.module.applist.AppListItem
-import com.dpis.module.fonts.FontApplyMode
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.viewport.ViewportApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +12,6 @@ import org.junit.Test
 import com.dpis.module.ui.ConfigEditorDestination
 import com.dpis.module.ui.MainUiState
 import com.dpis.module.ui.MainViewModel
-import com.dpis.module.appconfig.editor.ComposeEditorScopeRequestCoordinator
 
 class ComposeEditorScopeRequestCoordinatorTest {
     @Test

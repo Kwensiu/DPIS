@@ -156,8 +156,8 @@ Neither path grants permission to push `main`, merge, or perform another unreque
   with paths that exist.
 - Count lines in touched migration roots, including
   `app/src/main/java/com/dpis/module/runtime`,
-  `app/src/main/java/com/dpis/module/resources`,
-  `app/src/main/java/com/dpis/module/viewport/runtime`,
+  `app/src/main/java/com/dpis/module/hooks`,
+  `app/src/main/java/com/dpis/module/diagnostics`,
   `app/src/legacy/java/com/dpis/module`, and
   `app/src/modern/java/com/dpis/module`. Report every file at or above 1000
   lines. A PowerShell pattern is:

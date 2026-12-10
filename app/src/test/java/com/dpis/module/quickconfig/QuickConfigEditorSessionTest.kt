@@ -1,4 +1,4 @@
-package com.dpis.module
+package com.dpis.module.quickconfig
 
 import com.dpis.module.appconfig.editor.EditorDraft
 import com.dpis.module.quickconfig.QuickConfigEditorSession

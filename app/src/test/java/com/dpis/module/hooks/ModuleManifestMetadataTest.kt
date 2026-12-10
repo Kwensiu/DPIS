@@ -1,4 +1,8 @@
-package com.dpis.module
+package com.dpis.module.hooks
+
+import com.dpis.module.DpisApplication
+import com.dpis.module.MainActivity
+import com.dpis.module.SourceSmokeTestPaths
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

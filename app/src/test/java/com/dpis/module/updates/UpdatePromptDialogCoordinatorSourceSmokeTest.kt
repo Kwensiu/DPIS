@@ -8,11 +8,11 @@ import org.junit.Test
 class UpdatePromptDialogCoordinatorSourceSmokeTest {
     @Test
     fun coordinatorKeepsUpdatePromptSemantics() {
-        val source = read("src/main/java/com/dpis/module/updates/presentation/UpdatePromptDialogCoordinator.kt")
-        val dialogSource = read("src/main/java/com/dpis/module/updates/presentation/UpdateAvailableDialog.kt")
+        val source = read("src/main/java/com/dpis/module/updates/ui/UpdatePromptDialogCoordinator.kt")
+        val dialogSource = read("src/main/java/com/dpis/module/updates/ui/UpdateAvailableDialog.kt")
         val rendererSource = read("src/main/java/com/dpis/module/updates/ReleaseNotesMarkdownRenderer.kt")
-        val markwonPluginSource = read("src/main/java/com/dpis/module/updates/presentation/ReleaseNotesMarkwonPlugin.kt")
-        val textInteropSource = read("src/main/java/com/dpis/module/ui/presentation/interop/AndroidTextInterop.kt")
+        val markwonPluginSource = read("src/main/java/com/dpis/module/updates/ui/ReleaseNotesMarkwonPlugin.kt")
+        val textInteropSource = read("src/main/java/com/dpis/module/ui/interop/AndroidTextInterop.kt")
         val modalSource = read("src/main/java/com/dpis/module/ui/dialog/ModalDialog.kt")
 
         assertTrue(source.contains("fun showUpdateAvailableDialog("))

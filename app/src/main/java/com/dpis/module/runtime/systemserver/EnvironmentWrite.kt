@@ -9,8 +9,8 @@ import com.dpis.module.runtime.font.HyperOsFlutterFontBridge
 import com.dpis.module.runtime.window.WindowFrameOverride
 import com.dpis.module.viewport.PerAppDisplayEnvironment
 import com.dpis.module.viewport.ViewportOverride
-import com.dpis.module.viewport.diagnostics.ViewportAuditObservation
-import com.dpis.module.viewport.diagnostics.ViewportRuntimeAudit
+import com.dpis.module.diagnostics.viewport.ViewportAuditObservation
+import com.dpis.module.diagnostics.viewport.ViewportRuntimeAudit
 
 /**
  * Writes a resolved viewport, and launch-only font scale, onto system_server

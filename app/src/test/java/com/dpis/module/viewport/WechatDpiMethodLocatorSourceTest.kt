@@ -1,4 +1,7 @@
-package com.dpis.module
+package com.dpis.module.viewport
+
+import com.dpis.module.BuildConfig
+import com.dpis.module.SourceSmokeTestPaths
 
 import com.dpis.module.quirks.WechatDpiMethodLocator
 import org.junit.Assert.assertArrayEquals
