@@ -50,6 +50,37 @@ class RuntimeConfigurationTest {
         }
     }
 
+    @Test
+    fun hookedAppProcessRespectsDisabledSystemHooks() {
+        val store = DpisConfigStore(FakePrefs()).apply {
+            check(setSystemServerHooksEnabled(false))
+            setTargetViewportSpec(PACKAGE_NAME, ViewportTargetSpec.absoluteDp(360))
+        }
+        val policy = RuntimeConfiguration(Backend(), { store }).hookedPolicy(store)
+
+        val expectedModes = mapOf(
+            ViewportApplyMode.AUTO to ViewportApplyMode.COMPAT,
+            ViewportApplyMode.SYSTEM to ViewportApplyMode.OFF,
+            ViewportApplyMode.COMPAT to ViewportApplyMode.COMPAT,
+        )
+        for ((requestedMode, expectedMode) in expectedModes) {
+            store.setTargetViewportApplyMode(PACKAGE_NAME, requestedMode)
+            assertEquals(expectedMode, ViewportModePolicy.resolve(policy, store, PACKAGE_NAME))
+        }
+    }
+
+    @Test
+    fun systemServerPolicyFollowsStoredRequest() {
+        val store = DpisConfigStore(FakePrefs())
+        val configuration = RuntimeConfiguration(Backend(), { store })
+
+        check(store.setSystemServerHooksEnabled(true))
+        assertTrue(configuration.systemServerPolicy(store, "android").systemServerHooksEnabled)
+
+        check(store.setSystemServerHooksEnabled(false))
+        assertFalse(configuration.systemServerPolicy(store, "android").systemServerHooksEnabled)
+    }
+
     private companion object {
         const val PACKAGE_NAME = "com.example.target"
     }
