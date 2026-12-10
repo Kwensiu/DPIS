@@ -9,41 +9,64 @@ internal object ProcessPerformanceParser {
             return emptyList()
         }
         val summaries = LinkedHashMap<String, ProcessSummary>()
-        val seenCheckpointWindows = HashSet<String>()
         val orderedEvents = ArrayList<String?>(events.size)
         orderedEvents.addAll(events)
         LsposedTimelineParser.sortTimelineEvents(orderedEvents)
+        val checkpointProcesses = HashMap<String, String>()
         for (nullableEvent in orderedEvents) {
             val event = nullableEvent ?: continue
             val structured = structuredFields(event)
-            val isAggregate = if (structured != null) {
-                structured.category == "performance" && structured.stage == "aggregate"
-            } else {
-                event.contains("category=performance") && event.contains("stage=aggregate")
-            }
-            if (!isAggregate) {
-                continue
-            }
-            val message = structured?.message ?: field(event, "message=")
-            val process = if (structured != null) {
-                processNameOrNull(structured.process)
-                    ?: processNameOrNull(field(message, "process="))
-                    ?: "unknown"
-            } else {
-                processNameOrNull(tokenField(event.substringBefore("message="), "process="))
-                    ?: processNameOrNull(field(message, "process="))
-                    ?: "unknown"
-            }
+            val message = aggregateMessage(event, structured) ?: continue
+            val process = processName(event, structured, message)
+            if (process == "unknown") continue
             val pid = valueOrDefault(field(message, "pid="), structured?.pid ?: "unknown")
+            val checkpoint = checkpointWindow(event, structured, pid, message) ?: continue
+            checkpointProcesses.putIfAbsent(checkpoint.windowKey, process)
+        }
+
+        val seenCheckpointWindows = HashSet<String>()
+        val latestCheckpointEnds = HashMap<String, Long>()
+        for (nullableEvent in orderedEvents) {
+            val event = nullableEvent ?: continue
+            val structured = structuredFields(event)
+            val message = aggregateMessage(event, structured) ?: continue
+            val rawProcess = processName(event, structured, message)
+            val pid = valueOrDefault(field(message, "pid="), structured?.pid ?: "unknown")
+            val checkpoint = checkpointWindow(event, structured, pid, message)
+            val process = if (rawProcess == "unknown" && checkpoint != null) {
+                checkpointProcesses[checkpoint.windowKey] ?: rawProcess
+            } else {
+                rawProcess
+            }
             val summary = summaries.getOrPut("$process|$pid") {
                 ProcessSummary(process, pid)
             }
             val counters = field(message, "counters=")
-            val checkpointKey = checkpointWindowKey(event, structured, process, pid, message)
-            val includeDeltas = checkpointKey == null || seenCheckpointWindows.add(checkpointKey)
-            if (counters.isNotBlank()) {
-                parseCounts(counters, summary.counters, includeDeltas)
+            val includeDeltas = checkpoint == null ||
+                    seenCheckpointWindows.add(checkpoint.windowKey)
+            val includeLatestSnapshot = if (checkpoint == null) {
+                true
+            } else {
+                val processKey = "$process|${checkpoint.processIdentityKey}"
+                val latestEnd = latestCheckpointEnds[processKey]
+                if (latestEnd == null || checkpoint.endMonotonicMs >= latestEnd) {
+                    if (latestEnd == null || checkpoint.endMonotonicMs > latestEnd) {
+                        latestCheckpointEnds[processKey] = checkpoint.endMonotonicMs
+                    }
+                    true
+                } else {
+                    false
+                }
             }
+            if (counters.isNotBlank()) {
+                parseCounts(
+                    counters,
+                    summary.counters,
+                    includeDeltas = includeDeltas,
+                    includeSnapshots = includeLatestSnapshot,
+                )
+            }
+            if (!includeLatestSnapshot) continue
             val routeParts = message.split(";route=")
             for (routeIndex in 1 until routeParts.size) {
                 val routePart = routeParts[routeIndex]
@@ -57,6 +80,33 @@ internal object ProcessPerformanceParser {
         return summaries.values.sortedWith(
             compareBy<ProcessSummary> { it.process }.thenBy { it.pid },
         )
+    }
+
+    private fun aggregateMessage(
+        event: String,
+        structured: StructuredFields?,
+    ): String? {
+        val isAggregate = if (structured != null) {
+            structured.category == "performance" && structured.stage == "aggregate"
+        } else {
+            event.contains("category=performance") && event.contains("stage=aggregate")
+        }
+        if (!isAggregate) return null
+        return structured?.message ?: field(event, "message=")
+    }
+
+    private fun processName(
+        event: String,
+        structured: StructuredFields?,
+        message: String,
+    ): String = if (structured != null) {
+        processNameOrNull(structured.process)
+            ?: processNameOrNull(field(message, "process="))
+            ?: "unknown"
+    } else {
+        processNameOrNull(tokenField(event.substringBefore("message="), "process="))
+            ?: processNameOrNull(field(message, "process="))
+            ?: "unknown"
     }
 
     private fun structuredFields(event: String): StructuredFields? {
@@ -83,6 +133,12 @@ internal object ProcessPerformanceParser {
         val message: String,
         val sessionId: String,
         val correlationId: String,
+    )
+
+    private data class CheckpointWindow(
+        val processIdentityKey: String,
+        val windowKey: String,
+        val endMonotonicMs: Long,
     )
 
     @JvmStatic
@@ -204,6 +260,7 @@ internal object ProcessPerformanceParser {
         value: String,
         target: MutableMap<String, Long>,
         includeDeltas: Boolean = true,
+        includeSnapshots: Boolean = true,
     ) {
         for (entry in value.split('|')) {
             val separator = entry.lastIndexOf(':')
@@ -211,9 +268,10 @@ internal object ProcessPerformanceParser {
                 continue
             }
             val key = decodeCounterKey(entry.substring(0, separator))
-            if (key.startsWith("delta/") && !includeDeltas) continue
+            val isDelta = key.startsWith("delta/")
+            if ((isDelta && !includeDeltas) || (!isDelta && !includeSnapshots)) continue
             val count = entry.substring(separator + 1).toLongOrNull() ?: 0L
-            target[key] = if (key.startsWith("delta/")) {
+            target[key] = if (isDelta) {
                 target.getOrDefault(key, 0L) + count
             } else {
                 count
@@ -221,16 +279,18 @@ internal object ProcessPerformanceParser {
         }
     }
 
-    private fun checkpointWindowKey(
+    private fun checkpointWindow(
         event: String,
         structured: StructuredFields?,
-        process: String,
         pid: String,
         message: String,
-    ): String? {
+    ): CheckpointWindow? {
+        if (pid.isBlank() || pid.equals("unknown", ignoreCase = true)) return null
         val counters = field(message, "counters=")
-        val start = counterValue(counters, "checkpoint/window_start_monotonic_ms") ?: return null
-        val end = counterValue(counters, "checkpoint/window_end_monotonic_ms") ?: return null
+        val start = counterValue(counters, "checkpoint/window_start_monotonic_ms")
+            ?.toLongOrNull() ?: return null
+        val end = counterValue(counters, "checkpoint/window_end_monotonic_ms")
+            ?.toLongOrNull() ?: return null
         val sessionId = structured?.sessionId?.takeIf { it.isNotBlank() }
             ?: tokenField(event.substringBefore("message="), "sessionId=")
         val correlationId = structured?.correlationId?.takeIf { it.isNotBlank() }
@@ -238,7 +298,12 @@ internal object ProcessPerformanceParser {
         val captureId = sequenceOf(sessionId, correlationId).firstOrNull {
             it.isNotBlank() && !it.equals("unknown", ignoreCase = true)
         } ?: return null
-        return "$captureId|$process|$pid|$start|$end"
+        val processIdentityKey = "$captureId|$pid"
+        return CheckpointWindow(
+            processIdentityKey = processIdentityKey,
+            windowKey = "$processIdentityKey|$start|$end",
+            endMonotonicMs = end,
+        )
     }
 
     private fun counterValue(counters: String, key: String): String? {

@@ -440,6 +440,75 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
+    fun performanceExportsMergeMirrorsAndKeepTheNewestCheckpoint() {
+        fun aggregate(
+            source: String,
+            time: String,
+            process: String?,
+            start: Int,
+            end: Int,
+            calls: Int,
+            snapshot: Int,
+            windowCount: Int,
+            delta: Int,
+        ) =
+            "$time source=$source sessionId=capture-1 correlationId=capture-1 " +
+                    "category=performance route=runtime stage=aggregate " +
+                    (process?.let { "process=$it " } ?: "") +
+                    "package=com.example.app message=process=unknown,pid=123;" +
+                    "route=resources_impl.replay,calls=$calls,applied=0,skipped=0,kept=0;" +
+                    "counters=checkpoint/window_start_monotonic_ms:$start|" +
+                    "checkpoint/window_end_monotonic_ms:$end|" +
+                    "checkpoint/window_count:$windowCount|" +
+                    "resources_impl.replay/font_needs_rewrite:$snapshot|" +
+                    "delta/counter/font.metrics.write/486_to_480:$delta"
+
+        val result = ExportBuilderFixtures.result(
+            listOf(
+                aggregate("runtime-transport", "11-05 09:56:39.696", null, 100, 200, 20, 20, 2, 5),
+                aggregate("runtime-hotpath", "11-05 09:56:39.697", "com.example.app", 100, 200, 20, 20, 2, 5),
+                aggregate("runtime-transport", "11-05 09:56:39.800", "com.example.app", 0, 100, 10, 10, 1, 2),
+            ),
+        )
+        val builder = ExportBuilderFixtures.builder()
+        val report = builder.buildDiagnosticText(result)
+        val effects = ExportBuilderFixtures.unzip(builder.buildZip(result))
+            .getValue("module-effects.tsv")
+        val performance = ExportBuilderFixtures.section(report, "[performance-summary]", "[perfetto]")
+        val header = effects.lineSequence().first().split('\t')
+        val rows = effects.lineSequence().drop(1)
+            .filter { it.isNotBlank() }
+            .map { it.split('\t') }
+            .toList()
+        fun field(row: List<String>, name: String): String = row[header.indexOf(name)]
+
+        assertTrue(performance.contains("processes: 1"))
+        assertTrue(performance.contains("process: com.example.app,pid=123"))
+        assertTrue(performance.contains("route: resources_impl.replay,calls=20"))
+        assertTrue(performance.contains("counter: checkpoint/window_end_monotonic_ms=200"))
+        assertTrue(performance.contains("counter: resources_impl.replay/font_needs_rewrite=20"))
+        assertTrue(performance.contains("counter: delta/counter/font.metrics.write/486_to_480=7"))
+
+        val routes = rows.filter {
+            field(it, "evidenceType") == "route_aggregate" &&
+                    field(it, "route") == "resources_impl.replay"
+        }
+        assertEquals(1, routes.size)
+        assertEquals("com.example.app", field(routes.single(), "process"))
+        assertEquals("20", field(routes.single(), "calls"))
+        val snapshot = rows.single {
+            field(it, "evidenceType") == "counter_snapshot" &&
+                    field(it, "counter") == "resources_impl.replay/font_needs_rewrite"
+        }
+        assertEquals("20", field(snapshot, "counterValue"))
+        val checkpoint = rows.single {
+            field(it, "evidenceType") == "checkpoint_counter_delta" &&
+                    field(it, "counter") == "font.metrics.write/486_to_480"
+        }
+        assertEquals("7", field(checkpoint, "counterValue"))
+    }
+
+    @Test
     fun viewportAuditCountersAreShownAsExplicitViolations() {
         val text = ExportBuilderFixtures.builder().buildDiagnosticText(
             ExportBuilderFixtures.result(
