@@ -19,6 +19,7 @@ object RuntimeHotPathEvents {
      * and lets percentiles cover a full scroll.
      */
     const val BODY_SAMPLE_STRIDE = 50
+    private const val MAX_LOGGED_ONCE_KEYS = 4096
 
     private val performanceCheckpoint = ProcessPerformanceCheckpoint()
     private val performance = ProcessPerformance()
@@ -26,7 +27,7 @@ object RuntimeHotPathEvents {
     private val performanceSessionLock = Any()
     private val probeDiagnosticEmitted = AtomicBoolean(false)
     /** Keys whose first observation was already logged by [countRouteOnce]. */
-    private val loggedOnceKeys = ConcurrentHashMap.newKeySet<String>()
+    private val loggedOnceKeys = BoundedLoggedOnceKeys(MAX_LOGGED_ONCE_KEYS)
 
     @Volatile
     private var performanceSessionPath = ""
