@@ -273,7 +273,7 @@ not user-customizable chain switches. See `docs/font-routing.md`.
 
 The font catalog and imported font files are local-only user data. The catalog
 is stored in the dedicated `font_library` preference store and is owned solely
-by `FontLibraryStore`; imported files are owned by that same store under the
+by `LibraryStore`; imported files are owned by that same store under the
 app-private font directory.
 
 `dpi_config` is for package configuration and its Legacy XML mirror only. Do
