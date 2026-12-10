@@ -24,10 +24,15 @@ internal object ProcessPerformanceParser {
                 continue
             }
             val message = structured?.message ?: field(event, "message=")
-            val process = valueOrDefault(
-                field(message, "process="),
-                structured?.process ?: "unknown",
-            )
+            val process = if (structured != null) {
+                processNameOrNull(structured.process)
+                    ?: processNameOrNull(field(message, "process="))
+                    ?: "unknown"
+            } else {
+                processNameOrNull(tokenField(event.substringBefore("message="), "process="))
+                    ?: processNameOrNull(field(message, "process="))
+                    ?: "unknown"
+            }
             val pid = valueOrDefault(field(message, "pid="), structured?.pid ?: "unknown")
             val summary = summaries.getOrPut("$process|$pid") {
                 ProcessSummary(process, pid)
@@ -36,8 +41,10 @@ internal object ProcessPerformanceParser {
             if (counters.isNotBlank()) {
                 parseCounts(counters, summary.counters)
             }
-            for (routePart in message.split(";route=")) {
-                if (routePart.startsWith("process=") || routePart.isBlank()) {
+            val routeParts = message.split(";route=")
+            for (routeIndex in 1 until routeParts.size) {
+                val routePart = routeParts[routeIndex]
+                if (routePart.isBlank()) {
                     continue
                 }
                 val route = parseRoute(routePart) ?: continue
@@ -193,6 +200,11 @@ internal object ProcessPerformanceParser {
             target[entry.substring(0, separator)] =
                 entry.substring(separator + 1).toLongOrNull() ?: 0L
         }
+    }
+
+    private fun processNameOrNull(value: String?): String? {
+        val normalized = value?.trim().orEmpty()
+        return normalized.takeIf { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
     }
 
     private fun valueOrDefault(value: String?, fallback: String): String {

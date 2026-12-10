@@ -265,6 +265,35 @@ class ExportBuilderEvidenceTest {
     }
 
     @Test
+    fun performanceAggregateKeepsOuterProcessAndOnlyExplicitRoutes() {
+        val event =
+            "11-15 06:13:20.100 source=runtime-hotpath category=performance route=runtime " +
+                "stage=aggregate process=com.example.app package=com.example.app " +
+                "message=sessionId=session-1 correlationId=session-1 entry=performance " +
+                "plane=app-process process=unknown,pid=123;route=resources_impl.replay,calls=1," +
+                "applied=0,skipped=0,kept=0,measuredCalls=0,sampleStride=50," +
+                "p50Us=unknown,p95Us=unknown,p99Us=unknown,maxUs=1," +
+                "pathCounts=rewrite_required:1;counters=checkpoint/window_count:1|" +
+                "delta/counter/resources_impl.replay/font_needs_rewrite:1"
+        val builder = ExportBuilderFixtures.builder()
+        val files = ExportBuilderFixtures.unzip(
+            builder.buildZip(ExportBuilderFixtures.result(listOf(event))),
+        )
+        val effects = files.getValue("module-effects.tsv")
+        val header = effects.lineSequence().first().split('\t')
+        val rows = effects.lineSequence().drop(1)
+            .filter { it.isNotBlank() }
+            .map { it.split('\t') }
+            .toList()
+        fun field(row: List<String>, name: String): String = row[header.indexOf(name)]
+
+        val replayRows = rows.filter { field(it, "route") == "resources_impl.replay" }
+        assertTrue(replayRows.size == 1)
+        assertTrue(field(replayRows.single(), "process") == "com.example.app")
+        assertFalse(rows.any { field(it, "route").startsWith("sessionId=") })
+    }
+
+    @Test
     fun viewportAuditCountersAreShownAsExplicitViolations() {
         val text = ExportBuilderFixtures.builder().buildDiagnosticText(
             ExportBuilderFixtures.result(
