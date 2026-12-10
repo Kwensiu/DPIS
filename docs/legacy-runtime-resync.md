@@ -51,6 +51,11 @@ recovery and other modules' callback order without invoking the original
 through a private chain. Native API use is confined to this flavor registration
 boundary, preference transport, and framework logging.
 
+Home Hook hot reload requires the Modern service lifecycle. The Legacy build reports that
+requirement directly. Reboot, SystemUI, and batch restart use the same root/Android paths in both
+flavors. Batch restart requires an active compatible LSPosed daemon and a readable user-qualified
+scope database so that the selected apps are associated with the foreground user.
+
 Status: source implementation and static review are complete. The 2026-11-26 baseline dual-flavor
 suite had 2,275 Legacy tests with zero failures/skips, and the APK metadata audit passed. A clean post-reboot Legacy install matched the
 local APK and QQ launched cold, but the captured LSPosed interval did not contain a DPIS QQ callback
