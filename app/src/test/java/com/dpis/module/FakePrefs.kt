@@ -6,14 +6,23 @@ import java.util.ArrayDeque
 class FakePrefs : SharedPreferences {
     private val values = HashMap<String, Any?>()
     private var commitResult = true
+    private var applyChangesWhenCommitFails = false
     private val commitResults = ArrayDeque<Boolean>()
 
     fun setCommitResult(commitResult: Boolean) {
         this.commitResult = commitResult
+        applyChangesWhenCommitFails = false
         commitResults.clear()
     }
 
     fun setCommitResults(vararg results: Boolean) {
+        applyChangesWhenCommitFails = false
+        commitResults.clear()
+        results.forEach(commitResults::addLast)
+    }
+
+    fun setCommitResultsApplyingBeforeFailure(vararg results: Boolean) {
+        applyChangesWhenCommitFails = true
         commitResults.clear()
         results.forEach(commitResults::addLast)
     }
@@ -87,7 +96,7 @@ class FakePrefs : SharedPreferences {
 
         override fun commit(): Boolean {
             val result = if (commitResults.isEmpty()) commitResult else commitResults.removeFirst()
-            if (result) applyChanges()
+            if (result || applyChangesWhenCommitFails) applyChanges()
             return result
         }
 

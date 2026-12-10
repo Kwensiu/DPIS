@@ -60,13 +60,40 @@ class ConfigBackupCoordinator(
         return entries
     }
 
-    fun restoreEntries(entries: Map<String, Any?>): Boolean {
-        val mutableEntries = LinkedHashMap(entries)
-        val configRestored = configStore.replaceBackup(
-            ConfigBackupRestorePolicy.configEntries(mutableEntries),
+    fun restoreEntries(entries: Map<String, Any?>): Boolean = restoreEntriesResult(entries) == null
+
+    internal fun restoreEntriesResult(entries: Map<String, Any?>): Code? {
+        val incoming = LinkedHashMap(entries)
+        ConfigBackupRestorePolicy.normalizeIncoming(incoming)
+        return restoreIncoming(incoming, snapshotCurrentEntries())
+    }
+
+    private fun restoreIncoming(
+        incoming: MutableMap<String, Any?>,
+        snapshot: Map<String, Any?>,
+    ): Code? {
+        val replaceResult = configStore.replaceBackupResult(
+            ConfigBackupRestorePolicy.configEntries(incoming),
         )
-        val templatesRestored = templateStore.restoreFromBackup(mutableEntries)
-        return configRestored && templatesRestored
+        if (!replaceResult.isSuccess()) {
+            return when (replaceResult.failedStage) {
+                ConfigBackupReplaceStage.MANAGED_CONFIG -> {
+                    val rolledConfig = configStore.replaceBackup(
+                        ConfigBackupRestorePolicy.configEntries(snapshot),
+                    )
+                    val rolledTemplates = templateStore.restoreExactFromBackup(LinkedHashMap(snapshot))
+                    if (rolledConfig && rolledTemplates) Code.RESTORE_ERROR else Code.ROLLBACK_ERROR
+                }
+                ConfigBackupReplaceStage.ROLLBACK -> Code.ROLLBACK_ERROR
+                else -> Code.RESTORE_ERROR
+            }
+        }
+        if (!QuickTemplateStore.containsTemplateEntries(incoming) || templateStore.restoreFromBackup(incoming)) {
+            return null
+        }
+        val rolledConfig = configStore.replaceBackup(ConfigBackupRestorePolicy.configEntries(snapshot))
+        val rolledTemplates = templateStore.restoreExactFromBackup(LinkedHashMap(snapshot))
+        return if (rolledConfig && rolledTemplates) Code.RESTORE_ERROR else Code.ROLLBACK_ERROR
     }
 
     fun restore(uri: Uri?): Result {
@@ -89,26 +116,12 @@ class ConfigBackupCoordinator(
             return Result.failure(Code.INVALID_FILE, IllegalArgumentException("Unknown backup key"))
         }
         ConfigBackupRestorePolicy.normalizeIncoming(incoming)
-        val snapshot = configStore.snapshotBackup().entries
-            .mapNotNull { (key, value) -> key?.let { it to value } }
-            .toMap(LinkedHashMap<String, Any?>())
-            .also { templateStore.copyToBackup(it) }
-        val configEntries = ConfigBackupRestorePolicy.configEntries(incoming)
-        val replaceResult = configStore.replaceBackupResult(configEntries)
-        if (!replaceResult.isSuccess()) {
-            return Result.failure(
-                if (replaceResult.failedStage == ConfigBackupReplaceStage.ROLLBACK) {
-                    Code.ROLLBACK_ERROR
-                } else {
-                    Code.RESTORE_ERROR
-                },
-            )
+        val snapshot = snapshotCurrentEntries()
+        val restoreError = restoreIncoming(incoming, snapshot)
+        return if (restoreError == null) {
+            Result.success(document.moduleScope)
+        } else {
+            Result.failure(restoreError)
         }
-        if (!QuickTemplateStore.containsTemplateEntries(incoming) || templateStore.restoreFromBackup(incoming)) {
-            return Result.success(document.moduleScope)
-        }
-        val rolledConfig = configStore.replaceBackup(ConfigBackupRestorePolicy.configEntries(snapshot))
-        val rolledTemplates = templateStore.restoreFromBackup(snapshot)
-        return Result.failure(if (rolledConfig && rolledTemplates) Code.RESTORE_ERROR else Code.ROLLBACK_ERROR)
     }
 }

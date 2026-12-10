@@ -214,6 +214,15 @@ class QuickTemplateStoreTest {
         assertNull(store.read("template_a"))
         assertEquals("New", checkNotNull(store.read("template_b")).name)
     }
+    @Test
+    fun exactBackupRestoreClearsTheCatalogWhenThereAreNoTemplateEntries() {
+        val store = QuickTemplateStore(FakePrefs())
+        assertTrue(store.save(QuickTemplateStore.QuickTemplate("template_a", "Daily", 1L, linkedSetOf<String?>(), TemplateConfigValue.EMPTY)))
+
+        assertTrue(store.restoreExactFromBackup(mutableMapOf("font.mode" to "off")))
+
+        assertTrue(store.readAll().isEmpty())
+    }
 
     @Test
     fun domainBackupRoundTripPreservesOrderTargetsAndTypeface() {
