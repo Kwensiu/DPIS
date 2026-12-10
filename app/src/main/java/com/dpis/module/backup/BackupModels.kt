@@ -14,4 +14,3 @@ data class BackupMetadata(
     @JvmField val appVersionCode: Long,
     @JvmField val appVersionName: String
 )
-
