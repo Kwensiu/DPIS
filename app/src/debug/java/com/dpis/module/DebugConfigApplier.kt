@@ -6,9 +6,8 @@ import android.util.Log
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.root.RootAppProcessLauncher
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.viewport.ViewportApplyMode
-import com.dpis.module.viewport.ViewportPropertySyncer
 import com.dpis.module.viewport.ViewportTargetSpec
 
 internal object DebugConfigApplier {
@@ -37,11 +36,11 @@ internal object DebugConfigApplier {
             return
         }
         val store = DpisApplication.getConfigStore()
-        val userId = store.packageConfigOwnerUserId()
-        var saved = true
-        if (intent.hasExtra(EXTRA_VIEWPORT_WIDTH_DP) ||
+        val editViewport = intent.hasExtra(EXTRA_VIEWPORT_WIDTH_DP) ||
             intent.hasExtra(EXTRA_VIEWPORT_SCALE_MILLI_PERCENT)
-        ) {
+        val editFontScale = intent.hasExtra(EXTRA_FONT_SCALE_PERCENT)
+        var saved = true
+        if (editViewport) {
             val scaleMilliPercent = intent.getIntExtra(
                 EXTRA_VIEWPORT_SCALE_MILLI_PERCENT,
                 0,
@@ -52,37 +51,26 @@ internal object DebugConfigApplier {
                 saved = store.setTargetViewportSpec(
                     packageName,
                     ViewportTargetSpec.relativeScale(scaleMilliPercent),
-                ) && saved
+                )
                 saved = store.setTargetViewportApplyMode(packageName, normalizedMode) && saved
-                ViewportPropertySyncer.syncTarget(packageName, store)
             } else {
                 val widthDp = intent.getIntExtra(EXTRA_VIEWPORT_WIDTH_DP, 0)
                 if (widthDp > 0 && ViewportApplyMode.isEnabled(normalizedMode)) {
-                    saved = store.setTargetViewportWidthDp(packageName, widthDp) && saved
+                    saved = store.setTargetViewportWidthDp(packageName, widthDp)
                     saved = store.setTargetViewportApplyMode(packageName, normalizedMode) && saved
-                    ViewportPropertySyncer.syncTarget(packageName, store)
                 } else {
-                    saved = store.clearTargetViewportWidthDp(packageName) && saved
-                    ViewportPropertySyncer.clearTargetAsync(packageName)
+                    saved = store.clearTargetViewportWidthDp(packageName)
                 }
             }
         }
-        if (intent.hasExtra(EXTRA_FONT_SCALE_PERCENT)) {
+        if (editFontScale) {
             val percent = intent.getIntExtra(EXTRA_FONT_SCALE_PERCENT, 0)
             val normalizedMode = FontApplyMode.normalize(intent.getStringExtra(EXTRA_FONT_MODE))
             if (percent > 0 && FontApplyMode.isEnabled(normalizedMode)) {
                 saved = store.setTargetFontScalePercent(packageName, percent) && saved
                 saved = store.setTargetFontApplyMode(packageName, normalizedMode) && saved
-                FontRuntimePropertySyncer.publishTargetAsync(
-                    packageName,
-                    percent,
-                    normalizedMode,
-                    store.isHyperOsFlutterFontHookEnabled,
-                    userId,
-                )
             } else {
                 saved = store.clearTargetFontScalePercent(packageName) && saved
-                FontRuntimePropertySyncer.clearTargetAsync(packageName, userId)
             }
         }
         if (intent.hasExtra(EXTRA_SAFE_MODE)) {
@@ -104,7 +92,17 @@ internal object DebugConfigApplier {
             ) && saved
         }
         val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
-        if (restart) restartTargetAsync(context, packageName)
+        if (editViewport || editFontScale || restart) {
+            val appContext = context.applicationContext
+            Thread({
+                if (editViewport) {
+                    PackageRuntimeProperties.shared.sync(packageName, store, clearMissingFontScale = editFontScale)
+                } else if (editFontScale) {
+                    PackageRuntimeProperties.shared.syncFontScale(packageName, store)
+                }
+                if (restart) restartTarget(appContext, packageName)
+            }, "DPIS-debug-config-runtime").apply { isDaemon = true }.start()
+        }
         Log.i(
             TAG,
             "package=$packageName, saved=$saved" +
@@ -119,15 +117,12 @@ internal object DebugConfigApplier {
         )
     }
 
-    private fun restartTargetAsync(context: Context, packageName: String) {
-        val launcher = RootAppProcessLauncher(context.applicationContext)
-        Thread({
-            try {
-                Thread.sleep(400L)
-                launcher.restart(packageName)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }, "DPIS-debug-config-restarter").apply { isDaemon = true }.start()
+    private fun restartTarget(context: Context, packageName: String) {
+        try {
+            Thread.sleep(400L)
+            RootAppProcessLauncher(context).restart(packageName)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 }

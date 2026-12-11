@@ -18,6 +18,15 @@
 
 ## 1. Current Architecture Baseline
 
+### App-side per-package property publication
+
+Save, clear, pre-launch sync, and recovery serialize property writes per Android
+owner and package. Full syncs read the owner's persisted settings under the
+package lock and publish Viewport, font, hook domains, and applicable WeChat DPI
+in a single root command. Font-scale-only syncs leave the independent typeface
+mirror intact. Restore clears recheck package membership under the same lock,
+and the first-install scan takes exclusive access for its owner.
+
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 
 ModernHookEntry requests min/target API102 and AUTO reload, registers official Yuki framework

@@ -20,7 +20,6 @@ import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigRepository
 import com.dpis.module.fonts.hookdomain.Presentation.Companion.forOverride
-import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.fonts.hookdomain.Registry.automaticCustomizableDomains
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookDomainOverrideStore
@@ -28,18 +27,17 @@ import com.dpis.module.hooks.SystemScopeCoordinator
 import com.dpis.module.quickconfig.QuickConfigActivity
 import com.dpis.module.quickconfig.QuickConfigEditorSession
 import com.dpis.module.quirks.WechatDpiEditor
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.ui.ConfigEditorDestination
-import com.dpis.module.viewport.ViewportPropertySyncer
 
 /**
  * Owns the Quick Config Compose editor session: draft, save, scope, and presentation refresh.
  */
 internal class QuickConfigComposeEditor(
     private val activity: QuickConfigActivity,
-    private val saveHandler: AppConfigSaveHandler,
+    saveHandler: AppConfigSaveHandler,
     private val scopeCoordinator: SystemScopeCoordinator,
     private val onProcessAction: (AppListItem, AppConfigProcessAction) -> Unit,
     private val onStartDiagnostic: (AppListItem, EditorDraft) -> Unit,
@@ -231,27 +229,31 @@ internal class QuickConfigComposeEditor(
             result,
             draft.wechatDpiInput,
             item.packageName,
-            draft.dpisEnabled,
             activity.hookConfigStore,
         )
 
         override fun showMessage(messageResId: Int) = activity.showToast(messageResId)
 
         override fun afterSuccessfulSave(item: AppListItem, draft: EditorDraft) {
-            activity.publishAfterSave(item.packageName)
-            editorSession = (
-                editorSession?.withDraft(draft)
-                    ?: AppConfigEditorSession(draft, null, draft, false)
-                ).afterSave()
-            savedDraft = editorSession!!.persistedBaseline
-            this@QuickConfigComposeEditor.draft = editorSession!!.draft
-            saveFeedback = true
-            requestScopeAfterSave(item)
-            refresh()
-            activity.window.decorView.postDelayed({
-                saveFeedback = false
+            val saved = (editorSession?.withDraft(draft) ?: AppConfigEditorSession(draft, null, draft, false))
+                .afterSave()
+            editorSession = saved
+            savedDraft = saved.persistedBaseline
+            this@QuickConfigComposeEditor.draft = saved.draft
+            saveFeedback = false
+            activity.publishAfterSave(item.packageName) {
+                if (savedDraft !== saved.persistedBaseline) return@publishAfterSave
+                saveFeedback = true
+                requestScopeAfterSave(item)
                 refresh()
-            }, 1500L)
+                activity.window.decorView.postDelayed({
+                    if (savedDraft === saved.persistedBaseline) {
+                        saveFeedback = false
+                        refresh()
+                    }
+                }, 1500L)
+            }
+            refresh()
         }
     }
 
@@ -302,16 +304,10 @@ internal class QuickConfigComposeEditor(
             activity.showToast(R.string.system_settings_save_failed)
             return false
         }
-        if (!enabled) {
-            FontRuntimePropertySyncer.clearTargetAsync(
-                targetPackageName,
-                store.packageConfigOwnerUserId()
-            )
-            PropertySyncer.clearTargetAsync(
-                targetPackageName,
-                store.packageConfigOwnerUserId()
-            )
-            ViewportPropertySyncer.clearTargetAsync(targetPackageName)
+        if (enabled) {
+            PackageRuntimeProperties.shared.syncWechatAsync(targetPackageName, store)
+        } else {
+            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(targetPackageName, store)
         }
         activity.showToast(
             if (enabled) {
@@ -320,7 +316,6 @@ internal class QuickConfigComposeEditor(
                 R.string.dialog_dpis_disabled_status
             },
         )
-        WechatDpiEditor.publishForDpisState(targetPackageName, enabled)
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         return true
     }

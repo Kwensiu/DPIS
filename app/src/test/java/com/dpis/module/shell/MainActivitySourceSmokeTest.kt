@@ -774,17 +774,6 @@ class MainActivitySourceSmokeTest {
             read("src/main/java/com/dpis/module/appconfig/editor/AppConfigEditorPersister.kt")
                 .contains("saveHandler.saveResolved(")
         )
-        val normalizedRuntimeLaunch = runtimeLaunch.replace(Regex("\\s+"), " ")
-        assertTrue(
-            normalizedRuntimeLaunch.contains(
-                "FontRuntimePropertySyncer.clearTargetAsync( packageName, store.packageConfigOwnerUserId() )"
-            )
-        )
-        assertTrue(
-            normalizedRuntimeLaunch.contains(
-                "PropertySyncer.clearTargetAsync( packageName, store.packageConfigOwnerUserId() )"
-            )
-        )
         assertFalse(
             source.contains("private void runProcessAction(String packageName")
         )
@@ -902,15 +891,6 @@ class MainActivitySourceSmokeTest {
         assertTrue(host.contains("resolveFontHookDomainsForDraft(item, draft)"))
         assertTrue(host.contains("HookDomainOverrideStore(activity.hookConfigStore).read("))
         assertFalse(host.contains("FontHookDomainDialog.show("))
-        val saveSource = read("src/main/java/com/dpis/module/appconfig/AppConfigSaveHandler.kt")
-        assertFalse(
-            saveSource.contains("FontRuntimePropertySyncer.publishTargetAsync(")
-        )
-        val runtimeLaunch = read(
-            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
-        )
-        assertTrue(runtimeLaunch.contains("scheduleRuntimePropertiesForTargetLaunch(packageName)"))
-        assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTarget(packageName, store)"))
         assertTrue(host.contains("Registry.automaticCustomizableDomains()"))
         assertFalse(source.contains("AppProcessHookInstaller.resolveDebugFontOverrideForPackage("))
         assertTrue(host.contains("Presentation.forOverride("))

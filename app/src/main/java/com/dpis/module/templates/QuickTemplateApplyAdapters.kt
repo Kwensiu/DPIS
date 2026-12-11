@@ -2,16 +2,7 @@ package com.dpis.module.templates
 
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigRepository
-import com.dpis.module.fonts.runtime.FontApplyMode
-import com.dpis.module.fonts.hookdomain.Decision
-import com.dpis.module.fonts.hookdomain.PropertySyncer
-import com.dpis.module.hooks.HookDomainOverride
-import com.dpis.module.hooks.HookDomainOverrideStore
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
-import com.dpis.module.viewport.ViewportApplyMode
-import com.dpis.module.viewport.ViewportPropertySyncer
-import com.dpis.module.viewport.ViewportTargetSpec
-import java.util.Collections
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 
 object QuickTemplateApplyAdapters {
     fun from(
@@ -19,7 +10,9 @@ object QuickTemplateApplyAdapters {
         xposedConfigReady: () -> Boolean,
     ): QuickTemplateApplyCoordinator<TemplateConfigValue> = QuickTemplateApplyCoordinator(
         StoreConfigWriter(store),
-        StoreRuntimePublisher(store),
+        { packageName ->
+            PackageRuntimeProperties.shared.syncAsync(packageName, store, clearMissingFontScale = true)
+        },
         xposedConfigReady,
     )
 
@@ -34,111 +27,5 @@ object QuickTemplateApplyAdapters {
             packageName: String?,
             value: TemplateConfigValue?,
         ): Boolean = packageConfigRepository.writePackageTemplateConfigValue(packageName, value)
-    }
-
-    class RuntimePublishPlan private constructor(
-        val publishViewport: Boolean,
-        viewportTargetSpec: ViewportTargetSpec?,
-        viewportApplyMode: String?,
-        val publishFontScale: Boolean,
-        val fontScalePercent: Int?,
-        fontApplyMode: String?,
-        val hyperOsNativeFontHookEnabled: Boolean,
-        val typefaceId: String?,
-        val publishFontHookDomains: Boolean,
-        fontHookDomains: Set<String>?,
-    ) {
-        val viewportTargetSpec = viewportTargetSpec ?: ViewportTargetSpec.off()
-        val viewportApplyMode = ViewportApplyMode.normalize(viewportApplyMode)
-        val fontApplyMode = FontApplyMode.normalize(fontApplyMode)
-        val fontHookDomains: Set<String> = Collections.unmodifiableSet(
-            LinkedHashSet(fontHookDomains.orEmpty()),
-        )
-
-        companion object {
-            fun from(
-                value: TemplateConfigValue?,
-                hookDomainOverride: HookDomainOverride?,
-                hyperOsNativeFontHookEnabled: Boolean,
-            ): RuntimePublishPlan {
-                val normalized = value ?: TemplateConfigValue.EMPTY
-                val override = hookDomainOverride ?: HookDomainOverride.automatic()
-                val target = TemplateConfigValueAdapters.toViewportTargetSpec(normalized)
-                val viewportEnabled = target.isEnabled
-                val fontScaleEnabled = normalized.fontScalePercent != null
-                return RuntimePublishPlan(
-                    publishViewport = viewportEnabled,
-                    viewportTargetSpec = target,
-                    viewportApplyMode = if (viewportEnabled) {
-                        normalized.viewportApplyMode
-                    } else {
-                        ViewportApplyMode.OFF
-                    },
-                    publishFontScale = fontScaleEnabled,
-                    fontScalePercent = normalized.fontScalePercent,
-                    fontApplyMode = if (fontScaleEnabled) {
-                        normalized.fontApplyMode
-                    } else {
-                        FontApplyMode.OFF
-                    },
-                    hyperOsNativeFontHookEnabled = hyperOsNativeFontHookEnabled,
-                    typefaceId = normalized.typefaceId,
-                    publishFontHookDomains = override.customPathEnabled,
-                    fontHookDomains = override.enabledKnownDomains,
-                )
-            }
-        }
-    }
-
-    private class StoreRuntimePublisher(
-        private val store: DpisConfigStore,
-    ) : QuickTemplateApplyCoordinator.RuntimePublisher<TemplateConfigValue?> {
-        override fun publish(packageName: String?, value: TemplateConfigValue?) {
-            val plan = RuntimePublishPlan.from(
-                value,
-                HookDomainOverrideStore(store).read(packageName),
-                Decision.isHyperOsNativeFlutterEnabled(store, packageName),
-            )
-            if (plan.publishViewport) {
-                ViewportPropertySyncer.publishTargetAsync(
-                    packageName,
-                    plan.viewportTargetSpec,
-                    plan.viewportApplyMode,
-                )
-            } else {
-                ViewportPropertySyncer.clearTargetAsync(packageName)
-            }
-            if (plan.publishFontScale) {
-                FontRuntimePropertySyncer.publishTargetAsync(
-                    packageName,
-                    checkNotNull(plan.fontScalePercent),
-                    plan.fontApplyMode,
-                    plan.hyperOsNativeFontHookEnabled,
-                    store.packageConfigOwnerUserId(),
-                )
-            } else {
-                FontRuntimePropertySyncer.clearFontScaleTargetAsync(
-                    packageName,
-                    store.packageConfigOwnerUserId()
-                )
-            }
-            FontRuntimePropertySyncer.publishTypefaceTargetAsync(
-                packageName,
-                plan.typefaceId,
-                store.packageConfigOwnerUserId()
-            )
-            if (plan.publishFontHookDomains) {
-                PropertySyncer.publishTargetAsync(
-                    packageName,
-                    plan.fontHookDomains,
-                    store.packageConfigOwnerUserId()
-                )
-            } else {
-                PropertySyncer.clearTargetAsync(
-                    packageName,
-                    store.packageConfigOwnerUserId()
-                )
-            }
-        }
     }
 }

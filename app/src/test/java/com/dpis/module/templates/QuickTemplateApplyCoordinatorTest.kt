@@ -4,7 +4,6 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigValue
 import com.dpis.module.fonts.runtime.FontApplyMode
-import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
@@ -16,15 +15,18 @@ import org.junit.Test
 
 class QuickTemplateApplyCoordinatorTest {
     @Test
-    fun appliesTemplateToMultiplePackagesAndPublishesSuccessfulWrites() {
+    fun publishesEachPackageAfterItsTemplateValueIsSaved() {
         val writer = FakeWriter()
-        val publisher = RecordingPublisher()
-        val coordinator = QuickTemplateApplyCoordinator<TemplateConfigValue>(writer, publisher)
+        val publishedValues = linkedMapOf<String?, TemplateConfigValue?>()
+        val value = templateValue()
+        val coordinator = QuickTemplateApplyCoordinator<TemplateConfigValue>(writer, { packageName ->
+            publishedValues[packageName] = writer.savedValues[packageName]
+        })
 
         val result = coordinator.apply(
             template(
                 orderedSet("com.example.one", "com.example.two"),
-                templateValue(),
+                value,
             )
         )
 
@@ -32,7 +34,7 @@ class QuickTemplateApplyCoordinatorTest {
         assertEquals(2, result.successCount())
         assertEquals(0, result.failureCount())
         assertEquals(listOf("com.example.one", "com.example.two"), writer.writes)
-        assertEquals(writer.writes, publisher.publishedPackages)
+        assertEquals(mapOf("com.example.one" to value, "com.example.two" to value), publishedValues)
     }
 
     @Test
@@ -166,7 +168,7 @@ class QuickTemplateApplyCoordinatorTest {
     }
 
     @Test
-    fun storeBackedApplyUsesPackageTemplateAdapterOnly() {
+    fun storeBackedApplyPersistsTemplateFieldsWithoutCopyingNonTemplateFields() {
         val prefs = FakePrefs()
         val store = DpisConfigStore(prefs)
         assertTrue(
@@ -186,15 +188,12 @@ class QuickTemplateApplyCoordinatorTest {
             )
         )
         val coordinator = QuickTemplateApplyAdapters.from(store) { true }
+        val sourceValue = store.readPackageTemplateConfigValue("com.tencent.mm")
 
-        val result = coordinator.apply(
-            template(
-                orderedSet("com.example.target"),
-                store.readPackageTemplateConfigValue("com.tencent.mm"),
-            )
-        )
+        val result = coordinator.apply(template(orderedSet("com.example.target"), sourceValue))
 
         assertEquals(1, result.successCount())
+        assertEquals(sourceValue, store.readPackageTemplateConfigValue("com.example.target"))
         assertEquals(130, store.getTargetFontScalePercent("com.example.target"))
         assertEquals("source_font", store.getTargetTypefaceId("com.example.target"))
         assertTrue(store.isTargetDpisEnabled("com.example.target"))
@@ -203,73 +202,6 @@ class QuickTemplateApplyCoordinatorTest {
         assertFalse(prefs.contains("package_config.com.example.target.target.dpis_enabled"))
         assertFalse(prefs.contains("wechat.com.example.target.dpi"))
         assertFalse(prefs.contains("package_config.com.example.target.app.wechat_dpi"))
-    }
-
-    @Test
-    fun runtimePublishPlanMirrorsSingleAppSaveForEnabledTemplateValues() {
-        val plan = QuickTemplateApplyAdapters.RuntimePublishPlan.from(
-            templateValue(),
-            HookDomainOverride(
-                true,
-                orderedSet("resources_font", "typeface"),
-                setOf("unknown_domain"),
-            ),
-            true,
-        )
-
-        assertTrue(plan.publishViewport)
-        assertEquals(ViewportTargetSpec.absoluteDp(411), plan.viewportTargetSpec)
-        assertEquals(ViewportApplyMode.AUTO, plan.viewportApplyMode)
-        assertTrue(plan.publishFontScale)
-        assertEquals(115, plan.fontScalePercent)
-        assertEquals(FontApplyMode.SYSTEM_EMULATION, plan.fontApplyMode)
-        assertTrue(plan.hyperOsNativeFontHookEnabled)
-        assertEquals("font_a", plan.typefaceId)
-        assertTrue(plan.publishFontHookDomains)
-        assertEquals(orderedSet("resources_font", "typeface"), plan.fontHookDomains)
-    }
-
-    @Test
-    fun runtimePublishPlanClearsRuntimeStateForEmptyTemplateValues() {
-        val plan = QuickTemplateApplyAdapters.RuntimePublishPlan.from(
-            TemplateConfigValue.EMPTY,
-            HookDomainOverride.automatic(),
-            false,
-        )
-
-        assertFalse(plan.publishViewport)
-        assertEquals(ViewportTargetSpec.off(), plan.viewportTargetSpec)
-        assertEquals(ViewportApplyMode.OFF, plan.viewportApplyMode)
-        assertFalse(plan.publishFontScale)
-        assertNull(plan.fontScalePercent)
-        assertEquals(FontApplyMode.OFF, plan.fontApplyMode)
-        assertNull(plan.typefaceId)
-        assertFalse(plan.publishFontHookDomains)
-        assertTrue(plan.fontHookDomains.isEmpty())
-    }
-
-    @Test
-    fun runtimePublishPlanIgnoresModeIntentWithoutRuntimeValues() {
-        val plan = QuickTemplateApplyAdapters.RuntimePublishPlan.from(
-            TemplateConfigValueAdapters.fromViewportTargetSpec(
-                ViewportTargetSpec.off(),
-                ViewportTargetType.ABSOLUTE_DP,
-                ViewportApplyMode.COMPAT,
-                null,
-                FontApplyMode.FIELD_REWRITE,
-                null,
-                null,
-            ),
-            HookDomainOverride.automatic(),
-            false,
-        )
-
-        assertFalse(plan.publishViewport)
-        assertEquals(ViewportTargetSpec.off(), plan.viewportTargetSpec)
-        assertEquals(ViewportApplyMode.OFF, plan.viewportApplyMode)
-        assertFalse(plan.publishFontScale)
-        assertNull(plan.fontScalePercent)
-        assertEquals(FontApplyMode.OFF, plan.fontApplyMode)
     }
 
     private fun template(
@@ -298,6 +230,7 @@ class QuickTemplateApplyCoordinatorTest {
         val configuredPackages = LinkedHashSet<String>()
         val failedPackages = LinkedHashSet<String>()
         val writes = ArrayList<String>()
+        val savedValues = mutableMapOf<String, TemplateConfigValue?>()
 
         override fun hasRealPackageConfig(packageName: String?): Boolean =
             packageName in configuredPackages
@@ -307,15 +240,16 @@ class QuickTemplateApplyCoordinatorTest {
             value: TemplateConfigValue?,
         ): Boolean {
             writes.add(packageName!!)
-            return packageName !in failedPackages
+            if (packageName in failedPackages) return false
+            savedValues[packageName] = value
+            return true
         }
     }
 
-    private class RecordingPublisher :
-        QuickTemplateApplyCoordinator.RuntimePublisher<TemplateConfigValue?> {
+    private class RecordingPublisher : QuickTemplateApplyCoordinator.RuntimePublisher {
         val publishedPackages = ArrayList<String>()
 
-        override fun publish(packageName: String?, value: TemplateConfigValue?) {
+        override fun publish(packageName: String?) {
             publishedPackages.add(packageName!!)
         }
     }

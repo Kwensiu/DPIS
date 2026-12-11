@@ -13,12 +13,12 @@ import java.util.function.BooleanSupplier
  */
 class QuickTemplateApplyCoordinator<T>(
     private val configWriter: ConfigWriter<T?>?,
-    private val runtimePublisher: RuntimePublisher<T?>?,
+    private val runtimePublisher: RuntimePublisher?,
     private val xposedConfigReady: BooleanSupplier,
 ) {
     internal constructor(
         configWriter: ConfigWriter<T?>?,
-        runtimePublisher: RuntimePublisher<T?>?,
+        runtimePublisher: RuntimePublisher?,
     ) : this(configWriter, runtimePublisher, BooleanSupplier { true })
 
     interface Template<T> {
@@ -33,8 +33,8 @@ class QuickTemplateApplyCoordinator<T>(
         fun writePackageTemplateConfigValue(packageName: String?, value: T?): Boolean
     }
 
-    interface RuntimePublisher<T> {
-        fun publish(packageName: String?, value: T?)
+    fun interface RuntimePublisher {
+        fun publish(packageName: String?)
     }
 
     fun interface TargetPackageFilter {
@@ -81,9 +81,7 @@ class QuickTemplateApplyCoordinator<T>(
             val saved = configWriter.writePackageTemplateConfigValue(packageName, configValue)
             if (saved) {
                 successfulPackages.add(packageName)
-                if (runtimePublisher != null) {
-                    runtimePublisher.publish(packageName, configValue)
-                }
+                runtimePublisher?.publish(packageName)
             } else {
                 failedPackages.add(packageName)
             }

@@ -25,7 +25,6 @@ class MainWorkspaceEditorPostSaveEffects(
             result,
             draft.wechatDpiInput,
             item.packageName,
-            draft.dpisEnabled,
             activity.hookConfigStore,
         )
 

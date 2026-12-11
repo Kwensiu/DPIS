@@ -3,6 +3,7 @@ package com.dpis.module.fonts.ui
 import android.content.pm.PackageManager
 import android.widget.Toast
 import com.dpis.module.R
+import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.library.store.LibraryConfigStore
 import com.dpis.module.fonts.library.model.LibraryEntry
@@ -12,9 +13,8 @@ import com.dpis.module.fonts.library.model.PublicationStatus
 import com.dpis.module.fonts.library.file.TypefaceLoader
 import com.dpis.module.fonts.library.store.TypefaceCatalogCache
 import com.dpis.module.runtime.ConfigStoreFactory
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
-import com.dpis.module.runtime.transport.ProcessUser
 import com.dpis.module.settings.LocalizedActivity
 
 /**
@@ -27,14 +27,14 @@ class FontDetailSession(
     private val onClose: () -> Unit,
 ) {
     private lateinit var fontLibraryStore: LibraryStore
+    private lateinit var moduleConfigStore: DpisConfigStore
     private lateinit var configStore: LibraryConfigStore
     val presentation = FontDetailPresentation()
 
     fun start(): Boolean {
         fontLibraryStore = LibraryStoreFactory.createLocalFontLibraryStore(activity)
-        configStore = LibraryStoreFactory.createFontLibraryConfigStore(
-            ConfigStoreFactory.createLocalModuleConfigStore(activity),
-        )
+        moduleConfigStore = ConfigStoreFactory.createLocalModuleConfigStore(activity)
+        configStore = LibraryStoreFactory.createFontLibraryConfigStore(moduleConfigStore)
         return refreshDetails()
     }
 
@@ -175,7 +175,7 @@ class FontDetailSession(
         val result = fontLibraryStore.deleteFont(entry.id) { false }
         if (result != LibraryStore.DeleteResult.DELETED) {
             if (restoreTypefaceReferences(cleared)) {
-                publishTypefaceReferences(cleared, restoreOriginal = true)
+                publishTypefaceReferences(cleared)
             } else {
                 DpisLog.i(
                     "FONT_LIBRARY_AUDIT typeface reference rollback incomplete; "
@@ -183,7 +183,7 @@ class FontDetailSession(
                 )
             }
         } else {
-            publishTypefaceReferences(cleared, restoreOriginal = false)
+            publishTypefaceReferences(cleared)
         }
         return result
     }
@@ -195,11 +195,7 @@ class FontDetailSession(
             showToast(R.string.font_library_restore_app_font_failed)
             return
         }
-        FontRuntimePropertySyncer.publishTypefaceTargetAsync(
-            dialog.packageName,
-            null,
-            ProcessUser.currentUserId()
-        )
+        PackageRuntimeProperties.shared.syncTypefaceAsync(dialog.packageName, moduleConfigStore)
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         refreshDetails()
     }
@@ -260,16 +256,9 @@ class FontDetailSession(
         return restored
     }
 
-    private fun publishTypefaceReferences(
-        references: List<FontReference>,
-        restoreOriginal: Boolean,
-    ) {
+    private fun publishTypefaceReferences(references: List<FontReference>) {
         for (reference in references) {
-            FontRuntimePropertySyncer.publishTypefaceTargetAsync(
-                reference.packageName,
-                if (restoreOriginal) reference.typefaceId else null,
-                ProcessUser.currentUserId(),
-            )
+            PackageRuntimeProperties.shared.syncTypefaceAsync(reference.packageName, moduleConfigStore)
         }
     }
 

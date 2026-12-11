@@ -7,15 +7,13 @@ import com.dpis.module.appconfig.AppConfigProcessAction
 import com.dpis.module.appconfig.AppConfigSaveHandler
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.process.ui.ProcessActionConfirm
 import com.dpis.module.process.ui.ProcessActionHandler
 import com.dpis.module.quirks.WechatDpiEditor
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyFacade
 import com.dpis.module.ui.MainComposeShellHost
-import com.dpis.module.viewport.ViewportPropertySyncer
 
 /**
  * Owns post-save runtime property sync, HyperOS native-proxy mount, and
@@ -46,16 +44,10 @@ class RuntimeLaunchSession(
             activity.showToast(R.string.system_settings_save_failed)
             return false
         }
-        if (!enabled) {
-            FontRuntimePropertySyncer.clearTargetAsync(
-                packageName,
-                store.packageConfigOwnerUserId()
-            )
-            PropertySyncer.clearTargetAsync(
-                packageName,
-                store.packageConfigOwnerUserId()
-            )
-            ViewportPropertySyncer.clearTargetAsync(packageName)
+        if (enabled) {
+            PackageRuntimeProperties.shared.syncWechatAsync(packageName, store)
+        } else {
+            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(packageName, store)
         }
         activity.showToast(
             if (enabled) {
@@ -68,10 +60,9 @@ class RuntimeLaunchSession(
         return true
     }
 
-    private val pendingRuntimePropertyGenerations = HashMap<String, Int>()
     private val processActionHandler = ProcessActionHandler(
         activity,
-        ProcessActionHandler.BeforeTargetLaunch { packageName ->
+        { packageName ->
             syncRuntimePropertiesForTargetLaunch(packageName)
         },
         ProcessActionConfirm(activity) { composeShell() },
@@ -81,7 +72,6 @@ class RuntimeLaunchSession(
         saveResult: AppConfigSaveHandler.Result?,
         wechatDpiInput: String?,
         packageName: String?,
-        dpisEnabled: Boolean,
         store: DpisConfigStore?,
     ): AppConfigSaveHandler.Result {
         if (saveResult == null) {
@@ -91,14 +81,13 @@ class RuntimeLaunchSession(
             saveResult,
             wechatDpiInput,
             packageName,
-            dpisEnabled,
             store,
         )
         if (!result.success) {
             return result
         }
         onRuntimeConfigSaved()
-        scheduleRuntimePropertiesForTargetLaunch(packageName)
+        PackageRuntimeProperties.shared.syncAsync(packageName, store)
         return result
     }
 
@@ -108,17 +97,7 @@ class RuntimeLaunchSession(
     }
 
     fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
-        if (packageName == null) {
-            return
-        }
-        val generation: Int?
-        synchronized(pendingRuntimePropertyGenerations) {
-            generation = pendingRuntimePropertyGenerations[packageName]
-        }
-        if (generation == null) {
-            return
-        }
-        syncRuntimePropertiesForTargetLaunch(packageName, generation)
+        PackageRuntimeProperties.shared.sync(packageName, activity.hookConfigStore)
     }
 
     fun syncHyperOsNativeProxyAfterSave(item: AppListItem) {
@@ -140,36 +119,6 @@ class RuntimeLaunchSession(
             action == AppConfigProcessAction.RESTART,
         ) {
             executeDialogProcessActionAfterHyperOsProxyReady(item, action)
-        }
-    }
-
-    private fun scheduleRuntimePropertiesForTargetLaunch(packageName: String?) {
-        if (packageName.isNullOrBlank()) {
-            return
-        }
-        val generation: Int
-        synchronized(pendingRuntimePropertyGenerations) {
-            val currentGeneration = pendingRuntimePropertyGenerations[packageName]
-            generation = (currentGeneration ?: 0) + 1
-            pendingRuntimePropertyGenerations[packageName] = generation
-        }
-        val syncThread = Thread(
-            { syncRuntimePropertiesForTargetLaunch(packageName, generation) },
-            "dpis-runtime-property-target-sync",
-        )
-        syncThread.isDaemon = true
-        syncThread.start()
-    }
-
-    private fun syncRuntimePropertiesForTargetLaunch(packageName: String, generation: Int) {
-        val store = activity.hookConfigStore
-        ViewportPropertySyncer.syncTarget(packageName, store)
-        FontRuntimePropertySyncer.syncTarget(packageName, store)
-        synchronized(pendingRuntimePropertyGenerations) {
-            val currentGeneration = pendingRuntimePropertyGenerations[packageName]
-            if (currentGeneration != null && currentGeneration == generation) {
-                pendingRuntimePropertyGenerations.remove(packageName)
-            }
         }
     }
 

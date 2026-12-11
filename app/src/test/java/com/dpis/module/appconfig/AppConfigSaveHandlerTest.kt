@@ -672,13 +672,12 @@ class AppConfigSaveHandlerTest {
     }
 
     @Test
-    fun failedCompletePackageCommitDoesNotPublishFontHookDomains() {
+    fun failedCompletePackageCommitDoesNotNotifyChange() {
         val prefs = FakePrefs()
         val store = DpisConfigStore(prefs)
         assertTrue(store.setTargetDpisEnabled("com.example.app", false))
         prefs.setCommitResults(false, true)
-        var publications = 0
-        val handler = AppConfigSaveHandler { _, _ -> publications++ }
+        val handler = AppConfigSaveHandler()
         val changed = booleanArrayOf(false)
 
         val result = handler.saveResolved(
@@ -702,19 +701,17 @@ class AppConfigSaveHandlerTest {
         val saved = store.readPackageConfig("com.example.app")
         assertFalse(result.success)
         assertFalse(changed[0])
-        assertEquals(0, publications)
         assertNull(saved.fontScalePercent())
         assertNull(saved.typefaceId())
         assertEquals(411, store.getTargetViewportWidthDp("com.example.app"))
     }
 
     @Test
-    fun failedInactiveViewportDraftDoesNotPublishFontHookDomains() {
+    fun failedInactiveViewportDraftDoesNotNotifyChange() {
         val prefs = FakePrefs()
         val store = DpisConfigStore(prefs)
         prefs.setCommitResults(true, false)
-        var publications = 0
-        val handler = AppConfigSaveHandler { _, _ -> publications++ }
+        val handler = AppConfigSaveHandler()
         val changed = booleanArrayOf(false)
 
         val result = handler.saveResolved(
@@ -738,7 +735,6 @@ class AppConfigSaveHandlerTest {
         val saved = store.readPackageConfig("com.example.app")
         assertFalse(result.success)
         assertFalse(changed[0])
-        assertEquals(0, publications)
         assertEquals(125, saved.fontScalePercent())
         assertEquals("serif", saved.typefaceId())
     }

@@ -3,11 +3,6 @@ package com.dpis.module.runtime.delivery
 import android.content.Context
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.root.RootAccessProbe
-import com.dpis.module.fonts.hookdomain.PropertySyncer
-import com.dpis.module.quirks.WechatDpiPropertySyncer
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
-import com.dpis.module.runtime.transport.RootCommandRunner
-import com.dpis.module.viewport.ViewportPropertySyncer
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -49,25 +44,26 @@ object RuntimePropertyRecoveryCoordinator {
             return
         }
         synchronized(resyncLock) {
-            pendingResyncTarget = (context.applicationContext ?: context) to store
+            val target = (context.applicationContext ?: context) to store
+            pendingResyncTarget = target
             pendingResync?.cancel(false)
             // App start commonly observes a local store before the LSPosed-backed store is
             // available. Publish only the latest snapshot instead of replaying both stores.
             pendingResync = resyncExecutor.schedule(
-                ::resyncLatestStore,
+                { resyncLatestStore(target) },
                 RESYNC_COALESCE_DELAY_MS,
                 TimeUnit.MILLISECONDS,
             )
         }
     }
 
-    private fun resyncLatestStore() {
-        val (context, store) = synchronized(resyncLock) {
-            pendingResyncTarget.also {
-                pendingResyncTarget = null
-                pendingResync = null
-            }
-        } ?: return
+    private fun resyncLatestStore(target: Pair<Context, DpisConfigStore>) {
+        synchronized(resyncLock) {
+            if (pendingResyncTarget !== target) return
+            pendingResyncTarget = null
+            pendingResync = null
+        }
+        val (context, store) = target
 
         retryClears(pendingClears(context), store)
 
@@ -76,10 +72,7 @@ object RuntimePropertyRecoveryCoordinator {
             store.isGlobalLogEnabled(),
             store.isFontDebugOverlayEnabled,
         )
-        ViewportPropertySyncer.syncConfiguredTargetsAsync(store)
-        FontRuntimePropertySyncer.syncConfiguredTargetsAsync(store)
-        PropertySyncer.syncConfiguredTargetsAsync(store)
-        WechatDpiPropertySyncer.syncConfiguredTargetsAsync(store)
+        PackageRuntimeProperties.shared.replayConfiguredAsync(store)
     }
 
     private fun pendingClears(context: Context) = PendingRuntimePropertyClears(
@@ -90,7 +83,6 @@ object RuntimePropertyRecoveryCoordinator {
         pending.retry(
             store,
             RootAccessProbe.cachedResult().status == RootAccessProbe.Status.AVAILABLE,
-            RootCommandRunner::run,
         )
     }
 }

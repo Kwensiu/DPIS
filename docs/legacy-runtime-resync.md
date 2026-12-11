@@ -30,6 +30,15 @@
 
 ## 1. Current Architecture Baseline
 
+### App-side per-package property publication
+
+Save, clear, pre-launch sync, and recovery serialize property writes per Android
+owner and package. Full syncs read the owner's persisted settings under the
+package lock and publish Viewport, font, hook domains, and applicable WeChat DPI
+in a single root command. Font-scale-only syncs leave the independent typeface
+mirror intact. Restore clears recheck package membership under the same lock,
+and the first-install scan takes exclusive access for its owner.
+
 ### Generated Xposed82 entry registration
 
 LegacyHookEntry uses the real encase loadZygote/loadSystem/loadApp dispatch and delegates to

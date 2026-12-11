@@ -26,11 +26,10 @@ import com.dpis.module.quickconfig.ui.QuickConfigDialog
 import com.dpis.module.quickconfig.ui.QuickConfigPresentation
 import com.dpis.module.quickconfig.ui.installQuickConfig
 import com.dpis.module.root.RootAccessProbe
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.settings.LocalizedActivity
 import com.dpis.module.hooks.SystemScopeCoordinator
-import com.dpis.module.viewport.ViewportPropertySyncer
 
 class QuickConfigActivity : LocalizedActivity() {
     private val appConfigSaveHandler = AppConfigSaveHandler()
@@ -202,15 +201,20 @@ class QuickConfigActivity : LocalizedActivity() {
     internal val hookConfigStore: DpisConfigStore?
         get() = DpisApplication.getActiveHookConfigStore(this)
 
-    internal fun publishAfterSave(packageName: String?) {
+    internal fun publishAfterSave(packageName: String, onPublished: () -> Unit) {
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         val store = hookConfigStore
-        ViewportPropertySyncer.syncTarget(packageName, store)
-        FontRuntimePropertySyncer.syncTarget(packageName, store)
+        Thread({
+            PackageRuntimeProperties.shared.sync(packageName, store)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) onPublished()
+            }
+        }, "DPIS-quick-config-publisher").apply { isDaemon = true }.start()
     }
 
     private fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
-        publishAfterSave(packageName)
+        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        PackageRuntimeProperties.shared.sync(packageName, hookConfigStore)
     }
 
     internal fun resolvePackageVersionName(packageName: String?): String? {

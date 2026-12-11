@@ -6,7 +6,6 @@ import com.dpis.module.R
 import com.dpis.module.appconfig.AppConfigSaveHandler
 import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.quirks.WechatDpiEditor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,30 +17,30 @@ class WechatDpiEditorTest {
     @Test
     fun saveLeavesNonWechatPackagesUntouched() {
         val store = DpisConfigStore(FakePrefs())
-        assertTrue(WechatDpiEditor.save("360", "com.example.app", true, store))
+        assertTrue(WechatDpiEditor.save("360", "com.example.app", store))
         assertNull(store.getWechatDpi("com.example.app"))
     }
 
     @Test
     fun saveRejectsInvalidWechatDpi() {
         val store = DpisConfigStore(FakePrefs())
-        assertFalse(WechatDpiEditor.save("12", WechatDpiConfig.PACKAGE_NAME, true, store))
+        assertFalse(WechatDpiEditor.save("12", WechatDpiConfig.PACKAGE_NAME, store))
         assertNull(store.getWechatDpi(WechatDpiConfig.PACKAGE_NAME))
     }
 
     @Test
     fun saveWritesValidWechatDpi() {
         val store = DpisConfigStore(FakePrefs())
-        assertTrue(WechatDpiEditor.save("360", WechatDpiConfig.PACKAGE_NAME, true, store))
+        assertTrue(WechatDpiEditor.save("360", WechatDpiConfig.PACKAGE_NAME, store))
         assertEquals(360, store.getWechatDpi(WechatDpiConfig.PACKAGE_NAME))
     }
 
     @Test
     fun emptyInputIsValidAndClearsStoredDpi() {
         val store = DpisConfigStore(FakePrefs())
-        assertTrue(WechatDpiEditor.save("360", WechatDpiConfig.PACKAGE_NAME, true, store))
+        assertTrue(WechatDpiEditor.save("360", WechatDpiConfig.PACKAGE_NAME, store))
         assertTrue(WechatDpiEditor.isInputValid(""))
-        assertTrue(WechatDpiEditor.save("", WechatDpiConfig.PACKAGE_NAME, true, store))
+        assertTrue(WechatDpiEditor.save("", WechatDpiConfig.PACKAGE_NAME, store))
         assertNull(store.getWechatDpi(WechatDpiConfig.PACKAGE_NAME))
     }
 
@@ -55,7 +54,6 @@ class WechatDpiEditorTest {
                 failed,
                 "360",
                 WechatDpiConfig.PACKAGE_NAME,
-                true,
                 store,
             ),
         )
@@ -67,7 +65,6 @@ class WechatDpiEditorTest {
                 success,
                 "360",
                 "com.example.app",
-                true,
                 store,
             ),
         )
@@ -77,7 +74,6 @@ class WechatDpiEditorTest {
                 success,
                 "12",
                 WechatDpiConfig.PACKAGE_NAME,
-                true,
                 store,
             ).messageResId,
         )
@@ -87,7 +83,6 @@ class WechatDpiEditorTest {
                 success,
                 "360",
                 WechatDpiConfig.PACKAGE_NAME,
-                true,
                 null,
             ).messageResId,
         )
@@ -96,7 +91,6 @@ class WechatDpiEditorTest {
                 success,
                 "360",
                 WechatDpiConfig.PACKAGE_NAME,
-                true,
                 store,
             ).success,
         )

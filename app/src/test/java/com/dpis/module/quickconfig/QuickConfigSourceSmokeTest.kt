@@ -89,9 +89,8 @@ class QuickConfigSourceSmokeTest {
         Assert.assertTrue(editor.contains("if (!DpisApplication.isXposedConfigReady())"))
         Assert.assertTrue(editor.contains("WechatDpiEditor.applyAfterPersist("))
         Assert.assertTrue(editor.contains("draft.wechatDpiInput"))
-        Assert.assertTrue(editor.contains("draft.dpisEnabled"))
         Assert.assertTrue(editor.contains("activity.hookConfigStore"))
-        Assert.assertTrue(editor.contains("activity.publishAfterSave(item.packageName)"))
+        Assert.assertTrue(editor.contains("activity.publishAfterSave(item.packageName) {"))
         Assert.assertFalse(editor.contains("syncHyperOsNativeProxy"))
         Assert.assertTrue(editor.contains("scopeCoordinator.requestScope("))
         Assert.assertTrue(editor.contains("requestScopeAfterSave(item)"))
@@ -100,20 +99,8 @@ class QuickConfigSourceSmokeTest {
         Assert.assertFalse(activity.contains("HyperOsNativeProxyBindMounter.createPlan"))
         Assert.assertFalse(activity.contains("executeHyperOsNativeProxyMount("))
         Assert.assertTrue(activity.contains("executeDialogProcessAction(item, action)"))
-        val normalizedEditor = editor.replace(Regex("\\s+"), " ")
-        Assert.assertTrue(
-            normalizedEditor.contains(
-                "FontRuntimePropertySyncer.clearTargetAsync( targetPackageName, store.packageConfigOwnerUserId() )"
-            )
-        )
-        Assert.assertTrue(
-            normalizedEditor.contains(
-                "PropertySyncer.clearTargetAsync( targetPackageName, store.packageConfigOwnerUserId() )"
-            )
-        )
         Assert.assertFalse(activity.contains("quick_config_open_main_for_advanced"))
         Assert.assertFalse(activity.contains("showMainAppToast"))
-        Assert.assertFalse(activity.contains("publishAfterSave(item.packageName)\n                finish()"))
     }
 
     @Test

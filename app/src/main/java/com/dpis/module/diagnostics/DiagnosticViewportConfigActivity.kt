@@ -4,8 +4,8 @@ import android.os.Bundle
 import com.dpis.module.BuildConfig
 import com.dpis.module.DpisApplication
 import com.dpis.module.diagnostics.ui.DiagnosticViewportConfigContent
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.settings.LocalizedActivity
-import com.dpis.module.viewport.ViewportPropertySyncer
 import com.dpis.module.ui.design.setFeatureContent
 
 class DiagnosticViewportConfigActivity : LocalizedActivity() {
@@ -18,7 +18,7 @@ class DiagnosticViewportConfigActivity : LocalizedActivity() {
 
         val store = DpisApplication.getConfigStore()
         val config = DiagnosticViewportConfigStoreAccess(store) { packageName, configStore ->
-            ViewportPropertySyncer.syncTarget(packageName, configStore)
+            PackageRuntimeProperties.shared.sync(packageName, configStore)
         }
 
         setFeatureContent {

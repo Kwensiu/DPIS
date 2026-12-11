@@ -3,15 +3,13 @@ package com.dpis.module.applist.ui
 import com.dpis.module.BuildConfig
 import com.dpis.module.DpisApplication
 import com.dpis.module.R
+import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.applist.AppListScopeTarget
 import com.dpis.module.applist.AppListSelectionController
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.PropertySyncer
-import com.dpis.module.quirks.WechatDpiPropertySyncer
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.settings.ScopeRequestGate
-import com.dpis.module.viewport.ViewportPropertySyncer
 import io.github.libxposed.service.XposedService
 
 /** Executes app-list batch commands outside Compose while preserving explicit scope targets. */
@@ -80,18 +78,7 @@ class AppListBatchActionCoordinator(
                 })
                 return@Runnable
             }
-            resettable.forEach { packageName ->
-                FontRuntimePropertySyncer.clearTargetAsync(
-                    packageName,
-                    store.packageConfigOwnerUserId()
-                )
-                PropertySyncer.clearTargetAsync(
-                    packageName,
-                    store.packageConfigOwnerUserId()
-                )
-                ViewportPropertySyncer.clearTargetAsync(packageName)
-                WechatDpiPropertySyncer.publishDpiAsync(packageName, null)
-            }
+            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(resettable, store)
             publishRuntimeConfig()
             host.runOnUiThread(Runnable {
                 complete(
@@ -143,18 +130,12 @@ class AppListBatchActionCoordinator(
             eligible.forEach { packageName ->
                 if (store.setTargetDpisEnabled(packageName, enabled)) {
                     updatedPackages += packageName
-                    if (!enabled) {
-                        FontRuntimePropertySyncer.clearTargetAsync(
-                            packageName,
-                            store.packageConfigOwnerUserId()
-                        )
-                        PropertySyncer.clearTargetAsync(
-                            packageName,
-                            store.packageConfigOwnerUserId()
-                        )
-                        ViewportPropertySyncer.clearTargetAsync(packageName)
-                    }
                 }
+            }
+            if (!enabled) {
+                PackageRuntimeProperties.shared.syncAfterPackageClearAsync(updatedPackages, store)
+            } else if (WechatDpiConfig.PACKAGE_NAME in updatedPackages) {
+                PackageRuntimeProperties.shared.syncWechatAsync(WechatDpiConfig.PACKAGE_NAME, store)
             }
             publishRuntimeConfig()
             host.runOnUiThread(Runnable {

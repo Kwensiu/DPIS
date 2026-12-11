@@ -50,7 +50,9 @@ object RuntimePropertyInstallCleanup {
                     PREFERENCES,
                     Context.MODE_PRIVATE
                 )
-                initializeOnce(preferences, ownerUserId, RootCommandRunner::run)
+                PackageRuntimeProperties.shared.withOwnerCleanupLock(ownerUserId) {
+                    initializeOnce(preferences, ownerUserId, RootCommandRunner::run)
+                }
             } finally {
                 onComplete?.run()
             }

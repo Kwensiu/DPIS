@@ -1,36 +1,42 @@
 package com.dpis.module.runtime.delivery
 
 import android.content.SharedPreferences
-import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
-import com.dpis.module.fonts.hookdomain.PropertyCommands
-import com.dpis.module.quirks.WechatDpiPropertySyncer
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
-import com.dpis.module.viewport.ViewportPropertySyncer
 
 /** Owner-local retry state, separate from the portable configuration archive. */
-internal class PendingRuntimePropertyClears(private val preferences: SharedPreferences) {
+internal class PendingRuntimePropertyClears(
+    private val preferences: SharedPreferences,
+    private val runtimeProperties: PackageRuntimeProperties = PackageRuntimeProperties.shared,
+) {
     fun record(ownerUserId: Int, packages: Set<String>) {
-        synchronized(lock) {
-            val key = keyForOwner(ownerUserId)
-            save(key, load(key) + packages)
-        }
+        val key = keyForOwner(ownerUserId)
+        if (packages.isEmpty()) return
+        synchronized(lock) { save(key, load(key) + packages) }
     }
 
-    fun retry(store: DpisConfigStore, rootAvailable: Boolean, runCommand: (String) -> Boolean) {
+    fun retry(store: DpisConfigStore, rootAvailable: Boolean) {
         if (!rootAvailable) return
         val owner = store.packageConfigOwnerUserId()
         val key = keyForOwner(owner)
         val candidates = synchronized(lock) { load(key).toList() }
         for (packageName in candidates) {
-            synchronized(lock) {
-                val pending = load(key)
-                if (packageName in pending &&
-                    (packageName in store.getConfiguredPackages() ||
-                        runCommand(buildClearCommand(packageName, owner)))
-                ) {
-                    save(key, pending - packageName)
+            runtimeProperties.withPackageLock(owner, packageName) {
+                val shouldClear = synchronized(lock) {
+                    val pending = load(key)
+                    when (packageName) {
+                        !in pending -> false
+                        in store.getConfiguredPackages() -> {
+                            save(key, pending - packageName)
+                            false
+                        }
+                        else -> true
+                    }
+                }
+                if (shouldClear && runtimeProperties.clearPackage(packageName, owner)) {
+                    // This clear also covers removals recorded during the command: no package
+                    // writer can repopulate the mirror until we release the package lock.
+                    synchronized(lock) { save(key, load(key) - packageName) }
                 }
             }
         }
@@ -45,20 +51,6 @@ internal class PendingRuntimePropertyClears(private val preferences: SharedPrefe
     }
 
     private fun keyForOwner(ownerUserId: Int) = "packages.$ownerUserId"
-
-    private fun buildClearCommand(packageName: String, ownerUserId: Int): String = buildString {
-        // The builders emit straight-line writes; do not let a later success mask a failure.
-        append("set -e; ")
-        append(ViewportPropertySyncer.buildClearCommand(packageName, ownerUserId))
-        append("; ")
-        append(FontRuntimePropertySyncer.buildClearTargetCommand(packageName, ownerUserId))
-        append("; ")
-        append(PropertyCommands.buildClear(packageName, ownerUserId))
-        if (WechatDpiConfig.appliesTo(packageName)) {
-            append("; ")
-            append(WechatDpiPropertySyncer.buildClearCommand(packageName, ownerUserId))
-        }
-    }
 
     private companion object {
         val lock = Any()

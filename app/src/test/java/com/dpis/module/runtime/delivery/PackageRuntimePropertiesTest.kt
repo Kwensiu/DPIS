@@ -1,0 +1,205 @@
+package com.dpis.module.runtime.delivery
+
+import com.dpis.module.FakePrefs
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.fonts.hookdomain.PropertyBridge
+import com.dpis.module.fonts.runtime.PropertyKeys
+import com.dpis.module.hooks.HookDomainOverrideStore
+import com.dpis.module.viewport.ViewportApplyMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicInteger
+
+class PackageRuntimePropertiesTest {
+    private val packageName = "com.example.app"
+    private val owner = 10
+    private val store = DpisConfigStore(FakePrefs(), owner)
+
+    @Test
+    fun inFlightPublishFinishesBeforeLaunchSyncWritesUpdatedConfig() {
+        saveTargets(store, widthDp = 411, percent = 115)
+        val root = ControlledRoot()
+        val writer = PackageRuntimeProperties(root::run)
+        val oldWrite = start { writer.sync(packageName, store) }
+        try {
+            await(root.firstCommandStarted)
+            saveTargets(store, widthDp = 460, percent = 130)
+            val domains = setOf("resources_font")
+            assertTrue(HookDomainOverrideStore(store).save(packageName, domains, emptySet()))
+            val launchSync = start { writer.sync(packageName, store) }
+            launchSync.awaitLock()
+            root.releaseFirstCommand.countDown()
+            assertTrue(oldWrite.result())
+            assertTrue(launchSync.result())
+            assertEquals(2, root.callCount.get())
+            assertMirror(root, "vp", "460")
+            assertMirror(root, "compatfont", "130")
+            assertMirror(root, "typeface", "serif")
+            assertMirror(root, "hookdomains", PropertyBridge.encodeOverrideValue(packageName, domains))
+        } finally {
+            root.releaseFirstCommand.countDown()
+        }
+    }
+
+    @Test
+    fun queuedRecoveryReadsClearedConfigAfterOlderPublish() {
+        saveTargets(store, widthDp = 411, percent = 115)
+        val root = ControlledRoot()
+        root.values[key("font")] = "115"
+        root.values[key("rustbin")] = "1"
+        val writer = PackageRuntimeProperties(root::run)
+        val oldWrite = start { writer.sync(packageName, store) }
+        try {
+            await(root.firstCommandStarted)
+            val recovery = start { writer.sync(packageName, store) }
+            recovery.awaitLock()
+            assertTrue(store.setTargetDpisEnabled(packageName, false))
+            val disable = start { writer.syncAfterPackageClear(packageName, store) }
+            disable.awaitLock()
+            root.releaseFirstCommand.countDown()
+            assertTrue(oldWrite.result())
+            assertTrue(recovery.result())
+            assertTrue(disable.result())
+            assertEquals(listOf("411", "0", "0"), root.commands.map { it[key("vp")] })
+            assertEquals(listOf(null, "0"), root.commands.drop(1).map { it[key("rustbin")] }.sortedBy { it != null })
+            assertMirror(root, "vp", "0")
+            assertMirror(root, "compatfont", "0")
+            assertMirror(root, "typeface", "0")
+            assertEquals("0", root.values[key("font")])
+            assertEquals("0", root.values[key("rustbin")])
+        } finally {
+            root.releaseFirstCommand.countDown()
+        }
+    }
+
+    @Test
+    fun pendingClearRechecksReaddedPackageAndOtherOwnerCanWriteWhileOldWriteStalls() {
+        val root = ControlledRoot()
+        val writer = PackageRuntimeProperties(root::run)
+        val pendingPrefs = FakePrefs()
+        val pending = PendingRuntimePropertyClears(pendingPrefs, writer)
+        // Record the removal and queue the retry while the old mirror owns the package lock.
+        val oldWrite = start { writer.sync(packageName, store) }
+        try {
+            await(root.firstCommandStarted)
+            start { pending.record(owner, setOf(packageName)) }.result()
+            val retry = start { PendingRuntimePropertyClears(pendingPrefs, writer).retry(store, rootAvailable = true) }
+            retry.awaitLock()
+            saveTargets(store, widthDp = 460, percent = 130)
+            val publish = start { writer.sync(packageName, store) }
+            publish.awaitLock()
+            val otherOwner = DpisConfigStore(FakePrefs(), 100)
+            saveTargets(otherOwner, widthDp = 500, percent = 140)
+            assertTrue(start { writer.sync(packageName, otherOwner) }.result())
+            assertEquals("140", root.values[PropertyKeys.name(packageName, 100, "compatfont")])
+
+            root.releaseFirstCommand.countDown()
+            assertTrue(oldWrite.result())
+            retry.result()
+            assertTrue(publish.result())
+            assertEquals(3, root.callCount.get())
+            assertMirror(root, "vp", "460")
+            assertMirror(root, "compatfont", "130")
+        } finally {
+            root.releaseFirstCommand.countDown()
+        }
+    }
+
+    @Test
+    fun clearingOnlyFontScaleLeavesIndependentTypefacePropertiesIntact() {
+        saveTargets(store, widthDp = 411, percent = 115)
+        val root = ControlledRoot()
+        root.releaseFirstCommand.countDown()
+        val writer = PackageRuntimeProperties(root::run)
+        assertTrue(writer.sync(packageName, store))
+        root.values[key("font")] = "115"
+        root.values[key("rustbin")] = "1"
+        assertTrue(store.clearTargetFontScalePercent(packageName))
+        assertTrue(store.setTargetTypefaceId(packageName, "new_typeface"))
+
+        assertTrue(writer.sync(packageName, store))
+        assertEquals("115", root.values[key("font")])
+        assertEquals("1", root.values[key("rustbin")])
+        assertTrue(store.setTargetTypefaceId(packageName, "serif"))
+        assertTrue(writer.syncFontScale(packageName, store))
+
+        assertEquals(3, root.callCount.get())
+        assertMirror(root, "typeface", "new_typeface")
+        assertMirror(root, "compatfont", "0")
+        assertEquals("0", root.values[key("font")])
+        assertEquals("0", root.values[key("rustbin")])
+    }
+
+    private fun saveTargets(store: DpisConfigStore, widthDp: Int, percent: Int) {
+        assertTrue(store.setTargetViewportWidthDp(packageName, widthDp))
+        assertTrue(store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM))
+        assertTrue(store.setTargetFontScalePercent(packageName, percent))
+        assertTrue(store.setTargetTypefaceId(packageName, "serif"))
+    }
+
+    private fun assertMirror(root: ControlledRoot, field: String, value: String) {
+        assertEquals(value, root.values[key(field)])
+        assertEquals(value, root.values[key(field, persistent = true)])
+    }
+
+    private fun key(field: String, persistent: Boolean = false) =
+        PropertyKeys.name(packageName, owner, field, persistent)
+
+    private class ControlledRoot {
+        val firstCommandStarted = CountDownLatch(1)
+        val releaseFirstCommand = CountDownLatch(1)
+        val callCount = AtomicInteger()
+        val values = ConcurrentHashMap<String, String>()
+        val commands = ConcurrentLinkedQueue<Map<String, String>>()
+
+        fun run(command: String): Boolean {
+            if (callCount.incrementAndGet() == 1) {
+                firstCommandStarted.countDown()
+                await(releaseFirstCommand)
+            }
+            val writes = propertyWrite.findAll(command).associate { match ->
+                val (key, value) = match.destructured
+                key to value
+            }
+            values.putAll(writes)
+            commands.add(writes)
+            return true
+        }
+    }
+
+    private class Worker<T>(action: () -> T) {
+        private val task = FutureTask(action)
+        private val thread = Thread(task).apply {
+            isDaemon = true
+            start()
+        }
+
+        fun result(): T = task.get(5, SECONDS)
+
+        fun awaitLock() {
+            val deadline = System.nanoTime() + SECONDS.toNanos(5)
+            while (thread.state != Thread.State.WAITING && !task.isDone && System.nanoTime() < deadline) {
+                Thread.yield()
+            }
+            assertFalse("Worker completed before the in-flight write released the package", task.isDone)
+            assertEquals(Thread.State.WAITING, thread.state)
+        }
+    }
+
+    private companion object {
+        val propertyWrite = Regex("setprop '([^']+)' '([^']*)'")
+
+        fun await(latch: CountDownLatch) {
+            assertTrue("Timed out waiting for the controlled root command", latch.await(5, SECONDS))
+        }
+
+        fun <T> start(action: () -> T) = Worker(action)
+    }
+}
