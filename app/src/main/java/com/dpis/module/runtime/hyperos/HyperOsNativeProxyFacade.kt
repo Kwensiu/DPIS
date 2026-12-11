@@ -6,6 +6,7 @@ import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.hyperos.HyperOsNativeProxyApplyPolicy
+import com.dpis.module.hyperos.HyperOsNativeProxyApplyPolicy.ScopeRestartPreparation
 
 /**
  * Shared HyperOS native-proxy entry for save and restart. Callers supply toast and UI-thread
@@ -44,12 +45,15 @@ class HyperOsNativeProxyFacade(
     }
 
     internal fun prepareForScopeRestart(packageName: String, store: DpisConfigStore?): String? {
-        if (!HyperOsNativeProxyApplyPolicy.shouldPreparePackageForRestart(
-                packageName,
-                store,
-                ::lookupMetadataCandidate,
-            )
-        ) return null
+        val preparation = HyperOsNativeProxyApplyPolicy.scopeRestartPreparation(packageName, store) {
+            HyperOsNativeAppDetector.lookupNativeProxyCandidate(context.packageManager, it)
+        }
+        when (preparation) {
+            ScopeRestartPreparation.SKIP -> return null
+            ScopeRestartPreparation.METADATA_UNAVAILABLE ->
+                return context.getString(R.string.restart_scope_native_proxy_metadata_unavailable)
+            ScopeRestartPreparation.MOUNT -> Unit
+        }
         val result = runMount(packageName, apply = true, PREPARE_RESTART_TIMEOUT_MILLIS)
         if (result.success()) return null
         val detail = result.output().ifBlank {

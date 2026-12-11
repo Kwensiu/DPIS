@@ -86,7 +86,7 @@ internal class ProcessActionHandler(
         val actionLabel = resolveActionLabel(action)
         Thread({
             val result = when (action) {
-                Action.START -> startPackageWithRoot(packageName)
+                Action.START -> startPackageWithOptionalSync(packageName)
                 Action.STOP -> rootLauncher.forceStop(packageName)
                 Action.RESTART -> {
                     syncBeforeTargetLaunch(packageName)?.let {
@@ -109,12 +109,12 @@ internal class ProcessActionHandler(
         }, "dpis-process-action").start()
     }
 
-    private fun startPackageWithRoot(packageName: String): RootAppProcessLauncher.ShellResult {
-        syncBeforeTargetLaunch(packageName)?.let {
-            return RootAppProcessLauncher.ShellResult(-1, it)
+    private fun startPackageWithOptionalSync(packageName: String): RootAppProcessLauncher.ShellResult =
+        if (syncBeforeTargetLaunch(packageName) == null) {
+            startPackageAfterSync(packageName)
+        } else {
+            startPackage(packageName)
         }
-        return startPackageAfterSync(packageName)
-    }
 
     private fun startPackageAfterSync(packageName: String): RootAppProcessLauncher.ShellResult {
         val started = rootLauncher.start(packageName)
