@@ -121,6 +121,7 @@ fun HomeWorkspaceContent(
         bodyInsets = padding,
         listState = listState,
         extraBottomPadding = LocalSpacing.current.xl,
+        alignActionsWithContent = true,
         actions = {
             if (state.showEditButton) {
                 ToolbarIconButton(
@@ -249,7 +250,7 @@ fun HomeWorkspaceContent(
 private fun HomeRestartMenu(state: HomeWorkspaceState) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        ToolbarIconButton(R.drawable.ic_more_vert_24, R.string.restart_menu_description) { expanded = true }
+        ToolbarIconButton(R.drawable.power_settings_new_24, R.string.restart_menu_description) { expanded = true }
         ToolbarOverflowMenu(expanded = expanded, onDismiss = { expanded = false }) {
             ToolbarOverflowMenuItem(R.string.restart_device_title) {
                 expanded = false
