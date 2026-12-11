@@ -47,6 +47,15 @@ For batch process restarts, the LSPosed public scope response loses `user_id`. T
 reads the enabled module's user-qualified selection from the compatible LSPosed configuration
 database, then revalidates the confirmed targets before issuing Android activity manager commands.
 Device validation requires a root domain that can open the live database and start `app_process`.
+If a target with active DPIS configuration needs a HyperOS metadata check and the lookup fails,
+the batch reports that target as failed before force-stop. Feedback diagnostics also abort before
+force-stop if pending runtime properties fail to sync. The ordinary Start action can still open the
+app through its Android launcher intent after a sync failure.
+The main editor and scoped restart serialize pending viewport and font writes for the same package.
+Waiting for another write uses the same 12-second deadline as the property commands. A newer save
+arriving during a write stays pending until it has also synced successfully.
+Scope restart refreshes property mirrors from stored settings even when this DPIS process
+has no pending save, since QuickConfig, templates, and previous processes can also change settings.
 The SystemUI sheet follows AOSP's persistent system-user process behavior. Its separate command
 checks the foreground user, package identity, UID and Linux process start time, then requires a
 verified replacement instance. ROMs with a different SystemUI identity or lifecycle remain unverified.

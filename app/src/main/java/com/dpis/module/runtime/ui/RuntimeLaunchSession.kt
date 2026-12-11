@@ -13,6 +13,7 @@ import com.dpis.module.process.ui.ProcessActionHandler
 import com.dpis.module.quirks.WechatDpiEditor
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.runtime.font.FontRuntimePropertySyncer
+import com.dpis.module.runtime.transport.PendingRuntimePropertySync
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyFacade
 import com.dpis.module.ui.MainComposeShellHost
 import com.dpis.module.viewport.ViewportPropertySyncer
@@ -68,8 +69,6 @@ class RuntimeLaunchSession(
         return true
     }
 
-    private val pendingRuntimePropertyGenerations = HashMap<String, Long>()
-    private var nextRuntimePropertyGeneration = 0L
     private val processActionHandler = ProcessActionHandler(
         activity,
         ProcessActionHandler.BeforeTargetLaunch { packageName ->
@@ -111,10 +110,10 @@ class RuntimeLaunchSession(
 
     internal fun syncPendingRuntimePropertiesForTargetLaunch(packageName: String?): String? {
         if (packageName.isNullOrBlank()) return null
-        val generation = synchronized(pendingRuntimePropertyGenerations) {
-            pendingRuntimePropertyGenerations[packageName]
-        } ?: return null
-        return syncRuntimePropertiesForGeneration(packageName, generation)
+        val deadline = System.nanoTime() + PRE_LAUNCH_SYNC_TIMEOUT_NANOS
+        return pendingRuntimePropertySync.sync(packageName, deadline, ::syncFailureMessage) {
+            writeRuntimeProperties(packageName, it)
+        }
     }
 
     fun syncHyperOsNativeProxyAfterSave(item: AppListItem) {
@@ -141,13 +140,9 @@ class RuntimeLaunchSession(
 
     private fun scheduleRuntimePropertiesForTargetLaunch(packageName: String?) {
         if (packageName.isNullOrBlank()) return
-        val generation: Long
-        synchronized(pendingRuntimePropertyGenerations) {
-            generation = ++nextRuntimePropertyGeneration
-            pendingRuntimePropertyGenerations[packageName] = generation
-        }
+        pendingRuntimePropertySync.markPending(packageName)
         val syncThread = Thread(
-            { syncRuntimePropertiesForGeneration(packageName, generation) },
+            { syncPendingRuntimePropertiesForTargetLaunch(packageName) },
             "dpis-runtime-property-target-sync",
         )
         syncThread.isDaemon = true
@@ -155,40 +150,30 @@ class RuntimeLaunchSession(
     }
 
     internal fun syncRuntimePropertiesBeforeScopedRestart(packageName: String): String? {
-        val generation = synchronized(pendingRuntimePropertyGenerations) {
-            pendingRuntimePropertyGenerations[packageName]
-        }
-        return syncRuntimePropertiesForGeneration(packageName, generation)
+        // Other save paths and previous DPIS processes may have left stale property mirrors.
+        pendingRuntimePropertySync.markPending(packageName)
+        return syncPendingRuntimePropertiesForTargetLaunch(packageName)
     }
 
-    private fun syncRuntimePropertiesForGeneration(packageName: String, generation: Long?): String? {
-        val store = activity.hookConfigStore ?: return null
-        val deadline = System.nanoTime() + PRE_LAUNCH_SYNC_TIMEOUT_NANOS
+    private fun writeRuntimeProperties(packageName: String, deadline: Long): String? {
+        val store = activity.hookConfigStore ?: return syncFailureMessage(false)
         val viewport = ViewportPropertySyncer.syncTargetForRestart(packageName, store, deadline)
-        if (!viewport.success) return activity.getString(
-            if (viewport.timedOut) R.string.restart_scope_sync_timeout
-            else R.string.restart_scope_sync_failed,
-        )
+        if (!viewport.success) return syncFailureMessage(viewport.timedOut)
         val font = FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)
-        if (!font.success) return activity.getString(
-            if (font.timedOut) R.string.restart_scope_sync_timeout
-            else R.string.restart_scope_sync_failed,
-        )
-        if (generation != null) {
-            synchronized(pendingRuntimePropertyGenerations) {
-                if (pendingRuntimePropertyGenerations[packageName] == generation) {
-                    pendingRuntimePropertyGenerations.remove(packageName)
-                }
-            }
-        }
+        if (!font.success) return syncFailureMessage(font.timedOut)
         return null
     }
+
+    private fun syncFailureMessage(timedOut: Boolean) = activity.getString(
+        if (timedOut) R.string.restart_scope_sync_timeout else R.string.restart_scope_sync_failed,
+    )
 
     internal fun prepareNativeProxyForScopeRestart(packageName: String): String? =
         hyperOsNativeProxy.prepareForScopeRestart(packageName, activity.hookConfigStore)
 
     companion object {
         private const val PRE_LAUNCH_SYNC_TIMEOUT_NANOS = 12_000_000_000L
+        private val pendingRuntimePropertySync = PendingRuntimePropertySync()
     }
 
     private fun executeDialogProcessActionAfterHyperOsProxyReady(

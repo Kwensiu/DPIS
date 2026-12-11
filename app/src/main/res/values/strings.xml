@@ -291,6 +291,7 @@ Mini Programs are not supported yet.</string>
     <string name="restart_scope_schema_unsupported">This LSPosed scope database schema is not supported. Use a compatible LSPosed release.</string>
     <string name="process_action_system_ui_unsupported">System UI cannot be started or stopped here. Use Restart System UI instead.</string>
     <string name="restart_scope_native_proxy_failed">HyperOS native proxy preparation failed; the app was not stopped. %1$s</string>
+    <string name="restart_scope_native_proxy_metadata_unavailable">App metadata could not be read for HyperOS native proxy preparation. The app was not stopped.</string>
     <string name="restart_scope_daemon_missing">A compatible LSPosed daemon is not running.</string>
     <string name="restart_scope_reader_missing">Android app_process is unavailable; DPIS cannot read the selected scope for the current user.</string>
     <string name="restart_scope_db_unreadable">Cannot read the LSPosed scope database. Check root access and framework compatibility.</string>

@@ -5,8 +5,10 @@ import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.hyperos.HyperOsNativeProxyApplyPolicy.ScopeRestartPreparation
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,6 +102,34 @@ class HyperOsNativeProxyApplyPolicyTest {
                 item(candidate = true),
                 store,
             ) { false },
+        )
+    }
+
+    @Test
+    fun scopeRestartDistinguishesUnavailableMetadataFromAnAppWithoutTheProxy() {
+        val store = DpisConfigStore(FakePrefs())
+        val packageName = "com.example.app"
+        assertTrue(store.setTargetFontScalePercent(packageName, 140))
+        assertTrue(store.setTargetDpisEnabled(packageName, true))
+
+        assertEquals(
+            ScopeRestartPreparation.METADATA_UNAVAILABLE,
+            HyperOsNativeProxyApplyPolicy.scopeRestartPreparation(packageName, store) { null },
+        )
+        assertEquals(
+            ScopeRestartPreparation.SKIP,
+            HyperOsNativeProxyApplyPolicy.scopeRestartPreparation(packageName, store) { false },
+        )
+        assertEquals(
+            ScopeRestartPreparation.MOUNT,
+            HyperOsNativeProxyApplyPolicy.scopeRestartPreparation(packageName, store) { true },
+        )
+        assertTrue(store.setTargetDpisEnabled(packageName, false))
+        assertEquals(
+            ScopeRestartPreparation.SKIP,
+            HyperOsNativeProxyApplyPolicy.scopeRestartPreparation(packageName, store) {
+                error("Inactive configs do not need metadata")
+            },
         )
     }
 

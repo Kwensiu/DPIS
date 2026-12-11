@@ -277,6 +277,7 @@
     <string name="restart_scope_sync_failed">无法同步运行时属性，未停止应用。</string>
     <string name="restart_scope_schema_unsupported">此 LSPosed 作用域数据库结构不受支持，请使用兼容的 LSPosed 版本。</string>
     <string name="process_action_system_ui_unsupported">无法在此处启动或停止系统界面，请使用“重启系统界面”。</string>
+    <string name="restart_scope_native_proxy_metadata_unavailable">无法读取应用元数据以准备 HyperOS 原生代理，应用未停止。</string>
     <string name="restart_scope_native_proxy_failed">HyperOS 原生代理准备失败，未停止应用。%1$s</string>
     <string name="restart_scope_daemon_missing">兼容的 LSPosed 守护进程未运行。</string>
     <string name="restart_scope_reader_missing">Android app_process 不可用，DPIS 无法读取当前用户作用域。</string>

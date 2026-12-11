@@ -9,6 +9,7 @@ import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.Coordinator
 import com.dpis.module.diagnostics.DiagnosticPhase
+import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.ExportBuilder
 import com.dpis.module.diagnostics.FeedbackDiagnosticDuration
 import com.dpis.module.diagnostics.FeedbackDiagnosticPageRequest
@@ -184,7 +185,11 @@ class FeedbackDiagnosticActivitySession(
 
     private inner class Host : Session.Host, PageController.Host, ResultSheet.Host {
         override fun restartTargetAppForDiagnostic(packageName: String): Boolean {
-            activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)
+            val syncError = activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)
+            if (syncError != null) {
+                DpisLog.w("Feedback diagnostic restart skipped for $packageName: $syncError")
+                return false
+            }
             val launched = launcher.restartForDiagnostic(packageName)
             if (launched) {
                 activity.hostWiringSession.composeAppEditorController?.close()
