@@ -12,6 +12,31 @@ import org.junit.Test
 
 class ConfigBackupCoordinatorTest {
     @Test
+    fun successfulReplacementReportsOnlyPackagesRemovedFromTheSameOwner() {
+        val configStore = DpisConfigStore(FakePrefs(), 10)
+        val removed = "com.example.removed"
+        val retained = "com.example.retained"
+        val added = "com.example.added"
+        assertTrue(configStore.setTargetTypefaceId(removed, "font_old"))
+        assertTrue(configStore.setTargetTypefaceId(retained, "font_keep"))
+        val events = mutableListOf<Pair<Int, Set<String>>>()
+        val coordinator = ConfigBackupCoordinator(
+            object : ContentResolver(null) {},
+            configStore,
+            QuickTemplateStore(FakePrefs()),
+            onPackagesRemoved = { owner, packages -> events.add(owner to packages) },
+        )
+
+        assertTrue(coordinator.restoreEntries(mapOf(
+            "package_config.$retained.font.scale_percent" to 140,
+            "package_config.$added.font.scale_percent" to 160,
+        )))
+
+        assertEquals(listOf(10 to setOf(removed)), events)
+        assertEquals(setOf(retained, added), configStore.getConfiguredPackages())
+    }
+
+    @Test
     fun templateRestoreFailureRollsBackConfigAndAnEmptyTemplateCatalog() {
         val configPrefs = FakePrefs()
         configPrefs.edit().putInt("package_config.com.example.app.font.scale_percent", 140).commit()
@@ -20,11 +45,11 @@ class ConfigBackupCoordinatorTest {
         templatePrefs.setCommitResults(false, true)
         val templateStore = QuickTemplateStore(templatePrefs)
         val resolver = object : ContentResolver(null) {}
-        val coordinator = ConfigBackupCoordinator(resolver, configStore, templateStore)
+        val coordinator = ConfigBackupCoordinator(resolver, configStore, templateStore, ::unexpectedCleanup)
 
         val restored = coordinator.restoreEntries(
             mapOf(
-                "package_config.com.example.app.font.scale_percent" to 160,
+                "package_config.com.example.incoming.font.scale_percent" to 160,
                 "template.ids" to setOf("template_new"),
                 "template.template_new.name" to "Incoming",
                 "template.template_new.updated_at" to 2L,
@@ -51,7 +76,7 @@ class ConfigBackupCoordinatorTest {
             ),
         )
         val resolver = object : ContentResolver(null) {}
-        val coordinator = ConfigBackupCoordinator(resolver, configStore, templateStore)
+        val coordinator = ConfigBackupCoordinator(resolver, configStore, templateStore, ::unexpectedCleanup)
 
         assertTrue(
             coordinator.restoreEntries(
@@ -79,11 +104,13 @@ class ConfigBackupCoordinatorTest {
                 ),
             ),
         )
-        val coordinator = ConfigBackupCoordinator(object : ContentResolver(null) {}, configStore, templateStore)
+        val coordinator = ConfigBackupCoordinator(
+            object : ContentResolver(null) {}, configStore, templateStore, ::unexpectedCleanup,
+        )
 
         val result = coordinator.restoreEntriesResult(
             mapOf(
-                "package_config.com.example.app.font.scale_percent" to 160,
+                "package_config.com.example.incoming.font.scale_percent" to 160,
                 "template.ids" to setOf("incoming"),
                 "template.incoming.name" to "Incoming",
                 "template.incoming.updated_at" to 2L,
@@ -113,10 +140,12 @@ class ConfigBackupCoordinatorTest {
                 ),
             ),
         )
-        val coordinator = ConfigBackupCoordinator(object : ContentResolver(null) {}, configStore, templateStore)
+        val coordinator = ConfigBackupCoordinator(
+            object : ContentResolver(null) {}, configStore, templateStore, ::unexpectedCleanup,
+        )
 
         val result = coordinator.restoreEntriesResult(
-            mapOf("package_config.com.example.app.font.scale_percent" to 160),
+            mapOf("package_config.com.example.incoming.font.scale_percent" to 160),
         )
 
         assertEquals(ConfigBackupCoordinator.Code.ROLLBACK_ERROR, result)
@@ -124,4 +153,6 @@ class ConfigBackupCoordinatorTest {
         assertEquals(listOf("local"), templateStore.readAll().map { it.id })
     }
 
+    private fun unexpectedCleanup(owner: Int, packages: Set<String>): Unit =
+        throw AssertionError("Unexpected property clear for user $owner: $packages")
 }

@@ -12,6 +12,7 @@ import com.dpis.module.backup.ConfigBackupRestorePolicy
 import com.dpis.module.backup.ConfigRestoreReadiness
 import com.dpis.module.backup.ModuleScopeSnapshotPolicy
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.runtime.delivery.RuntimePropertyRecoveryCoordinator
 import com.dpis.module.templates.QuickTemplateStore
 import com.dpis.module.ui.dialog.ConfirmDialog
 import java.util.Date
@@ -217,7 +218,10 @@ class ConfigBackupHost(
         activity.contentResolver,
         store,
         QuickTemplateStore(activity),
-        {
+        onPackagesRemoved = { owner, packages ->
+            RuntimePropertyRecoveryCoordinator.clearRemovedTargets(activity, store, owner, packages)
+        },
+        moduleScopeSupplier = {
             if (BuildConfig.FLAVOR != "modern") {
                 emptyList()
             } else {

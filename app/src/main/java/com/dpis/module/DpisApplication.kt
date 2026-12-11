@@ -100,7 +100,7 @@ class DpisApplication : Application(), OnServiceListener {
             return
         }
         RuntimePropertyInstallCleanup.initializeAsync(this, store.packageConfigOwnerUserId(), Runnable {
-            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(store)
+            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(this, store)
         })
     }
 
@@ -122,7 +122,7 @@ class DpisApplication : Application(), OnServiceListener {
         if (hasCompletedOnboarding() &&
             RootAccessProbe.cachedResult().status == RootAccessProbe.Status.AVAILABLE
         ) {
-            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(configStore)
+            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(this, configStore)
         }
         xposedService = null
         notifyServiceStateChanged()

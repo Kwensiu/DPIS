@@ -879,7 +879,7 @@ class MainActivitySourceSmokeTest {
         assertTrue(receiver.contains("RootAccessProbe.refreshAsync"))
         assertTrue(
             receiver.contains(
-                "RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(recoveryStore)"
+                "RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(context, recoveryStore)"
             )
         )
     }

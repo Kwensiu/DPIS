@@ -152,7 +152,7 @@ object ViewportPropertySyncer {
         PackageUidResolver.userIdFromUid(Process.myUid())
     }.getOrNull() ?: 0
 
-    private fun buildClearCommand(packageName: String, userId: Int) =
+    internal fun buildClearCommand(packageName: String, userId: Int) =
         buildCompatConfigCommand(
             packageName,
             ViewportTargetSpec.off(),

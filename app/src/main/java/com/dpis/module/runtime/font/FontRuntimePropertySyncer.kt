@@ -151,7 +151,7 @@ object FontRuntimePropertySyncer {
         )
     }
 
-    private fun buildClearTargetCommand(packageName: String, userId: Int) =
+    internal fun buildClearTargetCommand(packageName: String, userId: Int) =
         buildClearFontScaleCommand(packageName, userId) + "; " + buildTypefaceCommand(
             packageName,
             null,

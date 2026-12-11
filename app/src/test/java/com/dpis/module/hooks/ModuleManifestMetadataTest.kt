@@ -79,7 +79,7 @@ class ModuleManifestMetadataTest {
         assertTrue(manifest.contains("android.intent.action.BOOT_COMPLETED"))
         assertTrue(receiver.contains("DpisApplication.isOnboardingCompleted()"))
         assertTrue(receiver.contains("RootAccessProbe.refreshAsync"))
-        assertTrue(receiver.contains("RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(recoveryStore)"))
+        assertTrue(receiver.contains("RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(context, recoveryStore)"))
         assertTrue(app.contains("if (hasCompletedOnboarding())"))
         assertTrue(app.contains("initializeRootRuntime(localStore)"))
     }

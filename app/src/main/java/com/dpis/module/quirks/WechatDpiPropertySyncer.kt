@@ -50,6 +50,9 @@ object WechatDpiPropertySyncer {
         return buildDpiCommand(WechatDpiConfig.PACKAGE_NAME, dpi, userId)
     }
 
+    internal fun buildClearCommand(packageName: String, userId: Int): String =
+        buildDpiCommand(packageName, null, userId)
+
     private fun buildDpiCommand(packageName: String?, dpi: Int?, userId: Int): String {
         val value = WechatDpiConfig.normalize(dpi)?.toString() ?: "0"
         return buildSetCommandPair(
