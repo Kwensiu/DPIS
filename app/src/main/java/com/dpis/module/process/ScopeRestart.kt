@@ -15,7 +15,12 @@ import com.dpis.module.root.RootRestartCommands
 import com.dpis.module.root.SystemUiRestart
 
 internal class ScopeRestart(private val context: Context) {
-    data class Target(val packageName: String, val component: ComponentName)
+    data class Installation(val apkPath: String, val nativeLibraryDir: String?, val lastUpdateTime: Long)
+    data class Target(
+        val packageName: String,
+        val launcherComponent: String,
+        val installation: Installation,
+    )
     data class Plan(val targets: List<Target>, val error: String? = null)
     data class Outcome(val target: Target, val error: String?)
     private data class ScopeSelection(val packages: Set<String>, val error: String? = null)
@@ -87,7 +92,7 @@ internal class ScopeRestart(private val context: Context) {
 
         val stop = RootAppProcessLauncher.buildForceStopCommand(target.packageName, userId)
         val start = RootAppProcessLauncher.buildStartCommand(
-            userId, target.component.flattenToShortString(), waitForLaunch = true,
+            userId, target.launcherComponent, waitForLaunch = true,
         )
         val result = root.run("""
             $foregroundGuard
@@ -116,11 +121,10 @@ internal class ScopeRestart(private val context: Context) {
         val protected = protectedPackages()
         val current = resolveTarget(confirmed.packageName)
         return if (targetStillEligible(
-                confirmed.packageName,
-                confirmed.component.flattenToShortString(),
+                confirmed,
                 selection.packages,
                 protected,
-                current?.component?.flattenToShortString(),
+                current,
             )
         ) null else context.getString(R.string.restart_scope_target_changed)
     }
@@ -128,11 +132,12 @@ internal class ScopeRestart(private val context: Context) {
     @Suppress("DEPRECATION")
     private fun resolveTarget(packageName: String): Target? {
         val pm = context.packageManager
-        val info = try {
-            pm.getApplicationInfo(packageName, 0)
+        val installedPackage = try {
+            pm.getPackageInfo(packageName, 0)
         } catch (_: PackageManager.NameNotFoundException) {
             return null
         }
+        val info = installedPackage.applicationInfo ?: return null
         if (!info.enabled || info.flags and ApplicationInfo.FLAG_PERSISTENT != 0 ||
             RootRestartCommands.userId(info.uid) != userId ||
             RootRestartCommands.appId(info.uid) < Process.FIRST_APPLICATION_UID
@@ -141,7 +146,11 @@ internal class ScopeRestart(private val context: Context) {
         val activity = pm.queryIntentActivities(launcher, 0).firstOrNull {
             it.activityInfo.packageName == packageName && it.activityInfo.enabled && it.activityInfo.exported
         }?.activityInfo ?: return null
-        return Target(packageName, ComponentName(packageName, activity.name))
+        return Target(
+            packageName,
+            ComponentName(packageName, activity.name).flattenToShortString(),
+            Installation(info.sourceDir, info.nativeLibraryDir, installedPackage.lastUpdateTime),
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -167,13 +176,12 @@ internal class ScopeRestart(private val context: Context) {
         private val packageNamePattern = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")
 
         internal fun targetStillEligible(
-            packageName: String,
-            confirmedComponent: String,
+            confirmed: Target,
             currentScope: Set<String>,
             protectedPackages: Set<String>,
-            currentComponent: String?,
-        ): Boolean = packageName in currentScope &&
-            packageName !in protectedPackages &&
-            currentComponent == confirmedComponent
+            current: Target?,
+        ): Boolean = confirmed.packageName in currentScope &&
+            confirmed.packageName !in protectedPackages &&
+            current == confirmed
     }
 }
