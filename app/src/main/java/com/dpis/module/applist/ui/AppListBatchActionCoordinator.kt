@@ -3,7 +3,6 @@ package com.dpis.module.applist.ui
 import com.dpis.module.BuildConfig
 import com.dpis.module.DpisApplication
 import com.dpis.module.R
-import com.dpis.module.appconfig.WechatDpiConfig
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.applist.AppListScopeTarget
 import com.dpis.module.applist.AppListSelectionController
@@ -136,17 +135,9 @@ class AppListBatchActionCoordinator(
                     updatedPackages += packageName
                 }
             }
-            if (!enabled) {
-                PackageRuntimeProperties.shared.syncAfterPackageClearAsync(updatedPackages, store) { failures ->
-                    if (failures > 0) host.runOnUiThread(Runnable {
-                        host.showToast(R.string.runtime_property_sync_incomplete)
-                    })
-                }
-            } else if (WechatDpiConfig.PACKAGE_NAME in updatedPackages) {
-                PackageRuntimeProperties.shared.syncWechatAsync(WechatDpiConfig.PACKAGE_NAME, store) { synced ->
-                    if (!synced) host.runOnUiThread(Runnable {
-                        host.showToast(R.string.runtime_property_sync_incomplete)
-                    })
+            PackageRuntimeProperties.shared.syncSavedPackagesAsync(updatedPackages, store) { failures ->
+                if (failures > 0) host.runOnUiThread {
+                    host.showToast(R.string.runtime_property_sync_incomplete)
                 }
             }
             publishRuntimeConfig()

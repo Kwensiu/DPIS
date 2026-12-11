@@ -41,17 +41,9 @@ class RuntimeLaunchSession(
             activity.showToast(R.string.system_settings_save_failed)
             return false
         }
-        if (enabled) {
-            PackageRuntimeProperties.shared.syncWechatAsync(packageName, store) { synced ->
-                if (!synced) activity.runOnUiThread {
-                    activity.showToast(R.string.runtime_property_sync_incomplete)
-                }
-            }
-        } else {
-            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(packageName, store) { synced ->
-                if (!synced) activity.runOnUiThread {
-                    activity.showToast(R.string.runtime_property_sync_incomplete)
-                }
+        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, store) { synced ->
+            if (!synced) activity.runOnUiThread {
+                activity.showToast(R.string.runtime_property_sync_incomplete)
             }
         }
         activity.showToast(

@@ -43,6 +43,12 @@ whole-package, font-scale, and typeface clears independently of the configured
 package list. Recovery reads current settings, acknowledges only the scope
 that succeeded, and never schedules another recovery on its own failure.
 
+Re-enabling an app from the app list, a batch action, or Quick Config queues
+an immediate full sync for each successfully saved package. DPIS Start and
+Restart run synchronous package publication before launching the target. A
+launcher outside DPIS can still start the app before the asynchronous sync
+finishes, especially when the root command is delayed or fails.
+
 ### Generated Xposed82 entry registration
 
 LegacyHookEntry uses the real encase loadZygote/loadSystem/loadApp dispatch and delegates to

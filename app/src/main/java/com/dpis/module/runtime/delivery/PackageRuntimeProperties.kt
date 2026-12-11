@@ -85,22 +85,6 @@ internal class PackageRuntimeProperties(
         onComplete: ((Int) -> Unit)? = null,
     ) = syncRecordedAsync(packages, store, Scope.TYPEFACE, onComplete)
 
-    fun syncWechatAsync(
-        packageName: String?,
-        store: DpisConfigStore?,
-        onComplete: ((Boolean) -> Unit)? = null,
-    ) {
-        if (packageName == null || !WechatDpiConfig.appliesTo(packageName) || store == null) return
-        dispatch {
-            val owner = store.packageConfigOwnerUserId()
-            val synced = withPackageLock(owner, packageName) {
-                runChecked(wechatCommand(packageName, store, owner))
-            }
-            if (!synced) requestRecovery()
-            onComplete?.invoke(synced)
-        }
-    }
-
     private fun publish(packageName: String, store: DpisConfigStore, fromRecovery: Boolean): Boolean {
         val owner = store.packageConfigOwnerUserId()
         val synced = withPackageLock(owner, packageName) {

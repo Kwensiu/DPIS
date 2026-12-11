@@ -50,6 +50,31 @@ class PackageRuntimePropertiesTest {
     }
 
     @Test
+    fun reenablingRestoresOnlyTheSavedPackageBeforeRecovery() {
+        saveTargets(store, widthDp = 411, percent = 115)
+        assertTrue(store.setTargetFontScalePercent("com.example.other", 130))
+        val root = ControlledRoot()
+        root.releaseFirstCommand.countDown()
+        val writer = PackageRuntimeProperties(root::run)
+        assertTrue(store.setTargetDpisEnabled(packageName, false))
+        val disabled = CompletableFuture<Boolean>()
+        writer.syncAfterSaveAsync(packageName, store, disabled::complete)
+        assertTrue(disabled.get(5, SECONDS))
+        assertMirror(root, "compatfont", "0")
+        assertMirror(root, "typeface", "0")
+
+        assertTrue(store.setTargetDpisEnabled(packageName, true))
+        val enabled = CompletableFuture<Int>()
+        writer.syncSavedPackagesAsync(listOf(packageName), store, enabled::complete)
+
+        assertEquals(0, enabled.get(5, SECONDS))
+        assertEquals(2, root.callCount.get())
+        assertMirror(root, "compatfont", "115")
+        assertMirror(root, "fontmode", "system_emulation")
+        assertMirror(root, "typeface", "serif")
+    }
+
+    @Test
     fun queuedRecoveryReadsClearedConfigAfterOlderPublish() {
         saveTargets(store, widthDp = 411, percent = 115)
         val root = ControlledRoot()
