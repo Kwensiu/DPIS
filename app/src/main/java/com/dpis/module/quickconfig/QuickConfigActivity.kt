@@ -32,16 +32,23 @@ import com.dpis.module.settings.LocalizedActivity
 import com.dpis.module.hooks.SystemScopeCoordinator
 import com.dpis.module.viewport.ViewportPropertySyncer
 
+import com.dpis.module.process.ui.RestartActionState
+import com.dpis.module.process.ui.RestartActionStatePresenter
 class QuickConfigActivity : LocalizedActivity() {
+    private var restartActionState = RestartActionState()
+    private var restartActionPresenter: RestartActionStatePresenter? = null
     private val appConfigSaveHandler = AppConfigSaveHandler()
     private val processActionHandler = ProcessActionHandler(
         this,
-        { packageName -> syncRuntimePropertiesForTargetLaunch(packageName) },
+        ProcessActionHandler.BeforeTargetLaunch { packageName ->
+            syncRuntimePropertiesForTargetLaunch(packageName)
+        },
         { actionLabel, appLabel, onConfirm ->
             presentation?.show(
                 QuickConfigDialog.ProcessAction(actionLabel, appLabel) { onConfirm.run() },
             )
         },
+        { restartActionState },
     )
     private val systemScopeCoordinator = SystemScopeCoordinator(createSystemScopeHost())
     private val hyperOsNativeProxy = HyperOsNativeProxyFacade(
@@ -70,9 +77,11 @@ class QuickConfigActivity : LocalizedActivity() {
             onStartDiagnostic = { item, draft -> diagnostics.start(item, draft) },
         )
 
-        val retainedSession = lastCustomNonConfigurationInstance as QuickConfigEditorSession?
-        if (retainedSession != null) {
-            editor.restore(retainedSession)
+        val retainedState = lastCustomNonConfigurationInstance as? QuickConfigRetainedState
+        restartActionState = retainedState?.restartActionState ?: RestartActionState()
+        if (retainedState != null) {
+            editor.restore(retainedState.editorSession)
+            attachRestartActionPresenter()
             return
         }
 
@@ -97,9 +106,13 @@ class QuickConfigActivity : LocalizedActivity() {
             return
         }
         editor.open(item)
+        attachRestartActionPresenter()
     }
 
-    override fun onRetainCustomNonConfigurationInstance(): Any? = editor.retain()
+    override fun onRetainCustomNonConfigurationInstance(): Any? {
+        val editorSession = editor.retain() ?: return null
+        return QuickConfigRetainedState(editorSession, restartActionState)
+    }
 
     private fun openUsageAccessSettings() {
         val packageSettings = Intent(
@@ -130,6 +143,8 @@ class QuickConfigActivity : LocalizedActivity() {
     }
 
     override fun onDestroy() {
+        restartActionPresenter?.let(restartActionState::detach)
+        restartActionPresenter = null
         diagnostics.onDestroy()
         super.onDestroy()
     }
@@ -209,8 +224,28 @@ class QuickConfigActivity : LocalizedActivity() {
         FontRuntimePropertySyncer.syncTarget(packageName, store)
     }
 
-    private fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
-        publishAfterSave(packageName)
+    private fun syncRuntimePropertiesForTargetLaunch(packageName: String?): String? {
+        if (packageName.isNullOrBlank()) return null
+        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        val store = hookConfigStore ?: return null
+        val deadline = System.nanoTime() + 12_000_000_000L
+        val viewport = ViewportPropertySyncer.syncTargetForRestart(packageName, store, deadline)
+        if (!viewport.success) return getString(
+            if (viewport.timedOut) R.string.restart_scope_sync_timeout
+            else R.string.restart_scope_sync_failed,
+        )
+        val font = FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)
+        if (!font.success) return getString(
+            if (font.timedOut) R.string.restart_scope_sync_timeout
+            else R.string.restart_scope_sync_failed,
+        )
+        return null
+    }
+
+    private fun attachRestartActionPresenter() {
+        val presenter = RestartActionStatePresenter(this, restartActionState)
+        restartActionPresenter = presenter
+        restartActionState.attach(presenter)
     }
 
     internal fun resolvePackageVersionName(packageName: String?): String? {

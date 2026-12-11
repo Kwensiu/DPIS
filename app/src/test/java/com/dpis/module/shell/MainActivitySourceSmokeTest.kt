@@ -760,7 +760,9 @@ class MainActivitySourceSmokeTest {
         assertTrue(source.contains("RuntimeLaunchSession("))
         assertTrue(source.contains("requestAppsLoad = { startupSession.requestAppsLoad() }"))
         assertTrue(runtimeLaunch.contains("ProcessActionHandler("))
-        assertTrue(runtimeLaunch.contains("syncRuntimePropertiesForTargetLaunch(packageName)"))
+        assertTrue(runtimeLaunch.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
+        assertTrue(runtimeLaunch.contains("ProcessActionHandler.BeforeTargetLaunch { packageName ->"))
+        assertTrue(runtimeLaunch.contains("{ activity.restartActionState }"))
         assertTrue(
             runtimeLaunch.contains(
                 "ProcessActionConfirm(activity) { composeShell() }",
@@ -910,7 +912,7 @@ class MainActivitySourceSmokeTest {
             "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
         assertTrue(runtimeLaunch.contains("scheduleRuntimePropertiesForTargetLaunch(packageName)"))
-        assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTarget(packageName, store)"))
+        assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)"))
         assertTrue(host.contains("Registry.automaticCustomizableDomains()"))
         assertFalse(source.contains("AppProcessHookInstaller.resolveDebugFontOverrideForPackage("))
         assertTrue(host.contains("Presentation.forOverride("))

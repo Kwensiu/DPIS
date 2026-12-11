@@ -10,13 +10,24 @@ import com.dpis.module.config.DpisConfigStore
  * stored viewport, font scale, or WeChat DPI — not typeface id or list-item font fields.
  */
 object HyperOsNativeProxyApplyPolicy {
+    internal enum class ScopeRestartPreparation {
+        SKIP,
+        MOUNT,
+        METADATA_UNAVAILABLE,
+    }
+
     fun isCandidate(
         item: AppListItem?,
         metadataLookup: (String) -> Boolean,
     ): Boolean {
         if (item == null) return false
-        return item.hyperOsNativeProxyCandidate || metadataLookup(item.packageName)
+        return item.hyperOsNativeProxyCandidate || isPackageCandidate(item.packageName, metadataLookup)
     }
+
+    private fun isPackageCandidate(
+        packageName: String?,
+        metadataLookup: (String) -> Boolean,
+    ): Boolean = packageName?.takeIf(String::isNotEmpty)?.let(metadataLookup) == true
 
     fun hasActiveStoredConfig(store: DpisConfigStore, packageName: String): Boolean {
         val viewportTargetSpec = store.getTargetViewportSpec(packageName)
@@ -40,5 +51,18 @@ object HyperOsNativeProxyApplyPolicy {
         val current = item ?: return false
         return isCandidate(current, metadataLookup) &&
             shouldApply(store, current.packageName)
+    }
+
+    internal fun scopeRestartPreparation(
+        packageName: String,
+        store: DpisConfigStore?,
+        metadataLookup: (String) -> Boolean?,
+    ): ScopeRestartPreparation {
+        if (!shouldApply(store, packageName)) return ScopeRestartPreparation.SKIP
+        return when (metadataLookup(packageName)) {
+            true -> ScopeRestartPreparation.MOUNT
+            false -> ScopeRestartPreparation.SKIP
+            null -> ScopeRestartPreparation.METADATA_UNAVAILABLE
+        }
     }
 }

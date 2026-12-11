@@ -6,6 +6,7 @@ import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.hyperos.HyperOsNativeProxyApplyPolicy
+import com.dpis.module.hyperos.HyperOsNativeProxyApplyPolicy.ScopeRestartPreparation
 
 /**
  * Shared HyperOS native-proxy entry for save and restart. Callers supply toast and UI-thread
@@ -43,6 +44,24 @@ class HyperOsNativeProxyFacade(
         return true
     }
 
+    internal fun prepareForScopeRestart(packageName: String, store: DpisConfigStore?): String? {
+        val preparation = HyperOsNativeProxyApplyPolicy.scopeRestartPreparation(packageName, store) {
+            HyperOsNativeAppDetector.lookupNativeProxyCandidate(context.packageManager, it)
+        }
+        when (preparation) {
+            ScopeRestartPreparation.SKIP -> return null
+            ScopeRestartPreparation.METADATA_UNAVAILABLE ->
+                return context.getString(R.string.restart_scope_native_proxy_metadata_unavailable)
+            ScopeRestartPreparation.MOUNT -> Unit
+        }
+        val result = runMount(packageName, apply = true, PREPARE_RESTART_TIMEOUT_MILLIS)
+        if (result.success()) return null
+        val detail = result.output().ifBlank {
+            context.getString(R.string.dialog_hyperos_native_proxy_apply_failed)
+        }
+        return context.getString(R.string.restart_scope_native_proxy_failed, detail)
+    }
+
     fun runAfterOptionalRestartPrepare(
         item: AppListItem?,
         store: DpisConfigStore?,
@@ -68,33 +87,43 @@ class HyperOsNativeProxyFacade(
         onFinished: ((Boolean) -> Unit)?,
     ) {
         Thread({
-            val plan = HyperOsNativeProxyBindMounter.createPlan(context, packageName)
-            val result = if (apply) {
-                HyperOsNativeProxyBindMounter.apply(plan)
-            } else {
-                HyperOsNativeProxyBindMounter.unmount(plan)
-            }
-            DpisLog.i(
-                "HyperOS Native Proxy " +
-                    (if (apply) "apply" else "rollback") +
-                    " package=" +
-                    packageName +
-                    " success=" +
-                    result.success() +
-                    " output=" +
-                    result.output(),
-            )
+            val result = runMount(packageName, apply)
             val messageResId = if (apply) {
                 R.string.dialog_hyperos_native_proxy_apply_failed
             } else {
                 R.string.dialog_hyperos_native_proxy_unmount_failed
             }
             runOnUiThread {
-                if (!result.success()) {
-                    showToast(messageResId)
-                }
+                if (!result.success()) showToast(messageResId)
                 onFinished?.invoke(result.success())
             }
         }, "DPIS-HyperOsNativeProxyMount").start()
+    }
+
+    private fun runMount(
+        packageName: String,
+        apply: Boolean,
+        timeoutMillis: Long? = null,
+    ): HyperOsNativeProxyBindMounter.MountResult {
+        val plan = HyperOsNativeProxyBindMounter.createPlan(context, packageName)
+        val result = if (timeoutMillis != null) {
+            HyperOsNativeProxyBindMounter.applyWithTimeout(plan, timeoutMillis)
+        } else if (apply) {
+            HyperOsNativeProxyBindMounter.apply(plan)
+        } else {
+            HyperOsNativeProxyBindMounter.unmount(plan)
+        }
+        DpisLog.i(
+            "HyperOS Native Proxy " +
+                (if (apply) "apply" else "rollback") +
+                " package=" + packageName +
+                " success=" + result.success() +
+                " output=" + result.output(),
+        )
+        return result
+    }
+
+    companion object {
+        private const val PREPARE_RESTART_TIMEOUT_MILLIS = 15_000L
     }
 }

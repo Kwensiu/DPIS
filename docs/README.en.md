@@ -36,6 +36,13 @@ DPIS is an LSPosed/Xposed-based Android module for per-app interface scale, smal
 
 Most users can keep the default strategy and only adjust interface scale or font size. Saving means DPIS has written the configuration, but the target app usually needs a process restart before it reads the new values. 
 
+## Restart Actions
+
+- **Reboot device** requires root and confirmation. DPIS reports whether Android accepted the request. Verify that the device booted again after it comes back up.
+- **Reload DPIS Hook** requires the Modern build and a libxposed service with API 102 or later and hot reload support. DPIS requests hot reload in running processes with DPIS Hook loaded and displays the framework result for each process.
+- **Restart selected scope** requires root and a compatible LSPosed installation. Review the selected, launchable apps for the foreground Android user. DPIS stops and reopens each listed app, skipping protected targets such as the framework, System UI, and launchers.
+- **Restart System UI** is available in the `com.android.systemui` app configuration sheet. It requires root and a supported system user environment. DPIS reports success after it verifies a new System UI process.
+
 ## Configuration Tips
 
 - To scale the whole app UI up or down, start with `Interface scale`.

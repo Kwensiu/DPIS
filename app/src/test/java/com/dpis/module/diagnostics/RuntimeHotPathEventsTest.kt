@@ -5,6 +5,7 @@ import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.root.RootAppProcessLauncher.ShellResult
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
@@ -245,7 +246,8 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun emitsHotPathAndPerformanceToRegisteredBridgeSink() {
-        val bridgeLines = ArrayList<String>()
+        // The transport writer can call the sink independently of the bridge dispatcher.
+        val bridgeLines = CopyOnWriteArrayList<String>()
         RuntimeBridgeEvents.setBridgeSink { line ->
             bridgeLines.add(line)
         }
@@ -294,7 +296,7 @@ class RuntimeHotPathEventsTest {
             "source=getRealMetrics, widthPx=1080->1080, heightPx=2376->2376, densityDpi=480->369",
         )
 
-        val bridgeLines = ArrayList<String>()
+        val bridgeLines = CopyOnWriteArrayList<String>()
         RuntimeBridgeEvents.setBridgeSink { line ->
             bridgeLines.add(line)
         }
@@ -414,7 +416,7 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun firstRouteCounterDeltaStartsBeforeItsFirstIncrement() {
-        val bridgeLines = ArrayList<String>()
+        val bridgeLines = CopyOnWriteArrayList<String>()
         RuntimeBridgeEvents.setBridgeSink { line -> bridgeLines.add(line) }
         RuntimeTransport.start(
             "com.example.app",
@@ -440,7 +442,7 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun bodyOutcomeSamplesAggregateChangeNoOpAndSkipWithoutTimelineRecords() {
-        val bridgeLines = ArrayList<String>()
+        val bridgeLines = CopyOnWriteArrayList<String>()
         RuntimeBridgeEvents.setBridgeSink { line -> bridgeLines.add(line) }
         RuntimeTransport.start(
             "com.example.app",
@@ -484,7 +486,14 @@ class RuntimeHotPathEventsTest {
         assertEquals(1L, route.pathCounts["skip_font_off"])
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
         RuntimeBridgeEvents.flushForTest()
-        assertTrue(bridgeLines.any { it.contains("p50Us=unknown") && it.contains("measuredCalls=0") })
+        assertTrue(
+            bridgeLines.any { line ->
+                line.contains("DPIS_DIAG_PERF") &&
+                    line.contains("route=font.resources.metrics.apply,") &&
+                    line.contains("p50Us=unknown") &&
+                    line.contains("measuredCalls=0")
+            },
+        )
     }
 
     private fun request(): Coordinator.Request {
