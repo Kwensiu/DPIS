@@ -18,15 +18,15 @@ internal object LsposedScopeReader {
         val userId = user.toInt().also { require(it >= 0) }
         try {
             SQLiteDatabase.openDatabase(DATABASE, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
-                db.rawQuery(
-                    """
-                        SELECT scope.app_pkg_name
-                        FROM scope JOIN modules ON scope.mid = modules.mid
-                        WHERE modules.module_pkg_name = ? AND modules.enabled = 1 AND scope.user_id = ?
-                        ORDER BY scope.app_pkg_name
-                    """.trimIndent(),
-                    arrayOf(module, userId.toString()),
-                ).use { cursor ->
+                val query = LsposedScopeQuery.build(
+                    columns(db, "scope"),
+                    columns(db, "modules"),
+                    columns(db, "modules_state"),
+                ) ?: run {
+                    System.err.println("DPIS_SCOPE_UNSUPPORTED_SCHEMA")
+                    exitProcess(87)
+                }
+                db.rawQuery(query, arrayOf(module, userId.toString())).use { cursor ->
                     while (cursor.moveToNext()) println(PACKAGE_PREFIX + cursor.getString(0))
                 }
             }
@@ -35,4 +35,11 @@ internal object LsposedScopeReader {
             exitProcess(1)
         }
     }
+
+    private fun columns(db: SQLiteDatabase, table: String): Set<String> =
+        db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            buildSet {
+                while (cursor.moveToNext()) add(cursor.getString(1))
+            }
+        }
 }
