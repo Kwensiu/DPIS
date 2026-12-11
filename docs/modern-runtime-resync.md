@@ -56,6 +56,9 @@ Waiting for another write uses the same 12-second deadline as the property comma
 arriving during a write stays pending until it has also synced successfully.
 Scope restart refreshes property mirrors from stored settings even when this DPIS process
 has no pending save, since QuickConfig, templates, and previous processes can also change settings.
+Before preparing the target and again after property sync, scope restart compares the base APK path,
+native library directory, and last update time with the values captured in the confirmation plan. If the
+installation changed, the batch skips that target before force-stop, even with the same launcher.
 The SystemUI sheet follows AOSP's persistent system-user process behavior. Its separate command
 checks the foreground user, package identity, UID and Linux process start time, then requires a
 verified replacement instance. ROMs with a different SystemUI identity or lifecycle remain unverified.

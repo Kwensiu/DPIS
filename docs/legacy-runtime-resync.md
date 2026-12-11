@@ -61,6 +61,9 @@ The ordinary Start action can still use the Android launcher intent after a sync
 The main editor and scoped restart serialize pending viewport and font writes for the same package
 under one 12-second deadline, including time spent waiting for a write in progress.
 Scope restart refreshes saved settings even without a pending save in the current DPIS process.
+Before preparing the target and again after property sync, scope restart compares the base APK path,
+native library directory, and last update time with the values captured in the confirmation plan. If the
+installation changed, the batch skips that target before force-stop, even with the same launcher.
 
 Status: source implementation and static review are complete. The 2026-11-26 baseline dual-flavor
 suite had 2,275 Legacy tests with zero failures/skips, and the APK metadata audit passed. A clean post-reboot Legacy install matched the
