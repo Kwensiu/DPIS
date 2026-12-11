@@ -36,7 +36,11 @@ locate() {
 
 initial=$(locate)
 case $? in 0) ;; 1) exit 80 ;; *) exit 81 ;; esac
-[ "$mode" = restart ] || exit 0
+case "$mode" in
+    check) exit 0 ;;
+    signal|restart) ;;
+    *) exit 2 ;;
+esac
 set -- $initial
 old_pid=$1
 old_start=$2
@@ -44,6 +48,7 @@ active_user=$(am get-current-user) || exit $?
 [ "$active_user" = 0 ] || exit 78
 [ "$(identity "$old_pid")" = "$old_start" ] || exit 82
 kill -TERM "$old_pid" || exit $?
+[ "$mode" = signal ] && exit 0
 
 # Android owns the relaunch. PID alone cannot distinguish reuse of the same PID.
 for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do

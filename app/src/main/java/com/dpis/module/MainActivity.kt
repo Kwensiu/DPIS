@@ -101,9 +101,6 @@ class MainActivity :
     )
     internal val scrollStateStore = AppListScrollStateStore()
 
-    internal val restartActionState: com.dpis.module.process.ui.RestartActionState
-        get() = startupSession.restartActionState
-
     override fun onUnhandledTaskRootBack() {
         moveTaskToBack(true)
     }

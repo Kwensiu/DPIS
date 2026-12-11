@@ -762,7 +762,6 @@ class MainActivitySourceSmokeTest {
         assertTrue(runtimeLaunch.contains("ProcessActionHandler("))
         assertTrue(runtimeLaunch.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(runtimeLaunch.contains("ProcessActionHandler.BeforeTargetLaunch { packageName ->"))
-        assertTrue(runtimeLaunch.contains("{ activity.restartActionState }"))
         assertTrue(
             runtimeLaunch.contains(
                 "ProcessActionConfirm(activity) { composeShell() }",

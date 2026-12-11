@@ -14,7 +14,6 @@ internal class ProcessActionHandler(
     private val activity: Activity,
     private val beforeTargetLaunch: BeforeTargetLaunch,
     private val confirmSystemApp: ConfirmSystemApp,
-    restartActionState: () -> RestartActionState,
 ) {
     enum class Action {
         START,
@@ -31,7 +30,7 @@ internal class ProcessActionHandler(
     }
 
     private val rootLauncher = RootAppProcessLauncher(activity)
-    private val restartDialogs = RestartActionDialogs(activity, restartActionState)
+    private val restartDialogs = RestartActionDialogs(activity)
 
     fun execute(item: AppListItem, action: Action) {
         if (item.packageName == SystemUiRestart.PACKAGE_NAME) {

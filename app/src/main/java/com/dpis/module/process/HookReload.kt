@@ -11,10 +11,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReferenceArray
 
 internal class HookReload(private val context: Context) {
-    data class Outcome(val target: String, val error: String?)
-    data class Report(val outcomes: List<Outcome>, val error: String? = null)
+    private data class Completion(val error: String?)
 
-    fun reload(): Report {
+    fun reload(onAttempted: () -> Unit): String? {
         if (BuildConfig.DPIS_BUILD_VARIANT != "modern") {
             return failure(R.string.restart_hook_legacy)
         }
@@ -30,12 +29,11 @@ internal class HookReload(private val context: Context) {
         }
         if (targets.isEmpty()) return failure(R.string.restart_hook_no_targets)
 
-        val completions = AtomicReferenceArray<Outcome>(targets.size)
+        val completions = AtomicReferenceArray<Completion>(targets.size)
         val pending = CountDownLatch(targets.size)
         targets.forEachIndexed { index, target ->
-            val label = context.getString(R.string.restart_hook_target, target.processName, target.pid, target.uid)
             fun complete(error: String?) {
-                if (completions.compareAndSet(index, null, Outcome(label, error))) pending.countDown()
+                if (completions.compareAndSet(index, null, Completion(error))) pending.countDown()
             }
             try {
                 service.hotReloadModule(target, null) { _, result -> complete(describe(result)) }
@@ -43,20 +41,13 @@ internal class HookReload(private val context: Context) {
                 complete(context.getString(R.string.restart_hook_submission_failed, reason(e)))
             }
         }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
-        while (DpisApplication.xposedService === service && System.nanoTime() < deadline) {
-            if (pending.await(250, TimeUnit.MILLISECONDS)) break
+        onAttempted()
+        pending.await(30, TimeUnit.SECONDS)
+        val unconfirmedReason = context.getString(R.string.restart_hook_timeout)
+        return targets.indices.firstNotNullOfOrNull { index ->
+            val completion = completions.get(index)
+            if (completion == null) unconfirmedReason else completion.error
         }
-        val unconfirmedReason = context.getString(
-            if (DpisApplication.xposedService === service) R.string.restart_hook_timeout
-            else R.string.restart_hook_service_lost,
-        )
-        return Report(targets.mapIndexed { index, target ->
-            completions.get(index) ?: Outcome(
-                context.getString(R.string.restart_hook_target, target.processName, target.pid, target.uid),
-                unconfirmedReason,
-            )
-        })
     }
 
     private fun describe(result: HotReloadResult): String? {
@@ -69,11 +60,11 @@ internal class HookReload(private val context: Context) {
         }
         val message = context.getString(status)
         return result.message()?.takeIf(String::isNotBlank)?.let {
-            context.getString(R.string.restart_result_detail, message, it)
+            context.getString(R.string.restart_hook_error_detail, message, it)
         } ?: message
     }
 
-    private fun failure(resId: Int, vararg args: Any) = Report(emptyList(), context.getString(resId, *args))
+    private fun failure(resId: Int, vararg args: Any) = context.getString(resId, *args)
 
     private fun reason(error: Exception): String = error.localizedMessage ?: error.javaClass.simpleName
 }

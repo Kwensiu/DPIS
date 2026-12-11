@@ -14,9 +14,10 @@ internal class SystemUiRestart(private val context: Context) {
         return execute(info.uid, "check").error
     }
 
-    fun restart(): String? {
+    fun restart(waitForReplacement: Boolean = true): String? {
         val info = systemUiInfo() ?: return context.getString(R.string.restart_system_ui_process_unsupported)
-        val result = execute(info.uid, "restart")
+        val result = execute(info.uid, if (waitForReplacement) "restart" else "signal")
+        if (!waitForReplacement) return result.error
         return result.error ?: if (result.output.lineSequence().any { it == "DPIS_SYSTEM_UI_REBUILT" }) {
             null
         } else {

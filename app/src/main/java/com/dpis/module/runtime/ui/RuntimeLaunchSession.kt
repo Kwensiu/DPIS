@@ -65,7 +65,6 @@ class RuntimeLaunchSession(
             syncPendingRuntimePropertiesForTargetLaunch(packageName)
         },
         ProcessActionConfirm(activity) { composeShell() },
-        { activity.restartActionState },
     )
 
     internal fun syncAfterAppConfigSave(packageName: String, onRuntimeSyncComplete: (Boolean) -> Unit) {
@@ -119,12 +118,6 @@ class RuntimeLaunchSession(
         syncThread.start()
     }
 
-    internal fun syncRuntimePropertiesBeforeScopedRestart(packageName: String): String? {
-        // Other save paths and previous DPIS processes may have left stale property mirrors.
-        pendingRuntimePropertySync.markPending(packageName)
-        return syncPendingRuntimePropertiesForTargetLaunch(packageName)
-    }
-
     private fun writeRuntimeProperties(packageName: String, deadline: Long): String? {
         val store = activity.hookConfigStore ?: return syncFailureMessage(false)
         val viewport = ViewportPropertySyncer.syncTargetForRestart(packageName, store, deadline)
@@ -135,11 +128,8 @@ class RuntimeLaunchSession(
     }
 
     private fun syncFailureMessage(timedOut: Boolean) = activity.getString(
-        if (timedOut) R.string.restart_scope_sync_timeout else R.string.restart_scope_sync_failed,
+        if (timedOut) R.string.process_action_sync_timeout else R.string.process_action_sync_failed,
     )
-
-    internal fun prepareNativeProxyForScopeRestart(packageName: String): String? =
-        hyperOsNativeProxy.prepareForScopeRestart(packageName, activity.hookConfigStore)
 
     companion object {
         private const val PRE_LAUNCH_SYNC_TIMEOUT_NANOS = 12_000_000_000L

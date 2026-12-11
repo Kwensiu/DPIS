@@ -29,8 +29,6 @@ internal class MainRetainedState(
     @JvmField val workspaceSessionState: TemplateWorkspaceActivitySession.State?,
     @JvmField val feedbackDiagnostic: FeedbackDiagnosticActivitySession.State?,
     @JvmField val pendingUpdatePrompt: UpdatePromptRequest?,
-    @JvmField val restartActionState: com.dpis.module.process.ui.RestartActionState =
-        com.dpis.module.process.ui.RestartActionState(),
 ) {
     @JvmField
     val appsSnapshot: List<AppListItem> = appsSnapshot ?: emptyList()
@@ -84,8 +82,6 @@ internal class MainRetainedState(
             && workspaceSessionState == other.workspaceSessionState
             && feedbackDiagnostic == other.feedbackDiagnostic
             && pendingUpdatePrompt == other.pendingUpdatePrompt
-
-            && restartActionState === other.restartActionState
     }
 
     override fun hashCode(): Int {
@@ -105,7 +101,6 @@ internal class MainRetainedState(
             workspaceSessionState,
             feedbackDiagnostic,
             pendingUpdatePrompt,
-            System.identityHashCode(restartActionState),
         )
         result = 31 * result + appListScrollPositions.contentHashCode()
         return 31 * result + refreshingPagePositions.contentHashCode()

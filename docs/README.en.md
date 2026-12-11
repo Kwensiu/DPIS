@@ -39,8 +39,8 @@ Most users can keep the default strategy and only adjust interface scale or font
 ## Restart Actions
 
 - **Reboot device** requires root and confirmation. DPIS reports whether Android accepted the request. Verify that the device booted again after it comes back up.
-- **Reload DPIS Hook** requires the Modern build and a libxposed service with API 102 or later and hot reload support. DPIS requests hot reload in running processes with DPIS Hook loaded and displays the framework result for each process.
-- **Restart selected scope** requires root and a compatible LSPosed installation. Review the selected, launchable apps for the foreground Android user. DPIS stops and reopens each listed app, skipping protected targets such as the framework, System UI, and launchers.
+- **Hot reload hooks** requires the Modern build and a libxposed service with API 102 or later and hot reload support. DPIS requests a reload in running processes with DPIS hooks loaded and shows a brief acknowledgment. If any request fails or times out, DPIS shows one reason.
+- **Restart scope** requires root and a compatible LSPosed installation. After confirmation, DPIS stops the foreground user’s selected apps and restarts System UI if selected. Reloading the system framework requires a device reboot.
 - **Restart System UI** is available in the `com.android.systemui` app configuration sheet. It requires root and a supported system user environment. DPIS reports success after it verifies a new System UI process.
 
 ## Configuration Tips

@@ -35,7 +35,7 @@ interface HomeWorkspaceActions {
     fun saveHomeWorkspaceLayout(layout: HomeWorkspaceLayout)
     fun rebootDevice()
     fun reloadHook()
-    fun restartScope()
+    fun stopScope()
 
     companion object {
         @JvmField
@@ -50,7 +50,7 @@ interface HomeWorkspaceActions {
             override fun saveHomeWorkspaceLayout(layout: HomeWorkspaceLayout) = Unit
             override fun rebootDevice() = Unit
             override fun reloadHook() = Unit
-            override fun restartScope() = Unit
+            override fun stopScope() = Unit
         }
     }
 }

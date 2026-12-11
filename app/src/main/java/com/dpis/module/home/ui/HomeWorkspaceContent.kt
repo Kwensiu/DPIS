@@ -260,9 +260,9 @@ private fun HomeRestartMenu(state: HomeWorkspaceState) {
                 expanded = false
                 state.actions.reloadHook()
             }
-            ToolbarOverflowMenuItem(R.string.restart_scope_title) {
+            ToolbarOverflowMenuItem(R.string.stop_scope_menu) {
                 expanded = false
-                state.actions.restartScope()
+                state.actions.stopScope()
             }
         }
     }

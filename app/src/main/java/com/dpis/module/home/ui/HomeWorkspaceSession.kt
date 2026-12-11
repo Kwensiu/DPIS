@@ -37,7 +37,7 @@ class HomeWorkspaceSession(
     private val bindHomeWorkspace: () -> Unit,
     private val secondaryNavigation: SecondaryNavigation,
 ) {
-    private val restartDialogs = RestartActionDialogs(activity) { activity.restartActionState }
+    private val restartDialogs = RestartActionDialogs(activity)
 
     fun createState(): HomeWorkspaceState {
         val configStore = activity.hookConfigStore
@@ -123,10 +123,7 @@ class HomeWorkspaceSession(
 
             override fun reloadHook() = restartDialogs.reloadHook()
 
-            override fun restartScope() = restartDialogs.restartScope(
-                activity.runtimeLaunchSession::syncRuntimePropertiesBeforeScopedRestart,
-                activity.runtimeLaunchSession::prepareNativeProxyForScopeRestart,
-            )
+            override fun stopScope() = restartDialogs.stopScope()
         }
     }
 }

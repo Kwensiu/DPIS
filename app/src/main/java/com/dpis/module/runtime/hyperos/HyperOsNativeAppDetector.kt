@@ -21,15 +21,9 @@ object HyperOsNativeAppDetector {
     fun isNativeProxyCandidate(
         packageManager: PackageManager?,
         packageName: String?,
-    ): Boolean = packageManager != null && !packageName.isNullOrEmpty() &&
-        lookupNativeProxyCandidate(packageManager, packageName) == true
-
-    /** Returns null when the package metadata could not be read. */
-    internal fun lookupNativeProxyCandidate(
-        packageManager: PackageManager,
-        packageName: String,
-    ): Boolean? =
-        try {
+    ): Boolean {
+        if (packageManager == null || packageName.isNullOrEmpty()) return false
+        return try {
             val applicationInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getApplicationInfo(
                     packageName,
@@ -41,8 +35,9 @@ object HyperOsNativeAppDetector {
             }
             isNativeProxyCandidate(applicationInfo)
         } catch (_: PackageManager.NameNotFoundException) {
-            null
+            false
         } catch (_: RuntimeException) {
-            null
+            false
         }
+    }
 }

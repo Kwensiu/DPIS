@@ -81,21 +81,24 @@ through a private chain. Native API use is confined to this flavor registration
 boundary, preference transport, and framework logging.
 
 Home Hook hot reload requires the Modern service lifecycle. The Legacy build reports that
-requirement directly. Reboot, SystemUI, and batch restart use the same root/Android paths in both
-flavors. Batch restart requires an active compatible LSPosed daemon and a readable user-qualified
-scope database so that the selected apps are associated with the foreground user.
-Batch restart skips an actively configured target when its HyperOS metadata cannot be read.
+requirement directly. Reboot, SystemUI, and scoped stop use the same root/Android paths in both
+flavors. After the user confirms Restart scope, DPIS reads the foreground user's selection once for
+the operation from the compatible LSPosed configuration database. Scope changes made while it runs
+take effect on the next operation. The operation skips both the `android` system framework, which
+requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
+then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
+result. Android handles the relaunch. The dedicated SystemUI action waits for the replacement process.
 Feedback diagnostics abort before restarting a target if pending runtime properties fail to sync.
-The ordinary Start action can still use the Android launcher intent after a sync failure.
-The main editor and scoped restart serialize pending viewport and font writes for the same package
+Restart scope goes straight to target revalidation and process actions. The ordinary Start action can still
+use the Android launcher intent after a sync failure.
+The main editor and target launch serialize pending viewport and font writes for the same package
 under one 12-second deadline, including time spent waiting for a write in progress. QuickConfig
 writes properties outside `PendingRuntimePropertySync`, so an in-flight viewport command with older
 settings can overwrite its newer value.
-Scope restart refreshes saved settings even without a pending save in the current DPIS process.
-Before preparing the target and again after property sync, scope restart compares the base APK path,
-native library directory, and last update time with the values captured in the confirmation plan.
-Either check can skip a target when it detects an installation change, even with the same launcher.
-An installation replaced after the second check and before `ScopeRestart` starts the root command
+Before issuing force-stop, `ScopeStop` checks eligibility and
+compares the UID, base APK path, native library directory, and last update time with the values
+captured after confirmation. It skips a target if it detects an installation change.
+An installation replaced after revalidation and before `ScopeStop` starts the root command
 can still be force-stopped because the command targets the package name for the selected user.
 
 Status: source implementation and static review are complete. The 2026-11-26 baseline dual-flavor

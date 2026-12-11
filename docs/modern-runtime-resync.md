@@ -76,34 +76,35 @@ and retain full throwables. Repeat on-device to distinguish runtime-load notific
 status callbacks before changing library-loading strategy or declaring Flutter face/render success.
 The Home Hook reload action uses the libxposed service 102 running-target query, then submits a
 hot reload to each returned target. The service exposes no separate framework hot-reload bit.
-Its query and per-target callback provide capability and completion evidence. The `ModernHookEntry`
-and `ModernReloadSession` lifecycle still own the runtime handoff. Check the result on supported
-API 102 frameworks, including a target refusal and a service disconnect, before treating the Home
-action as device-verified.
+Its query and per-target callback provide capability and completion evidence. After attempting
+submission, DPIS shows a brief acknowledgment and waits once for up to 30 seconds. If any result
+failed or remains unconfirmed, DPIS shows the first such result in target order. The
+`ModernHookEntry` and `ModernReloadSession` lifecycle own the runtime handoff.
 
-For batch process restarts, the LSPosed public scope response loses `user_id`. The shared root entry
-reads the enabled module's user-qualified selection from the compatible LSPosed configuration
-database, then revalidates the confirmed targets before issuing Android activity manager commands.
+After the user confirms Restart scope, the shared root entry reads the enabled module's
+foreground-user selection once for the operation from the compatible LSPosed configuration database.
+Scope changes made while it runs take effect on the next operation. The public LSPosed
+scope response omits `user_id`. The operation skips both the `android` system framework, which
+requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
+then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
+result and returns as soon as the command completes. Android handles the relaunch.
 Device validation requires a root domain that can open the live database and start `app_process`.
-If a target with active DPIS configuration needs a HyperOS metadata check and the lookup fails,
-the batch reports that target as failed before force-stop. Feedback diagnostics also abort before
-force-stop if pending runtime properties fail to sync. The ordinary Start action can still open the
-app through its Android launcher intent after a sync failure.
-The main editor and scoped restart serialize pending viewport and font writes for the same package.
+Feedback diagnostics require runtime property sync before force-stop. Restart scope goes straight to
+target revalidation and process actions. The ordinary Start action can still open the app through its
+Android launcher intent after a sync failure.
+The main editor and target launch serialize pending viewport and font writes for the same package.
 Waiting for another write uses the same 12-second deadline as the property commands. A newer save
 tracked by `PendingRuntimePropertySync` during a write remains pending until it has synced
 successfully. QuickConfig writes properties outside this tracker, so an in-flight viewport command
 with older settings can overwrite its newer value.
-Scope restart refreshes property mirrors from stored settings even when this DPIS process
-has no pending save, since QuickConfig, templates, and previous processes can also change settings.
-Before preparing the target and again after property sync, scope restart compares the base APK path,
-native library directory, and last update time with the values captured in the confirmation plan.
-Either check can skip a target when it detects an installation change, even with the same launcher.
-An installation replaced after the second check and before `ScopeRestart` starts the root command
+Before issuing force-stop, `ScopeStop` checks eligibility and
+compares the UID, base APK path, native library directory, and last update time with the values
+captured after confirmation. It skips a target if it detects an installation change.
+An installation replaced after revalidation and before `ScopeStop` starts the root command
 can still be force-stopped because the command targets the package name for the selected user.
-The SystemUI sheet follows AOSP's persistent system-user process behavior. Its separate command
-checks the foreground user, package identity, UID and Linux process start time, then requires a
-verified replacement instance. ROMs with a different SystemUI identity or lifecycle remain unverified.
+Both SystemUI entry points check the foreground user, package identity, UID and Linux process start
+time before signaling. The dedicated SystemUI sheet waits for a verified replacement process.
+ROMs with a different SystemUI identity or lifecycle remain unverified.
 
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its

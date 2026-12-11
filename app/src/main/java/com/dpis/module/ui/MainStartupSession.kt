@@ -21,8 +21,6 @@ import com.dpis.module.ui.MainUiState
 import com.dpis.module.ui.MainViewModel
 import com.dpis.module.updates.UpdatePromptRequest
 import com.dpis.module.updates.ui.MainUpdateSession
-import com.dpis.module.process.ui.RestartActionState
-import com.dpis.module.process.ui.RestartActionStatePresenter
 import java.util.EnumSet
 
 /**
@@ -50,9 +48,6 @@ class MainStartupSession(
     var isSystemHookEnabledFromStore = false
         private set
 
-    internal var restartActionState: RestartActionState = RestartActionState()
-        private set
-    private var restartActionPresenter: RestartActionStatePresenter? = null
 
     class Restore(
         @JvmField val query: String,
@@ -70,7 +65,6 @@ class MainStartupSession(
         this.filterStore = filterStore
         @Suppress("DEPRECATION")
         val retainedState = activity.lastCustomNonConfigurationInstance as? MainRetainedState
-        restartActionState = retainedState?.restartActionState ?: RestartActionState()
         val restore = restore(
             savedInstanceState,
             retainedState,
@@ -114,9 +108,6 @@ class MainStartupSession(
 
         mainWorkspaceSession.installComposeWorkspaceShell()
         mainWorkspaceSession.render(requireUiState())
-        val presenter = RestartActionStatePresenter(activity, restartActionState)
-        restartActionPresenter = presenter
-        restartActionState.attach(presenter)
         feedbackDiagnostic.restorePage()
         feedbackDiagnostic.attachHost()
         activity.installedAppsLoadSession.attachPackageCatalogMonitor()
@@ -281,8 +272,6 @@ class MainStartupSession(
     }
 
     fun onDestroy() {
-        restartActionPresenter?.let(restartActionState::detach)
-        restartActionPresenter = null
         feedbackDiagnostic?.onDestroy(activity.isChangingConfigurations)
         updateSession.shutdown()
         ensureWorkspaceSession().onDestroy()
@@ -497,7 +486,6 @@ class MainStartupSession(
             workspaceSessionState,
             feedbackDiagnostic,
             pendingUpdatePrompt,
-            restartActionState,
         )
     }
 
