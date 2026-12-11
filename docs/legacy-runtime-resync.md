@@ -59,11 +59,15 @@ Batch restart skips an actively configured target when its HyperOS metadata cann
 Feedback diagnostics abort before restarting a target if pending runtime properties fail to sync.
 The ordinary Start action can still use the Android launcher intent after a sync failure.
 The main editor and scoped restart serialize pending viewport and font writes for the same package
-under one 12-second deadline, including time spent waiting for a write in progress.
+under one 12-second deadline, including time spent waiting for a write in progress. QuickConfig
+writes properties outside `PendingRuntimePropertySync`, so an in-flight viewport command with older
+settings can overwrite its newer value.
 Scope restart refreshes saved settings even without a pending save in the current DPIS process.
 Before preparing the target and again after property sync, scope restart compares the base APK path,
-native library directory, and last update time with the values captured in the confirmation plan. If the
-installation changed, the batch skips that target before force-stop, even with the same launcher.
+native library directory, and last update time with the values captured in the confirmation plan.
+Either check can skip a target when it detects an installation change, even with the same launcher.
+An installation replaced after the second check and before `ScopeRestart` starts the root command
+can still be force-stopped because the command targets the package name for the selected user.
 
 Status: source implementation and static review are complete. The 2026-11-26 baseline dual-flavor
 suite had 2,275 Legacy tests with zero failures/skips, and the APK metadata audit passed. A clean post-reboot Legacy install matched the

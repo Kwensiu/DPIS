@@ -53,12 +53,16 @@ force-stop if pending runtime properties fail to sync. The ordinary Start action
 app through its Android launcher intent after a sync failure.
 The main editor and scoped restart serialize pending viewport and font writes for the same package.
 Waiting for another write uses the same 12-second deadline as the property commands. A newer save
-arriving during a write stays pending until it has also synced successfully.
+tracked by `PendingRuntimePropertySync` during a write remains pending until it has synced
+successfully. QuickConfig writes properties outside this tracker, so an in-flight viewport command
+with older settings can overwrite its newer value.
 Scope restart refreshes property mirrors from stored settings even when this DPIS process
 has no pending save, since QuickConfig, templates, and previous processes can also change settings.
 Before preparing the target and again after property sync, scope restart compares the base APK path,
-native library directory, and last update time with the values captured in the confirmation plan. If the
-installation changed, the batch skips that target before force-stop, even with the same launcher.
+native library directory, and last update time with the values captured in the confirmation plan.
+Either check can skip a target when it detects an installation change, even with the same launcher.
+An installation replaced after the second check and before `ScopeRestart` starts the root command
+can still be force-stopped because the command targets the package name for the selected user.
 The SystemUI sheet follows AOSP's persistent system-user process behavior. Its separate command
 checks the foreground user, package identity, UID and Linux process start time, then requires a
 verified replacement instance. ROMs with a different SystemUI identity or lifecycle remain unverified.
