@@ -14,15 +14,23 @@ object QuickTemplateApplyAdapters {
         store: DpisConfigStore,
         xposedConfigReady: () -> Boolean,
         onRuntimeSyncFailure: (() -> Unit)?,
+    ): QuickTemplateApplyCoordinator<TemplateConfigValue> =
+        from(store, xposedConfigReady, onRuntimeSyncFailure, PackageRuntimeProperties.shared)
+
+    internal fun from(
+        store: DpisConfigStore,
+        xposedConfigReady: () -> Boolean,
+        onRuntimeSyncFailure: (() -> Unit)?,
+        runtimeProperties: PackageRuntimeProperties,
     ): QuickTemplateApplyCoordinator<TemplateConfigValue> = QuickTemplateApplyCoordinator(
         StoreConfigWriter(store),
         object : QuickTemplateApplyCoordinator.RuntimePublisher {
             override fun publish(packageName: String?) {
-                PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, store)
+                runtimeProperties.syncAfterSaveAsync(packageName, store)
             }
 
             override fun publishSuccessfulPackages(packages: Collection<String?>) {
-                PackageRuntimeProperties.shared.syncSavedPackagesAsync(
+                runtimeProperties.syncSavedPackagesAsync(
                     packages.filterNotNull(),
                     store,
                 ) { failures ->

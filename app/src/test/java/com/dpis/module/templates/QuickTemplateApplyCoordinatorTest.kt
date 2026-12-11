@@ -4,9 +4,13 @@ import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigValue
 import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.fonts.runtime.PropertyKeys
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.SECONDS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -204,6 +208,41 @@ class QuickTemplateApplyCoordinatorTest {
         assertFalse(prefs.contains("package_config.com.example.target.target.dpis_enabled"))
         assertFalse(prefs.contains("wechat.com.example.target.dpi"))
         assertFalse(prefs.contains("package_config.com.example.target.app.wechat_dpi"))
+    }
+
+    @Test
+    fun legacyFontScaleWithoutModePublishesEffectiveConfigOnFirstSync() {
+        val packageName = "com.example.target"
+        val owner = 10
+        val templatePrefs = FakePrefs()
+        assertTrue(
+            templatePrefs.edit()
+                .putString("template.template_a.name", "Large text")
+                .putStringSet("template.template_a.selected_packages", setOf(packageName))
+                .putInt("template.template_a.config.font.scale_percent", 115)
+                .commit(),
+        )
+        val template = checkNotNull(QuickTemplateStore(templatePrefs).read("template_a"))
+        val store = DpisConfigStore(FakePrefs(), owner)
+        val commands = LinkedBlockingQueue<String>()
+        val runtimeProperties = PackageRuntimeProperties { command -> commands.offer(command) }
+        val coordinator = QuickTemplateApplyAdapters.from(store, { true }, null, runtimeProperties)
+
+        val result = coordinator.apply(template)
+
+        assertEquals(listOf(packageName), result.successfulPackages)
+        assertEquals(115, store.getTargetFontScalePercent(packageName))
+        assertEquals(FontApplyMode.SYSTEM_EMULATION, store.getTargetFontApplyMode(packageName))
+
+        val firstCommand = checkNotNull(commands.poll(5, SECONDS)) { "No initial property sync" }
+        val writes = Regex("setprop '([^']+)' '([^']*)'").findAll(firstCommand)
+            .groupBy({ it.groupValues[1] }, { it.groupValues[2] })
+        for (persistent in listOf(false, true)) {
+            val scaleKey = PropertyKeys.name(packageName, owner, "compatfont", persistent)
+            val modeKey = PropertyKeys.name(packageName, owner, "fontmode", persistent)
+            assertEquals(listOf("115"), writes[scaleKey])
+            assertEquals(listOf(FontApplyMode.SYSTEM_EMULATION), writes[modeKey])
+        }
     }
 
     private fun template(
