@@ -15,8 +15,13 @@ object HyperOsNativeProxyApplyPolicy {
         metadataLookup: (String) -> Boolean,
     ): Boolean {
         if (item == null) return false
-        return item.hyperOsNativeProxyCandidate || metadataLookup(item.packageName)
+        return item.hyperOsNativeProxyCandidate || isPackageCandidate(item.packageName, metadataLookup)
     }
+
+    internal fun isPackageCandidate(
+        packageName: String?,
+        metadataLookup: (String) -> Boolean,
+    ): Boolean = packageName?.takeIf(String::isNotEmpty)?.let(metadataLookup) == true
 
     fun hasActiveStoredConfig(store: DpisConfigStore, packageName: String): Boolean {
         val viewportTargetSpec = store.getTargetViewportSpec(packageName)
@@ -41,4 +46,11 @@ object HyperOsNativeProxyApplyPolicy {
         return isCandidate(current, metadataLookup) &&
             shouldApply(store, current.packageName)
     }
+
+    internal fun shouldPreparePackageForRestart(
+        packageName: String?,
+        store: DpisConfigStore?,
+        metadataLookup: (String) -> Boolean,
+    ): Boolean = isPackageCandidate(packageName, metadataLookup) &&
+        shouldApply(store, packageName)
 }

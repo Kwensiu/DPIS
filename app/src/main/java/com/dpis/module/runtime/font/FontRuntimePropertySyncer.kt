@@ -78,6 +78,18 @@ object FontRuntimePropertySyncer {
     }
 
     @JvmStatic
+    fun syncTargetForRestart(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+    ): RootCommandRunner.TimedResult {
+        val command = buildTargetCommands(packageName, store)
+        val remainingMillis = java.util.concurrent.TimeUnit.NANOSECONDS
+            .toMillis(deadlineNanos - System.nanoTime())
+        return RootCommandRunner.runWithTimeout("set -e\n$command", remainingMillis)
+    }
+
+    @JvmStatic
     fun buildTargetCommandForTest(
         packageName: String,
         fontScalePercent: Int,

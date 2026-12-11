@@ -11,7 +11,7 @@ import com.dpis.module.updates.UpdatePromptRequest
 import java.util.Objects
 
 /** Non-configuration snapshot for MainActivity rotation and process-preserving recreation. */
-class MainRetainedState(
+internal class MainRetainedState(
     appsSnapshot: List<AppListItem>?,
     query: String?,
     templateQuery: String?,
@@ -29,6 +29,8 @@ class MainRetainedState(
     @JvmField val workspaceSessionState: TemplateWorkspaceActivitySession.State?,
     @JvmField val feedbackDiagnostic: FeedbackDiagnosticActivitySession.State?,
     @JvmField val pendingUpdatePrompt: UpdatePromptRequest?,
+    @JvmField val restartActionState: com.dpis.module.process.ui.RestartActionState =
+        com.dpis.module.process.ui.RestartActionState(),
 ) {
     @JvmField
     val appsSnapshot: List<AppListItem> = appsSnapshot ?: emptyList()
@@ -82,6 +84,8 @@ class MainRetainedState(
             && workspaceSessionState == other.workspaceSessionState
             && feedbackDiagnostic == other.feedbackDiagnostic
             && pendingUpdatePrompt == other.pendingUpdatePrompt
+
+            && restartActionState === other.restartActionState
     }
 
     override fun hashCode(): Int {
@@ -101,6 +105,7 @@ class MainRetainedState(
             workspaceSessionState,
             feedbackDiagnostic,
             pendingUpdatePrompt,
+            System.identityHashCode(restartActionState),
         )
         result = 31 * result + appListScrollPositions.contentHashCode()
         return 31 * result + refreshingPagePositions.contentHashCode()

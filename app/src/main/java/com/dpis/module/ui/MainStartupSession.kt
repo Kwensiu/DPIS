@@ -21,6 +21,8 @@ import com.dpis.module.ui.MainUiState
 import com.dpis.module.ui.MainViewModel
 import com.dpis.module.updates.UpdatePromptRequest
 import com.dpis.module.updates.ui.MainUpdateSession
+import com.dpis.module.process.ui.RestartActionState
+import com.dpis.module.process.ui.RestartActionStatePresenter
 import java.util.EnumSet
 
 /**
@@ -48,6 +50,10 @@ class MainStartupSession(
     var isSystemHookEnabledFromStore = false
         private set
 
+    internal var restartActionState: RestartActionState = RestartActionState()
+        private set
+    private var restartActionPresenter: RestartActionStatePresenter? = null
+
     class Restore(
         @JvmField val query: String,
         @JvmField val templateQuery: String,
@@ -64,6 +70,7 @@ class MainStartupSession(
         this.filterStore = filterStore
         @Suppress("DEPRECATION")
         val retainedState = activity.lastCustomNonConfigurationInstance as? MainRetainedState
+        restartActionState = retainedState?.restartActionState ?: RestartActionState()
         val restore = restore(
             savedInstanceState,
             retainedState,
@@ -107,6 +114,9 @@ class MainStartupSession(
 
         mainWorkspaceSession.installComposeWorkspaceShell()
         mainWorkspaceSession.render(requireUiState())
+        val presenter = RestartActionStatePresenter(activity, restartActionState)
+        restartActionPresenter = presenter
+        restartActionState.attach(presenter)
         feedbackDiagnostic.restorePage()
         feedbackDiagnostic.attachHost()
         activity.installedAppsLoadSession.attachPackageCatalogMonitor()
@@ -271,6 +281,8 @@ class MainStartupSession(
     }
 
     fun onDestroy() {
+        restartActionPresenter?.let(restartActionState::detach)
+        restartActionPresenter = null
         feedbackDiagnostic?.onDestroy(activity.isChangingConfigurations)
         updateSession.shutdown()
         ensureWorkspaceSession().onDestroy()
@@ -315,7 +327,7 @@ class MainStartupSession(
         activity.installedAppsLoadSession.onRequestPermissionsResult(requestCode)
     }
 
-    fun retainNonConfigurationInstance(): MainRetainedState {
+    internal fun retainNonConfigurationInstance(): MainRetainedState {
         return retain(
             requireUiState(),
             currentAppListPage.position(),
@@ -328,7 +340,7 @@ class MainStartupSession(
         )
     }
 
-    fun restore(
+    internal fun restore(
         savedInstanceState: Bundle?,
         retained: MainRetainedState?,
         defaultFilterState: AppListFilterState,
@@ -421,7 +433,7 @@ class MainStartupSession(
         )
     }
 
-    fun restoreCurrentPage(
+    internal fun restoreCurrentPage(
         savedInstanceState: Bundle?,
         retained: MainRetainedState?,
     ): AppListPage? {
@@ -436,7 +448,7 @@ class MainStartupSession(
         return null
     }
 
-    fun restoreEditingSession(
+    internal fun restoreEditingSession(
         viewModel: MainViewModel,
         retained: MainRetainedState?,
     ): Boolean {
@@ -454,7 +466,7 @@ class MainStartupSession(
         return true
     }
 
-    fun retain(
+    internal fun retain(
         state: MainUiState,
         currentPage: Int,
         scrollPositions: IntArray,
@@ -485,6 +497,7 @@ class MainStartupSession(
             workspaceSessionState,
             feedbackDiagnostic,
             pendingUpdatePrompt,
+            restartActionState,
         )
     }
 

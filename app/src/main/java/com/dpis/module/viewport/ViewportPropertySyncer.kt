@@ -63,6 +63,27 @@ object ViewportPropertySyncer {
     }
 
     @JvmStatic
+    fun syncTargetForRestart(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+    ): RootCommandRunner.TimedResult {
+        val command = buildCompatConfigCommand(
+            packageName,
+            if (store.isTargetDpisEnabled(packageName)) {
+                store.getTargetViewportSpec(packageName)
+            } else {
+                ViewportTargetSpec.off()
+            },
+            store.getTargetViewportApplyMode(packageName),
+            currentUserId(),
+        )
+        val remainingMillis = java.util.concurrent.TimeUnit.NANOSECONDS
+            .toMillis(deadlineNanos - System.nanoTime())
+        return RootCommandRunner.runWithTimeout("set -e\n$command", remainingMillis)
+    }
+
+    @JvmStatic
     fun buildSetCommandForTest(property: String, widthDp: Int) = buildSetCommand(property, widthDp)
 
     @JvmStatic
