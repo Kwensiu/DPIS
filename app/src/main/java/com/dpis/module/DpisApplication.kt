@@ -99,7 +99,7 @@ class DpisApplication : Application(), OnServiceListener {
         ) {
             return
         }
-        RuntimePropertyInstallCleanup.initializeAsync(this, Runnable {
+        RuntimePropertyInstallCleanup.initializeAsync(this, store.packageConfigOwnerUserId(), Runnable {
             RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(store)
         })
     }

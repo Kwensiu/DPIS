@@ -1,7 +1,11 @@
 package com.dpis.module.runtime.delivery
 
 import android.content.Context
+import android.content.SharedPreferences
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.runtime.transport.RootCommandRunner
+import com.dpis.module.viewport.ViewportApplyMode
+import com.dpis.module.viewport.ViewportTargetType
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 
@@ -18,35 +22,23 @@ object RuntimePropertyInstallCleanup {
         }
     )
 
-    private val PER_PACKAGE_PREFIXES = listOf(
-        "debug.dpis.vp.",
-        "debug.dpis.vptype.",
-        "debug.dpis.vpscale.",
-        "debug.dpis.vpcfg.",
-        "debug.dpis.vpmode.",
-        "persist.debug.dpis.vp.",
-        "persist.debug.dpis.vptype.",
-        "persist.debug.dpis.vpscale.",
-        "persist.debug.dpis.vpcfg.",
-        "persist.debug.dpis.vpmode.",
-        "debug.dpis.font.",
-        "debug.dpis.forcefont.",
-        "debug.dpis.compatfont.",
-        "debug.dpis.fontmode.",
-        "debug.dpis.typeface.",
-        "debug.dpis.rustbin.",
-        "persist.debug.dpis.forcefont.",
-        "persist.debug.dpis.compatfont.",
-        "persist.debug.dpis.fontmode.",
-        "persist.debug.dpis.typeface.",
-        "debug.dpis.hookdomains.",
-        "persist.debug.dpis.hookdomains.",
-        "debug.dpis.wechat.dpi.",
-        "persist.debug.dpis.wechat.dpi.",
+    private val liveOnlyFields = listOf("font", "rustbin")
+    private val mirroredFields = mapOf(
+        "vp" to "0",
+        "vptype" to ViewportTargetType.OFF,
+        "vpscale" to "0",
+        "vpcfg" to "0",
+        "vpmode" to ViewportApplyMode.OFF,
+        "forcefont" to "0",
+        "compatfont" to "0",
+        "fontmode" to FontApplyMode.OFF,
+        "typeface" to "0",
+        "hookdomains" to "0",
+        "wechat.dpi" to "0",
     )
 
     @JvmStatic
-    fun initializeAsync(context: Context?, onComplete: Runnable? = null) {
+    fun initializeAsync(context: Context?, ownerUserId: Int, onComplete: Runnable? = null) {
         if (context == null) {
             onComplete?.run()
             return
@@ -58,28 +50,55 @@ object RuntimePropertyInstallCleanup {
                     PREFERENCES,
                     Context.MODE_PRIVATE
                 )
-                if (!preferences.getBoolean(INITIALIZED, false)) {
-                    // This is install migration work, not an application-start prerequisite.
-                    // Keep root authorization and the property pipeline outside the caller's
-                    // lifecycle thread.
-                    if (RootCommandRunner.run(buildCleanupCommand())) {
-                        preferences.edit().putBoolean(INITIALIZED, true).apply()
-                    }
-                }
+                initializeOnce(preferences, ownerUserId, RootCommandRunner::run)
             } finally {
                 onComplete?.run()
             }
         }
     }
 
-    @JvmStatic
-    fun buildCleanupCommandForTest(): String = buildCleanupCommand()
+    internal fun initializeOnce(
+        preferences: SharedPreferences,
+        ownerUserId: Int,
+        runCommand: (String) -> Boolean,
+    ) {
+        if (!preferences.getBoolean(INITIALIZED, false) && runCommand(buildCleanupCommand(ownerUserId))) {
+            preferences.edit().putBoolean(INITIALIZED, true).apply()
+        }
+    }
 
-    private fun buildCleanupCommand(): String {
-        // The pattern is embedded in awk, so use POSIX-compatible escaped dots rather than
-        // Kotlin's \Q...\E regex quoting, which awk does not understand.
-        val prefixPattern = PER_PACKAGE_PREFIXES.joinToString("|") { it.replace(".", "\\.") }
-        return "getprop | awk -F'[][]' '$2 ~ /^($prefixPattern)/ {print $2}' | " +
-            "while read -r property; do setprop \"\$property\" 0; done"
+    private fun buildCleanupCommand(ownerUserId: Int): String {
+        val cases = buildString {
+            for (field in liveOnlyFields) {
+                append("    'debug.dpis.$field.$ownerUserId') value=0 ;;\n")
+            }
+            for ((field, value) in mirroredFields) {
+                append("    'debug.dpis.$field.$ownerUserId'|'persist.debug.dpis.$field.$ownerUserId') value=$value ;;\n")
+            }
+        }
+        val hashPattern = "[0123456789abcdef]".repeat(8)
+        // Check getprop before consuming its output. Feed the loop without a pipeline so a
+        // failed write stays visible in the shell's final status, even if later writes succeed.
+        return """
+            |properties=${'$'}(getprop) || exit 1
+            |status=0
+            |while IFS= read -r line; do
+            |  case "${'$'}line" in
+            |    '['*']: ['*']') property=${'$'}{line%%']: ['*}; property=${'$'}{property#'['} ;;
+            |    *) continue ;;
+            |  esac
+            |  case "${'$'}{property##*.}" in
+            |    $hashPattern) ;;
+            |    *) continue ;;
+            |  esac
+            |  case "${'$'}{property%.*}" in
+            |$cases    *) continue ;;
+            |  esac
+            |  setprop "${'$'}property" "${'$'}value" || status=1
+            |done <<EOF
+            |${'$'}properties
+            |EOF
+            |exit "${'$'}status"
+        """.trimMargin()
     }
 }
