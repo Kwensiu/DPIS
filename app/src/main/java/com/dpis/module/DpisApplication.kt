@@ -47,6 +47,7 @@ class DpisApplication : Application(), OnServiceListener {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        RuntimePropertyRecoveryCoordinator.initialize(this)
         RootAccessProbe.addStateListener(rootStateListener)
         val appLogStore = DpisAppLogStore(this)
         DpisLog.setAppLogSink(AppLogSink { level: String?, message: String? ->

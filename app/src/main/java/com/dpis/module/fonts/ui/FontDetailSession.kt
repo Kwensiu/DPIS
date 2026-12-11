@@ -195,7 +195,11 @@ class FontDetailSession(
             showToast(R.string.font_library_restore_app_font_failed)
             return
         }
-        PackageRuntimeProperties.shared.syncTypefaceAsync(dialog.packageName, moduleConfigStore)
+        PackageRuntimeProperties.shared.syncTypefaceAsync(dialog.packageName, moduleConfigStore) { synced ->
+            if (!synced) activity.runOnUiThread {
+                showToast(R.string.runtime_property_sync_incomplete)
+            }
+        }
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         refreshDetails()
     }
@@ -257,8 +261,10 @@ class FontDetailSession(
     }
 
     private fun publishTypefaceReferences(references: List<FontReference>) {
-        for (reference in references) {
-            PackageRuntimeProperties.shared.syncTypefaceAsync(reference.packageName, moduleConfigStore)
+        PackageRuntimeProperties.shared.syncTypefacesAsync(references.map { it.packageName }, moduleConfigStore) { failures ->
+            if (failures > 0) activity.runOnUiThread {
+                showToast(R.string.runtime_property_sync_incomplete)
+            }
         }
     }
 

@@ -35,6 +35,10 @@ class QuickTemplateApplyCoordinator<T>(
 
     fun interface RuntimePublisher {
         fun publish(packageName: String?)
+
+        fun publishSuccessfulPackages(packages: Collection<String?>) {
+            packages.forEach(::publish)
+        }
     }
 
     fun interface TargetPackageFilter {
@@ -81,10 +85,12 @@ class QuickTemplateApplyCoordinator<T>(
             val saved = configWriter.writePackageTemplateConfigValue(packageName, configValue)
             if (saved) {
                 successfulPackages.add(packageName)
-                runtimePublisher?.publish(packageName)
             } else {
                 failedPackages.add(packageName)
             }
+        }
+        if (successfulPackages.isNotEmpty()) {
+            runtimePublisher?.publishSuccessfulPackages(successfulPackages)
         }
         return Result(false, successfulPackages, failedPackages)
     }

@@ -7,6 +7,7 @@ import com.dpis.module.fonts.hookdomain.PropertyCommands
 import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.quirks.WechatDpiPropertySyncer
+import com.dpis.module.runtime.delivery.PendingRuntimePropertyClears.Scope
 import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.runtime.transport.RootCommandRunner
 import com.dpis.module.viewport.ViewportPropertySyncer
@@ -18,81 +19,141 @@ import kotlin.concurrent.withLock
 import kotlin.concurrent.write
 
 /** Reconciles an app-side package mirror against its owner's persisted configuration. */
-internal class PackageRuntimeProperties(private val runCommand: (String) -> Boolean) {
+internal class PackageRuntimeProperties(
+    private val runCommand: (String) -> Boolean,
+    private val pendingClears: () -> PendingRuntimePropertyClears?,
+    private val requestRecovery: () -> Unit,
+) {
+    constructor(runCommand: (String) -> Boolean) : this(runCommand, { null }, {})
+
     private val owners = ConcurrentHashMap<Int, OwnerLocks>()
 
-    fun sync(
-        packageName: String?,
-        store: DpisConfigStore?,
-        clearMissingFontScale: Boolean = false,
-    ): Boolean = sync(packageName, store) { name, config, owner ->
-        packageCommand(name, config, owner, clearMissingFontScale)
-    }
-
-    fun syncAsync(
-        packageName: String?,
-        store: DpisConfigStore?,
-        clearMissingFontScale: Boolean = false,
-    ) {
-        if (packageName.isNullOrBlank() || store == null) return
-        dispatch { sync(packageName, store, clearMissingFontScale) }
-    }
-
-    fun replayConfiguredAsync(store: DpisConfigStore) {
-        dispatch {
-            val configuredPackages = store.getConfiguredPackages()
-            for (packageName in configuredPackages) {
-                if (!packageName.isNullOrBlank()) sync(packageName, store)
-            }
-            if (WechatDpiConfig.PACKAGE_NAME !in configuredPackages) {
-                sync(WechatDpiConfig.PACKAGE_NAME, store)
-            }
-        }
-    }
-
-    fun syncAfterPackageClearAsync(packageName: String, store: DpisConfigStore) {
-        dispatch { syncAfterPackageClear(packageName, store) }
-    }
-
-    fun syncAfterPackageClearAsync(packages: Collection<String>, store: DpisConfigStore) {
-        if (packages.isEmpty()) return
-        dispatch { packages.forEach { syncAfterPackageClear(it, store) } }
-    }
-
-    fun syncAfterPackageClear(packageName: String, store: DpisConfigStore): Boolean =
-        sync(packageName, store) { name, config, owner ->
-            if (config.isTargetDpisEnabled(name) && config.hasRealPackageConfig(name)) {
-                packageCommand(name, config, owner, clearMissingFontScale = false)
-            } else {
-                clearPackageCommand(name, owner)
-            }
-        }
-
-    fun syncFontScale(packageName: String?, store: DpisConfigStore?): Boolean =
-        sync(packageName, store) { name, config, owner ->
-            fontScaleCommand(name, config, owner, clearMissingFontScale = true)
-        }
-
-    fun syncTypefaceAsync(packageName: String?, store: DpisConfigStore?) {
-        if (packageName.isNullOrBlank() || store == null) return
-        dispatch { sync(packageName, store, ::typefaceCommand) }
-    }
-
-    fun syncWechatAsync(packageName: String?, store: DpisConfigStore?) {
-        if (packageName == null || !WechatDpiConfig.appliesTo(packageName) || store == null) return
-        dispatch { sync(packageName, store, ::wechatCommand) }
-    }
-
-    private fun sync(
-        packageName: String?,
-        store: DpisConfigStore?,
-        command: (String, DpisConfigStore, Int) -> String,
-    ): Boolean {
+    fun sync(packageName: String?, store: DpisConfigStore?): Boolean {
         if (packageName.isNullOrBlank() || store == null) return false
-        val owner = store.packageConfigOwnerUserId()
-        return withPackageLock(owner, packageName) {
-            runCommand(command(packageName, store, owner))
+        return publish(packageName, store, fromRecovery = false)
+    }
+
+    fun syncAfterSaveAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncRecordedAsync(packageName, store, Scope.PACKAGE, onComplete)
+
+    fun syncSavedPackagesAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        onComplete: ((Int) -> Unit)? = null,
+    ) = syncRecordedAsync(packages, store, Scope.PACKAGE, onComplete)
+
+    fun replayConfigured(store: DpisConfigStore) {
+        val configuredPackages = store.getConfiguredPackages()
+        for (packageName in configuredPackages) {
+            if (!packageName.isNullOrBlank()) publish(packageName, store, fromRecovery = true)
         }
+        if (WechatDpiConfig.PACKAGE_NAME !in configuredPackages) {
+            publish(WechatDpiConfig.PACKAGE_NAME, store, fromRecovery = true)
+        }
+    }
+
+    fun syncAfterPackageClearAsync(
+        packageName: String,
+        store: DpisConfigStore,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncAfterSaveAsync(packageName, store, onComplete)
+
+    fun syncAfterPackageClearAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        onComplete: ((Int) -> Unit)? = null,
+    ) = syncSavedPackagesAsync(packages, store, onComplete)
+
+    fun syncFontScaleAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncRecordedAsync(packageName, store, Scope.FONT_SCALE, onComplete)
+
+    fun syncTypefaceAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncRecordedAsync(packageName, store, Scope.TYPEFACE, onComplete)
+
+    fun syncTypefacesAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        onComplete: ((Int) -> Unit)? = null,
+    ) = syncRecordedAsync(packages, store, Scope.TYPEFACE, onComplete)
+
+    fun syncWechatAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
+        if (packageName == null || !WechatDpiConfig.appliesTo(packageName) || store == null) return
+        dispatch {
+            val owner = store.packageConfigOwnerUserId()
+            val synced = withPackageLock(owner, packageName) {
+                runChecked(wechatCommand(packageName, store, owner))
+            }
+            if (!synced) requestRecovery()
+            onComplete?.invoke(synced)
+        }
+    }
+
+    private fun publish(packageName: String, store: DpisConfigStore, fromRecovery: Boolean): Boolean {
+        val owner = store.packageConfigOwnerUserId()
+        val synced = withPackageLock(owner, packageName) {
+            runChecked(packageCommand(packageName, store, owner, clearMissingFontScale = false))
+        }
+        if (!synced && !fromRecovery) requestRecovery()
+        return synced
+    }
+
+    private fun syncRecordedAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        scope: Scope,
+        onComplete: ((Boolean) -> Unit)?,
+    ) {
+        if (packageName.isNullOrBlank() || store == null) {
+            onComplete?.invoke(false)
+            return
+        }
+        syncRecordedAsync(listOf(packageName), store, scope) { onComplete?.invoke(it == 0) }
+    }
+
+    private fun syncRecordedAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        scope: Scope,
+        onComplete: ((Int) -> Unit)?,
+    ) {
+        if (packages.isEmpty()) return
+        val targets = packages.toSet()
+        val pending = pendingClears()
+        pending?.record(store.packageConfigOwnerUserId(), targets, scope)
+        dispatch {
+            val failed = writeRecorded(targets, store, scope, pending)
+            onComplete?.invoke(failed)
+        }
+    }
+
+    private fun writeRecorded(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        scope: Scope,
+        pending: PendingRuntimePropertyClears?,
+    ): Int {
+        val owner = store.packageConfigOwnerUserId()
+        val failed = packages.count { packageName ->
+            !withPackageLock(owner, packageName) {
+                pending?.write(packageName, owner, scope) { writeScope(packageName, store, owner, scope) }
+                    ?: writeScope(packageName, store, owner, scope)
+            }
+        }
+        if (failed != 0) requestRecovery()
+        return failed
     }
 
     fun <T> withPackageLock(ownerUserId: Int, packageName: String, action: () -> T): T {
@@ -106,9 +167,25 @@ internal class PackageRuntimeProperties(private val runCommand: (String) -> Bool
     fun <T> withOwnerCleanupLock(ownerUserId: Int, action: () -> T): T =
         owners.computeIfAbsent(ownerUserId) { OwnerLocks() }.installCleanup.write(action)
 
-    // Called under the package lock after F9 has rechecked that the package is absent.
-    fun clearPackage(packageName: String, ownerUserId: Int): Boolean =
-        runCommand("set -e; " + clearPackageCommand(packageName, ownerUserId))
+    // Both foreground writes and recovery invoke this under the package lock.
+    fun writeScope(packageName: String, store: DpisConfigStore, owner: Int, scope: Scope): Boolean {
+        val command = when (scope) {
+            Scope.REMOVED_PACKAGE -> {
+                if (packageName in store.getConfiguredPackages()) return true
+                clearPackageCommand(packageName, owner)
+            }
+            Scope.PACKAGE -> if (store.isTargetDpisEnabled(packageName) && store.hasRealPackageConfig(packageName)) {
+                packageCommand(packageName, store, owner, clearMissingFontScale = true)
+            } else {
+                clearPackageCommand(packageName, owner)
+            }
+            Scope.FONT_SCALE -> fontScaleCommand(packageName, store, owner, clearMissingFontScale = true)
+            Scope.TYPEFACE -> typefaceCommand(packageName, store, owner)
+        }
+        return runChecked(command)
+    }
+
+    private fun runChecked(command: String): Boolean = runCommand("set -e; $command")
 
     private fun packageCommand(
         packageName: String,
@@ -200,7 +277,11 @@ internal class PackageRuntimeProperties(private val runCommand: (String) -> Bool
     }
 
     companion object {
-        val shared = PackageRuntimeProperties(RootCommandRunner::run)
+        val shared = PackageRuntimeProperties(
+            RootCommandRunner::run,
+            { RuntimePropertyRecoveryCoordinator.pendingClears },
+            { RuntimePropertyRecoveryCoordinator.requestAfterWriteFailure() },
+        )
 
         private fun dispatch(action: () -> Unit) {
             Thread(action, "DPIS-package-runtime-properties").apply { isDaemon = true }.start()

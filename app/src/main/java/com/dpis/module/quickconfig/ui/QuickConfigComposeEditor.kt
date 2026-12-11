@@ -234,26 +234,30 @@ internal class QuickConfigComposeEditor(
 
         override fun showMessage(messageResId: Int) = activity.showToast(messageResId)
 
-        override fun afterSuccessfulSave(item: AppListItem, draft: EditorDraft) {
+        override fun showRuntimeSyncFailure(item: AppListItem) {
+            activity.showToast(R.string.runtime_property_package_sync_incomplete, item.label)
+        }
+
+        override fun afterSuccessfulSave(
+            item: AppListItem,
+            draft: EditorDraft,
+            onRuntimeSyncComplete: (Boolean) -> Unit,
+        ) {
             val saved = (editorSession?.withDraft(draft) ?: AppConfigEditorSession(draft, null, draft, false))
                 .afterSave()
             editorSession = saved
             savedDraft = saved.persistedBaseline
             this@QuickConfigComposeEditor.draft = saved.draft
-            saveFeedback = false
-            activity.publishAfterSave(item.packageName) {
-                if (savedDraft !== saved.persistedBaseline) return@publishAfterSave
-                saveFeedback = true
-                requestScopeAfterSave(item)
-                refresh()
-                activity.window.decorView.postDelayed({
-                    if (savedDraft === saved.persistedBaseline) {
-                        saveFeedback = false
-                        refresh()
-                    }
-                }, 1500L)
-            }
+            saveFeedback = true
+            activity.publishAfterSave(item.packageName, onRuntimeSyncComplete)
+            requestScopeAfterSave(item)
             refresh()
+            activity.window.decorView.postDelayed({
+                if (savedDraft === saved.persistedBaseline) {
+                    saveFeedback = false
+                    refresh()
+                }
+            }, 1500L)
         }
     }
 
@@ -305,9 +309,17 @@ internal class QuickConfigComposeEditor(
             return false
         }
         if (enabled) {
-            PackageRuntimeProperties.shared.syncWechatAsync(targetPackageName, store)
+            PackageRuntimeProperties.shared.syncWechatAsync(targetPackageName, store) { synced ->
+                if (!synced) activity.runOnUiThread {
+                    activity.showToast(R.string.runtime_property_sync_incomplete)
+                }
+            }
         } else {
-            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(targetPackageName, store)
+            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(targetPackageName, store) { synced ->
+                if (!synced) activity.runOnUiThread {
+                    activity.showToast(R.string.runtime_property_sync_incomplete)
+                }
+            }
         }
         activity.showToast(
             if (enabled) {

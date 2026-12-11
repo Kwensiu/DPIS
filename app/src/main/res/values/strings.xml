@@ -32,6 +32,8 @@ Mini Programs are not supported yet.</string>
     <string name="dialog_typeface_done_action">Done</string>
     <string name="status_save_button">Save</string>
     <string name="status_save_success_inline">Saved</string>
+    <string name="runtime_property_sync_incomplete">Saved, but runtime properties could not be synced.</string>
+    <string name="runtime_property_package_sync_incomplete">Saved %1$s settings, but runtime properties could not be synced.</string>
     <string name="status_save_requires_init">Prefs uninitialized. Open DPIS first.</string>
     <string name="status_save_invalid">Invalid input</string>
     <string name="search_hint">App or package name</string>

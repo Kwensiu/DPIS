@@ -8,10 +8,27 @@ object QuickTemplateApplyAdapters {
     fun from(
         store: DpisConfigStore,
         xposedConfigReady: () -> Boolean,
+    ): QuickTemplateApplyCoordinator<TemplateConfigValue> = from(store, xposedConfigReady, null)
+
+    fun from(
+        store: DpisConfigStore,
+        xposedConfigReady: () -> Boolean,
+        onRuntimeSyncFailure: (() -> Unit)?,
     ): QuickTemplateApplyCoordinator<TemplateConfigValue> = QuickTemplateApplyCoordinator(
         StoreConfigWriter(store),
-        { packageName ->
-            PackageRuntimeProperties.shared.syncAsync(packageName, store, clearMissingFontScale = true)
+        object : QuickTemplateApplyCoordinator.RuntimePublisher {
+            override fun publish(packageName: String?) {
+                PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, store)
+            }
+
+            override fun publishSuccessfulPackages(packages: Collection<String?>) {
+                PackageRuntimeProperties.shared.syncSavedPackagesAsync(
+                    packages.filterNotNull(),
+                    store,
+                ) { failures ->
+                    if (failures > 0) onRuntimeSyncFailure?.invoke()
+                }
+            }
         },
         xposedConfigReady,
     )

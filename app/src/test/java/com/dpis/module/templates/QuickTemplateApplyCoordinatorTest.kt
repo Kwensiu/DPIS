@@ -77,7 +77,7 @@ class QuickTemplateApplyCoordinatorTest {
     @Test
     fun partialWriteFailureIsSummarizedWithoutRollback() {
         val writer = FakeWriter().apply { failedPackages.add("com.example.fail") }
-        val publisher = RecordingPublisher()
+        val publisher = BatchRecordingPublisher()
         val coordinator = QuickTemplateApplyCoordinator<TemplateConfigValue>(writer, publisher)
 
         val result = coordinator.apply(
@@ -90,7 +90,9 @@ class QuickTemplateApplyCoordinatorTest {
         assertEquals(listOf("com.example.ok"), result.successfulPackages)
         assertEquals(listOf("com.example.fail"), result.failedPackages)
         assertEquals(listOf("com.example.ok", "com.example.fail"), writer.writes)
-        assertEquals(listOf("com.example.ok"), publisher.publishedPackages)
+        assertEquals(1, publisher.batchCalls)
+        assertEquals(listOf("com.example.ok"), publisher.batchedPackages)
+        assertTrue(publisher.publishedPackages.isEmpty())
     }
 
     @Test
@@ -251,6 +253,21 @@ class QuickTemplateApplyCoordinatorTest {
 
         override fun publish(packageName: String?) {
             publishedPackages.add(packageName!!)
+        }
+    }
+
+    private class BatchRecordingPublisher : QuickTemplateApplyCoordinator.RuntimePublisher {
+        val publishedPackages = ArrayList<String>()
+        val batchedPackages = ArrayList<String?>()
+        var batchCalls = 0
+
+        override fun publish(packageName: String?) {
+            publishedPackages.add(packageName!!)
+        }
+
+        override fun publishSuccessfulPackages(packages: Collection<String?>) {
+            batchCalls++
+            batchedPackages.addAll(packages)
         }
     }
 }

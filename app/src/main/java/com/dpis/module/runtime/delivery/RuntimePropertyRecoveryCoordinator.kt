@@ -1,18 +1,21 @@
 package com.dpis.module.runtime.delivery
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.dpis.module.DpisApplication
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.root.RootAccessProbe
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Replays the persisted per-package runtime mirrors into system properties.
  *
- * Also retries directed clears from successful restores after process start,
- * package replacement, or root recovery.
+ * Also retries owner-scoped clears after process start, package replacement, or root recovery.
  */
 object RuntimePropertyRecoveryCoordinator {
     private const val RESYNC_COALESCE_DELAY_MS = 500L
@@ -26,6 +29,29 @@ object RuntimePropertyRecoveryCoordinator {
 
     private var pendingResyncTarget: Pair<Context, DpisConfigStore>? = null
     private var pendingResync: ScheduledFuture<*>? = null
+    private val failureProbePending = AtomicBoolean()
+
+    @Volatile
+    internal var pendingClears: PendingRuntimePropertyClears? = null
+        private set
+
+    internal fun initialize(context: Context) {
+        pendingClears = createPendingClears(context)
+    }
+
+    internal fun requestAfterWriteFailure() {
+        if (!failureProbePending.compareAndSet(false, true)) return
+        val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler.postDelayed({
+            RootAccessProbe.refreshAsync { result ->
+                if (result?.status == RootAccessProbe.Status.AVAILABLE) {
+                    // The cached state may already say root is available.
+                    mainHandler.post { DpisApplication.onRootAccessDetected() }
+                }
+                failureProbePending.set(false)
+            }
+        }, RESYNC_COALESCE_DELAY_MS)
+    }
 
     internal fun clearRemovedTargets(
         context: Context,
@@ -33,7 +59,7 @@ object RuntimePropertyRecoveryCoordinator {
         ownerUserId: Int,
         packages: Set<String>,
     ) {
-        val pending = pendingClears(context)
+        val pending = pendingClears ?: createPendingClears(context)
         pending.record(ownerUserId, packages)
         resyncExecutor.execute { retryClears(pending, store) }
     }
@@ -64,18 +90,20 @@ object RuntimePropertyRecoveryCoordinator {
             pendingResync = null
         }
         val (context, store) = target
+        if (RootAccessProbe.cachedResult().status != RootAccessProbe.Status.AVAILABLE) return
 
-        retryClears(pendingClears(context), store)
+        retryClears(pendingClears ?: createPendingClears(context), store)
 
         // Keep runtime mirrors in sync; persisted config remains the source of truth.
         RuntimeDebugPropertySyncer.publishAsync(
             store.isGlobalLogEnabled(),
             store.isFontDebugOverlayEnabled,
+            fromRecovery = true,
         )
-        PackageRuntimeProperties.shared.replayConfiguredAsync(store)
+        PackageRuntimeProperties.shared.replayConfigured(store)
     }
 
-    private fun pendingClears(context: Context) = PendingRuntimePropertyClears(
+    private fun createPendingClears(context: Context) = PendingRuntimePropertyClears(
         context.getSharedPreferences("runtime_property_pending_clears", Context.MODE_PRIVATE),
     )
 

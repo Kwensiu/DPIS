@@ -219,6 +219,27 @@ class ComposeAppEditorControllerTest {
     }
 
     @Test
+    fun delayedRuntimeSyncFailureWarnsForTheSavedAppAndKeepsTheSavedBaseline() {
+        val viewModel = MainViewModel(emptyState())
+        val host = RecordingHost()
+        val controller = controller(viewModel, host)
+        controller.open(ITEM)
+        val edited = editorDraft(ITEM.packageName, "125")
+        controller.updateDraft(edited)
+        controller.createState()!!.actions.save()
+
+        assertEquals("125", viewModel.editorSession!!.persistedBaseline.fontInput)
+        assertTrue(viewModel.isEditingSaveFeedback)
+        assertTrue(host.syncWarnings.isEmpty())
+
+        host.syncCompletion!!.invoke(false)
+
+        assertEquals(listOf(ITEM.packageName), host.syncWarnings)
+        assertEquals(edited.fontInput, viewModel.editorSession!!.persistedBaseline.fontInput)
+        assertTrue(viewModel.isEditingSaveFeedback)
+    }
+
+    @Test
     fun markSavedNoOpsWhenThereIsNoSession() {
         val viewModel = MainViewModel(emptyState())
         val controller = controller(viewModel, RecordingHost())
@@ -250,7 +271,16 @@ class ComposeAppEditorControllerTest {
                     draft: EditorDraft,
                 ) = result
                 override fun showMessage(messageResId: Int) = Unit
-                override fun afterSuccessfulSave(item: AppListItem, draft: EditorDraft) = Unit
+                override fun showRuntimeSyncFailure(item: AppListItem) {
+                    host.syncWarnings += item.packageName
+                }
+                override fun afterSuccessfulSave(
+                    item: AppListItem,
+                    draft: EditorDraft,
+                    onRuntimeSyncComplete: (Boolean) -> Unit,
+                ) {
+                    host.syncCompletion = onRuntimeSyncComplete
+                }
             },
         ),
     )
@@ -268,6 +298,8 @@ class ComposeAppEditorControllerTest {
         var processAction: AppConfigProcessAction? = null
         var diagnosticDraft: EditorDraft? = null
         var saveSucceeds = true
+        var syncCompletion: ((Boolean) -> Unit)? = null
+        val syncWarnings = mutableListOf<String>()
         val delayed = mutableListOf<Runnable>()
 
         override fun resolveEditorItem(packageName: String) = item?.takeIf { it.packageName == packageName }

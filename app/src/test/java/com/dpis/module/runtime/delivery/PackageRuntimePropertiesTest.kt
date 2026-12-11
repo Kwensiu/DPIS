@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -61,12 +62,12 @@ class PackageRuntimePropertiesTest {
             val recovery = start { writer.sync(packageName, store) }
             recovery.awaitLock()
             assertTrue(store.setTargetDpisEnabled(packageName, false))
-            val disable = start { writer.syncAfterPackageClear(packageName, store) }
-            disable.awaitLock()
+            val disable = CompletableFuture<Boolean>()
+            writer.syncAfterPackageClearAsync(packageName, store, disable::complete)
             root.releaseFirstCommand.countDown()
             assertTrue(oldWrite.result())
             assertTrue(recovery.result())
-            assertTrue(disable.result())
+            assertTrue(disable.get(5, SECONDS))
             assertEquals(listOf("411", "0", "0"), root.commands.map { it[key("vp")] })
             assertEquals(listOf(null, "0"), root.commands.drop(1).map { it[key("rustbin")] }.sortedBy { it != null })
             assertMirror(root, "vp", "0")
@@ -128,13 +129,27 @@ class PackageRuntimePropertiesTest {
         assertEquals("115", root.values[key("font")])
         assertEquals("1", root.values[key("rustbin")])
         assertTrue(store.setTargetTypefaceId(packageName, "serif"))
-        assertTrue(writer.syncFontScale(packageName, store))
+        val synced = CompletableFuture<Boolean>()
+        writer.syncFontScaleAsync(packageName, store, synced::complete)
+        assertTrue(synced.get(5, SECONDS))
 
         assertEquals(3, root.callCount.get())
         assertMirror(root, "typeface", "new_typeface")
         assertMirror(root, "compatfont", "0")
         assertEquals("0", root.values[key("font")])
         assertEquals("0", root.values[key("rustbin")])
+    }
+
+    @Test
+    fun failedWritesFromRecoveryDoNotRequestAnotherRecovery() {
+        saveTargets(store, widthDp = 411, percent = 115)
+        val requests = AtomicInteger()
+        val writer = PackageRuntimeProperties({ false }, { null }, requests::incrementAndGet)
+
+        assertFalse(writer.sync(packageName, store))
+        assertEquals(1, requests.get())
+        writer.replayConfigured(store)
+        assertEquals(1, requests.get())
     }
 
     private fun saveTargets(store: DpisConfigStore, widthDp: Int, percent: Int) {

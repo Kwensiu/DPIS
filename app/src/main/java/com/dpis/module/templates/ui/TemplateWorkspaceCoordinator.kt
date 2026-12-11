@@ -387,7 +387,7 @@ class TemplateWorkspaceCoordinator @JvmOverloads constructor(
         val coordinator = QuickTemplateApplyAdapters.from(
             host.hookConfigStore(),
             DpisApplication::isXposedConfigReady,
-        )
+        ) { host.runOnUiThread(Runnable { host.showToast(R.string.runtime_property_sync_incomplete) }) }
         val installedOnly = QuickTemplateApplyCoordinator.TargetPackageFilter { packageName ->
             packageName != null && host.isInstalledTemplateTargetPackage(packageName)
         }

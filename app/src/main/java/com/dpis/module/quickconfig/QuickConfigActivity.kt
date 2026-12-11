@@ -176,13 +176,8 @@ class QuickConfigActivity : LocalizedActivity() {
 
     private fun createSystemScopeHost(): SystemScopeCoordinator.Host =
         object : SystemScopeCoordinator.Host {
-            override fun showToast(messageResId: Int, vararg formatArgs: Any?) {
-                Toast.makeText(
-                    this@QuickConfigActivity,
-                    getString(messageResId, *formatArgs),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+            override fun showToast(messageResId: Int, vararg formatArgs: Any?) =
+                this@QuickConfigActivity.showToast(messageResId, *formatArgs)
 
             override fun requestAppsLoad() {
             }
@@ -201,15 +196,11 @@ class QuickConfigActivity : LocalizedActivity() {
     internal val hookConfigStore: DpisConfigStore?
         get() = DpisApplication.getActiveHookConfigStore(this)
 
-    internal fun publishAfterSave(packageName: String, onPublished: () -> Unit) {
+    internal fun publishAfterSave(packageName: String, onPublished: (Boolean) -> Unit) {
+        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, hookConfigStore) { synced ->
+            runOnUiThread { if (!isFinishing && !isDestroyed) onPublished(synced) }
+        }
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-        val store = hookConfigStore
-        Thread({
-            PackageRuntimeProperties.shared.sync(packageName, store)
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) onPublished()
-            }
-        }, "DPIS-quick-config-publisher").apply { isDaemon = true }.start()
     }
 
     private fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
@@ -256,8 +247,9 @@ class QuickConfigActivity : LocalizedActivity() {
         }
     }
 
-    internal fun showToast(messageResId: Int) {
-        Toast.makeText(this, messageResId, Toast.LENGTH_SHORT).show()
+    internal fun showToast(messageResId: Int, vararg formatArgs: Any?) {
+        val message = if (formatArgs.isEmpty()) getText(messageResId) else getString(messageResId, *formatArgs)
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     companion object {

@@ -92,16 +92,17 @@ internal object DebugConfigApplier {
             ) && saved
         }
         val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
-        if (editViewport || editFontScale || restart) {
-            val appContext = context.applicationContext
-            Thread({
-                if (editViewport) {
-                    PackageRuntimeProperties.shared.sync(packageName, store, clearMissingFontScale = editFontScale)
-                } else if (editFontScale) {
-                    PackageRuntimeProperties.shared.syncFontScale(packageName, store)
-                }
+        val appContext = context.applicationContext
+        when {
+            editViewport -> PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, store) {
                 if (restart) restartTarget(appContext, packageName)
-            }, "DPIS-debug-config-runtime").apply { isDaemon = true }.start()
+            }
+            editFontScale -> PackageRuntimeProperties.shared.syncFontScaleAsync(packageName, store) {
+                if (restart) restartTarget(appContext, packageName)
+            }
+            restart -> Thread({ restartTarget(appContext, packageName) }, "DPIS-debug-config-runtime").apply {
+                isDaemon = true
+            }.start()
         }
         Log.i(
             TAG,

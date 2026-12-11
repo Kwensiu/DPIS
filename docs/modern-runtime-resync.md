@@ -25,7 +25,11 @@ owner and package. Full syncs read the owner's persisted settings under the
 package lock and publish Viewport, font, hook domains, and applicable WeChat DPI
 in a single root command. Font-scale-only syncs leave the independent typeface
 mirror intact. Restore clears recheck package membership under the same lock,
-and the first-install scan takes exclusive access for its owner.
+and the first-install scan takes exclusive access for its owner. A package
+batch stops at the first failed property write. Local pending records preserve
+whole-package, font-scale, and typeface clears independently of the configured
+package list. Recovery reads current settings, acknowledges only the scope
+that succeeded, and never schedules another recovery on its own failure.
 
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 

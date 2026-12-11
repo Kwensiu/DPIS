@@ -4,12 +4,9 @@ import com.dpis.module.DpisApplication
 import com.dpis.module.MainActivity
 import com.dpis.module.R
 import com.dpis.module.appconfig.AppConfigProcessAction
-import com.dpis.module.appconfig.AppConfigSaveHandler
 import com.dpis.module.applist.AppListItem
-import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.process.ui.ProcessActionConfirm
 import com.dpis.module.process.ui.ProcessActionHandler
-import com.dpis.module.quirks.WechatDpiEditor
 import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyFacade
@@ -45,9 +42,17 @@ class RuntimeLaunchSession(
             return false
         }
         if (enabled) {
-            PackageRuntimeProperties.shared.syncWechatAsync(packageName, store)
+            PackageRuntimeProperties.shared.syncWechatAsync(packageName, store) { synced ->
+                if (!synced) activity.runOnUiThread {
+                    activity.showToast(R.string.runtime_property_sync_incomplete)
+                }
+            }
         } else {
-            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(packageName, store)
+            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(packageName, store) { synced ->
+                if (!synced) activity.runOnUiThread {
+                    activity.showToast(R.string.runtime_property_sync_incomplete)
+                }
+            }
         }
         activity.showToast(
             if (enabled) {
@@ -68,27 +73,9 @@ class RuntimeLaunchSession(
         ProcessActionConfirm(activity) { composeShell() },
     )
 
-    fun finalizeAppConfigSaveWithRuntimeSync(
-        saveResult: AppConfigSaveHandler.Result?,
-        wechatDpiInput: String?,
-        packageName: String?,
-        store: DpisConfigStore?,
-    ): AppConfigSaveHandler.Result {
-        if (saveResult == null) {
-            return AppConfigSaveHandler.Result.failure(R.string.system_settings_save_failed)
-        }
-        val result = WechatDpiEditor.applyAfterPersist(
-            saveResult,
-            wechatDpiInput,
-            packageName,
-            store,
-        )
-        if (!result.success) {
-            return result
-        }
+    internal fun syncAfterAppConfigSave(packageName: String, onRuntimeSyncComplete: (Boolean) -> Unit) {
+        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, activity.hookConfigStore, onRuntimeSyncComplete)
         onRuntimeConfigSaved()
-        PackageRuntimeProperties.shared.syncAsync(packageName, store)
-        return result
     }
 
     fun onRuntimeConfigSaved() {

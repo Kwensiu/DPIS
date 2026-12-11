@@ -78,7 +78,11 @@ class AppListBatchActionCoordinator(
                 })
                 return@Runnable
             }
-            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(resettable, store)
+            PackageRuntimeProperties.shared.syncAfterPackageClearAsync(resettable, store) { failures ->
+                if (failures > 0) host.runOnUiThread(Runnable {
+                    host.showToast(R.string.runtime_property_sync_incomplete)
+                })
+            }
             publishRuntimeConfig()
             host.runOnUiThread(Runnable {
                 complete(
@@ -133,9 +137,17 @@ class AppListBatchActionCoordinator(
                 }
             }
             if (!enabled) {
-                PackageRuntimeProperties.shared.syncAfterPackageClearAsync(updatedPackages, store)
+                PackageRuntimeProperties.shared.syncAfterPackageClearAsync(updatedPackages, store) { failures ->
+                    if (failures > 0) host.runOnUiThread(Runnable {
+                        host.showToast(R.string.runtime_property_sync_incomplete)
+                    })
+                }
             } else if (WechatDpiConfig.PACKAGE_NAME in updatedPackages) {
-                PackageRuntimeProperties.shared.syncWechatAsync(WechatDpiConfig.PACKAGE_NAME, store)
+                PackageRuntimeProperties.shared.syncWechatAsync(WechatDpiConfig.PACKAGE_NAME, store) { synced ->
+                    if (!synced) host.runOnUiThread(Runnable {
+                        host.showToast(R.string.runtime_property_sync_incomplete)
+                    })
+                }
             }
             publishRuntimeConfig()
             host.runOnUiThread(Runnable {

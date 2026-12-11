@@ -31,6 +31,8 @@
     <string name="dialog_typeface_done_action">完成</string>
     <string name="status_save_button">保存</string>
     <string name="status_save_success_inline">已保存</string>
+    <string name="runtime_property_sync_incomplete">已保存，但运行时属性未能同步。</string>
+    <string name="runtime_property_package_sync_incomplete">已保存 %1$s 的配置，但运行时属性未能同步。</string>
     <string name="status_save_requires_init">remote preferences 未初始化，先重新打开模块 App</string>
     <string name="status_save_invalid">输入无效</string>
     <string name="search_hint">搜索应用名或包名</string>

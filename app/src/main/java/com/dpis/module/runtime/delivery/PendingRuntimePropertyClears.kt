@@ -9,34 +9,55 @@ internal class PendingRuntimePropertyClears(
     private val preferences: SharedPreferences,
     private val runtimeProperties: PackageRuntimeProperties = PackageRuntimeProperties.shared,
 ) {
-    fun record(ownerUserId: Int, packages: Set<String>) {
-        val key = keyForOwner(ownerUserId)
+    enum class Scope(val keyPrefix: String) {
+        REMOVED_PACKAGE("packages"), // F9 records already on disk use this key.
+        PACKAGE("package"),
+        FONT_SCALE("font_scale"),
+        TYPEFACE("typeface"),
+    }
+
+    private val inFlight = mutableMapOf<Pair<String, String>, Any>()
+
+    fun record(ownerUserId: Int, packages: Set<String>, scope: Scope = Scope.REMOVED_PACKAGE) {
         if (packages.isEmpty()) return
-        synchronized(lock) { save(key, load(key) + packages) }
+        val key = keyFor(ownerUserId, scope)
+        synchronized(lock) {
+            // A write of the previous configuration must not acknowledge a newer save.
+            packages.forEach { inFlight.remove(key to it) }
+            save(key, load(key) + packages)
+        }
     }
 
     fun retry(store: DpisConfigStore, rootAvailable: Boolean) {
         if (!rootAvailable) return
         val owner = store.packageConfigOwnerUserId()
-        val key = keyForOwner(owner)
-        val candidates = synchronized(lock) { load(key).toList() }
-        for (packageName in candidates) {
-            runtimeProperties.withPackageLock(owner, packageName) {
-                val shouldClear = synchronized(lock) {
-                    val pending = load(key)
-                    when (packageName) {
-                        !in pending -> false
-                        in store.getConfiguredPackages() -> {
-                            save(key, pending - packageName)
-                            false
-                        }
-                        else -> true
-                    }
+        for (scope in Scope.entries) {
+            val candidates = synchronized(lock) { load(keyFor(owner, scope)).toList() }
+            for (packageName in candidates) {
+                runtimeProperties.withPackageLock(owner, packageName) {
+                    write(packageName, owner, scope) { runtimeProperties.writeScope(packageName, store, owner, scope) }
                 }
-                if (shouldClear && runtimeProperties.clearPackage(packageName, owner)) {
-                    // This clear also covers removals recorded during the command: no package
-                    // writer can repopulate the mirror until we release the package lock.
-                    synchronized(lock) { save(key, load(key) - packageName) }
+            }
+        }
+    }
+
+    // Lock order is package, then record; no record lock is held during the root call.
+    fun write(packageName: String, owner: Int, scope: Scope, action: () -> Boolean): Boolean {
+        val key = keyFor(owner, scope)
+        val target = key to packageName
+        val token = synchronized(lock) {
+            if (packageName !in load(key)) return true
+            Any().also { inFlight[target] = it }
+        }
+        var succeeded = false
+        try {
+            succeeded = action()
+            return succeeded
+        } finally {
+            synchronized(lock) {
+                if (inFlight[target] === token) {
+                    inFlight.remove(target)
+                    if (succeeded) save(key, load(key) - packageName)
                 }
             }
         }
@@ -50,7 +71,7 @@ internal class PendingRuntimePropertyClears(
         if (!editor.commit()) DpisLog.w("Could not persist pending runtime property clears")
     }
 
-    private fun keyForOwner(ownerUserId: Int) = "packages.$ownerUserId"
+    private fun keyFor(ownerUserId: Int, scope: Scope) = "${scope.keyPrefix}.$ownerUserId"
 
     private companion object {
         val lock = Any()
