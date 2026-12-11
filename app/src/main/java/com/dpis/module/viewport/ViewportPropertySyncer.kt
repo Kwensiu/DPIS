@@ -2,6 +2,83 @@ package com.dpis.module.viewport
 
 object ViewportPropertySyncer {
     @JvmStatic
+    fun publishTargetAsync(packageName: String, widthDp: Int) =
+        publishTargetAsync(packageName, widthDp, ViewportApplyMode.SYSTEM_EMULATION)
+
+    @JvmStatic
+    fun publishTargetAsync(packageName: String, widthDp: Int, mode: String) =
+        publishTargetAsync(packageName, ViewportTargetSpec.absoluteDp(widthDp), mode)
+
+    @JvmStatic
+    fun publishTargetAsync(packageName: String?, targetSpec: ViewportTargetSpec?, mode: String?) {
+        if (packageName.isNullOrBlank() || targetSpec == null || !targetSpec.isEnabled()) return
+        val userId = currentUserId()
+        Thread(
+            { runRootCommand(buildCompatConfigCommand(packageName, targetSpec, mode, userId)) },
+            "DPIS-viewport-property-publisher"
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun clearTargetAsync(packageName: String?) {
+        if (packageName.isNullOrBlank()) return
+        val userId = currentUserId()
+        Thread(
+            { runRootCommand(buildClearCommand(packageName, userId)) },
+            "DPIS-viewport-property-cleaner"
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun syncConfiguredTargetsAsync(store: DpisConfigStore?) {
+        if (store == null) return
+        Thread({ syncConfiguredTargets(store) }, "DPIS-viewport-property-syncer").apply {
+            isDaemon = true
+        }.start()
+    }
+
+    @JvmStatic
+    fun syncConfiguredTargets(store: DpisConfigStore?) {
+        if (store == null) return
+        buildConfiguredTargetsCommand(store).takeIf { it.isNotEmpty() }?.let(::runRootCommand)
+    }
+
+    @JvmStatic
+    fun syncTarget(packageName: String?, store: DpisConfigStore?) {
+        if (packageName.isNullOrBlank() || store == null) return
+        val userId = currentUserId()
+        runRootCommand(
+            buildCompatConfigCommand(
+                packageName,
+                if (store.isTargetDpisEnabled(packageName)) store.getTargetViewportSpec(packageName) else ViewportTargetSpec.off(),
+                store.getTargetViewportApplyMode(packageName),
+                userId,
+            ),
+        )
+    }
+
+    @JvmStatic
+    fun syncTargetForRestart(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+    ): RootCommandRunner.TimedResult {
+        val command = buildCompatConfigCommand(
+            packageName,
+            if (store.isTargetDpisEnabled(packageName)) {
+                store.getTargetViewportSpec(packageName)
+            } else {
+                ViewportTargetSpec.off()
+            },
+            store.getTargetViewportApplyMode(packageName),
+            currentUserId(),
+        )
+        val remainingMillis = java.util.concurrent.TimeUnit.NANOSECONDS
+            .toMillis(deadlineNanos - System.nanoTime())
+        return RootCommandRunner.runWithTimeout("set -e\n$command", remainingMillis)
+    }
+
+    @JvmStatic
     fun buildSetCommandForTest(property: String, widthDp: Int) = buildSetCommand(property, widthDp)
 
     @JvmStatic

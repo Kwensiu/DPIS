@@ -19,3 +19,8 @@ internal class QuickConfigEditorSession @JvmOverloads constructor(
     @JvmField val savedDraft: EditorDraft = savedDraft ?: draft
     @JvmField val destination: ConfigEditorDestination = destination ?: ConfigEditorDestination.MAIN
 }
+
+internal class QuickConfigRetainedState(
+    @JvmField val editorSession: QuickConfigEditorSession,
+    @JvmField val restartActionState: com.dpis.module.process.ui.RestartActionState,
+)

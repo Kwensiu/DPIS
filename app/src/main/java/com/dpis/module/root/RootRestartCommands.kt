@@ -60,6 +60,7 @@ internal class RootRestartCommands(private val context: Context) {
                 84 -> R.string.restart_scope_daemon_missing
                 85 -> R.string.restart_scope_reader_missing
                 86 -> R.string.restart_scope_db_unreadable
+                87 -> R.string.restart_scope_schema_unsupported
                 else -> null
             }
             val error = when {

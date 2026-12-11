@@ -18,12 +18,25 @@ internal class ScopeRestart(private val context: Context) {
     data class Target(val packageName: String, val component: ComponentName)
     data class Plan(val targets: List<Target>, val error: String? = null)
     data class Outcome(val target: Target, val error: String?)
+    private data class ScopeSelection(val packages: Set<String>, val error: String? = null)
 
     private val root = RootRestartCommands(context)
     private val userId = RootRestartCommands.userId(Process.myUid())
     private val foregroundGuard = RootRestartCommands.foregroundUserGuard(userId)
 
     fun prepare(): Plan {
+        val selection = readCurrentScope()
+        if (selection.error != null) return Plan(emptyList(), selection.error)
+        val protectedPackages = protectedPackages()
+        val targets = selection.packages
+            .asSequence()
+            .filterNot(protectedPackages::contains)
+            .mapNotNull(::resolveTarget)
+            .toList()
+        return Plan(targets)
+    }
+
+    private fun readCurrentScope(): ScopeSelection {
         val codePath = RootRestartCommands.quote(context.applicationInfo.sourceDir)
         val module = RootRestartCommands.quote(context.packageName)
         val selection = root.run("""
@@ -33,37 +46,45 @@ internal class ScopeRestart(private val context: Context) {
             [ -r '${LsposedScopeReader.DATABASE}' ] || exit 86
             CLASSPATH=$codePath exec /system/bin/app_process /system/bin ${LsposedScopeReader::class.java.name} $module $userId
         """.trimIndent())
-        val error = selection.error
-        if (error != null) return Plan(emptyList(), error)
-        val protectedPackages = protectedPackages()
-        val targets = selection.output.lineSequence()
+        if (selection.error != null) return ScopeSelection(emptySet(), selection.error)
+        val packages = selection.output.lineSequence()
             .filter { it.startsWith(LsposedScopeReader.PACKAGE_PREFIX) }
             .map { it.removePrefix(LsposedScopeReader.PACKAGE_PREFIX) }
             .filter(packageNamePattern::matches)
-            .filterNot(protectedPackages::contains)
-            .mapNotNull(::resolveTarget)
-            .toList()
-        return Plan(targets)
+            .toSet()
+        return ScopeSelection(packages)
     }
 
-    fun restart(confirmed: List<Target>, onBeforeLaunch: (String) -> Unit): List<Outcome> {
-        val current = prepare()
-        val stillSelected = current.targets.toHashSet()
+    fun restart(
+        confirmed: List<Target>,
+        onBeforeLaunch: (String) -> String?,
+        prepareNativeProxy: (String) -> String?,
+    ): List<Outcome> {
         return confirmed.map { target ->
-            Outcome(target, current.error ?: if (target !in stillSelected) {
-                context.getString(R.string.restart_scope_target_changed)
-            } else {
-                restartOne(target, onBeforeLaunch)
-            })
+            Outcome(target, restartOne(target, onBeforeLaunch, prepareNativeProxy))
         }
     }
 
-    private fun restartOne(target: Target, onBeforeLaunch: (String) -> Unit): String? {
-        try {
+    private fun restartOne(
+        target: Target,
+        onBeforeLaunch: (String) -> String?,
+        prepareNativeProxy: (String) -> String?,
+    ): String? {
+        revalidateTarget(target)?.let { return it }
+        val preparationError = try {
+            prepareNativeProxy(target.packageName)
+        } catch (e: RuntimeException) {
+            return e.localizedMessage ?: e.javaClass.simpleName
+        }
+        if (preparationError != null) return preparationError
+        val syncError = try {
             onBeforeLaunch(target.packageName)
         } catch (e: RuntimeException) {
             return e.localizedMessage ?: e.javaClass.simpleName
         }
+        if (syncError != null) return syncError
+        revalidateTarget(target)?.let { return it }
+
         val stop = RootAppProcessLauncher.buildForceStopCommand(target.packageName, userId)
         val start = RootAppProcessLauncher.buildStartCommand(
             userId, target.component.flattenToShortString(), waitForLaunch = true,
@@ -87,6 +108,21 @@ internal class ScopeRestart(private val context: Context) {
             }
         return if (reachedLaunch) context.getString(R.string.restart_scope_start_failed, reason)
         else context.getString(R.string.restart_scope_action_unconfirmed, reason)
+    }
+
+    private fun revalidateTarget(confirmed: Target): String? {
+        val selection = readCurrentScope()
+        if (selection.error != null) return selection.error
+        val protected = protectedPackages()
+        val current = resolveTarget(confirmed.packageName)
+        return if (targetStillEligible(
+                confirmed.packageName,
+                confirmed.component.flattenToShortString(),
+                selection.packages,
+                protected,
+                current?.component?.flattenToShortString(),
+            )
+        ) null else context.getString(R.string.restart_scope_target_changed)
     }
 
     @Suppress("DEPRECATION")
@@ -129,5 +165,15 @@ internal class ScopeRestart(private val context: Context) {
 
     companion object {
         private val packageNamePattern = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")
+
+        internal fun targetStillEligible(
+            packageName: String,
+            confirmedComponent: String,
+            currentScope: Set<String>,
+            protectedPackages: Set<String>,
+            currentComponent: String?,
+        ): Boolean = packageName in currentScope &&
+            packageName !in protectedPackages &&
+            currentComponent == confirmedComponent
     }
 }

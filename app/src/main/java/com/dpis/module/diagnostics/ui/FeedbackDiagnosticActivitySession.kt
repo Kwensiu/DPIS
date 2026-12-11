@@ -184,7 +184,7 @@ class FeedbackDiagnosticActivitySession(
 
     private inner class Host : Session.Host, PageController.Host, ResultSheet.Host {
         override fun restartTargetAppForDiagnostic(packageName: String): Boolean {
-            activity.runtimeLaunchSession.syncRuntimePropertiesForTargetLaunch(packageName)
+            activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)
             val launched = launcher.restartForDiagnostic(packageName)
             if (launched) {
                 activity.hostWiringSession.composeAppEditorController?.close()

@@ -1,6 +1,7 @@
 package com.dpis.module.runtime.hyperos
 
 import android.content.Context
+import com.dpis.module.runtime.transport.RootCommandRunner
 import android.content.pm.PackageManager
 import com.dpis.module.runtime.transport.SecureProcessLauncher
 import java.io.BufferedReader
@@ -56,6 +57,24 @@ object HyperOsNativeProxyBindMounter {
             return MountResult(false, if (plan == null) "invalid mount plan" else plan.reason())
         }
         return runRootCommand(buildApplyCommand(plan.sourcePath(), plan.targetPath()))
+    }
+
+    internal fun applyWithTimeout(plan: MountPlan?, timeoutMillis: Long): MountResult {
+        if (plan == null || !plan.valid()) {
+            return MountResult(false, if (plan == null) "invalid mount plan" else plan.reason())
+        }
+        val result = RootCommandRunner.runWithTimeout(
+            buildApplyCommand(plan.sourcePath(), plan.targetPath()),
+            timeoutMillis,
+        )
+        return MountResult(
+            result.success,
+            when {
+                result.timedOut -> "Timed out"
+                !result.success -> "Root command failed"
+                else -> ""
+            },
+        )
     }
 
     @JvmStatic

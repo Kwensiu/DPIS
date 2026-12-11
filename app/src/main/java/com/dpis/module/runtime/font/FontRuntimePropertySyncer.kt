@@ -4,6 +4,89 @@ import com.dpis.module.fonts.runtime.FontApplyMode
 
 object FontRuntimePropertySyncer {
     @JvmStatic
+    fun publishTargetAsync(
+        packageName: String?,
+        fontScalePercent: Int,
+        mode: String?,
+        hyperOsNativeFontHookEnabled: Boolean,
+        userId: Int,
+    ) {
+        if (packageName.isNullOrBlank() || fontScalePercent <= 0) return
+        Thread(
+            {
+                runRootCommand(
+                    buildTargetCommand(
+                        packageName,
+                        fontScalePercent,
+                        mode,
+                        hyperOsNativeFontHookEnabled,
+                        userId,
+                    ),
+                )
+            },
+            "DPIS-font-runtime-property-publisher",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun publishTypefaceTargetAsync(packageName: String?, typefaceId: String?, userId: Int) {
+        if (packageName.isNullOrBlank()) return
+        Thread(
+            { runRootCommand(buildTypefaceCommand(packageName, typefaceId, userId)) },
+            "DPIS-typeface-runtime-property-publisher",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun clearTargetAsync(packageName: String?, userId: Int) {
+        if (packageName.isNullOrBlank()) return
+        Thread(
+            { runRootCommand(buildClearTargetCommand(packageName, userId)) },
+            "DPIS-font-runtime-property-cleaner",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun clearFontScaleTargetAsync(packageName: String?, userId: Int) {
+        if (packageName.isNullOrBlank()) return
+        Thread(
+            { runRootCommand(buildClearFontScaleCommand(packageName, userId)) },
+            "DPIS-font-scale-runtime-property-cleaner",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun syncConfiguredTargetsAsync(store: DpisConfigStore?) {
+        if (store == null) return
+        Thread({ syncConfiguredTargets(store) }, "DPIS-font-runtime-property-syncer")
+            .apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun syncConfiguredTargets(store: DpisConfigStore?) {
+        if (store == null) return
+        buildConfiguredTargetsCommand(store).takeIf { it.isNotEmpty() }?.let(::runRootCommand)
+    }
+
+    @JvmStatic
+    fun syncTarget(packageName: String?, store: DpisConfigStore?) {
+        if (packageName.isNullOrBlank() || store == null) return
+        runRootCommand(buildTargetCommands(packageName, store))
+    }
+
+    @JvmStatic
+    fun syncTargetForRestart(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+    ): RootCommandRunner.TimedResult {
+        val command = buildTargetCommands(packageName, store)
+        val remainingMillis = java.util.concurrent.TimeUnit.NANOSECONDS
+            .toMillis(deadlineNanos - System.nanoTime())
+        return RootCommandRunner.runWithTimeout("set -e\n$command", remainingMillis)
+    }
+
+    @JvmStatic
     fun buildTargetCommandForTest(
         packageName: String,
         fontScalePercent: Int,

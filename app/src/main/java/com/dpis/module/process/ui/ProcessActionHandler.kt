@@ -10,10 +10,11 @@ import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.root.RootAppProcessLauncher
 import com.dpis.module.root.SystemUiRestart
 
-class ProcessActionHandler(
+internal class ProcessActionHandler(
     private val activity: Activity,
-    private val beforeTargetLaunch: BeforeTargetLaunch?,
+    private val beforeTargetLaunch: BeforeTargetLaunch,
     private val confirmSystemApp: ConfirmSystemApp,
+    restartActionState: () -> RestartActionState,
 ) {
     enum class Action {
         START,
@@ -21,21 +22,24 @@ class ProcessActionHandler(
         STOP,
     }
 
-    fun interface BeforeTargetLaunch {
-        fun run(packageName: String)
+    internal fun interface BeforeTargetLaunch {
+        fun run(packageName: String): String?
     }
 
-    fun interface ConfirmSystemApp {
+    internal fun interface ConfirmSystemApp {
         fun confirm(actionLabel: String, appLabel: String, onConfirm: Runnable)
     }
 
     private val rootLauncher = RootAppProcessLauncher(activity)
-    private val restartDialogs = RestartActionDialogs(activity)
+    private val restartDialogs = RestartActionDialogs(activity, restartActionState)
 
     fun execute(item: AppListItem, action: Action) {
         if (item.packageName == SystemUiRestart.PACKAGE_NAME) {
-            if (action == Action.RESTART) {
-                restartDialogs.restartSystemUi { syncBeforeTargetLaunch(item.packageName) }
+            when (action) {
+                Action.RESTART -> restartDialogs.restartSystemUi {
+                    syncBeforeTargetLaunch(item.packageName)
+                }
+                Action.START, Action.STOP -> showToast(R.string.process_action_system_ui_unsupported)
             }
             return
         }
@@ -85,8 +89,12 @@ class ProcessActionHandler(
                 Action.START -> startPackageWithRoot(packageName)
                 Action.STOP -> rootLauncher.forceStop(packageName)
                 Action.RESTART -> {
-                    val stopped = rootLauncher.forceStop(packageName)
-                    if (stopped.code() == 0) startPackageWithRoot(packageName) else stopped
+                    syncBeforeTargetLaunch(packageName)?.let {
+                        RootAppProcessLauncher.ShellResult(-1, it)
+                    } ?: run {
+                        val stopped = rootLauncher.forceStop(packageName)
+                        if (stopped.code() == 0) startPackageAfterSync(packageName) else stopped
+                    }
                 }
             }
             activity.runOnUiThread {
@@ -102,14 +110,18 @@ class ProcessActionHandler(
     }
 
     private fun startPackageWithRoot(packageName: String): RootAppProcessLauncher.ShellResult {
-        syncBeforeTargetLaunch(packageName)
+        syncBeforeTargetLaunch(packageName)?.let {
+            return RootAppProcessLauncher.ShellResult(-1, it)
+        }
+        return startPackageAfterSync(packageName)
+    }
+
+    private fun startPackageAfterSync(packageName: String): RootAppProcessLauncher.ShellResult {
         val started = rootLauncher.start(packageName)
         return if (started.code() != 0) startPackage(packageName) else started
     }
 
-    private fun syncBeforeTargetLaunch(packageName: String) {
-        beforeTargetLaunch?.run(packageName)
-    }
+    private fun syncBeforeTargetLaunch(packageName: String): String? = beforeTargetLaunch.run(packageName)
 
     private fun startPackage(packageName: String): RootAppProcessLauncher.ShellResult {
         val launchIntent = activity.packageManager.getLaunchIntentForPackage(packageName)
