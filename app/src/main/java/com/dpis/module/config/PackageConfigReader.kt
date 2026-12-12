@@ -148,7 +148,7 @@ internal class PackageConfigReader(
             viewportType(packageName),
             explicitViewportApplyMode(packageName),
             fontScalePercent(packageName),
-            storedFontApplyMode(packageName) ?: FontApplyMode.OFF,
+            fontApplyMode(packageName),
             typefaceId(packageName),
             fontHookDomains(packageName),
             if (containsPackageValue(

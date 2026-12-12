@@ -167,6 +167,71 @@ class RuntimeConfigSnapshotPublisherTest {
     }
 
     @Test
+    fun publicationPreservesEffectiveModesForScaleOnlyAndInvalidModeRecords() {
+        val scales = listOf(50, 100, 115, 300)
+        for (scale in scales) {
+            for (invalidMode in listOf(false, true)) {
+                val packageName = "com.example.scale${scale}_${if (invalidMode) "invalid" else "only"}"
+                val localPrefs = FakePrefs()
+                val localStore = DpisConfigStore(localPrefs)
+                assertTrue(localStore.setTargetFontScalePercent(packageName, scale))
+                if (invalidMode) {
+                    assertTrue(localPrefs.edit().putString("font.$packageName.mode", "unknown").commit())
+                }
+                val runtimePrefs = FakePrefs()
+                val runtimeStore = DpisConfigStore(runtimePrefs)
+
+                assertTrue(RuntimeConfigSnapshotPublisher.publish(localStore, runtimeStore))
+
+                val expected = FontApplyMode.SYSTEM_EMULATION
+                assertEquals(expected, runtimeStore.getTargetFontApplyMode(packageName))
+                assertEquals(expected, runtimeStore.readPackageConfig(packageName).fontApplyMode())
+                assertEquals(
+                    expected,
+                    ConfigSnapshotLoader.fromStore(runtimeStore).getPackage(packageName)?.targetFontMode,
+                )
+                assertFalse(localStore.snapshotRuntimeDelivery().containsKey("font.$packageName.mode"))
+                val runtimeRaw = runtimeStore.snapshotRuntimeDelivery()
+                assertFalse(runtimeRaw.containsKey("font.$packageName.mode"))
+                assertFalse(runtimeRaw.containsKey("package_config.$packageName.font.mode"))
+                if (invalidMode) {
+                    assertEquals("unknown", localPrefs.getString("font.$packageName.mode", null))
+                } else {
+                    assertFalse(localPrefs.contains("font.$packageName.mode"))
+                }
+                assertFalse(runtimePrefs.contains("font.$packageName.mode"))
+                val beforeReads = runtimePrefs.all.toMap()
+                runtimeStore.getTargetFontApplyMode(packageName)
+                runtimeStore.readPackageConfig(packageName)
+                ConfigSnapshotLoader.fromStore(runtimeStore)
+                assertEquals(beforeReads, runtimePrefs.all)
+            }
+        }
+
+        val packageName = "com.example.explicit_off"
+        val localPrefs = FakePrefs()
+        val localStore = DpisConfigStore(localPrefs)
+        assertTrue(localStore.setTargetFontScalePercent(packageName, 115))
+        assertTrue(
+            localPrefs
+                .edit()
+                .putString("package_config.$packageName.font.mode", FontApplyMode.OFF)
+                .putString("font.$packageName.mode", FontApplyMode.SYSTEM_EMULATION)
+                .commit(),
+        )
+        val runtimeStore = DpisConfigStore(FakePrefs())
+
+        assertTrue(RuntimeConfigSnapshotPublisher.publish(localStore, runtimeStore))
+
+        assertEquals(FontApplyMode.OFF, runtimeStore.getTargetFontApplyMode(packageName))
+        assertEquals(FontApplyMode.OFF, runtimeStore.readPackageConfig(packageName).fontApplyMode())
+        assertEquals(
+            FontApplyMode.OFF,
+            ConfigSnapshotLoader.fromStore(runtimeStore).getPackage(packageName)?.targetFontMode,
+        )
+    }
+
+    @Test
     fun publicationKeepsValidLowerPriorityFontFieldsWhenHigherPriorityValuesAreInvalid() {
         val packageName = "com.example.app"
         val localPrefs = FakePrefs()

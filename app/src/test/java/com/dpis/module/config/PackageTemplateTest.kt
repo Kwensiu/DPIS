@@ -35,6 +35,39 @@ class PackageTemplateTest {
     }
 
     @Test
+    fun packageTemplateUsesEffectiveFontModeWithoutWritingBackfill() {
+        val scales = listOf(50, 100, 115, 300)
+        for (scale in scales) {
+            val packageName = "com.example.scale$scale"
+            val prefs = FakePrefs()
+            val store = DpisConfigStore(prefs)
+            assertTrue(store.setTargetFontScalePercent(packageName, scale))
+            for (invalidMode in listOf(false, true)) {
+                if (invalidMode) {
+                    assertTrue(prefs.edit().putString("font.$packageName.mode", "unknown").commit())
+                }
+                val beforeRead = prefs.all.toMap()
+                val template = store.readPackageTemplateConfigValue(packageName)
+
+                assertEquals(scale, template.fontScalePercent)
+                assertEquals(FontApplyMode.SYSTEM_EMULATION, store.getTargetFontApplyMode(packageName))
+                assertEquals(FontApplyMode.SYSTEM_EMULATION, store.readPackageConfig(packageName).fontApplyMode())
+                assertEquals(FontApplyMode.SYSTEM_EMULATION, template.fontApplyMode)
+                assertEquals(beforeRead, prefs.all)
+            }
+        }
+
+        val offPrefs = FakePrefs()
+        val offStore = DpisConfigStore(offPrefs)
+        assertTrue(offStore.setTargetFontScalePercent("com.example.off", 115))
+        assertTrue(offPrefs.edit().putString("font.com.example.off.mode", FontApplyMode.OFF).commit())
+        val beforeRead = offPrefs.all.toMap()
+
+        assertEquals(FontApplyMode.OFF, offStore.readPackageTemplateConfigValue("com.example.off").fontApplyMode)
+        assertEquals(beforeRead, offPrefs.all)
+    }
+
+    @Test
     fun packageTemplateConfigDoesNotCopyNonTemplateFields() {
         val prefs = FakePrefs()
         val store = DpisConfigStore(prefs)

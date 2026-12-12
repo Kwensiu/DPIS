@@ -160,6 +160,36 @@ class GlobalSnapshotTest {
     }
 
     @Test
+    fun configuredScaleOnlyPackagesSnapshotTheirEffectiveFontModeWithoutWritingBackfill() {
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs)
+        val scales = listOf(50, 100, 115, 300)
+        for (scale in scales) {
+            assertTrue(store.setTargetFontScalePercent("com.example.scale$scale", scale))
+            val invalidPackage = "com.example.invalid$scale"
+            assertTrue(store.setTargetFontScalePercent(invalidPackage, scale))
+            assertTrue(prefs.edit().putInt("font.$invalidPackage.mode", 1).commit())
+        }
+        assertTrue(store.setTargetFontScalePercent("com.example.off", 115))
+        assertTrue(prefs.edit().putString("font.com.example.off.mode", FontApplyMode.OFF).commit())
+        val beforeRead = prefs.all.toMap()
+
+        val snapshot = ConfigSnapshotLoader.fromStore(store)
+
+        for (scale in scales) {
+            for (packageName in listOf("com.example.scale$scale", "com.example.invalid$scale")) {
+                val effectiveMode = store.getTargetFontApplyMode(packageName)
+                assertEquals(FontApplyMode.SYSTEM_EMULATION, effectiveMode)
+                assertEquals(effectiveMode, store.readPackageConfig(packageName).fontApplyMode())
+                assertEquals(effectiveMode, snapshot.getPackage(packageName)?.targetFontMode)
+                assertEquals(scale, snapshot.getPackage(packageName)?.targetFontScalePercent)
+            }
+        }
+        assertEquals(FontApplyMode.OFF, snapshot.getPackage("com.example.off")?.targetFontMode)
+        assertEquals(beforeRead, prefs.all)
+    }
+
+    @Test
     fun runtimeSnapshotRetainsValidFontModesAndFiltersUnknownModesInBothNamespaces() {
         val packageName = "com.example.app"
         for (modeKey in listOf("package_config.$packageName.font.mode", "font.$packageName.mode")) {

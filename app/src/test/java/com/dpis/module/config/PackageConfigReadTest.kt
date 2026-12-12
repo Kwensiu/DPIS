@@ -314,7 +314,7 @@ class PackageConfigReadTest {
 
         prefs.edit().putString("$legacy.mode", "unknown").commit()
         assertEquals(FontApplyMode.SYSTEM_EMULATION, store.getTargetFontApplyMode(packageName))
-        assertEquals(FontApplyMode.OFF, store.readPackageConfig(identity).fontApplyMode())
+        assertEquals(FontApplyMode.SYSTEM_EMULATION, store.readPackageConfig(identity).fontApplyMode())
 
         prefs
             .edit()
@@ -325,6 +325,123 @@ class PackageConfigReadTest {
             .commit()
         assertNull(store.getTargetFontScalePercent(packageName))
         assertEquals(FontApplyMode.OFF, store.getTargetFontApplyMode(packageName))
+    }
+
+    @Test
+    fun absentOrInvalidFontModesDefaultToSystemEmulationForValidScalesWithoutWriting() {
+        val packageName = "com.example.app"
+        val identity = PackageIdentity(packageName, 999)
+        val scoped = identity.packageConfigKey("font.scale_percent")
+        val aggregate = "package_config.$packageName.font.scale_percent"
+        val legacy = "font.$packageName.scale_percent"
+        val scaleKeys =
+            listOf(scoped, aggregate, legacy)
+
+        fun assertDefaultMode(
+            prefs: FakePrefs,
+            scalePercent: Int,
+        ) {
+            val before = prefs.all.toMap()
+            val store = DpisConfigStore(prefs, identity.userId)
+            assertEquals(FontApplyMode.SYSTEM_EMULATION, store.getTargetFontApplyMode(packageName))
+            assertEquals(
+                FontApplyMode.SYSTEM_EMULATION,
+                store.readPackageConfig(packageName).fontApplyMode(),
+            )
+            val config = store.readPackageConfig(identity)
+            assertEquals(scalePercent, config.fontScalePercent())
+            assertEquals(FontApplyMode.SYSTEM_EMULATION, config.fontApplyMode())
+            assertEquals("kept-face", config.typefaceId())
+            assertEquals(before, prefs.all)
+        }
+
+        for (scaleKey in scaleKeys) {
+            for (scalePercent in listOf(50, 100, 115, 300)) {
+                val prefs = FakePrefs()
+                prefs
+                    .edit()
+                    .putInt(scaleKey, scalePercent)
+                    .putString(identity.packageConfigKey("font.typeface_id"), "kept-face")
+                    .commit()
+                assertDefaultMode(prefs, scalePercent)
+
+                prefs
+                    .edit()
+                    .putInt(identity.packageConfigKey("font.mode"), 1)
+                    .putString("package_config.$packageName.font.mode", "invalid")
+                    .putBoolean("font.$packageName.mode", true)
+                    .commit()
+                assertDefaultMode(prefs, scalePercent)
+            }
+        }
+    }
+
+    @Test
+    fun fontApplyModeFallbackHonorsPriorityAndRequiresAValidScale() {
+        val packageName = "com.example.app"
+        val identity = PackageIdentity(packageName, 999)
+        val scopedScale = identity.packageConfigKey("font.scale_percent")
+        val scopedMode = identity.packageConfigKey("font.mode")
+        val aggregateScale = "package_config.$packageName.font.scale_percent"
+        val aggregateMode = "package_config.$packageName.font.mode"
+        val legacyScale = "font.$packageName.scale_percent"
+        val legacyMode = "font.$packageName.mode"
+
+        fun assertMode(
+            prefs: FakePrefs,
+            expected: String,
+        ) {
+            val before = prefs.all.toMap()
+            val store = DpisConfigStore(prefs, identity.userId)
+            assertEquals(expected, store.getTargetFontApplyMode(packageName))
+            assertEquals(expected, store.readPackageConfig(packageName).fontApplyMode())
+            assertEquals(expected, store.readPackageConfig(identity).fontApplyMode())
+            assertEquals(before, prefs.all)
+        }
+
+        val highOff = FakePrefs()
+        highOff
+            .edit()
+            .putInt(scopedScale, 115)
+            .putString(scopedMode, FontApplyMode.OFF)
+            .putInt(aggregateScale, 120)
+            .putString(aggregateMode, FontApplyMode.FIELD_REWRITE)
+            .putInt(legacyScale, 130)
+            .putString(legacyMode, FontApplyMode.SYSTEM_EMULATION)
+            .commit()
+        assertMode(highOff, FontApplyMode.OFF)
+
+        val invalidHighFallsToOff = FakePrefs()
+        invalidHighFallsToOff
+            .edit()
+            .putInt(scopedScale, 115)
+            .putString(scopedMode, "invalid")
+            .putInt(aggregateScale, 120)
+            .putString(aggregateMode, FontApplyMode.OFF)
+            .putInt(legacyScale, 130)
+            .putString(legacyMode, FontApplyMode.FIELD_REWRITE)
+            .commit()
+        assertMode(invalidHighFallsToOff, FontApplyMode.OFF)
+
+        for (invalidScale in listOf(49, 301)) {
+            val prefs = FakePrefs()
+            prefs
+                .edit()
+                .putInt(scopedScale, invalidScale)
+                .putString(scopedMode, "invalid")
+                .putString(aggregateScale, "115")
+                .putInt(legacyScale, 1)
+                .putString(identity.packageConfigKey("font.typeface_id"), "independent-face")
+                .commit()
+            assertMode(prefs, FontApplyMode.OFF)
+            assertEquals(
+                "independent-face",
+                DpisConfigStore(prefs, identity.userId).readPackageConfig(identity).typefaceId(),
+            )
+        }
+
+        val missing = FakePrefs()
+        assertMode(missing, FontApplyMode.OFF)
     }
 
     @Test
