@@ -18,21 +18,28 @@ object SystemFontRegistry {
     private const val FILE_ID_PREFIX = "system-font:"
     private const val FAMILY_ID_PREFIX = "system-family:"
     private const val ID_SEPARATOR = ":"
-    private val fontConfigFiles = arrayOf(
-        File("/system/etc/fonts.xml"),
-        File("/system_ext/etc/hyper_fonts.xml"),
-        File("/system_ext/etc/miui_fonts.xml"),
-        File("/product/etc/mi_fonts_customization.xml")
-    )
-    private val recommendedFamilies = arrayOf(
-        "sans-serif" to "Sans Serif",
-        "sans-serif-condensed" to "Sans Serif Condensed",
-        "serif" to "Serif",
-        "monospace" to "Monospace",
-        "source-sans-pro" to "Source Sans Pro",
-        "roboto-flex" to "Roboto Flex",
-        "cursive" to "Cursive"
-    )
+    private val systemConfigFiles =
+        listOf(
+            File("/system/etc/font_fallback.xml"),
+            File("/system/etc/fonts.xml"),
+        )
+    private val customizationConfigFiles =
+        listOf(
+            File("/product/etc/fonts_customization.xml"),
+            File("/product/etc/mi_fonts_customization.xml"),
+            File("/system_ext/etc/miui_fonts.xml"),
+            File("/system_ext/etc/hyper_fonts.xml"),
+        )
+    private val recommendedFamilies =
+        arrayOf(
+            "sans-serif" to "Sans Serif",
+            "sans-serif-condensed" to "Sans Serif Condensed",
+            "serif" to "Serif",
+            "monospace" to "Monospace",
+            "source-sans-pro" to "Source Sans Pro",
+            "roboto-flex" to "Roboto Flex",
+            "cursive" to "Cursive",
+        )
 
     @JvmStatic
     fun isSystemFontId(typefaceId: String?): Boolean =
@@ -62,7 +69,9 @@ object SystemFontRegistry {
     fun loadTypeface(typefaceId: String?): Typeface? {
         decodeFamilyName(typefaceId)?.let {
             return try {
-                Typeface.create(it, Typeface.NORMAL)
+                loadFamily(typefaceId, readDeclaredFamilyNames()) {
+                    Typeface.create(it, Typeface.NORMAL)
+                }
             } catch (_: Throwable) {
                 null
             }
@@ -138,23 +147,79 @@ object SystemFontRegistry {
         return String.format(Locale.US, "%s (%s)", fileName, suffix)
     }
 
-    private fun readDeclaredFamilyNames(): Set<String> =
-        fontConfigFiles.flatMapTo(LinkedHashSet()) { readDeclaredFamilyNames(it) }
+    internal fun <T> loadFamily(
+        typefaceId: String?,
+        familyNames: Set<String>,
+        create: (String) -> T,
+    ): T? = decodeFamilyName(typefaceId)?.takeIf { it in familyNames }?.let(create)
 
-    private fun readDeclaredFamilyNames(file: File): Set<String> {
-        if (!file.canRead()) return emptySet()
-        return try {
-            val families =
-                DocumentBuilderFactory.newInstance().apply { isExpandEntityReferences = false }
-                    .newDocumentBuilder().parse(file).getElementsByTagName("family")
-            buildSet {
-                for (index in 0 until families.length) (families.item(index) as? Element)?.getAttribute(
-                    "name"
-                )?.takeIf { it.isNotBlank() }?.trim()?.let(::add)
+    internal fun declaredFamilyNames(
+        systemConfigFiles: List<File>,
+        customizationFiles: List<File>,
+    ): Set<String> {
+        val configurations = customizationFiles.mapNotNullTo(ArrayList(), ::parseFontConfig)
+        systemConfigFiles
+            .asSequence()
+            .mapNotNull(::parseFontConfig)
+            .firstOrNull()
+            ?.let(configurations::add)
+        val namedFamilies = configurations.flatMapTo(LinkedHashSet()) { it.declared }
+        val availableNames = LinkedHashSet(namedFamilies)
+        for (config in configurations) {
+            for ((name, target) in config.aliases) {
+                if (target in namedFamilies) availableNames += name
             }
-        } catch (_: Throwable) {
-            emptySet()
         }
+        return availableNames
+    }
+
+    private fun readDeclaredFamilyNames(): Set<String> =
+        declaredFamilyNames(
+            systemConfigFiles,
+            customizationConfigFiles,
+        )
+
+    private data class ParsedFontConfig(
+        val declared: Set<String>,
+        val aliases: List<Pair<String, String>>,
+    )
+
+    private fun parseFontConfig(file: File): ParsedFontConfig? {
+        if (!file.canRead()) return null
+        return try {
+            val factory =
+                DocumentBuilderFactory.newInstance().apply {
+                    isExpandEntityReferences = false
+                }
+            val root = factory.newDocumentBuilder().parse(file).documentElement
+            parseDeclarations(root)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun parseDeclarations(root: Element): ParsedFontConfig? {
+        val isCustomization = root.tagName == "fonts-modification"
+        if (!isCustomization && root.tagName != "familyset") return null
+        val declared = LinkedHashSet<String>()
+        val aliases = ArrayList<Pair<String, String>>()
+        val children = root.childNodes
+        for (index in 0 until children.length) {
+            val element = children.item(index) as? Element ?: continue
+            val name = element.getAttribute("name").trim()
+            when (element.tagName) {
+                "family", "family-list" -> {
+                    val isNamed = !isCustomization || element.getAttribute("customizationType") == "new-named-family"
+                    if (name.isNotEmpty() && isNamed) declared += name
+                }
+
+                "alias" -> {
+                    val target = element.getAttribute("to").trim()
+                    if (name.isNotEmpty() && target.isNotEmpty()) aliases += name to target
+                }
+            }
+        }
+        return ParsedFontConfig(declared, aliases)
     }
 
     private fun hashPathAndIndex(path: String, index: Int): String = try {

@@ -1,8 +1,10 @@
 package com.dpis.module.fonts.library.store
 
 import com.dpis.module.FakePrefs
+import com.dpis.module.fonts.runtime.SystemFontRegistry
 import com.dpis.module.templates.TemplateTypefaceResolver
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -15,15 +17,49 @@ class TemplateTypefaceResolverTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
-    fun resolvesKnownSystemFontIdWithoutImportedFile() {
-        val systemFontId = "system-family:sans-serif"
-        val status = TemplateTypefaceResolver(
-            { _: String? -> null },
-            FakeSystemTypefaceProvider(systemFontId, "Sans Serif"),
-        ).resolve(systemFontId)
+    fun resolvesDeclaredSystemFamiliesAndAliasesWithoutImportedFile() {
+        val resolver =
+            resolverFromConfig(
+                """
+                <familyset>
+                    <family name="sans-serif"><font>Regular.ttf</font></family>
+                    <family-list name="modern-family"><family><font>Modern.ttf</font></family></family-list>
+                    <alias name="system-alias" to="sans-serif" />
+                </familyset>
+                """.trimIndent(),
+            )
 
-        assertFalse(status.missing)
-        assertNotNull(status.displayName)
+        for (family in listOf("sans-serif", "modern-family", "system-alias")) {
+            val id = "system-family:$family"
+            val status = resolver.resolve(id)
+
+            assertFalse(id, status.missing)
+            assertTrue(id, status.resolved())
+            assertEquals(id, status.typefaceId)
+            assertNotNull(status.displayName)
+        }
+    }
+
+    @Test
+    fun reportsUnknownFamilyAndInvalidAliasMissingWithoutChangingStoredId() {
+        val resolver =
+            resolverFromConfig(
+                """
+                <familyset>
+                    <family name="sans-serif"><font>Regular.ttf</font></family>
+                    <alias name="invalid-alias" to="not-installed" />
+                </familyset>
+                """.trimIndent(),
+            )
+
+        for (family in listOf("not-installed", "invalid-alias")) {
+            val id = "system-family:$family"
+            val status = resolver.resolve(id)
+
+            assertTrue(id, status.missing)
+            assertFalse(id, status.resolved())
+            assertEquals(id, status.typefaceId)
+        }
     }
 
     @Test
@@ -61,11 +97,22 @@ class TemplateTypefaceResolverTest {
     private fun writeFile(name: String, content: String): File =
         temporaryFolder.newFile(name).apply { writeText(content) }
 
-    private class FakeSystemTypefaceProvider(
-        private val loadableId: String,
-        private val displayNameValue: String,
-    ) : TemplateTypefaceResolver.SystemTypefaceProvider {
-        override fun canLoad(typefaceId: String?) = loadableId == typefaceId
-        override fun displayName(typefaceId: String?) = displayNameValue
+    private fun resolverFromConfig(xml: String): TemplateTypefaceResolver {
+        val config = temporaryFolder.newFile().apply { writeText(xml) }
+        val families = SystemFontRegistry.declaredFamilyNames(listOf(config), emptyList())
+        val provider =
+            object : TemplateTypefaceResolver.SystemTypefaceProvider {
+                override fun canLoad(typefaceId: String?): Boolean =
+                    SystemFontRegistry.loadFamily(
+                        typefaceId,
+                        families,
+                    ) { it } != null
+
+                override fun displayName(typefaceId: String?): String? = typefaceId
+            }
+        return TemplateTypefaceResolver(
+            { error("System family must not fall back to the imported font library") },
+            provider,
+        )
     }
 }
