@@ -177,6 +177,31 @@ class PackageRuntimePropertiesTest {
         assertEquals(1, requests.get())
     }
 
+    @Test
+    fun batchTypefaceSyncMirrorsMixedFinalConfigToTransientAndPersistentProperties() {
+        val packageWithoutTypeface = "com.example.cleared"
+        assertTrue(store.setTargetTypefaceId(packageName, "restored_font"))
+        assertTrue(store.setTargetTypefaceId(packageWithoutTypeface, "stale_font"))
+        assertTrue(store.clearTargetTypefaceId(packageWithoutTypeface))
+        val root = ControlledRoot()
+        root.releaseFirstCommand.countDown()
+        for (persistent in listOf(false, true)) {
+            root.values[PropertyKeys.name(packageName, owner, "typeface", persistent)] = "0"
+            root.values[PropertyKeys.name(packageWithoutTypeface, owner, "typeface", persistent)] = "stale_font"
+        }
+        val writer = PackageRuntimeProperties(root::run)
+        val synced = CompletableFuture<Int>()
+
+        writer.syncTypefacesAsync(listOf(packageName, packageWithoutTypeface), store, synced::complete)
+
+        assertEquals(0, synced.get(5, SECONDS))
+        assertMirror(root, "typeface", "restored_font")
+        for (persistent in listOf(false, true)) {
+            val clearedKey = PropertyKeys.name(packageWithoutTypeface, owner, "typeface", persistent)
+            assertEquals("0", root.values[clearedKey])
+        }
+    }
+
     private fun saveTargets(store: DpisConfigStore, widthDp: Int, percent: Int) {
         assertTrue(store.setTargetViewportWidthDp(packageName, widthDp))
         assertTrue(store.setTargetViewportApplyMode(packageName, ViewportApplyMode.SYSTEM))

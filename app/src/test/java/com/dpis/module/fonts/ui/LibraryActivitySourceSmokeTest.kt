@@ -175,9 +175,9 @@ class LibraryActivitySourceSmokeTest {
             "showFallbackExplanationDialog",
             "confirmDeleteForCurrentEntry",
             "confirmClearAppTypefaceByPackage",
-            "restoreTypefaceReferences(cleared)",
-            "runtime state was not restored",
         )
+        // The Activity-owned callback must connect rollback to runtime property sync.
+        detail.assertContainsAll("synchronize = ::publishTypefaceReferences")
         content.assertContainsAll(
             "FontDetailCard(",
             "FontReferenceSection(",
