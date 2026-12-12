@@ -1,6 +1,7 @@
 package com.dpis.module.config
 
 import com.dpis.module.FakePrefs
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.templates.QuickTemplateStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -156,6 +157,23 @@ class GlobalSnapshotTest {
         assertEquals(420, snapshot["viewport.com.max.xiaoheihe.width_dp"])
         assertEquals("[{\"id\":\"font_abcd1234\"}]", snapshot["font.library.entries"])
         assertEquals(true, snapshot[DpisConfigStore.KEY_STARTUP_DISCLAIMER_ACCEPTED])
+    }
+
+    @Test
+    fun runtimeSnapshotRetainsValidFontModesAndFiltersUnknownModesInBothNamespaces() {
+        val packageName = "com.example.app"
+        for (modeKey in listOf("package_config.$packageName.font.mode", "font.$packageName.mode")) {
+            for (mode in listOf(FontApplyMode.OFF, FontApplyMode.SYSTEM_EMULATION, FontApplyMode.FIELD_REWRITE)) {
+                val prefs = FakePrefs()
+                assertTrue(prefs.edit().putString(modeKey, mode).commit())
+
+                assertEquals(mode, DpisConfigStore(prefs).snapshotRuntimeDelivery()[modeKey])
+            }
+            val prefs = FakePrefs()
+            assertTrue(prefs.edit().putString(modeKey, "unknown").commit())
+
+            assertFalse(DpisConfigStore(prefs).snapshotRuntimeDelivery().containsKey(modeKey))
+        }
     }
 
     @Test

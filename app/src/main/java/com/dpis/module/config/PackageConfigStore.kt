@@ -419,12 +419,7 @@ open class PackageConfigStore internal constructor(
         if (packageName == null || packageName.isBlank()) {
             return null
         }
-        val key: String = keyForFontHookDomains(packageName)
-        val packageKey: String = keyForPackageFontHookDomains(packageName)
-        if (!preferenceAccess.contains(key) && !preferenceAccess.contains(packageKey)) {
-            return null
-        }
-        return preferenceAccess.packageString(key, packageKey, null)
+        return packageReader.fontHookDomains(packageName)
     }
 
     fun setPackageFontHookDomainsRaw(packageName: String?, rawValue: String?): Boolean {

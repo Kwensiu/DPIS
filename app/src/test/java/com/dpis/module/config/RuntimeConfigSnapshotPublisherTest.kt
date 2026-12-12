@@ -135,6 +135,88 @@ class RuntimeConfigSnapshotPublisherTest {
         assertEquals(Integer.valueOf(600), localStore.getWechatDpi("com.tencent.mm"))
     }
 
+    @Test
+    fun publicationPreservesExplicitFontModesFromAggregateAndLegacyInTheRuntimeStore() {
+        val packageName = "com.example.app"
+        val modeKeys =
+            listOf(
+                "package_config.$packageName.font.mode",
+                "font.$packageName.mode",
+            )
+        val modes = listOf(FontApplyMode.OFF, FontApplyMode.SYSTEM_EMULATION, FontApplyMode.FIELD_REWRITE)
+        for (modeKey in modeKeys) {
+            for (mode in modes) {
+                val localPrefs = FakePrefs()
+                assertTrue(
+                    localPrefs
+                        .edit()
+                        .putInt("font.$packageName.scale_percent", 130)
+                        .putString(modeKey, mode)
+                        .commit(),
+                )
+                val localStore = DpisConfigStore(localPrefs)
+                val runtimeStore = DpisConfigStore(FakePrefs())
+
+                assertTrue(RuntimeConfigSnapshotPublisher.publish(localStore, runtimeStore))
+
+                assertEquals(130, runtimeStore.getTargetFontScalePercent(packageName))
+                assertEquals(mode, runtimeStore.getTargetFontApplyMode(packageName))
+                assertEquals(mode, runtimeStore.readPackageConfig(packageName).fontApplyMode())
+            }
+        }
+    }
+
+    @Test
+    fun publicationKeepsValidLowerPriorityFontFieldsWhenHigherPriorityValuesAreInvalid() {
+        val packageName = "com.example.app"
+        val localPrefs = FakePrefs()
+        assertTrue(
+            localPrefs
+                .edit()
+                .putString("package_config.$packageName.font.scale_percent", "wrong_type")
+                .putString("package_config.$packageName.font.mode", "unknown")
+                .putString("package_config.$packageName.font.typeface_id", "  ")
+                .putString("font.$packageName.mode", FontApplyMode.OFF)
+                .putInt("font.$packageName.scale_percent", 150)
+                .putString("font.$packageName.typeface_id", " legacy_font ")
+                .commit(),
+        )
+        val localStore = DpisConfigStore(localPrefs)
+        val runtimeStore = DpisConfigStore(FakePrefs())
+
+        assertTrue(RuntimeConfigSnapshotPublisher.publish(localStore, runtimeStore))
+
+        assertEquals(150, runtimeStore.getTargetFontScalePercent(packageName))
+        assertEquals(FontApplyMode.OFF, runtimeStore.getTargetFontApplyMode(packageName))
+        assertEquals("legacy_font", runtimeStore.getTargetTypefaceId(packageName))
+    }
+
+    @Test
+    fun migrationAndPublicationPreserveExplicitEmptyHookDomainSelection() {
+        val packageName = "com.example.app"
+        val prefs = FakePrefs()
+        assertTrue(
+            prefs
+                .edit()
+                .putString("package_config.$packageName.font.hook_domains", "")
+                .putString("font.$packageName.hook_domains", "resources_font")
+                .commit(),
+        )
+        val localStore = DpisConfigStore(prefs)
+        assertEquals("", localStore.getPackageFontHookDomainsRaw(packageName))
+        assertTrue(localStore.migrateLegacyPackageConfigToAggregated())
+        assertTrue(localStore.migratePackageConfigToUserScoped())
+        assertEquals("", localStore.getPackageFontHookDomainsRaw(packageName))
+        val runtimeStore = DpisConfigStore(FakePrefs())
+
+        assertTrue(RuntimeConfigSnapshotPublisher.publish(localStore, runtimeStore))
+
+        assertEquals("", runtimeStore.getPackageFontHookDomainsRaw(packageName))
+        val config = requireNotNull(ConfigSnapshotLoader.fromStore(runtimeStore).getPackage(packageName))
+        assertTrue(config.hookDomainOverride.customPathEnabled)
+        assertTrue(config.hookDomainOverride.enabledKnownDomains.isEmpty())
+    }
+
     private fun config(widthDp: Int, typefaceId: String) =
         TemplateConfigValueAdapters.fromViewportTargetSpec(
             ViewportTargetSpec.absoluteDp(widthDp),

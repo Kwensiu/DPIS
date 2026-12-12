@@ -155,6 +155,7 @@ class PackageConfigReadTest {
             .putInt("package_config.com.example.app.font.scale_percent", 150)
             .commit()
         val store = DpisConfigStore(prefs)
+        assertEquals(150, store.getTargetFontScalePercent("com.example.app"))
 
         assertTrue(store.migrateLegacyPackageConfigToAggregated())
 
@@ -243,6 +244,118 @@ class PackageConfigReadTest {
         assertFalse(store.isTargetDpisEnabled("com.tencent.mm"))
         assertTrue(store.getConfiguredPackages().contains("com.tencent.mm"))
         assertTrue(store.hasUserVisiblePackageConfig("com.tencent.mm"))
+    }
+
+    @Test
+    fun fontFieldsUseTheFirstValidScopedAggregateOrLegacyValue() {
+        val packageName = "com.example.app"
+        val identity = PackageIdentity(packageName, 999)
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs, identity.userId)
+        val scale = identity.packageConfigKey("font.scale_percent")
+        val face = identity.packageConfigKey("font.typeface_id")
+        val domains = identity.packageConfigKey("font.hook_domains")
+        val mode = identity.packageConfigKey("font.mode")
+        val aggregate = "package_config.$packageName.font"
+        val legacy = "font.$packageName"
+        prefs
+            .edit()
+            .putInt(scale, 160)
+            .putString(face, " scoped-face ")
+            .putString(domains, " textview_sp ")
+            .putString(mode, FontApplyMode.OFF)
+            .putInt("$aggregate.scale_percent", 150)
+            .putString("$aggregate.typeface_id", " aggregate-face ")
+            .putString("$aggregate.hook_domains", " resources_font ")
+            .putString("$aggregate.mode", FontApplyMode.SYSTEM_EMULATION)
+            .putInt("$legacy.scale_percent", 140)
+            .putString("$legacy.typeface_id", " legacy-face ")
+            .putString("$legacy.hook_domains", " resources_font,textview_sp ")
+            .putString("$legacy.mode", FontApplyMode.FIELD_REWRITE)
+            .commit()
+
+        fun assertFontFields(
+            percent: Int,
+            typeface: String,
+            hookDomains: String,
+            applyMode: String,
+        ) {
+            assertEquals(percent, store.getTargetFontScalePercent(packageName))
+            assertEquals(typeface, store.getTargetTypefaceId(packageName))
+            assertEquals(hookDomains, store.getTargetFontHookDomainsRaw(packageName))
+            assertEquals(hookDomains, store.getPackageFontHookDomainsRaw(packageName))
+            assertEquals(applyMode, store.getTargetFontApplyMode(packageName))
+            val config = store.readPackageConfig(identity)
+            assertEquals(percent, config.fontScalePercent())
+            assertEquals(typeface, config.typefaceId())
+            assertEquals(hookDomains, config.fontHookDomainsRaw())
+            assertEquals(applyMode, config.fontApplyMode())
+        }
+
+        assertFontFields(160, "scoped-face", "textview_sp", FontApplyMode.OFF)
+
+        prefs
+            .edit()
+            .putInt(scale, 9999)
+            .putString(face, " ")
+            .putInt(domains, 1)
+            .putString(mode, "unknown")
+            .commit()
+        assertFontFields(150, "aggregate-face", "resources_font", FontApplyMode.SYSTEM_EMULATION)
+
+        prefs
+            .edit()
+            .putString("$aggregate.scale_percent", "150")
+            .putInt("$aggregate.typeface_id", 1)
+            .putString("$aggregate.hook_domains", " ")
+            .putInt("$aggregate.mode", 1)
+            .commit()
+        assertFontFields(140, "legacy-face", "resources_font,textview_sp", FontApplyMode.FIELD_REWRITE)
+
+        prefs.edit().putString("$legacy.mode", "unknown").commit()
+        assertEquals(FontApplyMode.SYSTEM_EMULATION, store.getTargetFontApplyMode(packageName))
+        assertEquals(FontApplyMode.OFF, store.readPackageConfig(identity).fontApplyMode())
+
+        prefs
+            .edit()
+            .remove(mode)
+            .remove("$aggregate.mode")
+            .remove("$legacy.mode")
+            .remove("$legacy.scale_percent")
+            .commit()
+        assertNull(store.getTargetFontScalePercent(packageName))
+        assertEquals(FontApplyMode.OFF, store.getTargetFontApplyMode(packageName))
+    }
+
+    @Test
+    fun fontFieldsSelectStoragePerKeyBeforeValidatingTheCandidate() {
+        val packageName = "com.example.app"
+        val scale = PackageIdentity(packageName, 0).packageConfigKey("font.scale_percent")
+        val aggregate = "package_config.$packageName.font"
+        val primary = FakePrefs()
+        val fallback = FakePrefs()
+        primary
+            .edit()
+            .putInt(scale, 9999)
+            .putString("$aggregate.typeface_id", "primary-face")
+            .putString("font.$packageName.hook_domains", "textview_sp")
+            .commit()
+        fallback
+            .edit()
+            .putInt(scale, 170)
+            .putInt("$aggregate.scale_percent", 150)
+            .putString("$aggregate.typeface_id", "fallback-face")
+            .putString("$aggregate.hook_domains", "resources_font")
+            .commit()
+        val store = DpisConfigStore(primary, fallback)
+
+        val value = store.readPackageConfig(packageName)
+        assertEquals(150, value.fontScalePercent())
+        assertEquals("primary-face", value.typefaceId())
+        assertEquals("resources_font", value.fontHookDomainsRaw())
+
+        primary.edit().remove(scale).commit()
+        assertEquals(170, store.getTargetFontScalePercent(packageName))
     }
 
     @Test

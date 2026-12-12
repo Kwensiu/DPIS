@@ -88,39 +88,30 @@ internal class PackageConfigReader(
         else ViewportApplyMode.OFF
     }
 
-    fun fontScalePercent(packageName: String): Int? = persistence.normalizeFontScalePercent(
-        packageNullableInt(
+    fun fontScalePercent(packageName: String): Int? =
+        fontValue(
             persistence.keyForFontScale(packageName),
-            persistence.keyForPackageFontScale(packageName)
-        )
-    )
+            persistence.keyForPackageFontScale(packageName),
+            ::nullableInt,
+        ) as? Int
 
-    fun typefaceId(packageName: String): String? = persistence.normalizeTypefaceId(
-        packageString(
+    fun typefaceId(packageName: String): String? =
+        fontValue(
             persistence.keyForTypefaceId(packageName),
             persistence.keyForPackageTypefaceId(packageName),
-            null
-        )
-    )
+            ::nullableString,
+        ) as? String
 
     fun fontHookDomains(packageName: String): String? =
-        persistence.normalizeNonEmptyString(
-            packageString(
-                persistence.keyForFontHookDomains(packageName),
-                persistence.keyForPackageFontHookDomains(packageName),
-                null
-            )
-        )
+        fontValue(
+            persistence.keyForFontHookDomains(packageName),
+            persistence.keyForPackageFontHookDomains(packageName),
+            ::nullableString,
+        ) as? String
 
-    fun fontApplyMode(packageName: String): String {
-        val key = persistence.keyForFontMode(packageName)
-        val packageKey = persistence.keyForPackageFontMode(packageName)
-        if (containsPackageValue(key, packageKey)) {
-            return FontApplyMode.normalize(packageString(key, packageKey, FontApplyMode.OFF))
-        }
-        return if (fontScalePercent(packageName) != null) FontApplyMode.SYSTEM_EMULATION
-        else FontApplyMode.OFF
-    }
+    fun fontApplyMode(packageName: String): String =
+        storedFontApplyMode(packageName)
+            ?: if (fontScalePercent(packageName) != null) FontApplyMode.SYSTEM_EMULATION else FontApplyMode.OFF
 
     fun wechatDpi(packageName: String?): Int? {
         if (!WechatDpiConfig.appliesTo(packageName)) return null
@@ -157,7 +148,7 @@ internal class PackageConfigReader(
             viewportType(packageName),
             explicitViewportApplyMode(packageName),
             fontScalePercent(packageName),
-            explicitFontApplyMode(packageName),
+            storedFontApplyMode(packageName) ?: FontApplyMode.OFF,
             typefaceId(packageName),
             fontHookDomains(packageName),
             if (containsPackageValue(
@@ -186,18 +177,21 @@ internal class PackageConfigReader(
             )
         ) else ViewportApplyMode.OFF
 
-    private fun explicitFontApplyMode(packageName: String): String =
-        if (containsPackageValue(
-                persistence.keyForFontMode(packageName),
-                persistence.keyForPackageFontMode(packageName)
-            )
-        ) FontApplyMode.normalize(
-            packageString(
-                persistence.keyForFontMode(packageName),
-                persistence.keyForPackageFontMode(packageName),
-                FontApplyMode.OFF
-            )
-        ) else FontApplyMode.OFF
+    private fun storedFontApplyMode(packageName: String): String? =
+        fontValue(
+            persistence.keyForFontMode(packageName),
+            persistence.keyForPackageFontMode(packageName),
+            ::nullableString,
+        ) as? String
+
+    private inline fun fontValue(
+        legacyKey: String,
+        packageKey: String,
+        readValue: (String?) -> Any?,
+    ): Any? =
+        persistence.normalizeLegacyPackageConfigValue(legacyKey, readValue(scopedPackageKey(packageKey)))
+            ?: persistence.normalizeLegacyPackageConfigValue(legacyKey, readValue(packageKey))
+            ?: persistence.normalizeLegacyPackageConfigValue(legacyKey, readValue(legacyKey))
 
     fun templateConfig(packageName: String?): TemplateConfigValue {
         val config = packageConfig(packageName)
@@ -231,6 +225,8 @@ internal class PackageConfigReader(
         nullableInt(preferredPackageKey(legacyKey, packageKey))
 
     private fun nullableInt(key: String?): Int? = read(key) { it.getInt(key, 0) }
+
+    private fun nullableString(key: String?): String? = read(key) { it.getString(key, null) }
 
     private fun packageString(legacyKey: String?, packageKey: String?, default: String?): String? {
         val key = preferredPackageKey(legacyKey, packageKey)
