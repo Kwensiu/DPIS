@@ -7,6 +7,21 @@ import org.junit.Test
 
 class ForceTextSizeHookInstallerPaintFallbackTest {
     @Test
+    fun paintFallbackDoesNotRewriteRawPixelsAtIdentityFactor() {
+        val decision =
+            ForceTextSizeHookInstaller.resolvePaintFallbackDecisionForTest(
+                Any(),
+                26f,
+                18f,
+                1.0f,
+                false,
+            )
+
+        assertEquals(ForceTextSizeHookInstaller.PaintFallbackAction.OBSERVE, decision.action)
+        assertEquals(26f, decision.adjustedPx, 0f)
+    }
+
+    @Test
     fun paintFallbackDecisionWritesUnknownPaintWhenIndependent() {
         val decision = ForceTextSizeHookInstaller.resolvePaintFallbackDecisionForTest(
             Any(), 18f, 18f, 2.0f, false,

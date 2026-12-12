@@ -42,8 +42,8 @@ class HotReloadInstallerResetSourceTest {
             "MutationScheduler.resetForHotReload()",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java",
-            "public static void resetForHotReload()",
+            "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.kt",
+            "fun resetForHotReload()",
             "FlutterClassLoaderHooks.resetForHotReload()",
             "FlutterSemanticHooks.resetForHotReload()",
         )

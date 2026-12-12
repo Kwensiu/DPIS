@@ -36,7 +36,7 @@ class ModulePackagePlan private constructor(
         targetDpisEnabled && (
             executionPlan.viewportEnabled ||
                 typefaceActive ||
-                (fontScaleActive && FontApplyMode.isEnabled(targetFontMode))
+                fontScaleActive
             )
     fun withoutViewportRoute(): ModulePackagePlan = create(
         packageName,
@@ -68,7 +68,9 @@ class ModulePackagePlan private constructor(
             val viewport = config.targetViewportSpec
             val fontScale = config.targetFontScalePercent
             val typeface = config.targetTypefaceId
-            val fontScaleActive = fontScale != null && fontScale > 0 && fontScale != 100
+            val fontScaleActive =
+                fontScale != null && fontScale > 0 &&
+                    FontApplyMode.isEnabled(config.targetFontMode)
             val typefaceActive = !typeface.isNullOrBlank()
             val flutterSettings = config.flutterFontHookEnabled && config.flutterSettingsFontHookEnabled
             val hyperOs = config.flutterFontHookEnabled && config.hyperOsFlutterFontHookEnabled

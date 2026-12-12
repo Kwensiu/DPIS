@@ -26,6 +26,11 @@ requested font mode
         +-- no DPIS font route
 ```
 
+A positive configured percentage, including `100%`, is an absolute target on
+routes that support an absolute override. With an enabled font mode, `100%`
+can override a non-default system scale; with `off`, the system scale is left
+alone. Multiplication-only routes still treat a factor of `1.0` as a no-op.
+
 ## Ownership Boundaries
 
 - User-facing font mode selects the high-level strategy: `system`, `compat`, or

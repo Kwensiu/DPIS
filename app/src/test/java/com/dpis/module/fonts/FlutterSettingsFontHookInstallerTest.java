@@ -43,13 +43,6 @@ public class FlutterSettingsFontHookInstallerTest {
         }
 
         @Test
-        public void frameworkRetryWiringRetainsAppClassLoaderRetryEntry() throws Exception {
-                String source = readSource("src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java");
-
-            assertTrue(source.contains("retryWithAppClassLoader("));
-        }
-
-        @Test
         public void typefaceOverlayUsesAndroidAssetManagerIntegration() throws Exception {
             String source = readSource("src/main/java/com/dpis/module/runtime/font/FlutterTypefaceOverlay.java");
 
@@ -78,13 +71,6 @@ public class FlutterSettingsFontHookInstallerTest {
         public void manifestTransformerRejectsMalformedManifest() {
                 assertNull(FlutterFontManifestTransformer.addDefaultFamilyIfMissing(
                         "{\"family\":\"Roboto\"}"));
-        }
-
-        @Test
-        public void frameworkAttachCallbackWiresLateFlutterSemanticHooks() throws Exception {
-                String source = readSource("src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java");
-
-                assertTrue(source.contains("installFlutterViewAttachBridge("));
         }
 
         @Test

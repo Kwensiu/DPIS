@@ -26,7 +26,7 @@ internal object TextViewTextSizeHookInstaller {
         xposed: HookBackend,
         textViewClass: Class<*>,
         factor: Float,
-        targetPercent: Int?,
+        targetPercent: Int,
         packageName: String?,
         domainPlan: FontDomainPlan?,
         apiCapabilities: HookCapabilities
@@ -45,8 +45,8 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                     if (true == ForceTextSizeHookRuntime.INTERNAL_UPDATE.get()) {
                         return@Hooker chain.proceed()
                     }
-                    if (!TextSizePolicy.isTargetPercentActive(targetPercent)) {
-                        return@Hooker chain.proceed()
+                    if (TextSizePolicy.isUnscaledTarget(targetPercent)) {
+                        return@Hooker applyUnscaledSpTarget(xposed, packageName, chain, domainPlan, hasUnit = true)
                     }
                     val unit = chain.getArg(0) as Int
                     val size = chain.getArg(1) as Float
@@ -234,8 +234,8 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                     if (ForceTextSizeHookRuntime.isInsideTextViewSetTextSize) {
                         return@Hooker chain.proceed()
                     }
-                    if (!TextSizePolicy.isTargetPercentActive(targetPercent)) {
-                        return@Hooker chain.proceed()
+                    if (TextSizePolicy.isUnscaledTarget(targetPercent)) {
+                        return@Hooker applyUnscaledSpTarget(xposed, packageName, chain, domainPlan, hasUnit = false)
                     }
                     val thisObject = chain.thisObject
                     if (thisObject !is TextView) {
@@ -397,6 +397,44 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                     )
                     result
                 })
+    }
+
+    private fun applyUnscaledSpTarget(
+        xposed: HookBackend,
+        packageName: String?,
+        chain: HookBackend.Chain,
+        domainPlan: FontDomainPlan?,
+        hasUnit: Boolean,
+    ): Any? {
+        val unit = TypedValue.COMPLEX_UNIT_SP
+        val textView = chain.thisObject as? TextView
+        val isSp = !hasUnit || chain.getArg(0) as Int == unit
+        val sizeSp = if (isSp && textView != null) chain.getArg(if (hasUnit) 1 else 0) as Float else 0f
+        if (textView == null || sizeSp <= 0f || !TextSizePolicy.shouldForceTextUnit(unit, domainPlan)) {
+            return chain.proceed()
+        }
+        val metrics = textView.resources.displayMetrics
+        val originalPx = toPx(unit, sizeSp, metrics)
+        val targetPx = TextSizePolicy.unscaledSpTargetPx(sizeSp, metrics.density, originalPx)
+        val result = ForceTextSizeHookRuntime.proceedInsideTextViewSetTextSize(chain)
+        if (ForceTextSizeTargets.shouldApplyTargetSize(textView, targetPx)) {
+            val hookId =
+                if (hasUnit) HOOK_ID_TEXTVIEW_SET_TEXT_SIZE_WITH_UNIT else HOOK_ID_TEXTVIEW_SET_TEXT_SIZE_DEFAULT_SP
+            applyForcedTextSizeAndRecord(
+                xposed,
+                packageName,
+                textView,
+                originalPx,
+                targetPx,
+                1.0f,
+                unit,
+                "textview_sp_rewrite",
+                "percent=100, in=$originalPx, out=$targetPx",
+                hookId,
+                "textview setTextSize SP override applied",
+            )
+        }
+        return result
     }
 
     private fun applyForcedTextSizeAndRecord(

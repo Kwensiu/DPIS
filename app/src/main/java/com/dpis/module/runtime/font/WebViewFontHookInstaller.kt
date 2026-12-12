@@ -16,12 +16,12 @@ import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Supplier
 import kotlin.concurrent.Volatile
-import kotlin.math.max
-import kotlin.math.min
 
 object WebViewFontHookInstaller {
     private const val BRIDGE_LOG_PREFIX = "DPIS "
     private const val FONT_LOG_KEY_PREFIX = "font"
+    private const val MIN_TEXT_ZOOM_PERCENT = 50
+    private const val MAX_TEXT_ZOOM_PERCENT = 500
     private const val HOOK_ID_WEBVIEW_GET_SETTINGS = "webview_get_settings"
     private const val HOOK_ID_WEBSETTINGS_SET_TEXT_ZOOM = "websettings_set_text_zoom"
     private const val HOOK_ID_X5_WEBVIEW_GET_SETTINGS = "x5_webview_get_settings"
@@ -53,12 +53,7 @@ object WebViewFontHookInstaller {
             if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
                 return
             }
-            val fontScale = FontScaleOverride.resolve(store, packageName ?: return, 1.0f)
-            val targetPercent = fontScale.targetPercent
-            if (!isTargetPercentActive(targetPercent)) {
-                return
-            }
-            val targetZoom = clampTextZoom(targetPercent ?: return)
+            val targetZoom = resolveTargetTextZoom(store, packageName ?: return) ?: return
 
             val bootClassLoader = ClassLoader.getSystemClassLoader()
             val webViewClass = Class.forName("android.webkit.WebView", false, bootClassLoader)
@@ -73,7 +68,7 @@ object WebViewFontHookInstaller {
                     if (result !is WebSettings) {
                         return@Hooker result
                     }
-                    if (true == INTERNAL_UPDATE.get()) {
+                    if (true == INTERNAL_UPDATE.get() || result.textZoom == targetZoom) {
                         return@Hooker result
                     }
                     val detail = ("textZoom=" + targetZoom
@@ -169,6 +164,7 @@ object WebViewFontHookInstaller {
                         return@Hooker result
                     }
                     val incomingZoom = chain.getArg(0) as Int
+                    if (incomingZoom == targetZoom) return@Hooker result
                     val detail = ("in=" + incomingZoom
                             + ", out=" + targetZoom
                             + ", settings=" + thisObject.javaClass.name)
@@ -193,20 +189,18 @@ object WebViewFontHookInstaller {
                             detail
                         )
                     }
-                    if (incomingZoom != targetZoom) {
-                        logIfChanged(
-                            buildFontLogKey(packageName, "websettings-settextzoom"),
-                            ("DPIS_FONT WebSettings setTextZoom override: in="
-                                    + incomingZoom + ", out=" + targetZoom)
-                        )
-                        bridgeLog(
-                            xposed,
-                            ("DPIS_FONT WebSettings setTextZoom override applied: package="
-                                    + packageName + ", hookId="
-                                    + HOOK_ID_WEBSETTINGS_SET_TEXT_ZOOM
-                                    + ", in=" + incomingZoom + ", out=" + targetZoom)
-                        )
-                    }
+                    logIfChanged(
+                        buildFontLogKey(packageName, "websettings-settextzoom"),
+                        ("DPIS_FONT WebSettings setTextZoom override: in="
+                                + incomingZoom + ", out=" + targetZoom)
+                    )
+                    bridgeLog(
+                        xposed,
+                        ("DPIS_FONT WebSettings setTextZoom override applied: package="
+                                + packageName + ", hookId="
+                                + HOOK_ID_WEBSETTINGS_SET_TEXT_ZOOM
+                                + ", in=" + incomingZoom + ", out=" + targetZoom)
+                    )
                     result
                 })
         } catch (t: Throwable) {
@@ -233,6 +227,12 @@ object WebViewFontHookInstaller {
         }
         try {
             val getSettingsMethod = x5WebViewClass.getDeclaredMethod("getSettings")
+            val getTextZoomMethod =
+                try {
+                    x5WebSettingsClass.getMethod("getTextZoom")
+                } catch (_: NoSuchMethodException) {
+                    null
+                }
             apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(getSettingsMethod)
                     .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
@@ -246,6 +246,13 @@ object WebViewFontHookInstaller {
                     if (!x5WebSettingsClass.isInstance(result)) {
                         return@Hooker result
                     }
+                    val currentZoom =
+                        try {
+                            getTextZoomMethod?.invoke(result)
+                        } catch (_: ReflectiveOperationException) {
+                            null
+                        }
+                    if (currentZoom == targetZoom) return@Hooker result
                     val setTextZoom =
                         x5WebSettingsClass.getMethod("setTextZoom", Int::class.javaPrimitiveType)
                     val detail = ("textZoom=" + targetZoom
@@ -305,6 +312,7 @@ object WebViewFontHookInstaller {
                     val setTextZoom =
                         x5WebSettingsClass.getMethod("setTextZoom", Int::class.javaPrimitiveType)
                     val incomingZoom = chain.getArg(0) as Int
+                    if (incomingZoom == targetZoom) return@Hooker result
                     val detail = ("in=" + incomingZoom
                             + ", out=" + targetZoom
                             + ", settings=" + thisObject!!.javaClass.name)
@@ -329,20 +337,18 @@ object WebViewFontHookInstaller {
                             detail
                         )
                     }
-                    if (incomingZoom != targetZoom) {
-                        logIfChanged(
-                            buildFontLogKey(packageName, "x5-websettings-settextzoom"),
-                            ("DPIS_FONT X5 WebSettings setTextZoom override: in="
-                                    + incomingZoom + ", out=" + targetZoom)
-                        )
-                        bridgeLog(
-                            xposed,
-                            ("DPIS_FONT X5 WebSettings setTextZoom override applied: package="
-                                    + packageName + ", hookId="
-                                    + HOOK_ID_X5_WEBSETTINGS_SET_TEXT_ZOOM
-                                    + ", in=" + incomingZoom + ", out=" + targetZoom)
-                        )
-                    }
+                    logIfChanged(
+                        buildFontLogKey(packageName, "x5-websettings-settextzoom"),
+                        ("DPIS_FONT X5 WebSettings setTextZoom override: in="
+                                + incomingZoom + ", out=" + targetZoom)
+                    )
+                    bridgeLog(
+                        xposed,
+                        ("DPIS_FONT X5 WebSettings setTextZoom override applied: package="
+                                + packageName + ", hookId="
+                                + HOOK_ID_X5_WEBSETTINGS_SET_TEXT_ZOOM
+                                + ", in=" + incomingZoom + ", out=" + targetZoom)
+                    )
                     result
                 })
         } catch (ignored: Throwable) {
@@ -351,13 +357,13 @@ object WebViewFontHookInstaller {
         logIfChanged(buildFontLogKey(packageName, "x5-ready"), "DPIS_FONT X5 font hook ready")
     }
 
-    private fun isTargetPercentActive(targetPercent: Int?): Boolean {
-        return targetPercent != null && targetPercent > 0 && targetPercent != 100
-    }
-
-    private fun clampTextZoom(targetPercent: Int): Int {
-        return max(50, min(500, targetPercent))
-    }
+    internal fun resolveTargetTextZoom(
+        store: DpisConfigStore?,
+        packageName: String,
+    ): Int? =
+        FontScaleOverride
+            .resolveActiveAppTargetPercent(store, packageName)
+            ?.coerceIn(MIN_TEXT_ZOOM_PERCENT, MAX_TEXT_ZOOM_PERCENT)
 
     private fun findClassOptional(className: String, classLoader: ClassLoader?): Class<*>? {
         if (classLoader != null) {
