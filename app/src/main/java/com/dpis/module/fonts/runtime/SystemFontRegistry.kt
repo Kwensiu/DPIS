@@ -156,6 +156,7 @@ object SystemFontRegistry {
     internal fun declaredFamilyNames(
         systemConfigFiles: List<File>,
         customizationFiles: List<File>,
+        sdkInt: Int = Build.VERSION.SDK_INT,
     ): Set<String> {
         val configurations = customizationFiles.mapNotNullTo(ArrayList(), ::parseFontConfig)
         systemConfigFiles
@@ -165,9 +166,16 @@ object SystemFontRegistry {
             ?.let(configurations::add)
         val namedFamilies = configurations.flatMapTo(LinkedHashSet()) { it.declared }
         val availableNames = LinkedHashSet(namedFamilies)
+        val aliasTargets = if (sdkInt >= Build.VERSION_CODES.S_V2) namedFamilies else availableNames
         for (config in configurations) {
             for ((name, target) in config.aliases) {
-                if (target in namedFamilies) availableNames += name
+                if (sdkInt >= Build.VERSION_CODES.Q && name in availableNames) continue
+                if (target in aliasTargets) {
+                    availableNames += name
+                } else if (sdkInt < Build.VERSION_CODES.Q) {
+                    // Android 8–9 overwrite existing names even when the alias resolves to null.
+                    availableNames -= name
+                }
             }
         }
         return availableNames

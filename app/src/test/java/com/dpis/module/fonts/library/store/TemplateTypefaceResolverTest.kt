@@ -27,6 +27,7 @@ class TemplateTypefaceResolverTest {
                     <alias name="system-alias" to="sans-serif" />
                 </familyset>
                 """.trimIndent(),
+                32,
             )
 
         for (family in listOf("sans-serif", "modern-family", "system-alias")) {
@@ -50,6 +51,7 @@ class TemplateTypefaceResolverTest {
                     <alias name="invalid-alias" to="not-installed" />
                 </familyset>
                 """.trimIndent(),
+                32,
             )
 
         for (family in listOf("not-installed", "invalid-alias")) {
@@ -58,6 +60,57 @@ class TemplateTypefaceResolverTest {
 
             assertTrue(id, status.missing)
             assertFalse(id, status.resolved())
+            assertEquals(id, status.typefaceId)
+        }
+    }
+
+    @Test
+    fun resolvesOrderedAliasChainsOnlyOnPlatformsThatAcceptThem() {
+        val config =
+            """
+            <familyset>
+                <family name="base" />
+                <alias name="prior" to="base" />
+                <alias name="chain" to="prior" />
+                <alias name="forward" to="later" />
+                <alias name="later" to="base" />
+                <alias name="dangling" to="missing" />
+                <alias name="invalid-chain" to="dangling" />
+                <alias name="self" to="self" />
+                <alias name="cycle-a" to="cycle-b" />
+                <alias name="cycle-b" to="cycle-a" />
+            </familyset>
+            """.trimIndent()
+        for (sdkInt in listOf(26, 31, 32)) {
+            val resolver = resolverFromConfig(config, sdkInt)
+            val chain = resolver.resolve("system-family:chain")
+            assertEquals("API $sdkInt", sdkInt >= 32, chain.missing)
+            assertEquals("API $sdkInt", sdkInt < 32, chain.resolved())
+            assertEquals("system-family:chain", chain.typefaceId)
+            for (family in listOf("forward", "dangling", "invalid-chain", "self", "cycle-a", "cycle-b")) {
+                val id = "system-family:$family"
+                val status = resolver.resolve(id)
+                assertTrue("API $sdkInt: $id", status.missing)
+                assertFalse("API $sdkInt: $id", status.resolved())
+                assertEquals(id, status.typefaceId)
+            }
+        }
+    }
+
+    @Test
+    fun reportsLegacyAliasCollisionMissingWithoutChangingSavedSelection() {
+        val config =
+            """
+            <familyset>
+                <family name="base" />
+                <alias name="base" to="missing" />
+            </familyset>
+            """.trimIndent()
+        for (sdkInt in listOf(26, 28, 29, 31, 32)) {
+            val id = "system-family:base"
+            val status = resolverFromConfig(config, sdkInt).resolve(id)
+            assertEquals("API $sdkInt", sdkInt < 29, status.missing)
+            assertEquals("API $sdkInt", sdkInt >= 29, status.resolved())
             assertEquals(id, status.typefaceId)
         }
     }
@@ -97,9 +150,12 @@ class TemplateTypefaceResolverTest {
     private fun writeFile(name: String, content: String): File =
         temporaryFolder.newFile(name).apply { writeText(content) }
 
-    private fun resolverFromConfig(xml: String): TemplateTypefaceResolver {
+    private fun resolverFromConfig(
+        xml: String,
+        sdkInt: Int,
+    ): TemplateTypefaceResolver {
         val config = temporaryFolder.newFile().apply { writeText(xml) }
-        val families = SystemFontRegistry.declaredFamilyNames(listOf(config), emptyList())
+        val families = SystemFontRegistry.declaredFamilyNames(listOf(config), emptyList(), sdkInt)
         val provider =
             object : TemplateTypefaceResolver.SystemTypefaceProvider {
                 override fun canLoad(typefaceId: String?): Boolean =

@@ -72,7 +72,7 @@ class SystemFontRegistryTest {
                 </fonts-modification>
                 """.trimIndent(),
             )
-        val names = SystemFontRegistry.declaredFamilyNames(listOf(system), listOf(customization))
+        val names = SystemFontRegistry.declaredFamilyNames(listOf(system), listOf(customization), sdkInt = 32)
         assertEquals(setOf("base", "list", "oem", "alias", "oem-alias"), names)
         val created = mutableListOf<String>()
         for (family in listOf("base", "list", "alias", "oem-alias")) {
@@ -85,6 +85,63 @@ class SystemFontRegistryTest {
             )
         }
         assertEquals(listOf("base", "list", "alias", "oem-alias"), created)
+    }
+
+    @Test
+    fun resolvesOnlyPreviouslyDeclaredAliasTargetsBeforeApi32() {
+        val system =
+            xml(
+                """
+                <familyset>
+                    <family name="base" />
+                    <alias name="b" to="base" />
+                    <alias name="a" to="b" />
+                    <alias name="forward-a" to="forward-b" />
+                    <alias name="forward-b" to="base" />
+                </familyset>
+                """.trimIndent(),
+            )
+        for (sdk in listOf(26, 28, 29, 31, 32)) {
+            val directNames = setOf("base", "b", "forward-b")
+            val expected = if (sdk < 32) directNames + "a" else directNames
+            assertEquals(
+                "API $sdk",
+                expected,
+                SystemFontRegistry.declaredFamilyNames(listOf(system), emptyList(), sdkInt = sdk),
+            )
+        }
+    }
+
+    @Test
+    fun resolvesCustomizationAliasesBeforeSystemAliases() {
+        val system =
+            xml(
+                """
+                <familyset>
+                    <family name="base" />
+                    <alias name="system-chain" to="oem-first" />
+                    <alias name="system-direct" to="base" />
+                </familyset>
+                """.trimIndent(),
+            )
+        val customization =
+            xml(
+                """
+                <fonts-modification>
+                    <alias name="oem-first" to="base" />
+                    <alias name="oem-forward" to="system-direct" />
+                </fonts-modification>
+                """.trimIndent(),
+            )
+        for (sdk in listOf(26, 28, 29, 31, 32)) {
+            val directNames = setOf("base", "oem-first", "system-direct")
+            val expected = if (sdk < 32) directNames + "system-chain" else directNames
+            assertEquals(
+                "API $sdk",
+                expected,
+                SystemFontRegistry.declaredFamilyNames(listOf(system), listOf(customization), sdkInt = sdk),
+            )
+        }
     }
 
     @Test
@@ -103,29 +160,74 @@ class SystemFontRegistryTest {
                 </familyset>
                 """.trimIndent(),
             )
-        val names = SystemFontRegistry.declaredFamilyNames(listOf(system), emptyList())
-        assertEquals(setOf("base"), names)
-        for (name in listOf("unknown", "missing-target", "self", "cycle-a", "cycle-b", "", " ", "empty-target")) {
-            assertNull(
-                SystemFontRegistry.loadFamily("system-family:$name", names) {
-                    error("Unavailable family must not invoke the Typeface factory: $it")
-                },
-            )
+        val unavailable = listOf("unknown", "missing-target", "self", "cycle-a", "cycle-b", "", " ", "empty-target")
+        for (sdk in listOf(26, 28, 29, 31, 32)) {
+            val names = SystemFontRegistry.declaredFamilyNames(listOf(system), emptyList(), sdkInt = sdk)
+            assertEquals("API $sdk", setOf("base"), names)
+            for (name in unavailable) {
+                assertNull(
+                    "API $sdk: $name",
+                    SystemFontRegistry.loadFamily("system-family:$name", names) {
+                        error("API $sdk: unavailable family must not invoke the Typeface factory: $it")
+                    },
+                )
+            }
         }
     }
 
     @Test
-    fun namedFamilyRemainsAvailableWhenAnAliasWithTheSameNameIsInvalid() {
+    fun invalidAliasCollisionOnlyRemovesNamedFamilyBeforeApi29() {
         val system =
             xml(
                 """
                 <familyset>
                     <family name="collision" />
+                    <alias name="before" to="collision" />
                     <alias name="collision" to="missing" />
+                    <alias name="after" to="collision" />
                 </familyset>
                 """.trimIndent(),
             )
-        assertEquals(setOf("collision"), SystemFontRegistry.declaredFamilyNames(listOf(system), emptyList()))
+        for (sdk in listOf(26, 28, 29, 31, 32)) {
+            val expected = if (sdk < 29) setOf("before") else setOf("collision", "before", "after")
+            assertEquals(
+                "API $sdk",
+                expected,
+                SystemFontRegistry.declaredFamilyNames(listOf(system), emptyList(), sdkInt = sdk),
+            )
+        }
+    }
+
+    @Test
+    fun invalidDuplicateOnlyRemovesPreviouslyResolvedAliasBeforeApi29() {
+        val system =
+            xml(
+                """
+                <familyset>
+                    <family name="base" />
+                    <family name="collision" />
+                    <alias name="collision" to="base" />
+                    <alias name="first" to="collision" />
+                    <alias name="chain" to="first" />
+                    <alias name="collision" to="missing" />
+                    <alias name="first" to="missing" />
+                    <alias name="after" to="first" />
+                </familyset>
+                """.trimIndent(),
+            )
+        for (sdk in listOf(26, 28, 29, 31, 32)) {
+            val expected =
+                when {
+                    sdk < 29 -> setOf("base", "chain")
+                    sdk < 32 -> setOf("base", "collision", "first", "chain", "after")
+                    else -> setOf("base", "collision", "first")
+                }
+            assertEquals(
+                "API $sdk",
+                expected,
+                SystemFontRegistry.declaredFamilyNames(listOf(system), emptyList(), sdkInt = sdk),
+            )
+        }
     }
 
     @Test
@@ -133,8 +235,18 @@ class SystemFontRegistryTest {
         val legacy = xml("<familyset><family name=\"legacy\" /></familyset>")
         val modern = xml("<familyset><family name=\"modern\" /></familyset>")
         val empty = xml("<familyset />")
-        assertEquals(setOf("modern"), SystemFontRegistry.declaredFamilyNames(listOf(modern, legacy), emptyList()))
-        assertEquals(emptySet<String>(), SystemFontRegistry.declaredFamilyNames(listOf(empty, legacy), emptyList()))
+        for (sdk in listOf(26, 31, 32)) {
+            assertEquals(
+                "API $sdk",
+                setOf("modern"),
+                SystemFontRegistry.declaredFamilyNames(listOf(modern, legacy), emptyList(), sdkInt = sdk),
+            )
+            assertEquals(
+                "API $sdk",
+                emptySet<String>(),
+                SystemFontRegistry.declaredFamilyNames(listOf(empty, legacy), emptyList(), sdkInt = sdk),
+            )
+        }
     }
 
     @Test
@@ -143,17 +255,24 @@ class SystemFontRegistryTest {
         val broken = xml("<familyset><family name=\"partial\"></familyset>")
         val unsupported = xml("<other><family name=\"wrong\" /></other>")
         val missing = File(temporaryFolder.root, "does-not-exist.xml")
-        for (preferred in listOf(missing, broken, unsupported)) {
+        for (sdk in listOf(26, 31, 32)) {
+            for (preferred in listOf(missing, broken, unsupported)) {
+                assertEquals(
+                    "API $sdk: ${preferred.name}",
+                    setOf("legacy"),
+                    SystemFontRegistry.declaredFamilyNames(listOf(preferred, legacy), emptyList(), sdkInt = sdk),
+                )
+            }
             assertEquals(
-                setOf("legacy"),
-                SystemFontRegistry.declaredFamilyNames(listOf(preferred, legacy), emptyList()),
+                "API $sdk",
+                emptySet<String>(),
+                SystemFontRegistry.declaredFamilyNames(listOf(broken), emptyList(), sdkInt = sdk),
             )
         }
-        assertEquals(emptySet<String>(), SystemFontRegistry.declaredFamilyNames(listOf(broken), emptyList()))
     }
 
     @Test
-    fun brokenOverlayDoesNotDiscardOtherSourcesAndAliasesNeedNamedTargets() {
+    fun brokenOverlayDoesNotDiscardOtherSources() {
         val system =
             xml(
                 """
@@ -174,10 +293,15 @@ class SystemFontRegistryTest {
                 </fonts-modification>
                 """.trimIndent(),
             )
-        assertEquals(
-            setOf("oem", "cross", "duplicate"),
-            SystemFontRegistry.declaredFamilyNames(listOf(system), listOf(brokenOverlay, oem)),
-        )
+        for (sdk in listOf(26, 31, 32)) {
+            val directNames = setOf("oem", "cross", "duplicate")
+            val expected = if (sdk < 32) directNames + "chain" else directNames
+            assertEquals(
+                "API $sdk",
+                expected,
+                SystemFontRegistry.declaredFamilyNames(listOf(system), listOf(brokenOverlay, oem), sdkInt = sdk),
+            )
+        }
     }
 
     @Test
@@ -197,10 +321,13 @@ class SystemFontRegistryTest {
                 </fonts-modification>
                 """.trimIndent(),
             )
-        assertEquals(
-            setOf("listed", "listed-alias"),
-            SystemFontRegistry.declaredFamilyNames(emptyList(), listOf(customization)),
-        )
+        for (sdk in listOf(26, 31, 32)) {
+            assertEquals(
+                "API $sdk",
+                setOf("listed", "listed-alias"),
+                SystemFontRegistry.declaredFamilyNames(emptyList(), listOf(customization), sdkInt = sdk),
+            )
+        }
     }
 
     private fun xml(contents: String): File = temporaryFolder.newFile().apply { writeText(contents) }
