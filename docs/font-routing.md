@@ -177,8 +177,9 @@ the embedded face family/style label.
   TTC face must not silently use face zero.
 - File loads use `Typeface.Builder` without a fallback family, so a failed build
   remains a failure rather than the compatibility `createFromFile` default-font
-  result. This Java loading contract does not establish Flutter native TTC-face
-  support; that asset-replacement route still needs device validation.
+  result. The Flutter native route extracts the selected TTC face to a standalone
+  SFNT before asset replacement because JNI accepts a path without a face index.
+  Flutter/Skia rendering of that extracted face still requires device evidence.
 - Saving a different face affects the next target process creation. Do not add
   cross-process config reads to TextView or Paint hot paths.
 - Feedback diagnostics record the typeface route as stable boundaries:

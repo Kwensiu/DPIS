@@ -776,9 +776,17 @@ catalog file and each published candidate until one loads. Published order is
 exact-ID TTF, OTF, TTC, then the shared TTC for a face ID. Unreadable or unloadable
 files do not stop later candidates. Every attempt preserves the selected TTC
 index; failure of every candidate leaves the app's original Typeface unchanged.
-The shared file loader uses `Typeface.Builder` without a fallback family. This
-Java route does not change the Flutter native asset route or establish its
-TTC-face behavior, which still requires device evidence.
+The shared file loader uses `Typeface.Builder` without a fallback family. The Flutter native route uses the same catalog-then-published candidate order
+and validates each candidate with `Typeface.Builder`. TTC candidates are
+extracted to the requested standalone SFNT face before native configuration,
+so the native Flutter asset path (which has no face-index parameter) receives
+the requested face rather than implicitly using face 0. Startup and package-ready
+both resolve through `FlutterTypefaceAssetResolver`; unusable candidates continue
+to the next file. If none loads, the native replacement bytes are cleared so the
+application's original asset remains active. A failed candidate does not leave a
+stale native replacement active. Device validation on Flutter/RustDesk is still
+required for native asset hits, rendered face selection, and package-ready
+reconfiguration.
 
 ### Font Mode Tree
 

@@ -2113,6 +2113,15 @@ Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_configureTypef
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_clearTypeface(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> lock(g_asset_override_mutex);
+    g_typeface_replacement_path.clear();
+    g_typeface_replacement_data.clear();
+    g_asset_override_offsets.clear();
+    log_info("Flutter typeface asset replacement cleared");
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_onRuntimeLibraryLoaded(JNIEnv *env,
                                                                             jclass,
                                                                             jstring package_name,
