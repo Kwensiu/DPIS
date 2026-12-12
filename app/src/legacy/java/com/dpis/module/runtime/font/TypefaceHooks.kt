@@ -8,16 +8,16 @@ import android.widget.TextView
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeEvents
+import com.dpis.module.fonts.library.file.FontFileFallbackLoader
+import com.dpis.module.fonts.library.file.ProviderTypefaceLoader
+import com.dpis.module.fonts.library.file.PublishedFontFileResolver
+import com.dpis.module.fonts.library.file.TypefaceLoader
 import com.dpis.module.fonts.library.model.Face
 import com.dpis.module.fonts.library.model.LibraryEntry
 import com.dpis.module.fonts.library.store.LibraryStore
-import com.dpis.module.fonts.library.file.ProviderTypefaceLoader
-import com.dpis.module.fonts.library.file.TypefaceLoader
-import com.dpis.module.fonts.library.file.PublishedFontFileResolver
 import com.dpis.module.fonts.runtime.SystemFontRegistry
 import com.dpis.module.runtime.legacy.Xposed82HookRegistration
 import de.robv.android.xposed.XposedBridge
-import java.io.File
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
@@ -230,31 +230,16 @@ internal object TypefaceHooks {
             )
             return providerTypeface
         }
-        if (fontLibraryStore == null) {
-            logIfChanged(
-                packageName.toString() + ":provider-load-failed:" + typefaceId,
-                (LOG_PREFIX.toString() + "font provider unavailable and no fallback catalog: package="
-                        + packageName + ", typefaceId=" + typefaceId)
+        val entry: LibraryEntry? = fontLibraryStore?.findById(typefaceId)
+        ttcIndex = entry?.ttcIndex ?: ttcIndex
+        val catalogFile = fontLibraryStore?.resolveFontFile(typefaceId)
+        val loaded: Typeface? =
+            FontFileFallbackLoader.load(
+                catalogFile,
+                PublishedFontFileResolver.candidates(typefaceId),
+                ttcIndex,
+                TypefaceLoader::load,
             )
-            return null
-        }
-        val entry: LibraryEntry? = fontLibraryStore.findById(typefaceId)
-        var file: File? = fontLibraryStore.resolveFontFile(typefaceId)
-        if (file == null) {
-            file = PublishedFontFileResolver.resolve(typefaceId)
-        }
-        if (file == null || !file.canRead()) {
-            logIfChanged(
-                packageName.toString() + ":unreadable:" + typefaceId,
-                (LOG_PREFIX.toString() + "font file unreadable: package=" + packageName
-                        + ", typefaceId=" + typefaceId)
-            )
-            return null
-        }
-        if (entry != null) {
-            ttcIndex = entry.ttcIndex
-        }
-        val loaded: Typeface? = TypefaceLoader.load(file, ttcIndex)
         if (loaded == null) {
             logTypefaceIfChanged(
                 packageName, "load_failed", typefaceId,

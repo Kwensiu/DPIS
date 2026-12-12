@@ -49,6 +49,16 @@ Restart run synchronous package publication before launching the target. A
 launcher outside DPIS can still start the app before the asynchronous sync
 finishes, especially when the root command is delayed or fails.
 
+### Imported Typeface File Fallback
+
+Legacy Typeface hooks share the Java file fallback with Modern: after Provider
+failure, try the catalog file, then published exact-ID TTF, OTF, TTC, and the
+shared TTC for a face ID. A failed candidate does not stop later attempts, and
+all attempts retain the selected TTC index. The shared loader uses
+`Typeface.Builder` without a fallback family; if no candidate loads, keep the
+app's original Typeface rather than substituting face zero. This does not add
+the Modern Flutter native asset-replacement route to Legacy.
+
 ### Generated Xposed82 entry registration
 
 LegacyHookEntry uses the real encase loadZygote/loadSystem/loadApp dispatch and delegates to

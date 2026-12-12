@@ -9,18 +9,18 @@ import com.dpis.module.BuildConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeEvents
+import com.dpis.module.fonts.library.file.FontFileFallbackLoader
+import com.dpis.module.fonts.library.file.ProviderTypefaceLoader
+import com.dpis.module.fonts.library.file.PublishedFontFileResolver
+import com.dpis.module.fonts.library.file.TypefaceLoader
 import com.dpis.module.fonts.library.model.Face
 import com.dpis.module.fonts.library.store.LibraryStore
-import com.dpis.module.fonts.library.file.ProviderTypefaceLoader
-import com.dpis.module.fonts.library.file.TypefaceLoader
-import com.dpis.module.fonts.library.file.PublishedFontFileResolver
 import com.dpis.module.fonts.runtime.SystemFontRegistry
 import com.dpis.module.runtime.ProcessScopedInstallGate
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookBackend.HookBuilder
 import com.dpis.module.runtime.hooks.HookBackend.Hooker
 import com.dpis.module.runtime.hooks.HookCapabilities
-import java.io.File
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Supplier
@@ -250,37 +250,16 @@ object TypefaceOverrideHookInstaller {
             )
             return providerTypeface
         }
-        if (fontLibraryStore == null) {
-            recordLoadSource(packageName, typefaceId, "provider_failed", ttcIndex)
-            logIfChanged(
-                packageName + ":provider-load-failed:" + typefaceId,
-                (LOG_PREFIX + "font provider unavailable and no fallback catalog: package="
-                        + packageName + ", typefaceId=" + typefaceId)
+        val entry = fontLibraryStore?.findById(typefaceId)
+        ttcIndex = entry?.ttcIndex ?: parseTtcIndexFromId(typefaceId)
+        val catalogFile = fontLibraryStore?.resolveFontFile(typefaceId)
+        val loaded =
+            FontFileFallbackLoader.load(
+                catalogFile,
+                PublishedFontFileResolver.candidates(typefaceId),
+                ttcIndex,
+                TypefaceLoader::load,
             )
-            return null
-        }
-        val entry = fontLibraryStore.findById(typefaceId)
-        var file: File? = null
-        if (entry != null) {
-            file = fontLibraryStore.resolveFontFile(typefaceId)
-            ttcIndex = entry.ttcIndex
-        }
-        if (file == null) {
-            file = PublishedFontFileResolver.resolve(typefaceId)
-            if (entry == null) {
-                ttcIndex = parseTtcIndexFromId(typefaceId)
-            }
-        }
-        if (file == null || !file.canRead()) {
-            recordLoadSource(packageName, typefaceId, "unreadable", ttcIndex)
-            logIfChanged(
-                packageName + ":unreadable:" + typefaceId,
-                (LOG_PREFIX + "font file unreadable: package=" + packageName
-                        + ", typefaceId=" + typefaceId)
-            )
-            return null
-        }
-        val loaded = TypefaceLoader.load(file, ttcIndex)
         if (loaded == null) {
             recordLoadSource(packageName, typefaceId, "load_failed", ttcIndex)
             logTypefaceIfChanged(

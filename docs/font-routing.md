@@ -169,8 +169,16 @@ the embedded face family/style label.
   failed cleanup of that optional copy must be recorded, but must not prevent
   the user from deleting the private font and its catalog entry.
 - Both Modern and Legacy use the same descriptor/file loader and pass the TTC
-  index. A failed requested TTC face keeps the app's original Typeface; it must
-  not silently use face zero.
+  index. After Provider failure, they try the catalog file and then the published
+  candidates in order: exact-ID TTF, OTF, TTC, followed by the shared TTC for a
+  face ID. An unavailable or unloadable candidate does not stop the search;
+  the first successfully loaded candidate wins. All candidates retain the selected
+  index. If none loads, the app's original Typeface remains; a failed requested
+  TTC face must not silently use face zero.
+- File loads use `Typeface.Builder` without a fallback family, so a failed build
+  remains a failure rather than the compatibility `createFromFile` default-font
+  result. This Java loading contract does not establish Flutter native TTC-face
+  support; that asset-replacement route still needs device validation.
 - Saving a different face affects the next target process creation. Do not add
   cross-process config reads to TextView or Paint hot paths.
 - Feedback diagnostics record the typeface route as stable boundaries:

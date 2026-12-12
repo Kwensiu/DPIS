@@ -9,16 +9,32 @@ object PublishedFontFileResolver {
     fun resolve(typefaceId: String?): File? = resolveInDirectory(publicFontDirectory, typefaceId)
 
     @JvmStatic
-    fun resolveInDirectory(directory: File?, typefaceId: String?): File? {
-        if (directory == null || typefaceId.isNullOrBlank()) return null
-        listOf(".ttf", ".otf", ".ttc").firstNotNullOfOrNull { extension ->
-            File(directory, "dpis_$typefaceId$extension").takeIf { it.isFile }
-        }?.let { return it }
-        val collectionId = stripTtcFaceSuffix(typefaceId)
-        return if (collectionId != typefaceId) {
-            File(directory, "dpis_$collectionId.ttc").takeIf { it.isFile }
-        } else {
-            null
+    fun resolveInDirectory(
+        directory: File?,
+        typefaceId: String?,
+    ): File? = candidatesInDirectory(directory, typefaceId).firstOrNull()
+
+    @JvmStatic
+    fun candidates(typefaceId: String?): Sequence<File> = candidatesInDirectory(publicFontDirectory, typefaceId)
+
+    @JvmStatic
+    fun candidatesInDirectory(
+        directory: File?,
+        typefaceId: String?,
+    ): Sequence<File> {
+        if (directory == null || typefaceId.isNullOrBlank()) return emptySequence()
+        return sequence {
+            for (extension in listOf(".ttf", ".otf", ".ttc")) {
+                File(directory, "dpis_$typefaceId$extension")
+                    .takeIf { it.isFile }
+                    ?.let { yield(it) }
+            }
+            val collectionId = stripTtcFaceSuffix(typefaceId)
+            if (collectionId != typefaceId) {
+                File(directory, "dpis_$collectionId.ttc")
+                    .takeIf { it.isFile }
+                    ?.let { yield(it) }
+            }
         }
     }
 

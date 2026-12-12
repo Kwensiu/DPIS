@@ -769,6 +769,17 @@ requested mode
               +-- EffectiveModeResolver => compat
 ```
 
+### Imported Typeface File Fallback
+
+After the font Provider fails, the app-process typeface installer tries the
+catalog file and each published candidate until one loads. Published order is
+exact-ID TTF, OTF, TTC, then the shared TTC for a face ID. Unreadable or unloadable
+files do not stop later candidates. Every attempt preserves the selected TTC
+index; failure of every candidate leaves the app's original Typeface unchanged.
+The shared file loader uses `Typeface.Builder` without a fallback family. This
+Java route does not change the Flutter native asset route or establish its
+TTC-face behavior, which still requires device evidence.
+
 ### Font Mode Tree
 
 ```text
