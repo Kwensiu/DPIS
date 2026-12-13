@@ -299,6 +299,21 @@ class HyperOsFlutterFontHookConfigTest {
         expected.keys.forEach { name ->
             Assert.assertTrue("Missing JNI export for $name", nativeSource.contains("$nativeOwner$name("))
         }
+        val installer = readSource("src/main/java/com/dpis/module/runtime/font/HyperOsFlutterFontHookInstaller.kt")
+        listOf(
+            "nativeCall(\"configureTypeface package=",
+            "nativeCall(\"clearTypeface\")",
+            "nativeCall(\"configure package=",
+            "nativeCall(\"onRuntimeLibraryLoaded package=",
+            "nativeCall(\"genericFlutterProbeStatus\")",
+        ).forEach { stage ->
+            Assert.assertTrue("Missing JNI diagnostic boundary $stage", installer.contains(stage))
+        }
+        val diagnostics = readSource("src/main/java/com/dpis/module/runtime/font/FlutterNativeLibrary.kt")
+        Assert.assertTrue(diagnostics.contains("sameClassLoader="))
+        Assert.assertTrue(diagnostics.contains("Flutter native JNI call failed:"))
+        Assert.assertTrue(diagnostics.contains("System.loadLibrary(\"dpis_native\")"))
+        Assert.assertTrue(diagnostics.contains("System.load(path)"))
     }
 
     @Test

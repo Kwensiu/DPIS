@@ -67,6 +67,14 @@ callbacks or dispatched actions from publishing state after reset. Device verifi
 cache-file write and Typeface validation separately from native-ready, asset-hit, and rendered-face
 evidence.
 
+The r70 RustDesk capture confirmed Context cache use, TTC face 1 extraction/write (206,804 bytes),
+Typeface acceptance, and an absolute-path `System.load` success before two LSPosed callback errors.
+The error records identify `LspModuleClassLoader` but omit the throwing callback's stack and JNI
+method; they do not prove the library was absent or that class-loader association was the cause.
+Flutter JNI diagnostics now record the call stage, caller/JNI-owner classes and loader identities,
+and retain full throwables. Repeat on-device to distinguish runtime-load notification from generic
+status callbacks before changing library-loading strategy or declaring Flutter face/render success.
+
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
 returned handle cannot satisfy installed/once/retry semantics, even after a real PackageParam

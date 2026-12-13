@@ -45,9 +45,6 @@ class HyperOsFlutterFontHookInstaller private constructor() {
         @Volatile
         private var typefaceAssetReplacementReady = false
 
-        @Volatile
-        private var nativeLibraryLoaded = false
-
         private fun probesEnabled(): Boolean = BuildConfig.DEBUG || DpisLog.isLoggingEnabled()
 
         private val FLUTTER_PROBE_EXECUTOR: ScheduledExecutorService =
@@ -162,8 +159,10 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             fontPath: String?,
         ): Boolean {
             try {
-                loadNativeLibrary()
-                typefaceAssetReplacementReady = configureTypeface(packageName, fontPath)
+                typefaceAssetReplacementReady =
+                    nativeCall("configureTypeface package=$packageName") {
+                        configureTypeface(packageName, fontPath)
+                    }
                 typefaceAssetReplacementReady.takeIf { !it }?.let {
                     clearTypefaceAssetReplacement()
                 }
@@ -178,7 +177,9 @@ class HyperOsFlutterFontHookInstaller private constructor() {
         @JvmStatic
         fun clearTypefaceAssetReplacement() {
             typefaceAssetReplacementReady = false
-            if (nativeLibraryLoaded) clearTypeface()
+            if (FlutterNativeLibrary.isLoaded()) {
+                nativeCall("clearTypeface") { clearTypeface() }
+            }
         }
 
         @JvmStatic
@@ -193,8 +194,9 @@ class HyperOsFlutterFontHookInstaller private constructor() {
         ) {
             if (packageName.isNullOrBlank()) return
             try {
-                loadNativeLibrary()
-                configure(packageName, targetFontScalePercent, enableFontScale)
+                nativeCall("configure package=$packageName reason=$reason") {
+                    configure(packageName, targetFontScalePercent, enableFontScale)
+                }
                 installRuntimeLibraryProbe(xposed, packageName)
                 installFlutterViewAttachProbe(xposed, packageName)
                 installDebugOnlyProbes(xposed, packageName)
@@ -413,21 +415,17 @@ class HyperOsFlutterFontHookInstaller private constructor() {
         private fun isFlutterViewClassName(className: String?): Boolean =
             !className.isNullOrEmpty() && className.lowercase(java.util.Locale.ROOT).contains("flutter")
 
-        private fun loadNativeLibrary() {
-            try {
-                System.loadLibrary("dpis_native")
-                nativeLibraryLoaded = true
-            } catch (firstError: UnsatisfiedLinkError) {
-                val path = resolveExtractedNativeLibraryPath() ?: throw firstError
-                try {
-                    System.load(path)
-                    nativeLibraryLoaded = true
-                } catch (secondError: UnsatisfiedLinkError) {
-                    secondError.addSuppressed(firstError)
-                    throw secondError
-                }
-            }
-        }
+        private fun <T> nativeCall(
+            stage: String,
+            call: () -> T,
+        ): T =
+            FlutterNativeLibrary.call(
+                stage = stage,
+                callerClass = Companion::class.java,
+                jniOwnerClass = HyperOsFlutterFontHookInstaller::class.java,
+                resolveLibraryPath = ::resolveExtractedNativeLibraryPath,
+                call = call,
+            )
 
         private fun resolveExtractedNativeLibraryPath(): String? {
             val moduleApkPath = resolveModuleApkPath()
@@ -481,7 +479,9 @@ class HyperOsFlutterFontHookInstaller private constructor() {
                         val result = chain.proceed()
                         val loadedName = findLoadedLibraryName(chain.args)
                         if (isFlutterLibraryName(loadedName)) {
-                            onRuntimeLibraryLoaded(packageName, loadedName)
+                            nativeCall("onRuntimeLibraryLoaded package=$packageName library=$loadedName") {
+                                onRuntimeLibraryLoaded(packageName, loadedName)
+                            }
                             logGenericFlutterProbe(packageName, "runtime-load $loadedName")
                         }
                         result
@@ -521,7 +521,10 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             source: String,
         ) {
             try {
-                var status = genericFlutterProbeStatus(packageName, source)
+                var status =
+                    nativeCall("genericFlutterProbeStatus") {
+                        genericFlutterProbeStatus(packageName, source)
+                    }
                 if (parseFlutterBaseForTest(status) == 0L) {
                     val mapsBase = findMappedLibraryBaseForTest("libflutter.so")
                     if (mapsBase != 0L) status += " javaMapsBase=$mapsBase"
