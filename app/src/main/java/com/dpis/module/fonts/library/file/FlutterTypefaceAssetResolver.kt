@@ -1,5 +1,6 @@
 package com.dpis.module.fonts.library.file
 
+import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.library.model.Face
 import java.io.File
 import java.io.FileOutputStream
@@ -20,20 +21,15 @@ object FlutterTypefaceAssetResolver {
         typefaceId: String?,
         catalogFile: File?,
         publishedCandidates: Sequence<File> = PublishedFontFileResolver.candidates(typefaceId),
-        loadCandidate: (File, Int) -> Any? = { file, index -> TypefaceLoader.load(file, index) },
-    ): Resolved? {
-        if (typefaceId.isNullOrBlank()) return null
-        return requestedFaceIndex(typefaceId)?.let { faceIndex ->
-            resolveCandidates(
-                sequence {
-                    catalogFile?.let { yield(it) }
-                    yieldAll(publishedCandidates)
-                },
-                faceIndex,
-                loadCandidate,
-            )
-        }
-    }
+        loadCandidate: ((File, Int) -> Any?)? = null,
+    ): Resolved? =
+        resolveWithDiagnostics(
+            typefaceId,
+            catalogFile,
+            publishedCandidates,
+            loadCandidate,
+            DpisLog::i,
+        )
 
     private fun requestedFaceIndex(typefaceId: String): Int? {
         val faceIndex = Face.fromLegacyId(typefaceId)?.ttcIndex ?: return null
@@ -58,43 +54,221 @@ object FlutterTypefaceAssetResolver {
     fun resolveCandidates(
         candidates: Sequence<File>,
         faceIndex: Int,
-        loadCandidate: (File, Int) -> Any? = { file, index -> TypefaceLoader.load(file, index) },
+        loadCandidate: ((File, Int) -> Any?)? = null,
+    ): Resolved? =
+        resolveCandidateSequence(
+            candidates.map { Candidate("candidate", it) },
+            faceIndex,
+            loadCandidate,
+            DpisLog::i,
+        )
+
+    internal fun resolveWithDiagnostics(
+        typefaceId: String?,
+        catalogFile: File?,
+        publishedCandidates: Sequence<File>,
+        loadCandidate: ((File, Int) -> Any?)?,
+        diagnosticLog: (String) -> Unit,
     ): Resolved? {
-        if (faceIndex < 0) return null
-        return FontFileFallbackLoader.load(null, candidates, faceIndex) { candidate, faceIndex ->
-            if (!candidate.isFile || !candidate.canRead()) return@load null
-            val prefix = ByteArray(SIGNATURE_BYTES)
-            val isCollection =
-                runCatching {
-                    candidate.inputStream().use { it.read(prefix) == prefix.size }
-                }.getOrDefault(false) &&
-                    ByteBuffer.wrap(prefix).order(ByteOrder.BIG_ENDIAN).int == TTC_SIGNATURE
-            if (!isCollection) {
-                return@load loadCandidate(candidate, faceIndex)?.let { Resolved(candidate, null) }
+        if (typefaceId.isNullOrBlank()) return null
+        val faceIndex = requestedFaceIndex(typefaceId)
+        if (faceIndex == null) {
+            diagnosticLog(
+                "DPIS_FONT Flutter typeface resolver rejected invalid face index: typefaceId=$typefaceId",
+            )
+        }
+        return faceIndex?.let { requestedFaceIndex ->
+            resolveCandidateSequence(
+                sequence {
+                    catalogFile?.let { yield(Candidate("catalog", it)) }
+                    for (file in publishedCandidates) yield(Candidate("published", file))
+                },
+                requestedFaceIndex,
+                loadCandidate,
+                diagnosticLog,
+            )
+        }
+    }
+
+    private fun resolveCandidateSequence(
+        candidates: Sequence<Candidate>,
+        faceIndex: Int,
+        loadCandidate: ((File, Int) -> Any?)?,
+        diagnosticLog: (String) -> Unit,
+    ): Resolved? = CandidateResolver(candidates, faceIndex, loadCandidate, diagnosticLog).resolve()
+
+    private data class Candidate(
+        val source: String,
+        val file: File,
+    )
+
+    private class CandidateResolver(
+        private val candidates: Sequence<Candidate>,
+        private val faceIndex: Int,
+        private val loadCandidate: ((File, Int) -> Any?)?,
+        private val diagnosticLog: (String) -> Unit,
+    ) {
+        fun resolve(): Resolved? {
+            if (faceIndex < 0) return null
+            return candidates.firstNotNullOfOrNull { candidate ->
+                resolveCandidate(CandidateContext(candidate, faceIndex, loadCandidate, diagnosticLog))
             }
-            val bytes = runCatching { candidate.readBytes() }.getOrNull() ?: return@load null
-            val faceBytes = TtcFontFaceExtractor.extract(bytes, faceIndex) ?: return@load null
-            val standalone =
+        }
+
+        private fun resolveCandidate(context: CandidateContext): Resolved? {
+            context.log("attempt")
+            return when {
+                !isCandidateReadable(context) -> null
+                isTtcCandidate(context) -> resolveTtcCandidate(context)
+                else -> resolveStandaloneCandidate(context)
+            }
+        }
+
+        private fun isCandidateReadable(context: CandidateContext): Boolean {
+            val isFileResult = runCatching { context.file.isFile }
+            val canReadResult = runCatching { context.file.canRead() }
+            val isFile = isFileResult.getOrDefault(false)
+            val canRead = canReadResult.getOrDefault(false)
+            val exception = isFileResult.exceptionOrNull() ?: canReadResult.exceptionOrNull()
+            context.log(
+                "file-check",
+                "result=${if (isFile && canRead) "readable" else "rejected"} " +
+                    "isFile=$isFile canRead=$canRead exceptionType=${exception?.javaClass?.name ?: "none"}",
+            )
+            return isFile && canRead
+        }
+
+        private fun isTtcCandidate(context: CandidateContext): Boolean {
+            val prefix = ByteArray(FlutterTypefaceAssetResolver.SIGNATURE_BYTES)
+            val readResult = runCatching { context.file.inputStream().use { it.read(prefix) } }
+            val bytesRead = readResult.getOrDefault(-1)
+            val isTtc =
+                bytesRead == prefix.size &&
+                    ByteBuffer.wrap(prefix).order(ByteOrder.BIG_ENDIAN).int ==
+                    FlutterTypefaceAssetResolver.TTC_SIGNATURE
+            context.log(
+                "signature-read",
+                "result=${if (readResult.isSuccess) "success" else "failed"} " +
+                    "bytesRead=$bytesRead format=${if (isTtc) "ttc" else "standalone"} " +
+                    "exceptionType=${readResult.exceptionOrNull()?.javaClass?.name ?: "none"}",
+            )
+            return isTtc
+        }
+
+        private fun resolveStandaloneCandidate(context: CandidateContext): Resolved? =
+            loadTypeface(context, context.file, context.faceIndex)
+                ?.let { Resolved(context.file, null) }
+
+        @Suppress("ReturnCount")
+        private fun resolveTtcCandidate(context: CandidateContext): Resolved? {
+            // Stop this candidate at the first failed stage so the sequence can try its next source.
+            val faceBytes = extractFace(context) ?: return null
+            val standalone = createTemporaryFile(context) ?: return null
+            if (!writeTemporaryFile(context, standalone, faceBytes)) {
+                standalone.delete()
+                return null
+            }
+            val loaded = loadTypeface(context, standalone, 0)
+            if (loaded == null) standalone.delete()
+            return loaded?.let { Resolved(standalone, standalone) }
+        }
+
+        private fun extractFace(context: CandidateContext): ByteArray? {
+            val readResult = runCatching { context.file.readBytes() }
+            val bytes = readResult.getOrNull()
+            context.log(
+                "ttc-read",
+                "result=${if (bytes == null) "failed" else "success"} " +
+                    "bytes=${bytes?.size ?: 0} " +
+                    "exceptionType=${readResult.exceptionOrNull()?.javaClass?.name ?: "none"}",
+            )
+            if (bytes == null) return null
+
+            val extraction = runCatching { TtcFontFaceExtractor.extract(bytes, context.faceIndex) }
+            val faceBytes = extraction.getOrNull()
+            context.log(
+                "ttc-extract",
+                "result=${if (faceBytes == null) "failed" else "success"} " +
+                    "faceIndex=${context.faceIndex} bytes=${faceBytes?.size ?: 0} " +
+                    "exceptionType=${extraction.exceptionOrNull()?.javaClass?.name ?: "none"}",
+            )
+            return faceBytes
+        }
+
+        private fun createTemporaryFile(context: CandidateContext): File? {
+            val result =
                 runCatching {
                     File.createTempFile(
-                        "dpis-flutter-face-${tempCounter.incrementAndGet()}-",
+                        "dpis-flutter-face-${FlutterTypefaceAssetResolver.tempCounter.incrementAndGet()}-",
                         ".ttf",
                     )
-                }.getOrNull() ?: return@load null
-            val written =
-                runCatching {
-                    FileOutputStream(standalone).use { it.write(faceBytes) }
-                }.isSuccess
-            if (!written) {
-                standalone.delete()
-                return@load null
-            }
-            if (loadCandidate(standalone, 0) != null) {
-                Resolved(standalone, standalone)
-            } else {
-                standalone.delete()
-                null
-            }
+                }
+            val file = result.getOrNull()
+            context.log(
+                "temp-create",
+                "result=${if (file == null) "failed" else "success"} " +
+                    "path=${file?.absolutePath ?: "none"} " +
+                    "exceptionType=${result.exceptionOrNull()?.javaClass?.name ?: "none"}",
+            )
+            return file
+        }
+
+        private fun writeTemporaryFile(
+            context: CandidateContext,
+            file: File,
+            bytes: ByteArray,
+        ): Boolean {
+            val result = runCatching { FileOutputStream(file).use { it.write(bytes) } }
+            context.log(
+                "temp-write",
+                "result=${if (result.isSuccess) "success" else "failed"} bytes=${bytes.size} " +
+                    "exceptionType=${result.exceptionOrNull()?.javaClass?.name ?: "none"}",
+            )
+            return result.isSuccess
+        }
+
+        private fun loadTypeface(
+            context: CandidateContext,
+            file: File,
+            loaderFaceIndex: Int,
+        ): Any? {
+            var loadFailure: Throwable? = null
+            val loader = loadCandidate
+            val loaded =
+                if (loader == null) {
+                    TypefaceLoader.loadWithFailure(file, loaderFaceIndex) { loadFailure = it }
+                } else {
+                    runCatching { loader.invoke(file, loaderFaceIndex) }
+                        .onFailure { loadFailure = it }
+                        .getOrNull()
+                }
+            context.log(
+                "typeface-validation",
+                "filePath=${file.absolutePath} loaderFaceIndex=$loaderFaceIndex " +
+                    "result=${if (loaded == null) "rejected" else "accepted"} " +
+                    "exceptionType=${loadFailure?.javaClass?.name ?: "none"}",
+            )
+            return loaded
+        }
+    }
+
+    private class CandidateContext(
+        candidate: Candidate,
+        val faceIndex: Int,
+        val loadCandidate: ((File, Int) -> Any?)?,
+        private val diagnosticLog: (String) -> Unit,
+    ) {
+        val file: File = candidate.file
+        private val prefix =
+            "DPIS_FONT Flutter typeface candidate: source=${candidate.source}, " +
+                "path=${candidate.file.absolutePath}, faceIndex=$faceIndex"
+
+        fun log(
+            stage: String,
+            details: String = "",
+        ) {
+            val suffix = if (details.isEmpty()) "" else " $details"
+            diagnosticLog("$prefix stage=$stage$suffix")
         }
     }
 

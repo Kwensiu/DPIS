@@ -1238,3 +1238,19 @@ consistent with the 404dpi target while retaining Configuration density. The use
 window is usable but cannot visually judge scaling. Perfetto/workload markers are absent and
 window/display callbacks remain interleaved, so rendered scale and scroll performance are not proven
 by this capture.
+
+### 2026-12-13 F4 Flutter resolver diagnosis
+
+A read-only RustDesk capture for `font_adfc4a93af84b624_ttc_1` reported
+`no-valid-font-candidate` during startup and again in the package-ready supplement,
+before JNI typeface configuration. The catalog and shared published TTC were both
+readable by the app UID and had the same SHA-256; per-face published files were
+absent, while the resolver's shared-TTC fallback existed. An in-memory check of
+that exact TTC's face 1 produced a checksum-valid standalone SFNT that FontTools
+parsed as Source Code Pro Bold. These checks narrow the unresolved boundary to
+TTC extraction/runtime temporary-file handling or Android Typeface validation;
+they do not identify which stage failed. The resolver now records candidate
+source/path/face index, TTC extraction, temporary-file creation/write, and
+Typeface validation results with exception types. Rebuild and cold-start RustDesk
+before using the new records; native-ready, asset-hit, rendered face, and
+package-ready consistency remain device checks.

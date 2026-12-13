@@ -3,6 +3,7 @@ package com.dpis.module.fonts.library.file
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -42,20 +43,29 @@ class FlutterTypefaceAssetResolverTest {
     fun rejectsEveryCandidateAndLeavesNoReplacementForOriginalFont() {
         val catalog = candidate("catalog.ttf", byteArrayOf(1))
         val published = candidate("published.otf", byteArrayOf(2))
+        val diagnostics = mutableListOf<String>()
         var attempts = 0
 
         val resolved =
-            FlutterTypefaceAssetResolver.resolve(
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
                 typefaceId = "font_f4",
                 catalogFile = catalog,
                 publishedCandidates = sequenceOf(published),
-            ) { _, _ ->
-                attempts++
-                null
-            }
+                loadCandidate = { _, _ ->
+                    attempts++
+                    null
+                },
+                diagnosticLog = diagnostics::add,
+            )
 
         assertNull(resolved)
         assertEquals(2, attempts)
+        assertEquals(
+            2,
+            diagnostics.count {
+                it.contains("stage=typeface-validation") && it.contains("result=rejected")
+            },
+        )
     }
 
     @Test
@@ -67,22 +77,49 @@ class FlutterTypefaceAssetResolverTest {
                 collection(byteArrayOf(0x10), byteArrayOf(0x20), byteArrayOf(0x30)),
             )
         val loadedIndices = mutableListOf<Int>()
+        val diagnostics = mutableListOf<String>()
 
         val resolved =
-            FlutterTypefaceAssetResolver.resolve(
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
                 typefaceId = "font_f4_ttc_2",
                 catalogFile = twoFaces,
                 publishedCandidates = sequenceOf(threeFaces),
-            ) { file, index ->
-                loadedIndices += index
-                if ((file.readBytes()[28].toInt() and 0xFF) == 0x30) Any() else null
-            }
+                loadCandidate = { file, index ->
+                    loadedIndices += index
+                    if ((file.readBytes()[28].toInt() and 0xFF) == 0x30) Any() else null
+                },
+                diagnosticLog = diagnostics::add,
+            )
 
         assertNotNull(resolved)
         resolved!!.use { result ->
             assertEquals(0x30, result.file.readBytes()[28].toInt() and 0xFF)
         }
         assertEquals(listOf(0), loadedIndices)
+        assertTrue(
+            diagnostics.any {
+                it.contains("source=catalog") &&
+                    it.contains("path=${twoFaces.absolutePath}") &&
+                    it.contains("stage=ttc-extract result=failed faceIndex=2")
+            },
+        )
+        assertTrue(
+            diagnostics.any {
+                it.contains("source=published") &&
+                    it.contains("path=${threeFaces.absolutePath}") &&
+                    it.contains("stage=ttc-extract result=success faceIndex=2")
+            },
+        )
+        assertTrue(diagnostics.any { it.contains("stage=temp-create result=success") })
+        assertTrue(diagnostics.any { it.contains("stage=temp-write result=success") })
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=typeface-validation") &&
+                    it.contains("faceIndex=2") &&
+                    it.contains("loaderFaceIndex=0") &&
+                    it.contains("result=accepted")
+            },
+        )
     }
 
     @Test
@@ -121,6 +158,88 @@ class FlutterTypefaceAssetResolverTest {
 
         assertNull(resolved)
         assertEquals(emptyList<Int>(), seen)
+    }
+
+    @Test
+    fun reportsLoaderExceptionTypeAndContinuesToPublishedFallback() {
+        val catalog = candidate("catalog.ttf", byteArrayOf(0, 1, 0, 0))
+        val published = candidate("published.ttf", byteArrayOf(0, 1, 0, 0))
+        val later = candidate("later.ttf", byteArrayOf(0, 1, 0, 0))
+        val attempted = mutableListOf<File>()
+        val diagnostics = mutableListOf<String>()
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                typefaceId = "font_f4",
+                catalogFile = catalog,
+                publishedCandidates = sequenceOf(published, later),
+                loadCandidate = { file, _ ->
+                    attempted += file
+                    if (file == catalog) throw UnsupportedOperationException("unloadable candidate")
+                    Any()
+                },
+                diagnosticLog = diagnostics::add,
+            )
+
+        assertNotNull(resolved)
+        resolved!!.use { assertEquals(published, it.file) }
+        assertEquals(listOf(catalog, published), attempted)
+        assertTrue(
+            diagnostics.any {
+                it.contains("source=catalog") &&
+                    it.contains("path=${catalog.absolutePath}") &&
+                    it.contains("faceIndex=0 stage=attempt")
+            },
+        )
+        assertTrue(
+            diagnostics.any {
+                it.contains("source=catalog") &&
+                    it.contains("stage=typeface-validation") &&
+                    it.contains("result=rejected") &&
+                    it.contains("exceptionType=java.lang.UnsupportedOperationException")
+            },
+        )
+        assertTrue(
+            diagnostics.any {
+                it.contains("source=published") &&
+                    it.contains("path=${published.absolutePath}") &&
+                    it.contains("stage=typeface-validation") &&
+                    it.contains("result=accepted")
+            },
+        )
+    }
+
+    @Test
+    fun logsEmptyCandidateAndKeepsCandidateSourcesDistinct() {
+        val catalog = candidate("catalog.ttf", ByteArray(0))
+        val published = candidate("published.ttf", byteArrayOf(0, 1, 0, 0))
+        val diagnostics = mutableListOf<String>()
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                typefaceId = "font_f4",
+                catalogFile = catalog,
+                publishedCandidates = sequenceOf(published),
+                loadCandidate = { file, _ -> if (file == published) Any() else null },
+                diagnosticLog = diagnostics::add,
+            )
+
+        assertNotNull(resolved)
+        resolved!!.use { assertEquals(published, it.file) }
+        assertTrue(
+            diagnostics.any {
+                it.contains("source=catalog") &&
+                    it.contains("path=${catalog.absolutePath}") &&
+                    it.contains("stage=signature-read result=success bytesRead=-1 format=standalone")
+            },
+        )
+        assertTrue(
+            diagnostics.any {
+                it.contains("source=published") &&
+                    it.contains("path=${published.absolutePath}") &&
+                    it.contains("faceIndex=0 stage=attempt")
+            },
+        )
     }
 
     private fun candidate(
