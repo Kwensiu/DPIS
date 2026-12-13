@@ -7,6 +7,28 @@ import com.dpis.module.runtime.hooks.HookBackend
 import java.io.File
 import java.io.IOException
 
+internal class FlutterProcessGeneration {
+    @Volatile
+    private var generation = 0L
+
+    fun snapshot(): Long = generation
+
+    @Synchronized
+    fun reset() {
+        generation++
+    }
+
+    @Synchronized
+    fun runIfCurrent(
+        expectedGeneration: Long,
+        action: () -> Unit,
+    ): Boolean {
+        if (expectedGeneration != generation) return false
+        action()
+        return true
+    }
+}
+
 internal object FlutterProcessCacheDirectory {
     @Volatile
     private var capturedDirectory: File? = null
@@ -18,7 +40,7 @@ internal object FlutterProcessCacheDirectory {
 
     private val lock = Any()
     private val pendingActions = mutableListOf<PendingAction>()
-    private var generation = 0L
+    private val lifecycle = FlutterProcessGeneration()
     private var attachHookInstalled = false
 
     fun current(): File? = capturedDirectory ?: applicationCacheDirectory()
@@ -43,7 +65,7 @@ internal object FlutterProcessCacheDirectory {
         packageName: String,
         action: (File) -> Unit,
     ) {
-        val requestGeneration = synchronized(lock) { generation }
+        val requestGeneration = lifecycle.snapshot()
         val cacheDirectory = current()
         when {
             cacheDirectory != null -> {
@@ -60,7 +82,7 @@ internal object FlutterProcessCacheDirectory {
             else -> {
                 val accepted =
                     synchronized(lock) {
-                        if (requestGeneration != generation) {
+                        if (requestGeneration != lifecycle.snapshot()) {
                             false
                         } else {
                             pendingActions += PendingAction(requestGeneration, action)
@@ -77,7 +99,7 @@ internal object FlutterProcessCacheDirectory {
 
     fun resetForHotReload() {
         synchronized(lock) {
-            generation++
+            lifecycle.reset()
             pendingActions.clear()
             capturedDirectory = null
         }
@@ -90,7 +112,7 @@ internal object FlutterProcessCacheDirectory {
         hookGeneration: Long,
     ) {
         synchronized(lock) {
-            if (hookGeneration != generation || attachHookInstalled) return
+            if (hookGeneration != lifecycle.snapshot() || attachHookInstalled) return
             attachHookInstalled = true
         }
         try {
@@ -99,8 +121,13 @@ internal object FlutterProcessCacheDirectory {
                 .hook(attach)
                 .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
+                    val attachGeneration = lifecycle.snapshot()
                     val result = chain.proceed()
-                    captureContextCacheDirectory(chain.getArg(0) as? Context, packageName)
+                    captureContextCacheDirectory(
+                        chain.getArg(0) as? Context,
+                        packageName,
+                        attachGeneration,
+                    )
                     result
                 }
         } catch (throwable: Throwable) {
@@ -117,6 +144,7 @@ internal object FlutterProcessCacheDirectory {
     private fun captureContextCacheDirectory(
         context: Context?,
         packageName: String,
+        attachGeneration: Long,
     ) {
         if (context == null) {
             DpisLog.e(
@@ -137,8 +165,7 @@ internal object FlutterProcessCacheDirectory {
             )
             return
         }
-        val activeGeneration = synchronized(lock) { generation }
-        dispatchPendingActions(activeGeneration, cacheDirectory, packageName)
+        dispatchPendingActions(attachGeneration, cacheDirectory, packageName)
     }
 
     private fun dispatchPendingActions(
@@ -148,7 +175,7 @@ internal object FlutterProcessCacheDirectory {
     ) {
         val actions =
             synchronized(lock) {
-                if (actionGeneration != generation) return
+                if (actionGeneration != lifecycle.snapshot()) return
                 capturedDirectory = cacheDirectory
                 DpisLog.i(
                     "DPIS_FONT Flutter process cache directory captured: package=$packageName, " +
@@ -170,7 +197,7 @@ internal object FlutterProcessCacheDirectory {
         action: (File) -> Unit,
     ) {
         synchronized(lock) {
-            if (actionGeneration == generation) action(cacheDirectory)
+            lifecycle.runIfCurrent(actionGeneration) { action(cacheDirectory) }
         }
     }
 }

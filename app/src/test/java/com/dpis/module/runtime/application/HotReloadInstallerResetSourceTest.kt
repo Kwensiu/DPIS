@@ -7,12 +7,18 @@ import org.junit.Test
 class HotReloadInstallerResetSourceTest {
     @Test
     fun flutterDeferredCacheCallbacksAreCancelledByHotReloadGeneration() {
+        val source = SourceSmokeTestPaths.read("src/main/java/com/dpis/module/runtime/font/FlutterProcessCacheDirectory.kt")
+        val generationCapture = source.indexOf("val attachGeneration = lifecycle.snapshot()")
+        val attachProceed = source.indexOf("val result = chain.proceed()", generationCapture)
+        assertTrue(generationCapture in 0 until attachProceed)
         assertSourceContains(
             "src/main/java/com/dpis/module/runtime/font/FlutterProcessCacheDirectory.kt",
-            "generation++",
-            "if (hookGeneration != generation || attachHookInstalled) return",
-            "if (actionGeneration != generation) return",
-            "if (actionGeneration == generation) action(cacheDirectory)",
+            "lifecycle.reset()",
+            "if (hookGeneration != lifecycle.snapshot() || attachHookInstalled) return",
+            "val attachGeneration = lifecycle.snapshot()",
+            "val result = chain.proceed()",
+            "attachGeneration,",
+            "if (actionGeneration != lifecycle.snapshot()) return",
         )
     }
 
