@@ -96,7 +96,10 @@ class FlutterTypefaceAssetResolverTest {
                     if ((file.readBytes()[28].toInt() and 0xFF) == 0x30) Any() else null
                 },
                 diagnosticLog = diagnostics::add,
-                temporaryFilePolicy = FlutterTypefaceAssetResolver.TemporaryFilePolicy(temporaryFolder.root),
+                temporaryFilePolicy =
+                    FlutterTypefaceAssetResolver.TemporaryFilePolicy(
+                        temporaryFolder.root,
+                    ),
             )
 
         assertNotNull(resolved)
@@ -152,7 +155,10 @@ class FlutterTypefaceAssetResolverTest {
                     Any()
                 },
                 diagnosticLog = diagnostics::add,
-                temporaryFilePolicy = FlutterTypefaceAssetResolver.TemporaryFilePolicy(temporaryFolder.root),
+                temporaryFilePolicy =
+                    FlutterTypefaceAssetResolver.TemporaryFilePolicy(
+                        temporaryFolder.root,
+                    ),
             )
 
         assertNotNull(resolved)
@@ -166,6 +172,113 @@ class FlutterTypefaceAssetResolverTest {
             },
         )
         assertTrue(diagnostics.any { it.contains("stage=temp-cleanup reason=resolved-close result=deleted") })
+    }
+
+    @Test
+    fun prefersApplicationCacheWhenBothApplicationAndContextCachesExist() {
+        val applicationCacheDirectory = temporaryFolder.newFolder("application-cache")
+        val contextCacheDirectory = temporaryFolder.newFolder("context-cache")
+
+        val selectedDirectory =
+            FlutterTypefaceAssetResolver.selectTemporaryDirectory(
+                applicationCacheDirectory = applicationCacheDirectory,
+                contextCacheDirectory = contextCacheDirectory,
+                diagnosticLog = {},
+            )
+
+        assertEquals(applicationCacheDirectory, selectedDirectory)
+    }
+
+    @Test
+    fun usesApplicationAttachContextCacheWhenCurrentApplicationIsUnavailable() {
+        val contextCacheDirectory = temporaryFolder.root
+        val diagnostics = mutableListOf<String>()
+        val selectedDirectory =
+            FlutterTypefaceAssetResolver.selectTemporaryDirectory(
+                applicationCacheDirectory = null,
+                contextCacheDirectory = contextCacheDirectory,
+                diagnosticLog = diagnostics::add,
+            )
+
+        assertEquals(contextCacheDirectory, selectedDirectory)
+        assertTrue(
+            diagnostics.any {
+                it.contains("cache directory selected: source=context-fallback") &&
+                    it.contains(contextCacheDirectory.absolutePath)
+            },
+        )
+
+        val ttc = candidate("context-cache.ttc", collection(byteArrayOf(0x11), byteArrayOf(0x22)))
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4_ttc_1",
+                        ttc,
+                        emptySequence(),
+                    ),
+                loadCandidate = { file, index ->
+                    assertEquals(0, index)
+                    assertEquals(contextCacheDirectory, file.parentFile)
+                    assertEquals(0x22, file.readBytes()[28].toInt() and 0xFF)
+                    Any()
+                },
+                diagnosticLog = diagnostics::add,
+                temporaryFilePolicy =
+                    FlutterTypefaceAssetResolver.TemporaryFilePolicy(selectedDirectory),
+            )
+
+        assertNotNull(resolved)
+        resolved!!.use { assertTrue(it.file.parentFile == contextCacheDirectory) }
+        assertTrue(diagnostics.any { it.contains("stage=temp-write result=success") })
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=typeface-validation") && it.contains("result=accepted")
+            },
+        )
+    }
+
+    @Test
+    fun missingContextCacheDirectoryContinuesToPublishedFallback() {
+        val cacheDiagnostics = mutableListOf<String>()
+        val selectedDirectory =
+            FlutterTypefaceAssetResolver.selectTemporaryDirectory(
+                applicationCacheDirectory = null,
+                contextCacheDirectory = null,
+                diagnosticLog = cacheDiagnostics::add,
+            )
+        val ttc = candidate("no-cache.ttc", collection(byteArrayOf(0x11), byteArrayOf(0x22)))
+        val published = candidate("fallback.ttf", byteArrayOf(0, 1, 0, 0))
+        val attempted = mutableListOf<File>()
+        val diagnostics = mutableListOf<String>()
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4_ttc_1",
+                        ttc,
+                        sequenceOf(published),
+                    ),
+                loadCandidate = { file, _ ->
+                    attempted += file
+                    if (file == published) Any() else null
+                },
+                diagnosticLog = diagnostics::add,
+                temporaryFilePolicy =
+                    FlutterTypefaceAssetResolver.TemporaryFilePolicy(selectedDirectory),
+            )
+
+        assertNotNull(resolved)
+        resolved!!.use { assertEquals(published, it.file) }
+        assertEquals(listOf(published), attempted)
+        assertTrue(cacheDiagnostics.any { it.contains("cache directory selected: source=none path=none") })
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=temp-create result=failed") &&
+                    it.contains("exceptionMessage=application cache directory unavailable")
+            },
+        )
     }
 
     @Test
@@ -219,7 +332,10 @@ class FlutterTypefaceAssetResolverTest {
                     ),
                 loadCandidate = { _, _ -> null },
                 diagnosticLog = diagnostics::add,
-                temporaryFilePolicy = FlutterTypefaceAssetResolver.TemporaryFilePolicy(temporaryFolder.root),
+                temporaryFilePolicy =
+                    FlutterTypefaceAssetResolver.TemporaryFilePolicy(
+                        temporaryFolder.root,
+                    ),
             )
 
         assertNull(resolved)

@@ -311,11 +311,12 @@ class HyperOsFlutterFontHookConfigTest {
         val probeCall = startup.indexOf("HyperOsFlutterFontHookInstaller.installTypefaceProbe(")
         Assert.assertTrue(probeCall >= 0)
         Assert.assertTrue(startup.substring(probeCall).take(180).contains("packagePlan.targetTypefaceId"))
-        Assert.assertTrue(installer.contains("resolveTypefaceAsset(typefaceId, fontLibrary)"))
+        Assert.assertTrue(installer.contains("fun resolveTypefaceAsset("))
+        Assert.assertTrue(installer.contains("FlutterProcessCacheDirectory.withDirectory(xposed, packageName)"))
+        Assert.assertTrue(supplement.contains("FlutterProcessCacheDirectory.withDirectory("))
         Assert.assertTrue(supplement.contains("HyperOsFlutterFontHookInstaller.resolveTypefaceAsset("))
         Assert.assertTrue(supplement.contains("configureTypefaceAssetReplacement("))
         Assert.assertTrue(supplement.contains("HyperOsFlutterFontHookInstaller.clearTypefaceAssetReplacement()"))
-        Assert.assertTrue(installer.contains("fun resolveTypefaceAsset("))
         Assert.assertTrue(installer.contains("clearTypefaceAssetReplacement()"))
     }
 

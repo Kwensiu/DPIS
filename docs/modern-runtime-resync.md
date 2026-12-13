@@ -55,6 +55,18 @@ registrations, retained backends after scope closure, and runtime callback/effec
 independent. QQ manager-metrics invocation/registration receipts remain separate actual-attempt
 evidence, distinct from the pre-install intent and later viewport-owner effects.
 
+Modern Flutter typeface candidates preserve the requested TTC face by extracting that face to a
+standalone SFNT before native configuration. Early app-process installation and package-ready
+replay may run before `ActivityThread.currentApplication()` is available. In that case the
+Flutter typeface installer waits on the existing `Application.attach(Context)` lifecycle point,
+uses the supplied target-process Context cache directory, and runs queued startup/package-ready
+resolution through the same candidate resolver. Application cache remains preferred when
+available; the captured Context contributes only its cache path. Hot-reload reset advances a
+lifecycle generation, clears the captured path and pending actions, and prevents in-flight attach
+callbacks or dispatched actions from publishing state after reset. Device verification must check
+cache-file write and Typeface validation separately from native-ready, asset-hit, and rendered-face
+evidence.
+
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
 returned handle cannot satisfy installed/once/retry semantics, even after a real PackageParam

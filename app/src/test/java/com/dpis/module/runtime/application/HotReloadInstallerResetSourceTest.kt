@@ -1,11 +1,21 @@
 package com.dpis.module.runtime.application
 
 import com.dpis.module.SourceSmokeTestPaths
-
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HotReloadInstallerResetSourceTest {
+    @Test
+    fun flutterDeferredCacheCallbacksAreCancelledByHotReloadGeneration() {
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/font/FlutterProcessCacheDirectory.kt",
+            "generation++",
+            "if (hookGeneration != generation || attachHookInstalled) return",
+            "if (actionGeneration != generation) return",
+            "if (actionGeneration == generation) action(cacheDirectory)",
+        )
+    }
+
     @Test
     fun processScopedInstallersDeclareHotReloadReset() {
         assertSourceContains(
@@ -123,6 +133,7 @@ class HotReloadInstallerResetSourceTest {
             "DisplayHookInstaller.resetForHotReload()",
             "ForceTextSizeHookInstaller.resetForHotReload()",
             "FlutterSettingsFontHookInstaller.resetForHotReload()",
+            "HyperOsFlutterFontHookInstaller.resetForHotReload()",
             "QqMetricsOwner.resetForHotReload()",
             "ResourcesProbeHookInstaller.resetForHotReload()",
             "ResourcesManagerHooker.resetForHotReload()",
@@ -158,7 +169,10 @@ class HotReloadInstallerResetSourceTest {
         )
     }
 
-    private fun assertSourceContains(relativePath: String, vararg expected: String) {
+    private fun assertSourceContains(
+        relativePath: String,
+        vararg expected: String,
+    ) {
         val source = SourceSmokeTestPaths.read(relativePath)
         for (snippet in expected) {
             assertTrue("$relativePath should contain: $snippet", source.contains(snippet))

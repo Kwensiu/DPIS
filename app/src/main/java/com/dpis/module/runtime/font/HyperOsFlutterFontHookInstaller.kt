@@ -14,6 +14,7 @@ import com.dpis.module.BuildConfig
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.library.file.FlutterTypefaceAssetResolver
+import com.dpis.module.fonts.library.file.FlutterTypefaceAssetResolver.Resolved
 import com.dpis.module.fonts.library.store.LibraryStore
 import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.runtime.hooks.HookBackend
@@ -90,57 +91,68 @@ class HyperOsFlutterFontHookInstaller private constructor() {
         ) {
             typefaceAssetReplacementReady = false
             if (!probesEnabled() || fontLibrary == null || packageName.isNullOrBlank()) return
-            if (typefaceId == null) {
+            typefaceId ?: run {
                 clearTypefaceAssetReplacement()
                 return
             }
-            try {
-                resolveTypefaceAsset(typefaceId, fontLibrary).use { resolved ->
-                    typefaceAssetReplacementReady = resolved != null &&
-                        configureTypefaceAssetReplacement(
-                            packageName,
-                            resolved.file.absolutePath,
-                        )
-                    if (!typefaceAssetReplacementReady) {
-                        clearTypefaceAssetReplacement()
-                        DpisLog
-                            .i(
-                                "DPIS_FONT Flutter typeface asset replacement unavailable: package=$packageName, reason=no-valid-font-candidate, typefaceId=$typefaceId",
-                            )
-                    }
-                }
-            } catch (throwable: Throwable) {
-                clearTypefaceAssetReplacement()
-                DpisLog.e("DPIS_FONT Flutter typeface asset replacement configure failed: package=$packageName", throwable)
+            FlutterProcessCacheDirectory.withDirectory(xposed, packageName) { cacheDirectory ->
+                configureTypefaceProbe(packageName, typefaceId, fontLibrary, cacheDirectory)
+                installConfigured(xposed, packageName, 100, false, "typeface")
             }
-            installConfigured(xposed, packageName, 100, false, "typeface")
         }
 
         @JvmStatic
         fun resolveTypefaceAsset(
             typefaceId: String?,
             fontLibrary: LibraryStore?,
+        ): Resolved? = resolveTypefaceAsset(typefaceId, fontLibrary, FlutterProcessCacheDirectory.current())
+
+        @JvmStatic
+        fun resolveTypefaceAsset(
+            typefaceId: String?,
+            fontLibrary: LibraryStore?,
+            contextCacheDirectory: File?,
         ): FlutterTypefaceAssetResolver.Resolved? {
-            val catalogFile = if (fontLibrary == null) null else fontLibrary.resolveFontFile(typefaceId)
+            val catalogFile = fontLibrary?.resolveFontFile(typefaceId)
+            val selectedDirectory =
+                FlutterTypefaceAssetResolver.selectTemporaryDirectory(
+                    FlutterProcessCacheDirectory.applicationCacheDirectory(),
+                    contextCacheDirectory,
+                    DpisLog::i,
+                )
             return FlutterTypefaceAssetResolver.resolveInDirectory(
                 typefaceId,
                 catalogFile,
-                currentApplicationCacheDirectory(),
+                selectedDirectory,
             )
         }
 
-        private fun currentApplicationCacheDirectory(): File? {
-            val result =
-                runCatching {
-                    val activityThread = Class.forName("android.app.ActivityThread")
-                    val application =
-                        activityThread.getDeclaredMethod("currentApplication").invoke(null) as? Application
-                            ?: throw IOException("current application is unavailable")
-                    application.cacheDir
+        @JvmStatic
+        fun resetForHotReload() {
+            FlutterProcessCacheDirectory.resetForHotReload()
+            clearTypefaceAssetReplacement()
+        }
+
+        private fun configureTypefaceProbe(
+            packageName: String,
+            typefaceId: String,
+            fontLibrary: LibraryStore,
+            cacheDirectory: File,
+        ) {
+            try {
+                resolveTypefaceAsset(typefaceId, fontLibrary, cacheDirectory).use { resolved ->
+                    typefaceAssetReplacementReady = resolved != null &&
+                        configureTypefaceAssetReplacement(packageName, resolved.file.absolutePath)
+                    if (!typefaceAssetReplacementReady) {
+                        clearTypefaceAssetReplacement()
+                        DpisLog.i(
+                            "DPIS_FONT Flutter typeface asset replacement unavailable: package=$packageName, reason=no-valid-font-candidate, typefaceId=$typefaceId",
+                        )
+                    }
                 }
-            return result.getOrElse {
-                DpisLog.e("DPIS_FONT Flutter application cache directory unavailable", it)
-                null
+            } catch (throwable: Throwable) {
+                clearTypefaceAssetReplacement()
+                DpisLog.e("DPIS_FONT Flutter typeface asset replacement configure failed: package=$packageName", throwable)
             }
         }
 

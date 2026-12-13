@@ -32,6 +32,24 @@ object FlutterTypefaceAssetResolver {
             DpisLog::i,
         )
 
+    internal fun selectTemporaryDirectory(
+        applicationCacheDirectory: File?,
+        contextCacheDirectory: File?,
+        diagnosticLog: (String) -> Unit,
+    ): File? {
+        val (directory, source) =
+            when {
+                applicationCacheDirectory != null -> applicationCacheDirectory to "application"
+                contextCacheDirectory != null -> contextCacheDirectory to "context-fallback"
+                else -> null to "none"
+            }
+        diagnosticLog(
+            "DPIS_FONT Flutter cache directory selected: source=$source " +
+                "path=${directory?.absolutePath ?: "none"}",
+        )
+        return directory
+    }
+
     internal fun resolveInDirectory(
         typefaceId: String?,
         catalogFile: File?,
