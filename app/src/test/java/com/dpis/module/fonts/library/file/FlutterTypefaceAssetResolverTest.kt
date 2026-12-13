@@ -8,6 +8,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -48,9 +49,12 @@ class FlutterTypefaceAssetResolverTest {
 
         val resolved =
             FlutterTypefaceAssetResolver.resolveWithDiagnostics(
-                typefaceId = "font_f4",
-                catalogFile = catalog,
-                publishedCandidates = sequenceOf(published),
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4",
+                        catalog,
+                        sequenceOf(published),
+                    ),
                 loadCandidate = { _, _ ->
                     attempts++
                     null
@@ -81,14 +85,18 @@ class FlutterTypefaceAssetResolverTest {
 
         val resolved =
             FlutterTypefaceAssetResolver.resolveWithDiagnostics(
-                typefaceId = "font_f4_ttc_2",
-                catalogFile = twoFaces,
-                publishedCandidates = sequenceOf(threeFaces),
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4_ttc_2",
+                        twoFaces,
+                        sequenceOf(threeFaces),
+                    ),
                 loadCandidate = { file, index ->
                     loadedIndices += index
                     if ((file.readBytes()[28].toInt() and 0xFF) == 0x30) Any() else null
                 },
                 diagnosticLog = diagnostics::add,
+                temporaryFilePolicy = FlutterTypefaceAssetResolver.TemporaryFilePolicy(temporaryFolder.root),
             )
 
         assertNotNull(resolved)
@@ -119,6 +127,154 @@ class FlutterTypefaceAssetResolverTest {
                     it.contains("loaderFaceIndex=0") &&
                     it.contains("result=accepted")
             },
+        )
+    }
+
+    @Test
+    fun writesExtractedFaceIntoApplicationCacheDirectoryAndDeletesItOnClose() {
+        val ttc = candidate("cache-face.ttc", collection(byteArrayOf(0x11), byteArrayOf(0x22)))
+        val diagnostics = mutableListOf<String>()
+        var extractedFile: File? = null
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4_ttc_1",
+                        ttc,
+                        emptySequence(),
+                    ),
+                loadCandidate = { file, index ->
+                    assertEquals(0, index)
+                    assertEquals(temporaryFolder.root, file.parentFile)
+                    assertEquals(0x22, file.readBytes()[28].toInt() and 0xFF)
+                    extractedFile = file
+                    Any()
+                },
+                diagnosticLog = diagnostics::add,
+                temporaryFilePolicy = FlutterTypefaceAssetResolver.TemporaryFilePolicy(temporaryFolder.root),
+            )
+
+        assertNotNull(resolved)
+        assertTrue(extractedFile?.isFile == true)
+        resolved!!.close()
+        assertTrue(extractedFile?.exists() == false)
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=temp-create result=success") &&
+                    it.contains("path=${temporaryFolder.root.absolutePath}")
+            },
+        )
+        assertTrue(diagnostics.any { it.contains("stage=temp-cleanup reason=resolved-close result=deleted") })
+    }
+
+    @Test
+    fun temporaryFileCreationFailureLogsExceptionAndContinuesFallback() {
+        val blockedDirectory = candidate("not-a-directory", byteArrayOf(1))
+        val ttc = candidate("cache-face.ttc", collection(byteArrayOf(0x11), byteArrayOf(0x22)))
+        val published = candidate("fallback.ttf", byteArrayOf(0, 1, 0, 0))
+        val diagnostics = mutableListOf<String>()
+        val attempted = mutableListOf<File>()
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4_ttc_1",
+                        ttc,
+                        sequenceOf(published),
+                    ),
+                loadCandidate = { file, _ ->
+                    attempted += file
+                    if (file == published) Any() else null
+                },
+                diagnosticLog = diagnostics::add,
+                temporaryFilePolicy = FlutterTypefaceAssetResolver.TemporaryFilePolicy(blockedDirectory),
+            )
+
+        assertNotNull(resolved)
+        resolved!!.use { assertEquals(published, it.file) }
+        assertEquals(listOf(published), attempted)
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=temp-create result=failed") &&
+                    it.contains("exceptionType=java.io.IOException") &&
+                    it.contains("directory=${blockedDirectory.absolutePath}")
+            },
+        )
+    }
+
+    @Test
+    fun typefaceValidationFailureDeletesExtractedCacheFile() {
+        val ttc = candidate("cache-face.ttc", collection(byteArrayOf(0x11), byteArrayOf(0x22)))
+        val diagnostics = mutableListOf<String>()
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4_ttc_1",
+                        ttc,
+                        emptySequence(),
+                    ),
+                loadCandidate = { _, _ -> null },
+                diagnosticLog = diagnostics::add,
+                temporaryFilePolicy = FlutterTypefaceAssetResolver.TemporaryFilePolicy(temporaryFolder.root),
+            )
+
+        assertNull(resolved)
+        assertTrue(
+            temporaryFolder.root
+                .listFiles()
+                .orEmpty()
+                .none { it.name.endsWith(".ttf") },
+        )
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=temp-cleanup reason=validation-failed result=deleted")
+            },
+        )
+    }
+
+    @Test
+    fun temporaryFileWriteFailureLogsExceptionCleansPartialFileAndPreservesNoReplacement() {
+        val ttc = candidate("cache-face.ttc", collection(byteArrayOf(0x11), byteArrayOf(0x22)))
+        val diagnostics = mutableListOf<String>()
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveWithDiagnostics(
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4_ttc_1",
+                        ttc,
+                        emptySequence(),
+                    ),
+                loadCandidate = { _, _ -> Any() },
+                diagnosticLog = diagnostics::add,
+                temporaryFilePolicy =
+                    FlutterTypefaceAssetResolver.TemporaryFilePolicy(temporaryFolder.root) { _, _ ->
+                        throw IOException("cache write failed")
+                    },
+            )
+
+        assertNull(resolved)
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=temp-write result=failed") &&
+                    it.contains("exceptionType=java.io.IOException") &&
+                    it.contains("exceptionMessage=cache write failed")
+            },
+        )
+        assertTrue(
+            diagnostics.any {
+                it.contains("stage=temp-cleanup reason=write-failed result=deleted")
+            },
+        )
+        assertTrue(
+            temporaryFolder.root
+                .listFiles()
+                .orEmpty()
+                .none { it.name.endsWith(".ttf") },
         )
     }
 
@@ -170,9 +326,12 @@ class FlutterTypefaceAssetResolverTest {
 
         val resolved =
             FlutterTypefaceAssetResolver.resolveWithDiagnostics(
-                typefaceId = "font_f4",
-                catalogFile = catalog,
-                publishedCandidates = sequenceOf(published, later),
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4",
+                        catalog,
+                        sequenceOf(published, later),
+                    ),
                 loadCandidate = { file, _ ->
                     attempted += file
                     if (file == catalog) throw UnsupportedOperationException("unloadable candidate")
@@ -217,9 +376,12 @@ class FlutterTypefaceAssetResolverTest {
 
         val resolved =
             FlutterTypefaceAssetResolver.resolveWithDiagnostics(
-                typefaceId = "font_f4",
-                catalogFile = catalog,
-                publishedCandidates = sequenceOf(published),
+                request =
+                    FlutterTypefaceAssetResolver.CandidateRequest(
+                        "font_f4",
+                        catalog,
+                        sequenceOf(published),
+                    ),
                 loadCandidate = { file, _ -> if (file == published) Any() else null },
                 diagnosticLog = diagnostics::add,
             )

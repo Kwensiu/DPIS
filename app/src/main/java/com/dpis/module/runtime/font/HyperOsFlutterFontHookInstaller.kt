@@ -2,6 +2,7 @@ package com.dpis.module.runtime.font
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Application
 import android.content.res.AssetManager
 import android.os.Build
 import android.os.Handler
@@ -121,7 +122,26 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             fontLibrary: LibraryStore?,
         ): FlutterTypefaceAssetResolver.Resolved? {
             val catalogFile = if (fontLibrary == null) null else fontLibrary.resolveFontFile(typefaceId)
-            return FlutterTypefaceAssetResolver.resolve(typefaceId, catalogFile)
+            return FlutterTypefaceAssetResolver.resolveInDirectory(
+                typefaceId,
+                catalogFile,
+                currentApplicationCacheDirectory(),
+            )
+        }
+
+        private fun currentApplicationCacheDirectory(): File? {
+            val result =
+                runCatching {
+                    val activityThread = Class.forName("android.app.ActivityThread")
+                    val application =
+                        activityThread.getDeclaredMethod("currentApplication").invoke(null) as? Application
+                            ?: throw IOException("current application is unavailable")
+                    application.cacheDir
+                }
+            return result.getOrElse {
+                DpisLog.e("DPIS_FONT Flutter application cache directory unavailable", it)
+                null
+            }
         }
 
         @JvmStatic

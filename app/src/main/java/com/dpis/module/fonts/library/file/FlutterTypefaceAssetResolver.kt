@@ -4,6 +4,7 @@ import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.library.model.Face
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicInteger
@@ -14,6 +15,8 @@ object FlutterTypefaceAssetResolver {
     private const val TTC_FACE_MARKER = "_ttc_"
     private const val SIGNATURE_BYTES = 4
     private val tempCounter = AtomicInteger()
+    private val defaultTemporaryDirectory: File? =
+        System.getProperty("java.io.tmpdir")?.let(::File)
 
     @JvmStatic
     @JvmOverloads
@@ -24,11 +27,21 @@ object FlutterTypefaceAssetResolver {
         loadCandidate: ((File, Int) -> Any?)? = null,
     ): Resolved? =
         resolveWithDiagnostics(
-            typefaceId,
-            catalogFile,
-            publishedCandidates,
+            CandidateRequest(typefaceId, catalogFile, publishedCandidates),
             loadCandidate,
             DpisLog::i,
+        )
+
+    internal fun resolveInDirectory(
+        typefaceId: String?,
+        catalogFile: File?,
+        temporaryDirectory: File?,
+    ): Resolved? =
+        resolveWithDiagnostics(
+            CandidateRequest(typefaceId, catalogFile, PublishedFontFileResolver.candidates(typefaceId)),
+            null,
+            DpisLog::i,
+            TemporaryFilePolicy(temporaryDirectory),
         )
 
     private fun requestedFaceIndex(typefaceId: String): Int? {
@@ -61,15 +74,16 @@ object FlutterTypefaceAssetResolver {
             faceIndex,
             loadCandidate,
             DpisLog::i,
+            TemporaryFilePolicy(defaultTemporaryDirectory),
         )
 
     internal fun resolveWithDiagnostics(
-        typefaceId: String?,
-        catalogFile: File?,
-        publishedCandidates: Sequence<File>,
+        request: CandidateRequest,
         loadCandidate: ((File, Int) -> Any?)?,
         diagnosticLog: (String) -> Unit,
+        temporaryFilePolicy: TemporaryFilePolicy = TemporaryFilePolicy(defaultTemporaryDirectory),
     ): Resolved? {
+        val typefaceId = request.typefaceId
         if (typefaceId.isNullOrBlank()) return null
         val faceIndex = requestedFaceIndex(typefaceId)
         if (faceIndex == null) {
@@ -80,12 +94,13 @@ object FlutterTypefaceAssetResolver {
         return faceIndex?.let { requestedFaceIndex ->
             resolveCandidateSequence(
                 sequence {
-                    catalogFile?.let { yield(Candidate("catalog", it)) }
-                    for (file in publishedCandidates) yield(Candidate("published", file))
+                    request.catalogFile?.let { yield(Candidate("catalog", it)) }
+                    for (file in request.publishedCandidates) yield(Candidate("published", file))
                 },
                 requestedFaceIndex,
                 loadCandidate,
                 diagnosticLog,
+                temporaryFilePolicy,
             )
         }
     }
@@ -95,7 +110,26 @@ object FlutterTypefaceAssetResolver {
         faceIndex: Int,
         loadCandidate: ((File, Int) -> Any?)?,
         diagnosticLog: (String) -> Unit,
-    ): Resolved? = CandidateResolver(candidates, faceIndex, loadCandidate, diagnosticLog).resolve()
+        temporaryFilePolicy: TemporaryFilePolicy,
+    ): Resolved? =
+        CandidateResolver(
+            candidates,
+            faceIndex,
+            loadCandidate,
+            diagnosticLog,
+            temporaryFilePolicy,
+        ).resolve()
+
+    internal data class CandidateRequest(
+        val typefaceId: String?,
+        val catalogFile: File?,
+        val publishedCandidates: Sequence<File>,
+    )
+
+    internal class TemporaryFilePolicy(
+        val directory: File?,
+        val writeBytes: (File, ByteArray) -> Unit = ::writeFaceBytes,
+    )
 
     private data class Candidate(
         val source: String,
@@ -107,7 +141,10 @@ object FlutterTypefaceAssetResolver {
         private val faceIndex: Int,
         private val loadCandidate: ((File, Int) -> Any?)?,
         private val diagnosticLog: (String) -> Unit,
+        temporaryFilePolicy: TemporaryFilePolicy,
     ) {
+        private val temporaryFiles = TemporaryFiles(temporaryFilePolicy)
+
         fun resolve(): Resolved? {
             if (faceIndex < 0) return null
             return candidates.firstNotNullOfOrNull { candidate ->
@@ -157,20 +194,24 @@ object FlutterTypefaceAssetResolver {
 
         private fun resolveStandaloneCandidate(context: CandidateContext): Resolved? =
             loadTypeface(context, context.file, context.faceIndex)
-                ?.let { Resolved(context.file, null) }
+                ?.let { Resolved(context.file) }
 
         @Suppress("ReturnCount")
         private fun resolveTtcCandidate(context: CandidateContext): Resolved? {
             // Stop this candidate at the first failed stage so the sequence can try its next source.
             val faceBytes = extractFace(context) ?: return null
-            val standalone = createTemporaryFile(context) ?: return null
-            if (!writeTemporaryFile(context, standalone, faceBytes)) {
-                standalone.delete()
+            val standalone = temporaryFiles.create(context) ?: return null
+            if (!temporaryFiles.write(context, standalone, faceBytes)) {
+                temporaryFiles.delete(context, standalone, "write-failed")
                 return null
             }
-            val loaded = loadTypeface(context, standalone, 0)
-            if (loaded == null) standalone.delete()
-            return loaded?.let { Resolved(standalone, standalone) }
+            if (loadTypeface(context, standalone, 0) == null) {
+                temporaryFiles.delete(context, standalone, "validation-failed")
+                return null
+            }
+            return Resolved(standalone) {
+                temporaryFiles.delete(context, standalone, "resolved-close")
+            }
         }
 
         private fun extractFace(context: CandidateContext): ByteArray? {
@@ -193,38 +234,6 @@ object FlutterTypefaceAssetResolver {
                     "exceptionType=${extraction.exceptionOrNull()?.javaClass?.name ?: "none"}",
             )
             return faceBytes
-        }
-
-        private fun createTemporaryFile(context: CandidateContext): File? {
-            val result =
-                runCatching {
-                    File.createTempFile(
-                        "dpis-flutter-face-${FlutterTypefaceAssetResolver.tempCounter.incrementAndGet()}-",
-                        ".ttf",
-                    )
-                }
-            val file = result.getOrNull()
-            context.log(
-                "temp-create",
-                "result=${if (file == null) "failed" else "success"} " +
-                    "path=${file?.absolutePath ?: "none"} " +
-                    "exceptionType=${result.exceptionOrNull()?.javaClass?.name ?: "none"}",
-            )
-            return file
-        }
-
-        private fun writeTemporaryFile(
-            context: CandidateContext,
-            file: File,
-            bytes: ByteArray,
-        ): Boolean {
-            val result = runCatching { FileOutputStream(file).use { it.write(bytes) } }
-            context.log(
-                "temp-write",
-                "result=${if (result.isSuccess) "success" else "failed"} bytes=${bytes.size} " +
-                    "exceptionType=${result.exceptionOrNull()?.javaClass?.name ?: "none"}",
-            )
-            return result.isSuccess
         }
 
         private fun loadTypeface(
@@ -274,10 +283,77 @@ object FlutterTypefaceAssetResolver {
 
     class Resolved internal constructor(
         val file: File,
-        private val temporaryFile: File?,
+        private val onClose: (() -> Unit)? = null,
     ) : AutoCloseable {
         override fun close() {
-            temporaryFile?.delete()
+            onClose?.invoke()
         }
+    }
+
+    private class TemporaryFiles(
+        private val policy: TemporaryFilePolicy,
+    ) {
+        fun create(context: CandidateContext): File? {
+            val directory = policy.directory
+            val result =
+                runCatching {
+                    val targetDirectory =
+                        directory ?: throw IOException("application cache directory unavailable")
+                    File.createTempFile(
+                        "dpis-flutter-face-${FlutterTypefaceAssetResolver.tempCounter.incrementAndGet()}-",
+                        ".ttf",
+                        targetDirectory,
+                    )
+                }
+            val file = result.getOrNull()
+            context.log(
+                "temp-create",
+                "result=${if (file == null) "failed" else "success"} " +
+                    "path=${file?.absolutePath ?: "none"} " +
+                    "directory=${directory?.absolutePath ?: "none"} " +
+                    "exceptionType=${result.exceptionOrNull()?.javaClass?.name ?: "none"} " +
+                    "exceptionMessage=${result.exceptionOrNull()?.message?.diagnosticValue() ?: "none"}",
+            )
+            return file
+        }
+
+        fun write(
+            context: CandidateContext,
+            file: File,
+            bytes: ByteArray,
+        ): Boolean {
+            val result = runCatching { policy.writeBytes(file, bytes) }
+            context.log(
+                "temp-write",
+                "result=${if (result.isSuccess) "success" else "failed"} bytes=${bytes.size} " +
+                    "exceptionType=${result.exceptionOrNull()?.javaClass?.name ?: "none"} " +
+                    "exceptionMessage=${result.exceptionOrNull()?.message?.diagnosticValue() ?: "none"}",
+            )
+            return result.isSuccess
+        }
+
+        fun delete(
+            context: CandidateContext,
+            file: File,
+            reason: String,
+        ) {
+            val result = runCatching { !file.exists() || file.delete() }
+            context.log(
+                "temp-cleanup",
+                "reason=$reason result=${if (result.getOrDefault(false)) "deleted" else "failed"} " +
+                    "path=${file.absolutePath} " +
+                    "exceptionType=${result.exceptionOrNull()?.javaClass?.name ?: "none"} " +
+                    "exceptionMessage=${result.exceptionOrNull()?.message?.diagnosticValue() ?: "none"}",
+            )
+        }
+
+        private fun String.diagnosticValue(): String = replace('\n', ' ').replace('\r', ' ')
+    }
+
+    private fun writeFaceBytes(
+        file: File,
+        bytes: ByteArray,
+    ) {
+        FileOutputStream(file).use { it.write(bytes) }
     }
 }
