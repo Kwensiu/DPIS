@@ -196,20 +196,25 @@ internal object X5WebViewFontHookInstaller {
             null
         }
 
-    private fun findClassOptional(
+    internal fun findClassOptional(
         className: String,
         classLoader: ClassLoader?,
+        defaultLookup: (String) -> Class<*> = { Class.forName(it) },
     ): Class<*>? {
         if (classLoader != null) {
             try {
                 return Class.forName(className, false, classLoader)
             } catch (_: ClassNotFoundException) {
                 // Try the default loader below.
+            } catch (_: LinkageError) {
+                return null
             }
         }
         return try {
-            Class.forName(className)
+            defaultLookup(className)
         } catch (_: ClassNotFoundException) {
+            null
+        } catch (_: LinkageError) {
             null
         }
     }
