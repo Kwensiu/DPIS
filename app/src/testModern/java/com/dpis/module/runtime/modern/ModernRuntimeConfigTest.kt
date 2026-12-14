@@ -125,8 +125,11 @@ class ModernRuntimeConfigTest {
         assertTrue(remote.groups.isEmpty())
         runtime.onPackageReady(packageReady())
 
-        assertEquals(listOf("font open", "first install completed", "font open"), events)
-        assertEquals(List(3) { GROUP }, remote.groups)
+        assertEquals(
+            listOf("font open", "first install completed", "font open", "font open"),
+            events,
+        )
+        assertEquals(List(4) { GROUP }, remote.groups)
     }
 
     @Test
@@ -177,7 +180,7 @@ class ModernRuntimeConfigTest {
         reload.onHotReloaded(reloadParam, emptyList()) {}
 
         assertEquals(
-            listOf("replay entered", "font open", "replay completed"),
+            listOf("replay entered", "font open", "font open", "replay completed"),
             events.dropWhile { it != "replay entered" },
         )
     }

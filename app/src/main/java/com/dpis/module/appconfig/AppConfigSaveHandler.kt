@@ -6,17 +6,13 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigValue
 import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.fonts.hookdomain.Presentation
-import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.viewport.EffectiveModeResolver
 import com.dpis.module.viewport.ViewportApplyMode
 import com.dpis.module.viewport.ViewportTargetSpec
 import com.dpis.module.viewport.ViewportTargetType
 
-class AppConfigSaveHandler internal constructor(
-    private val publishFontHookDomains: (String?, DpisConfigStore?) -> Unit,
-) {
-    constructor() : this(Companion::publishFontHookDomainsAfterSave)
+class AppConfigSaveHandler {
 
     fun saveResolved(
         item: AppListItem,
@@ -102,7 +98,6 @@ class AppConfigSaveHandler internal constructor(
             if (!saved) {
                 return Result.Companion.failure(R.string.system_settings_save_failed)
             }
-            publishFontHookDomains(item.packageName, store)
             if (onChanged != null) {
                 onChanged.run()
             }
@@ -230,23 +225,6 @@ class AppConfigSaveHandler internal constructor(
             return Presentation
                 .forAutomaticDomainsRaw(draftFontHookDomainsRaw)
                 .normalizedRawOrNull()
-        }
-
-        private fun publishFontHookDomainsAfterSave(packageName: String?, store: DpisConfigStore?) {
-            if (store == null) return
-            val override = HookDomainOverrideStore(store).read(packageName)
-            if (override.customPathEnabled) {
-                PropertySyncer.publishTargetAsync(
-                    packageName,
-                    override.enabledKnownDomains,
-                    store.packageConfigOwnerUserId(),
-                )
-                return
-            }
-            PropertySyncer.clearTargetAsync(
-                packageName,
-                store.packageConfigOwnerUserId(),
-            )
         }
 
         private fun isDefaultPackageState(item: AppListItem?, store: DpisConfigStore?): Boolean {

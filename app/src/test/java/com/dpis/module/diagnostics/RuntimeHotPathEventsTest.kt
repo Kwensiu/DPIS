@@ -22,12 +22,24 @@ class RuntimeHotPathEventsTest {
     private fun resetDiagnosticSession() {
         RuntimeEvents.cancel()
         RuntimeTransport.cancel { _ -> ShellResult(0, "") }
+        flushDiagnosticDelivery()
         RuntimeBridgeEvents.setBridgeSink(null)
-        // A closing transport writer can still emit diagnostics directly to the sink.
-        RuntimeTransport.flushForTest()
-        // Delivery resolves the sink on the dispatcher, so drain before a new test owns it.
-        RuntimeBridgeEvents.flushForTest()
         RuntimeHotPathEvents.resetForTest()
+    }
+
+    private fun flushDiagnosticDelivery() {
+        // The transport writer can also emit bridge diagnostics.
+        RuntimeTransport.flushForTest()
+        RuntimeBridgeEvents.flushForTest()
+    }
+
+    private fun captureBridgeLines(): () -> List<String> {
+        val lines = ArrayList<String>()
+        RuntimeBridgeEvents.setBridgeSink { line -> synchronized(lines) { lines.add(line) } }
+        return {
+            flushDiagnosticDelivery()
+            synchronized(lines) { lines.toList() }
+        }
     }
 
     @Test
@@ -245,10 +257,7 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun emitsHotPathAndPerformanceToRegisteredBridgeSink() {
-        val bridgeLines = ArrayList<String>()
-        RuntimeBridgeEvents.setBridgeSink { line ->
-            bridgeLines.add(line)
-        }
+        val bridgeSnapshot = captureBridgeLines()
         RuntimeTransport.start(
             "com.example.app",
             RuntimeTransport.ShellRunner { ShellResult(0, "") },
@@ -264,7 +273,7 @@ class RuntimeHotPathEventsTest {
             "paint_fallback",
             "paint=android.graphics.Paint, in=10.0, out=12.0",
         )
-        RuntimeBridgeEvents.flushForTest()
+        val bridgeLines = bridgeSnapshot()
 
         assertTrue(
             bridgeLines.any { line ->
@@ -285,8 +294,6 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun retainsAppliedDisplayMetricsUntilBridgeCanDeliver() {
-        RuntimeBridgeEvents.setBridgeSink(null)
-        RuntimeTransport.cancel { ShellResult(0, "") }
         RuntimeHotPathEvents.applied(
             "app.getmoshi.android",
             "viewport",
@@ -294,12 +301,9 @@ class RuntimeHotPathEventsTest {
             "source=getRealMetrics, widthPx=1080->1080, heightPx=2376->2376, densityDpi=480->369",
         )
 
-        val bridgeLines = ArrayList<String>()
-        RuntimeBridgeEvents.setBridgeSink { line ->
-            bridgeLines.add(line)
-        }
-        RuntimeBridgeEvents.flushForTest()
-        assertTrue("Unexpected bridge delivery before capture: $bridgeLines", bridgeLines.isEmpty())
+        val bridgeSnapshot = captureBridgeLines()
+        val beforeCapture = bridgeSnapshot()
+        assertTrue("Unexpected bridge delivery before capture: $beforeCapture", beforeCapture.isEmpty())
         assertEquals(
             1L,
             RuntimeHotPathEvents.performanceSnapshotForTest()["display_metrics_override"]!!.applied,
@@ -313,9 +317,8 @@ class RuntimeHotPathEventsTest {
             "app.getmoshi.android",
             "app.getmoshi.android",
         )
-        RuntimeBridgeEvents.flushForTest()
 
-        val appliedLines = bridgeLines.filter { line ->
+        val appliedLines = bridgeSnapshot().filter { line ->
             line.contains("routeName=display_metrics_override") &&
                     line.contains("stage=applied") &&
                     line.contains("densityDpi=480->369") &&
@@ -414,8 +417,7 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun firstRouteCounterDeltaStartsBeforeItsFirstIncrement() {
-        val bridgeLines = ArrayList<String>()
-        RuntimeBridgeEvents.setBridgeSink { line -> bridgeLines.add(line) }
+        val bridgeSnapshot = captureBridgeLines()
         RuntimeTransport.start(
             "com.example.app",
             RuntimeTransport.ShellRunner { ShellResult(0, "") },
@@ -428,9 +430,8 @@ class RuntimeHotPathEventsTest {
             1_000L,
             "rewrite_required",
         )
-        RuntimeBridgeEvents.flushForTest()
 
-        val aggregate = bridgeLines.single { it.contains("DPIS_DIAG_PERF") }
+        val aggregate = bridgeSnapshot().single { it.contains("DPIS_DIAG_PERF") }
         assertTrue(aggregate.contains("resources_impl.replay/incoming%7C420%7C480:1"))
         assertTrue(
             aggregate.contains("delta/counter/resources_impl.replay/incoming%7C420%7C480:1"),
@@ -440,8 +441,7 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun bodyOutcomeSamplesAggregateChangeNoOpAndSkipWithoutTimelineRecords() {
-        val bridgeLines = ArrayList<String>()
-        RuntimeBridgeEvents.setBridgeSink { line -> bridgeLines.add(line) }
+        val bridgeSnapshot = captureBridgeLines()
         RuntimeTransport.start(
             "com.example.app",
             RuntimeTransport.ShellRunner { ShellResult(0, "") },
@@ -483,8 +483,7 @@ class RuntimeHotPathEventsTest {
         assertEquals(1L, route.pathCounts["same_value_noop"])
         assertEquals(1L, route.pathCounts["skip_font_off"])
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
-        RuntimeBridgeEvents.flushForTest()
-        assertTrue(bridgeLines.any { it.contains("p50Us=unknown") && it.contains("measuredCalls=0") })
+        assertTrue(bridgeSnapshot().any { it.contains("p50Us=unknown") && it.contains("measuredCalls=0") })
     }
 
     private fun request(): Coordinator.Request {

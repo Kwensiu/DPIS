@@ -49,6 +49,25 @@ class PublishedFontFileResolverTest {
     }
 
     @Test
+    fun returnsPublishedCandidatesInExistingResolutionOrder() {
+        val directory = temporaryFolder.newFolder("ordered-fonts")
+        val typefaceId = "font_order_ttc_2"
+        val ttf = File(directory, "dpis_$typefaceId.ttf")
+        val otf = File(directory, "dpis_$typefaceId.otf")
+        val ttc = File(directory, "dpis_$typefaceId.ttc")
+        val sharedTtc = File(directory, "dpis_font_order.ttc")
+        assertTrue(ttf.createNewFile())
+        assertTrue(otf.createNewFile())
+        assertTrue(ttc.createNewFile())
+        assertTrue(sharedTtc.createNewFile())
+
+        assertEquals(
+            listOf(ttf, otf, ttc, sharedTtc),
+            PublishedFontFileResolver.candidatesInDirectory(directory, typefaceId).toList(),
+        )
+    }
+
+    @Test
     fun returnsNullForMissingOrBlankTypefaceId() {
         val directory = temporaryFolder.newFolder("fonts")
 

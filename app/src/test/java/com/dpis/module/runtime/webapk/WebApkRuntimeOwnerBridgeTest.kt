@@ -3,6 +3,7 @@ package com.dpis.module.runtime.webapk
 import com.dpis.module.SourceSmokeTestPaths
 import com.dpis.module.FakePrefs
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.fonts.runtime.FontApplyMode
 import com.dpis.module.runtime.webapk.WebApkRuntimeOwnerBridge
 import com.dpis.module.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
@@ -124,6 +125,18 @@ class WebApkRuntimeOwnerBridgeTest {
     }
 
     @Test
+    fun fontOnlyOwnerCanOverrideChromeWithExplicitDefaultSizeButNotInOffMode() {
+        val prefs = FakePrefs()
+        prefs.edit().putString("package_config.$OWNER.font.mode", FontApplyMode.FIELD_REWRITE).commit()
+        val store = DpisConfigStore(prefs).apply { setTargetFontScalePercent(OWNER, DEFAULT_FONT_SCALE_PERCENT) }
+
+        assertTrue(WebApkRuntimeOwnerBridge.hasActiveOwnerConfigForTest(store, OWNER))
+
+        prefs.edit().putString("package_config.$OWNER.font.mode", FontApplyMode.OFF).commit()
+        assertFalse(WebApkRuntimeOwnerBridge.hasActiveOwnerConfigForTest(store, OWNER))
+    }
+
+    @Test
     fun ownerResolutionDoesNotUsePendingPropertyBridge() {
         val source = SourceSmokeTestPaths.read(SOURCE_PATH)
 
@@ -145,6 +158,7 @@ class WebApkRuntimeOwnerBridgeTest {
 
     private companion object {
         const val OWNER = "org.chromium.webapk.ac19cf34f94565db5_v2"
+        const val DEFAULT_FONT_SCALE_PERCENT = 100
         const val SOURCE_PATH =
             "src/main/java/com/dpis/module/runtime/webapk/WebApkRuntimeOwnerBridge.kt"
     }

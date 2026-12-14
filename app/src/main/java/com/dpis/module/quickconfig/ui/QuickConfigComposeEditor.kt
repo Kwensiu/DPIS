@@ -20,26 +20,25 @@ import com.dpis.module.applist.AppListItem
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.PackageConfigRepository
 import com.dpis.module.fonts.hookdomain.Presentation.Companion.forOverride
-import com.dpis.module.fonts.hookdomain.PropertySyncer
 import com.dpis.module.fonts.hookdomain.Registry.automaticCustomizableDomains
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.hooks.SystemScopeCoordinator
 import com.dpis.module.quickconfig.QuickConfigActivity
 import com.dpis.module.quickconfig.QuickConfigEditorSession
+import com.dpis.module.quickconfig.QuickConfigSaveFeedbackState
 import com.dpis.module.quirks.WechatDpiEditor
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.ui.ConfigEditorDestination
-import com.dpis.module.viewport.ViewportPropertySyncer
 
 /**
  * Owns the Quick Config Compose editor session: draft, save, scope, and presentation refresh.
  */
 internal class QuickConfigComposeEditor(
     private val activity: QuickConfigActivity,
-    private val saveHandler: AppConfigSaveHandler,
+    saveHandler: AppConfigSaveHandler,
     private val scopeCoordinator: SystemScopeCoordinator,
     private val onProcessAction: (AppListItem, AppConfigProcessAction) -> Unit,
     private val onStartDiagnostic: (AppListItem, EditorDraft) -> Unit,
@@ -59,7 +58,7 @@ internal class QuickConfigComposeEditor(
         QuickConfigPostSaveEffects(),
     )
     private var destination: ConfigEditorDestination? = ConfigEditorDestination.MAIN
-    private var saveFeedback = false
+    private val saveFeedback = QuickConfigSaveFeedbackState()
     private var scopeRequestPending = false
 
     fun restore(retained: QuickConfigEditorSession) {
@@ -135,7 +134,7 @@ internal class QuickConfigComposeEditor(
                     automaticCustomizableDomains(),
                 ).buttonText(activity),
                 savedDraft,
-                saveFeedback,
+                saveFeedback.isVisible,
                 activity.isSystemHookEnabled,
                 automaticCustomizableDomains(),
                 destination,
@@ -231,26 +230,33 @@ internal class QuickConfigComposeEditor(
             result,
             draft.wechatDpiInput,
             item.packageName,
-            draft.dpisEnabled,
             activity.hookConfigStore,
         )
 
         override fun showMessage(messageResId: Int) = activity.showToast(messageResId)
 
-        override fun afterSuccessfulSave(item: AppListItem, draft: EditorDraft) {
-            activity.publishAfterSave(item.packageName)
-            editorSession = (
-                editorSession?.withDraft(draft)
-                    ?: AppConfigEditorSession(draft, null, draft, false)
-                ).afterSave()
-            savedDraft = editorSession!!.persistedBaseline
-            this@QuickConfigComposeEditor.draft = editorSession!!.draft
-            saveFeedback = true
+        override fun showRuntimeSyncFailure(item: AppListItem) {
+            activity.showToast(R.string.runtime_property_package_sync_incomplete, item.label)
+        }
+
+        override fun afterSuccessfulSave(
+            item: AppListItem,
+            draft: EditorDraft,
+            onRuntimeSyncComplete: (Boolean) -> Unit,
+        ) {
+            val saved = (editorSession?.withDraft(draft) ?: AppConfigEditorSession(draft, null, draft, false))
+                .afterSave()
+            editorSession = saved
+            savedDraft = saved.persistedBaseline
+            this@QuickConfigComposeEditor.draft = saved.draft
+            val saveGeneration = saveFeedback.onSaved()
+            activity.publishAfterSave(item.packageName, onRuntimeSyncComplete)
             requestScopeAfterSave(item)
             refresh()
             activity.window.decorView.postDelayed({
-                saveFeedback = false
-                refresh()
+                if (saveFeedback.expire(saveGeneration)) {
+                    refresh()
+                }
             }, 1500L)
         }
     }
@@ -302,16 +308,10 @@ internal class QuickConfigComposeEditor(
             activity.showToast(R.string.system_settings_save_failed)
             return false
         }
-        if (!enabled) {
-            FontRuntimePropertySyncer.clearTargetAsync(
-                targetPackageName,
-                store.packageConfigOwnerUserId()
-            )
-            PropertySyncer.clearTargetAsync(
-                targetPackageName,
-                store.packageConfigOwnerUserId()
-            )
-            ViewportPropertySyncer.clearTargetAsync(targetPackageName)
+        PackageRuntimeProperties.shared.syncAfterSaveAsync(targetPackageName, store) { synced ->
+            if (!synced) activity.runOnUiThread {
+                activity.showToast(R.string.runtime_property_sync_incomplete)
+            }
         }
         activity.showToast(
             if (enabled) {
@@ -320,7 +320,6 @@ internal class QuickConfigComposeEditor(
                 R.string.dialog_dpis_disabled_status
             },
         )
-        WechatDpiEditor.publishForDpisState(targetPackageName, enabled)
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         return true
     }

@@ -26,11 +26,10 @@ import com.dpis.module.quickconfig.ui.QuickConfigDialog
 import com.dpis.module.quickconfig.ui.QuickConfigPresentation
 import com.dpis.module.quickconfig.ui.installQuickConfig
 import com.dpis.module.root.RootAccessProbe
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.settings.LocalizedActivity
 import com.dpis.module.hooks.SystemScopeCoordinator
-import com.dpis.module.viewport.ViewportPropertySyncer
 
 class QuickConfigActivity : LocalizedActivity() {
     private val appConfigSaveHandler = AppConfigSaveHandler()
@@ -177,13 +176,8 @@ class QuickConfigActivity : LocalizedActivity() {
 
     private fun createSystemScopeHost(): SystemScopeCoordinator.Host =
         object : SystemScopeCoordinator.Host {
-            override fun showToast(messageResId: Int, vararg formatArgs: Any?) {
-                Toast.makeText(
-                    this@QuickConfigActivity,
-                    getString(messageResId, *formatArgs),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+            override fun showToast(messageResId: Int, vararg formatArgs: Any?) =
+                this@QuickConfigActivity.showToast(messageResId, *formatArgs)
 
             override fun requestAppsLoad() {
             }
@@ -202,15 +196,16 @@ class QuickConfigActivity : LocalizedActivity() {
     internal val hookConfigStore: DpisConfigStore?
         get() = DpisApplication.getActiveHookConfigStore(this)
 
-    internal fun publishAfterSave(packageName: String?) {
+    internal fun publishAfterSave(packageName: String, onPublished: (Boolean) -> Unit) {
+        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, hookConfigStore) { synced ->
+            runOnUiThread { if (!isFinishing && !isDestroyed) onPublished(synced) }
+        }
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-        val store = hookConfigStore
-        ViewportPropertySyncer.syncTarget(packageName, store)
-        FontRuntimePropertySyncer.syncTarget(packageName, store)
     }
 
     private fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
-        publishAfterSave(packageName)
+        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        PackageRuntimeProperties.shared.sync(packageName, hookConfigStore)
     }
 
     internal fun resolvePackageVersionName(packageName: String?): String? {
@@ -252,8 +247,9 @@ class QuickConfigActivity : LocalizedActivity() {
         }
     }
 
-    internal fun showToast(messageResId: Int) {
-        Toast.makeText(this, messageResId, Toast.LENGTH_SHORT).show()
+    internal fun showToast(messageResId: Int, vararg formatArgs: Any?) {
+        val message = if (formatArgs.isEmpty()) getText(messageResId) else getString(messageResId, *formatArgs)
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     companion object {

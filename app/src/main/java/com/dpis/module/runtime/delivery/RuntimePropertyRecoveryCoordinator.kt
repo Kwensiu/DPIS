@@ -1,21 +1,21 @@
 package com.dpis.module.runtime.delivery
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.dpis.module.DpisApplication
 import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.fonts.hookdomain.PropertySyncer
-import com.dpis.module.quirks.WechatDpiPropertySyncer
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
-import com.dpis.module.viewport.ViewportPropertySyncer
+import com.dpis.module.root.RootAccessProbe
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Replays the persisted per-package runtime mirrors into system properties.
  *
- * The coordinator is intentionally small and idempotent. It does not own persistence;
- * it only re-applies the current store state after process start, package replace, or
- * service reconnection.
+ * Also retries owner-scoped clears after process start, package replacement, or root recovery.
  */
 object RuntimePropertyRecoveryCoordinator {
     private const val RESYNC_COALESCE_DELAY_MS = 500L
@@ -27,43 +27,90 @@ object RuntimePropertyRecoveryCoordinator {
             }
         }
 
-    private var pendingStore: DpisConfigStore? = null
+    private var pendingResyncTarget: Pair<Context, DpisConfigStore>? = null
     private var pendingResync: ScheduledFuture<*>? = null
+    private val failureProbePending = AtomicBoolean()
+
+    @Volatile
+    internal var pendingClears: PendingRuntimePropertyClears? = null
+        private set
+
+    internal fun initialize(context: Context) {
+        pendingClears = createPendingClears(context)
+    }
+
+    internal fun requestAfterWriteFailure() {
+        if (!failureProbePending.compareAndSet(false, true)) return
+        val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler.postDelayed({
+            RootAccessProbe.refreshAsync { result ->
+                if (result?.status == RootAccessProbe.Status.AVAILABLE) {
+                    // The cached state may already say root is available.
+                    mainHandler.post { DpisApplication.onRootAccessDetected() }
+                }
+                failureProbePending.set(false)
+            }
+        }, RESYNC_COALESCE_DELAY_MS)
+    }
+
+    internal fun clearRemovedTargets(
+        context: Context,
+        store: DpisConfigStore,
+        ownerUserId: Int,
+        packages: Set<String>,
+    ) {
+        val pending = pendingClears ?: createPendingClears(context)
+        pending.record(ownerUserId, packages)
+        resyncExecutor.execute { retryClears(pending, store) }
+    }
 
     @JvmStatic
-    fun resyncConfiguredTargetsAsync(store: DpisConfigStore?) {
+    fun resyncConfiguredTargetsAsync(context: Context, store: DpisConfigStore?) {
         if (store == null) {
             return
         }
         synchronized(resyncLock) {
-            pendingStore = store
+            val target = (context.applicationContext ?: context) to store
+            pendingResyncTarget = target
             pendingResync?.cancel(false)
             // App start commonly observes a local store before the LSPosed-backed store is
             // available. Publish only the latest snapshot instead of replaying both stores.
             pendingResync = resyncExecutor.schedule(
-                ::resyncLatestStore,
+                { resyncLatestStore(target) },
                 RESYNC_COALESCE_DELAY_MS,
                 TimeUnit.MILLISECONDS,
             )
         }
     }
 
-    private fun resyncLatestStore() {
-        val store = synchronized(resyncLock) {
-            pendingStore.also {
-                pendingStore = null
-                pendingResync = null
-            }
-        } ?: return
+    private fun resyncLatestStore(target: Pair<Context, DpisConfigStore>) {
+        synchronized(resyncLock) {
+            if (pendingResyncTarget !== target) return
+            pendingResyncTarget = null
+            pendingResync = null
+        }
+        val (context, store) = target
+        if (RootAccessProbe.cachedResult().status != RootAccessProbe.Status.AVAILABLE) return
+
+        retryClears(pendingClears ?: createPendingClears(context), store)
 
         // Keep runtime mirrors in sync; persisted config remains the source of truth.
         RuntimeDebugPropertySyncer.publishAsync(
             store.isGlobalLogEnabled(),
             store.isFontDebugOverlayEnabled,
+            fromRecovery = true,
         )
-        ViewportPropertySyncer.syncConfiguredTargetsAsync(store)
-        FontRuntimePropertySyncer.syncConfiguredTargetsAsync(store)
-        PropertySyncer.syncConfiguredTargetsAsync(store)
-        WechatDpiPropertySyncer.syncConfiguredTargetsAsync(store)
+        PackageRuntimeProperties.shared.replayConfigured(store)
+    }
+
+    private fun createPendingClears(context: Context) = PendingRuntimePropertyClears(
+        context.getSharedPreferences("runtime_property_pending_clears", Context.MODE_PRIVATE),
+    )
+
+    private fun retryClears(pending: PendingRuntimePropertyClears, store: DpisConfigStore) {
+        pending.retry(
+            store,
+            RootAccessProbe.cachedResult().status == RootAccessProbe.Status.AVAILABLE,
+        )
     }
 }

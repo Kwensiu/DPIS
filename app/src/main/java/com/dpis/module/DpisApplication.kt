@@ -47,6 +47,7 @@ class DpisApplication : Application(), OnServiceListener {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        RuntimePropertyRecoveryCoordinator.initialize(this)
         RootAccessProbe.addStateListener(rootStateListener)
         val appLogStore = DpisAppLogStore(this)
         DpisLog.setAppLogSink(AppLogSink { level: String?, message: String? ->
@@ -99,8 +100,8 @@ class DpisApplication : Application(), OnServiceListener {
         ) {
             return
         }
-        RuntimePropertyInstallCleanup.initializeAsync(this, Runnable {
-            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(store)
+        RuntimePropertyInstallCleanup.initializeAsync(this, store.packageConfigOwnerUserId(), Runnable {
+            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(this, store)
         })
     }
 
@@ -122,7 +123,7 @@ class DpisApplication : Application(), OnServiceListener {
         if (hasCompletedOnboarding() &&
             RootAccessProbe.cachedResult().status == RootAccessProbe.Status.AVAILABLE
         ) {
-            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(configStore)
+            RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(this, configStore)
         }
         xposedService = null
         notifyServiceStateChanged()

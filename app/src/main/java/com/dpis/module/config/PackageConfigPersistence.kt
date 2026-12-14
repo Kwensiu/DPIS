@@ -295,14 +295,11 @@ fun normalizeLegacyPackageConfigValue(key: String?, value: Any?): Any? {
         return if (value is String) normalizeTypefaceId(value) else null
     }
     if (key.startsWith("font.") && key.endsWith(".mode")) {
-        val normalized = if (value is String)
-            FontApplyMode.normalize(value)
-        else
-            FontApplyMode.OFF
-        return if (isConfiguredFontModeValue(normalized)) normalized else null
+        return if (value is String) FontApplyMode.normalize(value).takeIf { it == value } else null
     }
     if (key.startsWith("font.") && key.endsWith(".hook_domains")) {
-        return if (value is String) normalizeNonEmptyString(value) else null
+        // An empty selection explicitly opts out of the automatic hook domains.
+        return if (value is String) value.takeIf(String::isEmpty) ?: normalizeNonEmptyString(value) else null
     }
     if (key.startsWith("target.") && key.endsWith(".dpis_enabled")) {
         return if (false == value) false else null

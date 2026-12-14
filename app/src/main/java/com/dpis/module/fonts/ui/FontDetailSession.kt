@@ -3,6 +3,7 @@ package com.dpis.module.fonts.ui
 import android.content.pm.PackageManager
 import android.widget.Toast
 import com.dpis.module.R
+import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.fonts.library.store.LibraryConfigStore
 import com.dpis.module.fonts.library.model.LibraryEntry
@@ -12,9 +13,8 @@ import com.dpis.module.fonts.library.model.PublicationStatus
 import com.dpis.module.fonts.library.file.TypefaceLoader
 import com.dpis.module.fonts.library.store.TypefaceCatalogCache
 import com.dpis.module.runtime.ConfigStoreFactory
+import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
-import com.dpis.module.runtime.transport.ProcessUser
 import com.dpis.module.settings.LocalizedActivity
 
 /**
@@ -27,14 +27,14 @@ class FontDetailSession(
     private val onClose: () -> Unit,
 ) {
     private lateinit var fontLibraryStore: LibraryStore
+    private lateinit var moduleConfigStore: DpisConfigStore
     private lateinit var configStore: LibraryConfigStore
     val presentation = FontDetailPresentation()
 
     fun start(): Boolean {
         fontLibraryStore = LibraryStoreFactory.createLocalFontLibraryStore(activity)
-        configStore = LibraryStoreFactory.createFontLibraryConfigStore(
-            ConfigStoreFactory.createLocalModuleConfigStore(activity),
-        )
+        moduleConfigStore = ConfigStoreFactory.createLocalModuleConfigStore(activity)
+        configStore = LibraryStoreFactory.createFontLibraryConfigStore(moduleConfigStore)
         return refreshDetails()
     }
 
@@ -158,35 +158,13 @@ class FontDetailSession(
     private fun forceDeleteFont(
         entry: LibraryEntry,
         references: List<FontReference>,
-    ): LibraryStore.DeleteResult {
-        val cleared = mutableListOf<FontReference>()
-        for (reference in references) {
-            if (!configStore.clearTargetTypefaceId(reference.packageName)) {
-                if (!restoreTypefaceReferences(cleared)) {
-                    DpisLog.i(
-                        "FONT_LIBRARY_AUDIT unable to restore all typeface references after "
-                            + "force-delete setup failed",
-                    )
-                }
-                return LibraryStore.DeleteResult.DELETE_FAILED
-            }
-            cleared.add(reference)
-        }
-        val result = fontLibraryStore.deleteFont(entry.id) { false }
-        if (result != LibraryStore.DeleteResult.DELETED) {
-            if (restoreTypefaceReferences(cleared)) {
-                publishTypefaceReferences(cleared, restoreOriginal = true)
-            } else {
-                DpisLog.i(
-                    "FONT_LIBRARY_AUDIT typeface reference rollback incomplete; "
-                        + "runtime state was not restored",
-                )
-            }
-        } else {
-            publishTypefaceReferences(cleared, restoreOriginal = false)
-        }
-        return result
-    }
+    ): LibraryStore.DeleteResult =
+        forceDeleteReferencedFont(
+            references,
+            configStore,
+            delete = { fontLibraryStore.deleteFont(entry.id) { false } },
+            synchronize = ::publishTypefaceReferences,
+        )
 
     fun onRestoreConfirm() {
         val dialog = presentation.dialog as? FontDetailDialog.Restore ?: return
@@ -195,11 +173,11 @@ class FontDetailSession(
             showToast(R.string.font_library_restore_app_font_failed)
             return
         }
-        FontRuntimePropertySyncer.publishTypefaceTargetAsync(
-            dialog.packageName,
-            null,
-            ProcessUser.currentUserId()
-        )
+        PackageRuntimeProperties.shared.syncTypefaceAsync(dialog.packageName, moduleConfigStore) { synced ->
+            if (!synced) activity.runOnUiThread {
+                showToast(R.string.runtime_property_sync_incomplete)
+            }
+        }
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         refreshDetails()
     }
@@ -249,27 +227,11 @@ class FontDetailSession(
         return entry != null && findReferences(entry).isNotEmpty()
     }
 
-    private fun restoreTypefaceReferences(references: List<FontReference>): Boolean {
-        var restored = true
-        for (reference in references) {
-            restored = restored && configStore.setTargetTypefaceId(
-                reference.packageName,
-                reference.typefaceId,
-            )
-        }
-        return restored
-    }
-
-    private fun publishTypefaceReferences(
-        references: List<FontReference>,
-        restoreOriginal: Boolean,
-    ) {
-        for (reference in references) {
-            FontRuntimePropertySyncer.publishTypefaceTargetAsync(
-                reference.packageName,
-                if (restoreOriginal) reference.typefaceId else null,
-                ProcessUser.currentUserId(),
-            )
+    private fun publishTypefaceReferences(packages: List<String>) {
+        PackageRuntimeProperties.shared.syncTypefacesAsync(packages, moduleConfigStore) { failures ->
+            if (failures > 0) {
+                activity.runOnUiThread { showToast(R.string.runtime_property_sync_incomplete) }
+            }
         }
     }
 
@@ -287,10 +249,39 @@ class FontDetailSession(
     private fun showToast(id: Int) {
         Toast.makeText(activity, id, Toast.LENGTH_SHORT).show()
     }
+}
 
-    private class FontReference(
-        val packageName: String,
-        val label: String,
-        val typefaceId: String,
-    )
+internal class FontReference(
+    val packageName: String,
+    val label: String,
+    val typefaceId: String,
+)
+
+internal fun forceDeleteReferencedFont(
+    references: List<FontReference>,
+    configStore: LibraryConfigStore,
+    delete: () -> LibraryStore.DeleteResult,
+    synchronize: (List<String>) -> Unit,
+): LibraryStore.DeleteResult {
+    val failedClear = references.indexOfFirst { !configStore.clearTargetTypefaceId(it.packageName) }
+    // A failed SharedPreferences commit can still change in-memory values.
+    val affected = if (failedClear < 0) references else references.subList(0, failedClear + 1)
+    val result = if (failedClear < 0) delete() else LibraryStore.DeleteResult.DELETE_FAILED
+    if (result != LibraryStore.DeleteResult.DELETED && !restoreTypefaceReferences(affected, configStore)) {
+        val phase = if (failedClear < 0) "font deletion" else "force-delete setup"
+        DpisLog.i("FONT_LIBRARY_AUDIT typeface reference rollback incomplete after $phase")
+    }
+    synchronize(affected.map { it.packageName })
+    return result
+}
+
+internal fun restoreTypefaceReferences(
+    references: List<FontReference>,
+    configStore: LibraryConfigStore,
+): Boolean {
+    var restored = true
+    for (reference in references) {
+        if (!configStore.setTargetTypefaceId(reference.packageName, reference.typefaceId)) restored = false
+    }
+    return restored
 }

@@ -16,6 +16,24 @@ import kotlin.math.abs
 object FontScaleOverride {
     const val EPSILON: Float = 0.0001f
 
+    /** A configured app-process target, even when it equals the default scale (100%). */
+    @JvmStatic
+    fun resolveActiveAppTargetPercent(
+        store: DpisConfigStore?,
+        packageName: String,
+    ): Int? {
+        val percent = store?.getTargetFontScalePercent(packageName) ?: return null
+        return percent.takeIf {
+            it > 0 && store.isTargetDpisEnabled(packageName) &&
+                FontApplyMode.isEnabled(
+                    EffectiveModeResolver.resolveFontMode(
+                        store.getTargetFontApplyMode(packageName),
+                        store.isSystemServerHooksEnabled(),
+                    ),
+                )
+        }
+    }
+
     @JvmStatic
     fun resolve(store: DpisConfigStore?, packageName: String, currentFontScale: Float): Result {
         val original = if (currentFontScale > 0f) currentFontScale else 1.0f

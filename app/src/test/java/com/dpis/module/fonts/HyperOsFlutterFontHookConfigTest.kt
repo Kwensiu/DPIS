@@ -25,6 +25,7 @@ import com.dpis.module.viewport.ViewportPropertyBridge.propertyNameForPackage
 import org.junit.Assert
 import org.junit.Test
 import java.io.File
+import java.lang.reflect.Modifier
 import java.nio.file.Files
 import kotlin.math.max
 
@@ -258,12 +259,90 @@ class HyperOsFlutterFontHookConfigTest {
     }
 
     @Test
-    @Throws(Exception::class)
-    fun nativeFlutterTypefaceIntegrationCrossesJniBoundary() {
-        val source =
-            readSource("src/main/java/com/dpis/module/runtime/font/HyperOsFlutterFontHookInstaller.java")
+    fun flutterNativeMethodsKeepJniSignatures() {
+        val nativeMethods =
+            HyperOsFlutterFontHookInstaller::class.java.declaredMethods
+                .filter { Modifier.isNative(it.modifiers) }
+                .associateBy { it.name }
 
-        Assert.assertTrue(source.contains("configureTypeface("))
+        val expected =
+            mapOf(
+                "configure" to
+                    arrayOf(
+                        String::class.java,
+                        Int::class.javaPrimitiveType,
+                        Boolean::class.javaPrimitiveType,
+                    ),
+                "configureTypeface" to arrayOf(String::class.java, String::class.java),
+                "clearTypeface" to emptyArray(),
+                "onRuntimeLibraryLoaded" to arrayOf(String::class.java, String::class.java),
+                "genericFlutterProbeStatus" to arrayOf(String::class.java, String::class.java),
+            )
+        expected.forEach { (name, parameterTypes) ->
+            val method = nativeMethods[name]
+            Assert.assertNotNull("Missing native method $name", method)
+            method!!
+            Assert.assertTrue("$name must remain static", Modifier.isStatic(method.modifiers))
+            Assert.assertArrayEquals(parameterTypes, method.parameterTypes)
+        }
+        Assert.assertEquals(
+            Boolean::class.javaPrimitiveType,
+            nativeMethods.getValue("configureTypeface").returnType,
+        )
+        Assert.assertEquals(
+            String::class.java,
+            nativeMethods.getValue("genericFlutterProbeStatus").returnType,
+        )
+        val nativeOwner =
+            "Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_"
+        val nativeSource = readSource("app/src/main/cpp/dpis_native.cpp")
+        expected.keys.forEach { name ->
+            Assert.assertTrue("Missing JNI export for $name", nativeSource.contains("$nativeOwner$name("))
+        }
+        val installer = readSource("src/main/java/com/dpis/module/runtime/font/HyperOsFlutterFontHookInstaller.kt")
+        listOf(
+            "nativeCall(\"configureTypeface package=",
+            "nativeCall(\"clearTypeface\")",
+            "nativeCall(\"configure package=",
+            "nativeCall(\"onRuntimeLibraryLoaded package=",
+            "nativeCall(\"genericFlutterProbeStatus\")",
+        ).forEach { stage ->
+            Assert.assertTrue("Missing JNI diagnostic boundary $stage", installer.contains(stage))
+        }
+        val diagnostics = readSource("src/main/java/com/dpis/module/runtime/font/FlutterNativeLibrary.kt")
+        Assert.assertTrue(diagnostics.contains("sameClassLoader="))
+        Assert.assertTrue(diagnostics.contains("Flutter native JNI call failed:"))
+        Assert.assertTrue(diagnostics.contains("System.loadLibrary(\"dpis_native\")"))
+        Assert.assertTrue(diagnostics.contains("System.load(path)"))
+    }
+
+    @Test
+    @Throws(Exception::class)
+    fun flutterStartupAndPackageReadyShareCandidateAndFaceResolution() {
+        val startup = readSource("src/main/java/com/dpis/module/runtime/application/AppProcessHookInstaller.kt")
+        val installer = readSource("src/main/java/com/dpis/module/runtime/font/HyperOsFlutterFontHookInstaller.kt")
+        val supplement = readSource("src/main/java/com/dpis/module/runtime/installation/PackageReadySupplements.kt")
+
+        val probeCall = startup.indexOf("HyperOsFlutterFontHookInstaller.installTypefaceProbe(")
+        Assert.assertTrue(probeCall >= 0)
+        Assert.assertTrue(startup.substring(probeCall).take(180).contains("packagePlan.targetTypefaceId"))
+        Assert.assertTrue(startup.substring(probeCall).take(240).contains("fontLibrary"))
+        Assert.assertTrue(installer.contains("fun resolveTypefaceAsset("))
+        Assert.assertFalse(installer.contains("fontLibrary == null || packageName.isNullOrBlank()"))
+        // Native scale state is JNI-owned and cannot be exercised in this JVM source-wiring test.
+        val typefaceProbe =
+            installer.substringAfter("fun installTypefaceProbe(")
+                .substringBefore("fun resolveTypefaceAsset(")
+        Assert.assertTrue(
+            typefaceProbe.contains("installProbes(xposed, packageName, \"typeface\", configurationApplied = false)") &&
+                !typefaceProbe.contains("installConfigured("),
+        )
+        Assert.assertTrue(installer.contains("FlutterProcessCacheDirectory.withDirectory(xposed, packageName)"))
+        Assert.assertTrue(supplement.contains("FlutterProcessCacheDirectory.withDirectory("))
+        Assert.assertTrue(supplement.contains("HyperOsFlutterFontHookInstaller.resolveTypefaceAsset("))
+        Assert.assertTrue(supplement.contains("configureTypefaceAssetReplacement("))
+        Assert.assertTrue(supplement.contains("HyperOsFlutterFontHookInstaller.clearTypefaceAssetReplacement()"))
+        Assert.assertTrue(installer.contains("clearTypefaceAssetReplacement()"))
     }
 
     @Test
@@ -403,9 +482,10 @@ class HyperOsFlutterFontHookConfigTest {
         Assert.assertTrue(original.createNewFile())
         Assert.assertTrue(proxy.createNewFile())
 
-        val proxyPath = HyperOsRustProcessHookInstaller.resolveProxyLibraryPathForTest(
-            original.absolutePath
-        )
+        val proxyPath =
+            HyperOsRustProcessHookInstaller.resolveProxyLibraryPathForTest(
+                original.absolutePath,
+            )
 
         Assert.assertNull(proxyPath)
     }

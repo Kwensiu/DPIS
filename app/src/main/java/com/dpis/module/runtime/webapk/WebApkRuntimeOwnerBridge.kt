@@ -7,6 +7,7 @@ import android.os.Process
 import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.config.RuntimePropertyConfigPreferences
 import com.dpis.module.diagnostics.DpisLog
+import com.dpis.module.runtime.font.FontScaleOverride
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.systemserver.PackageUidResolver
@@ -76,10 +77,9 @@ class WebApkRuntimeOwnerBridge private constructor() {
 
         private fun hasActiveOwnerConfig(store: DpisConfigStore?, owner: String): Boolean {
             if (store == null || !store.isTargetDpisEnabled(owner)) return false
-            val fontScalePercent = store.getTargetFontScalePercent(owner)
             return store.getTargetViewportSpec(owner).isEnabled ||
-                    (fontScalePercent != null && fontScalePercent > 0 && fontScalePercent != 100) ||
-                    !store.getTargetTypefaceId(owner).isNullOrBlank()
+                !store.getTargetTypefaceId(owner).isNullOrBlank() ||
+                FontScaleOverride.resolveActiveAppTargetPercent(store, owner) != null
         }
 
         private fun ownerStore(owner: String, fallbackStore: DpisConfigStore?): DpisConfigStore {

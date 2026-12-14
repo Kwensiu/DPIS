@@ -2,10 +2,11 @@ package com.dpis.module.backup.ui
 
 import android.content.ContentResolver
 import android.net.Uri
-import com.dpis.module.config.ConfigBackupReplaceStage
 import com.dpis.module.backup.ConfigBackupCodec
 import com.dpis.module.backup.ConfigBackupRestorePolicy
+import com.dpis.module.config.ConfigBackupReplaceStage
 import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.config.PackageIdentity
 import com.dpis.module.templates.QuickTemplateStore
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -15,6 +16,7 @@ class ConfigBackupCoordinator(
     private val resolver: ContentResolver,
     private val configStore: DpisConfigStore,
     private val templateStore: QuickTemplateStore,
+    private val onPackagesRemoved: (ownerUserId: Int, packages: Set<String>) -> Unit,
     private val moduleScopeSupplier: () -> List<String> = { emptyList() },
 ) {
     enum class Code { SUCCESS, INVALID_FILE, IO_ERROR, RESTORE_ERROR, ROLLBACK_ERROR }
@@ -72,6 +74,7 @@ class ConfigBackupCoordinator(
         incoming: MutableMap<String, Any?>,
         snapshot: Map<String, Any?>,
     ): Code? {
+        val previousPackages = configStore.getConfiguredPackages()
         val replaceResult = configStore.replaceBackupResult(
             ConfigBackupRestorePolicy.configEntries(incoming),
         )
@@ -89,6 +92,13 @@ class ConfigBackupCoordinator(
             }
         }
         if (!QuickTemplateStore.containsTemplateEntries(incoming) || templateStore.restoreFromBackup(incoming)) {
+            previousPackages.removeAll(configStore.getConfiguredPackages())
+            val removed = previousPackages.mapNotNullTo(LinkedHashSet()) { packageName ->
+                packageName?.takeIf(PackageIdentity::isValidPackageName)
+            }
+            if (removed.isNotEmpty()) {
+                onPackagesRemoved(configStore.packageConfigOwnerUserId(), removed)
+            }
             return null
         }
         val rolledConfig = configStore.replaceBackup(ConfigBackupRestorePolicy.configEntries(snapshot))

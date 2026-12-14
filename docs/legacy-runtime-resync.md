@@ -30,6 +30,35 @@
 
 ## 1. Current Architecture Baseline
 
+### App-side per-package property publication
+
+Save, clear, pre-launch sync, and recovery serialize property writes per Android
+owner and package. Full syncs read the owner's persisted settings under the
+package lock and publish Viewport, font, hook domains, and applicable WeChat DPI
+in a single root command. Font-scale-only syncs leave the independent typeface
+mirror intact. Restore clears recheck package membership under the same lock,
+and the first-install scan takes exclusive access for its owner. A package
+batch stops at the first failed property write. Local pending records preserve
+whole-package, font-scale, and typeface clears independently of the configured
+package list. Recovery reads current settings, acknowledges only the scope
+that succeeded, and never schedules another recovery on its own failure.
+
+Re-enabling an app from the app list, a batch action, or Quick Config queues
+an immediate full sync for each successfully saved package. DPIS Start and
+Restart run synchronous package publication before launching the target. A
+launcher outside DPIS can still start the app before the asynchronous sync
+finishes, especially when the root command is delayed or fails.
+
+### Imported Typeface File Fallback
+
+Legacy Typeface hooks share the Java file fallback with Modern: after Provider
+failure, try the catalog file, then published exact-ID TTF, OTF, TTC, and the
+shared TTC for a face ID. A failed candidate does not stop later attempts, and
+all attempts retain the selected TTC index. The shared loader uses
+`Typeface.Builder` without a fallback family; if no candidate loads, keep the
+app's original Typeface rather than substituting face zero. This does not add
+the Modern Flutter native asset-replacement route to Legacy.
+
 ### Generated Xposed82 entry registration
 
 LegacyHookEntry uses the real encase loadZygote/loadSystem/loadApp dispatch and delegates to
@@ -106,6 +135,13 @@ Font mode
     -> resources_font remains manually selectable for read-path value rewrite
     -> custom hook-chain UI controls this mode only
 ```
+Legacy WebView text zoom uses the shared `HookPlanRunner` route when `webview_text_zoom` is
+selected. `WebView.getSettings()` corrects its returned object and registers the concrete runtime
+`setTextZoom(int)` method once by `Method`; the concrete base setter is retained when available.
+Callbacks preserve original-write-then-target-write behavior under `INTERNAL_UPDATE`. Legacy API 82
+has no stable hook IDs or hot-reload callback, so registration is process-scoped; X5 remains on its
+independent route.
+
 The app-process pre-install diagnostic records the flavor-resolved viewport intent: Legacy
 SYSTEM leaves the Display/WindowMetrics supplement unselected, while COMPAT selects the local
 resource/display/window routes. This is selection evidence only; synchronous Xposed registration

@@ -57,6 +57,7 @@ packaging, or UI colors and shared chrome.
 
 Before editing shared code, use CodeGraph for callers, callees, and impact. Treat `app/src/**` as
 the behavioral source. Results from `docs/archive/` are historical and are not current behavior.
+  - When resolving optional SDK or vendor classes, treat both missing classes and linkage failures as an unavailable optional route so missing transitive dependencies cannot abort unrelated hook installation.
 
 ### Tooling
 

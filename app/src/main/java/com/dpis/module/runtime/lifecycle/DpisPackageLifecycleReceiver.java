@@ -31,7 +31,7 @@ public final class DpisPackageLifecycleReceiver extends BroadcastReceiver {
             if (result != null && result.status == RootAccessProbe.Status.AVAILABLE) {
                 // BOOT_COMPLETED and MY_PACKAGE_REPLACED are only best-effort triggers on some ROMs.
                 // The coordinator itself is idempotent and can be replayed safely from other entrypoints.
-                RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(recoveryStore);
+                RuntimePropertyRecoveryCoordinator.resyncConfiguredTargetsAsync(context, recoveryStore);
             }
         });
     }

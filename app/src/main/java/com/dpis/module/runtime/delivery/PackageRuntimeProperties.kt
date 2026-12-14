@@ -1,0 +1,274 @@
+package com.dpis.module.runtime.delivery
+
+import com.dpis.module.appconfig.WechatDpiConfig
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.fonts.hookdomain.Decision
+import com.dpis.module.fonts.hookdomain.PropertyCommands
+import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.hooks.HookDomainOverrideStore
+import com.dpis.module.quirks.WechatDpiPropertySyncer
+import com.dpis.module.runtime.delivery.PendingRuntimePropertyClears.Scope
+import com.dpis.module.runtime.font.FontRuntimePropertySyncer
+import com.dpis.module.runtime.transport.RootCommandRunner
+import com.dpis.module.viewport.ViewportPropertySyncer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.withLock
+import kotlin.concurrent.write
+
+/** Reconciles an app-side package mirror against its owner's persisted configuration. */
+internal class PackageRuntimeProperties(
+    private val runCommand: (String) -> Boolean,
+    private val pendingClears: () -> PendingRuntimePropertyClears?,
+    private val requestRecovery: () -> Unit,
+) {
+    constructor(runCommand: (String) -> Boolean) : this(runCommand, { null }, {})
+
+    private val owners = ConcurrentHashMap<Int, OwnerLocks>()
+
+    fun sync(packageName: String?, store: DpisConfigStore?): Boolean {
+        if (packageName.isNullOrBlank() || store == null) return false
+        return publish(packageName, store, fromRecovery = false)
+    }
+
+    fun syncAfterSaveAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncRecordedAsync(packageName, store, Scope.PACKAGE, onComplete)
+
+    fun syncSavedPackagesAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        onComplete: ((Int) -> Unit)? = null,
+    ) = syncRecordedAsync(packages, store, Scope.PACKAGE, onComplete)
+
+    fun replayConfigured(store: DpisConfigStore) {
+        val configuredPackages = store.getConfiguredPackages()
+        for (packageName in configuredPackages) {
+            if (!packageName.isNullOrBlank()) publish(packageName, store, fromRecovery = true)
+        }
+        if (WechatDpiConfig.PACKAGE_NAME !in configuredPackages) {
+            publish(WechatDpiConfig.PACKAGE_NAME, store, fromRecovery = true)
+        }
+    }
+
+    fun syncAfterPackageClearAsync(
+        packageName: String,
+        store: DpisConfigStore,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncAfterSaveAsync(packageName, store, onComplete)
+
+    fun syncAfterPackageClearAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        onComplete: ((Int) -> Unit)? = null,
+    ) = syncSavedPackagesAsync(packages, store, onComplete)
+
+    fun syncFontScaleAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncRecordedAsync(packageName, store, Scope.FONT_SCALE, onComplete)
+
+    fun syncTypefaceAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) = syncRecordedAsync(packageName, store, Scope.TYPEFACE, onComplete)
+
+    fun syncTypefacesAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        onComplete: ((Int) -> Unit)? = null,
+    ) = syncRecordedAsync(packages, store, Scope.TYPEFACE, onComplete)
+
+    private fun publish(packageName: String, store: DpisConfigStore, fromRecovery: Boolean): Boolean {
+        val owner = store.packageConfigOwnerUserId()
+        val synced = withPackageLock(owner, packageName) {
+            runChecked(packageCommand(packageName, store, owner, clearMissingFontScale = false))
+        }
+        if (!synced && !fromRecovery) requestRecovery()
+        return synced
+    }
+
+    private fun syncRecordedAsync(
+        packageName: String?,
+        store: DpisConfigStore?,
+        scope: Scope,
+        onComplete: ((Boolean) -> Unit)?,
+    ) {
+        if (packageName.isNullOrBlank() || store == null) {
+            onComplete?.invoke(false)
+            return
+        }
+        syncRecordedAsync(listOf(packageName), store, scope) { onComplete?.invoke(it == 0) }
+    }
+
+    private fun syncRecordedAsync(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        scope: Scope,
+        onComplete: ((Int) -> Unit)?,
+    ) {
+        if (packages.isEmpty()) return
+        val targets = packages.toSet()
+        val pending = pendingClears()
+        pending?.record(store.packageConfigOwnerUserId(), targets, scope)
+        dispatch {
+            val failed = writeRecorded(targets, store, scope, pending)
+            onComplete?.invoke(failed)
+        }
+    }
+
+    private fun writeRecorded(
+        packages: Collection<String>,
+        store: DpisConfigStore,
+        scope: Scope,
+        pending: PendingRuntimePropertyClears?,
+    ): Int {
+        val owner = store.packageConfigOwnerUserId()
+        val failed = packages.count { packageName ->
+            !withPackageLock(owner, packageName) {
+                pending?.write(packageName, owner, scope) { writeScope(packageName, store, owner, scope) }
+                    ?: writeScope(packageName, store, owner, scope)
+            }
+        }
+        if (failed != 0) requestRecovery()
+        return failed
+    }
+
+    fun <T> withPackageLock(ownerUserId: Int, packageName: String, action: () -> T): T {
+        val locks = owners.computeIfAbsent(ownerUserId) { OwnerLocks() }
+        return locks.installCleanup.read {
+            // Keep the lock instance stable even if another request already holds its reference.
+            locks.packages.computeIfAbsent(packageName) { ReentrantLock() }.withLock(action)
+        }
+    }
+
+    fun <T> withOwnerCleanupLock(ownerUserId: Int, action: () -> T): T =
+        owners.computeIfAbsent(ownerUserId) { OwnerLocks() }.installCleanup.write(action)
+
+    // Both foreground writes and recovery invoke this under the package lock.
+    fun writeScope(packageName: String, store: DpisConfigStore, owner: Int, scope: Scope): Boolean {
+        val command = when (scope) {
+            Scope.REMOVED_PACKAGE -> {
+                if (packageName in store.getConfiguredPackages()) return true
+                clearPackageCommand(packageName, owner)
+            }
+            Scope.PACKAGE -> if (store.isTargetDpisEnabled(packageName) && store.hasRealPackageConfig(packageName)) {
+                packageCommand(packageName, store, owner, clearMissingFontScale = true)
+            } else {
+                clearPackageCommand(packageName, owner)
+            }
+            Scope.FONT_SCALE -> fontScaleCommand(packageName, store, owner, clearMissingFontScale = true)
+            Scope.TYPEFACE -> typefaceCommand(packageName, store, owner)
+        }
+        return runChecked(command)
+    }
+
+    private fun runChecked(command: String): Boolean = runCommand("set -e; $command")
+
+    private fun packageCommand(
+        packageName: String,
+        store: DpisConfigStore,
+        owner: Int,
+        clearMissingFontScale: Boolean,
+    ): String = buildString {
+        val enabled = store.isTargetDpisEnabled(packageName)
+        val viewport = if (enabled) {
+            ViewportPropertySyncer.buildCompatConfigCommand(
+                packageName,
+                store.getTargetViewportSpec(packageName),
+                store.getTargetViewportApplyMode(packageName),
+                owner,
+            )
+        } else {
+            ViewportPropertySyncer.buildClearCommand(packageName, owner)
+        }
+        append(viewport)
+        append("; ")
+        append(fontScaleCommand(packageName, store, owner, clearMissingFontScale))
+        append("; ")
+        append(typefaceCommand(packageName, store, owner))
+        append("; ")
+        val override = if (enabled) HookDomainOverrideStore(store).read(packageName) else null
+        append(
+            if (override?.customPathEnabled == true) {
+                PropertyCommands.buildPublish(packageName, override.enabledKnownDomains, owner)
+            } else {
+                PropertyCommands.buildClear(packageName, owner)
+            },
+        )
+        if (WechatDpiConfig.appliesTo(packageName)) {
+            append("; ")
+            append(wechatCommand(packageName, store, owner))
+        }
+    }
+
+    private fun clearPackageCommand(packageName: String, owner: Int): String = buildString {
+        append(ViewportPropertySyncer.buildClearCommand(packageName, owner))
+        append("; ")
+        append(FontRuntimePropertySyncer.buildClearTargetCommand(packageName, owner))
+        append("; ")
+        append(PropertyCommands.buildClear(packageName, owner))
+        if (WechatDpiConfig.appliesTo(packageName)) {
+            append("; ")
+            append(WechatDpiPropertySyncer.buildDpiCommand(packageName, null, owner))
+        }
+    }
+
+    private fun fontScaleCommand(
+        packageName: String,
+        store: DpisConfigStore,
+        owner: Int,
+        clearMissingFontScale: Boolean,
+    ): String {
+        val enabled = store.isTargetDpisEnabled(packageName)
+        val percent = if (enabled) store.getTargetFontScalePercent(packageName) else null
+        if (percent == null && clearMissingFontScale) {
+            return FontRuntimePropertySyncer.buildClearFontScaleCommand(packageName, owner)
+        }
+        val mode = if (percent != null) store.getTargetFontApplyMode(packageName) else FontApplyMode.OFF
+        return FontRuntimePropertySyncer.buildTargetCommand(
+            packageName,
+            percent ?: 0,
+            mode,
+            percent != null && Decision.isHyperOsNativeFlutterEnabled(store, packageName),
+            owner,
+        )
+    }
+
+    private fun typefaceCommand(packageName: String, store: DpisConfigStore, owner: Int): String =
+        FontRuntimePropertySyncer.buildTypefaceCommand(
+            packageName,
+            if (store.isTargetDpisEnabled(packageName)) store.getTargetTypefaceId(packageName) else null,
+            owner,
+        )
+
+    private fun wechatCommand(packageName: String, store: DpisConfigStore, owner: Int): String =
+        WechatDpiPropertySyncer.buildDpiCommand(
+            packageName,
+            if (store.isTargetDpisEnabled(packageName)) store.getWechatDpi(packageName) else null,
+            owner,
+        )
+
+    private class OwnerLocks {
+        val installCleanup = ReentrantReadWriteLock()
+        val packages = ConcurrentHashMap<String, ReentrantLock>()
+    }
+
+    companion object {
+        val shared = PackageRuntimeProperties(
+            RootCommandRunner::run,
+            { RuntimePropertyRecoveryCoordinator.pendingClears },
+            { RuntimePropertyRecoveryCoordinator.requestAfterWriteFailure() },
+        )
+
+        private fun dispatch(action: () -> Unit) {
+            Thread(action, "DPIS-package-runtime-properties").apply { isDaemon = true }.start()
+        }
+    }
+}

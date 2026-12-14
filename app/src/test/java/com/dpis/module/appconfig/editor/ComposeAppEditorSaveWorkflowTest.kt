@@ -170,7 +170,13 @@ class ComposeAppEditorSaveWorkflowTest {
                     shownMessages += messageResId
                 }
 
-                override fun afterSuccessfulSave(item: AppListItem, draft: EditorDraft) {
+                override fun showRuntimeSyncFailure(item: AppListItem) = Unit
+
+                override fun afterSuccessfulSave(
+                    item: AppListItem,
+                    draft: EditorDraft,
+                    onRuntimeSyncComplete: (Boolean) -> Unit,
+                ) {
                     successfulSave = true
                     successfulItem = item
                     successfulDraft = draft

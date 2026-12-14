@@ -1,12 +1,27 @@
 package com.dpis.module.runtime.delivery
 
+import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.runtime.transport.RootCommandRunner
 
 object RuntimeDebugPropertySyncer {
     @JvmStatic
-    fun publishAsync(globalLogEnabled: Boolean, fontDebugOverlayEnabled: Boolean) {
+    @JvmOverloads
+    fun publishAsync(
+        globalLogEnabled: Boolean,
+        fontDebugOverlayEnabled: Boolean,
+        fromRecovery: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
         val publisherThread = Thread(
-            { runRootCommand(buildPublishCommand(globalLogEnabled, fontDebugOverlayEnabled)) },
+            {
+                val command = buildPublishCommand(globalLogEnabled, fontDebugOverlayEnabled)
+                val synced = RootCommandRunner.run("set -e; $command")
+                if (!synced) {
+                    DpisLog.w("Could not sync runtime debug properties")
+                    if (!fromRecovery) RuntimePropertyRecoveryCoordinator.requestAfterWriteFailure()
+                }
+                onComplete?.invoke(synced)
+            },
             "DPIS-runtime-debug-property-publisher",
         )
         publisherThread.isDaemon = true
@@ -42,10 +57,6 @@ object RuntimeDebugPropertySyncer {
 
     private fun buildSetCommand(property: String, value: String): String =
         "setprop ${shellQuote(property)} ${shellQuote(value)}"
-
-    private fun runRootCommand(command: String) {
-        RootCommandRunner.run(command)
-    }
 
     private fun shellQuote(value: String?): String {
         if (value.isNullOrEmpty()) {

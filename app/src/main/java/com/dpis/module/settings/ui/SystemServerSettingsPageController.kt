@@ -446,10 +446,7 @@ class SystemServerSettingsPageController(
                     publishPresentationState()
                     return@show
                 }
-                RuntimeDebugPropertySyncer.publishAsync(
-                    store!!.isGlobalLogEnabled(),
-                    requestedEnabled
-                )
+                publishRuntimeDebugSettings(store!!.isGlobalLogEnabled(), requestedEnabled)
                 if (requestedEnabled) {
                     startFontDebugOverlayService()
                 } else {
@@ -600,12 +597,15 @@ class SystemServerSettingsPageController(
             return
         }
         DpisLog.setLoggingEnabled(isChecked)
-        RuntimeDebugPropertySyncer.publishAsync(
-            isChecked,
-            store!!.isFontDebugOverlayEnabled
-        )
+        publishRuntimeDebugSettings(isChecked, store!!.isFontDebugOverlayEnabled)
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         publishPresentationState()
+    }
+
+    private fun publishRuntimeDebugSettings(loggingEnabled: Boolean, overlayEnabled: Boolean) {
+        RuntimeDebugPropertySyncer.publishAsync(loggingEnabled, overlayEnabled) { synced ->
+            if (!synced) activity.runOnUiThread { showToast(R.string.runtime_property_sync_incomplete) }
+        }
     }
 
     private fun canDrawOverlays(): Boolean {

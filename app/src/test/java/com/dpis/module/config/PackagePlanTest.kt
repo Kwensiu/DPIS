@@ -14,6 +14,32 @@ import org.junit.Test
 
 class PackagePlanTest {
     @Test
+    fun explicitDefaultFontSizeInstallsInBothFlavorsOnlyWithAnEnabledMode() {
+        val packageName = "com.example.app"
+        val prefs = FakePrefs()
+        val store =
+            DpisConfigStore(prefs).apply {
+                setTargetFontScalePercent(packageName, DEFAULT_FONT_SCALE_PERCENT)
+                setSystemServerHooksEnabled(true)
+            }
+        val policy = HookRuntimePolicy.fromStore(store)
+        val legacyImplicitMode = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName)
+        assertEquals(FontApplyMode.SYSTEM_EMULATION, buildPlan(legacyImplicitMode, policy).resolvedFontMode)
+
+        for (mode in listOf(FontApplyMode.FIELD_REWRITE, FontApplyMode.SYSTEM_EMULATION, FontApplyMode.OFF)) {
+            // The mode setter removes OFF, which otherwise implies the legacy font mode.
+            prefs.edit().putString("package_config.$packageName.font.mode", mode).commit()
+            val packagePlan = ModulePackagePlan.resolve(ConfigSnapshotLoader.fromStore(store), packageName)
+            val executionPlan = buildPlan(packagePlan, HookRuntimePolicy.fromStore(store))
+            val enabled = mode != FontApplyMode.OFF
+
+            assertEquals(mode, executionPlan.resolvedFontMode)
+            assertEquals("Modern $mode", enabled, packagePlan.shouldInstallHooks(executionPlan))
+            assertEquals("Legacy $mode", enabled, packagePlan.shouldInstallLegacyHooks(executionPlan))
+        }
+    }
+
+    @Test
     fun effectiveRuntimePolicyOwnsViewportAndFontDecisionsDespiteStoredPolicyMismatch() {
         val packageName = "com.example.app"
         val store = DpisConfigStore(FakePrefs()).apply {
@@ -129,6 +155,10 @@ class PackagePlanTest {
 
         assertTrue(packagePlan.targetViewportSpec.isEnabled())
         assertTrue(executionPlan.viewportEnabled)
+    }
+
+    private companion object {
+        const val DEFAULT_FONT_SCALE_PERCENT = 100
     }
 
     private fun buildPlan(

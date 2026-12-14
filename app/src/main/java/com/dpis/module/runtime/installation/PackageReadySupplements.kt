@@ -6,12 +6,12 @@ import com.dpis.module.config.ModulePackagePlan
 import com.dpis.module.diagnostics.DpisLog
 import com.dpis.module.diagnostics.RuntimeBridgeEvents
 import com.dpis.module.fonts.library.store.LibraryStore
-import com.dpis.module.fonts.library.file.PublishedFontFileResolver
 import com.dpis.module.hooks.HookExecutionPlanner
 import com.dpis.module.hooks.HookRuntimePolicy
 import com.dpis.module.runtime.RuntimeCoordinator
 import com.dpis.module.runtime.application.AppProcessHookInstaller
 import com.dpis.module.runtime.chromium.ChromiumViewportProbeHookInstaller
+import com.dpis.module.runtime.font.FlutterProcessCacheDirectory
 import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller
 import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.hooks.HookBackend
@@ -35,6 +35,16 @@ enum class QqManagerMetricsRetryLifecycleSource(val sourceTag: String) {
     HOT_RELOAD_REPLAY("hot-reload-replay"),
 }
 
+internal fun openFontLibraryOrNull(
+    openFontLibrary: () -> LibraryStore,
+    onFailure: (Exception) -> Unit,
+): LibraryStore? =
+    try {
+        openFontLibrary()
+    } catch (exception: Exception) {
+        onFailure(exception)
+        null
+    }
 
 class PackageReadySupplements(
     private val backend: HookBackend,
@@ -202,20 +212,65 @@ class PackageReadySupplements(
         if (!packagePlan.targetDpisEnabled || !packagePlan.typefaceActive) {
             return
         }
-        val replacementFont = PublishedFontFileResolver.resolve(packagePlan.targetTypefaceId)
-        if (replacementFont == null || !replacementFont.isFile) {
-            DpisLog.i("DPIS_FONT Flutter typeface probe skipped: package=$packageName, reason=published-font-unavailable")
-            return
-        }
-        if (!HyperOsFlutterFontHookInstaller.isTypefaceAssetReplacementReady()) {
-            DpisLog.i("DPIS_FONT Flutter typeface probe skipped: package=$packageName, reason=native-replacement-not-ready")
-            return
-        }
-        FlutterSettingsFontHookInstaller.installTypefaceProbe(
+        installFlutterTypefaceProbe(packagePlan, classLoader)
+    }
+
+    // A catalog backend failure must not abort the remaining package-ready replay.
+    @Suppress("TooGenericExceptionCaught")
+    private fun installFlutterTypefaceProbe(
+        packagePlan: ModulePackagePlan,
+        classLoader: ClassLoader,
+    ) {
+        val packageName = packagePlan.packageName ?: return
+        val fontLibrary =
+            openFontLibraryOrNull(openFontLibrary) { exception ->
+                DpisLog.e(
+                    "DPIS_FONT Flutter typeface catalog unavailable: package=$packageName, " +
+                        "reason=font-library-unavailable",
+                    exception,
+                )
+            }
+        FlutterProcessCacheDirectory.withDirectory(
             backend,
             packageName,
-            classLoader,
-            replacementFont.absolutePath,
-        )
+        ) { cacheDirectory ->
+            val resolved =
+                try {
+                    HyperOsFlutterFontHookInstaller.resolveTypefaceAsset(
+                        packagePlan.targetTypefaceId,
+                        fontLibrary,
+                        cacheDirectory,
+                    )
+                } catch (exception: Exception) {
+                    HyperOsFlutterFontHookInstaller.clearTypefaceAssetReplacement()
+                    DpisLog.e(
+                        "DPIS_FONT Flutter typeface probe skipped: package=$packageName, " +
+                            "reason=resolution-failed",
+                        exception,
+                    )
+                    return@withDirectory
+                }
+            if (resolved == null) {
+                HyperOsFlutterFontHookInstaller.clearTypefaceAssetReplacement()
+                DpisLog.i(
+                    "DPIS_FONT Flutter typeface probe skipped: package=$packageName, reason=no-valid-font-candidate",
+                )
+                return@withDirectory
+            }
+            resolved.use { asset ->
+                if (HyperOsFlutterFontHookInstaller.configureTypefaceAssetReplacement(
+                        packageName,
+                        asset.file.absolutePath,
+                    )
+                ) {
+                    FlutterSettingsFontHookInstaller.installTypefaceProbe(
+                        backend,
+                        packageName,
+                        classLoader,
+                        asset.file.absolutePath,
+                    )
+                }
+            }
+        }
     }
 }

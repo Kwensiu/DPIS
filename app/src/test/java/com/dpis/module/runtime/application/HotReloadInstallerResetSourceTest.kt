@@ -1,11 +1,27 @@
 package com.dpis.module.runtime.application
 
 import com.dpis.module.SourceSmokeTestPaths
-
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HotReloadInstallerResetSourceTest {
+    @Test
+    fun flutterDeferredCacheCallbacksAreCancelledByHotReloadGeneration() {
+        val source = SourceSmokeTestPaths.read("src/main/java/com/dpis/module/runtime/font/FlutterProcessCacheDirectory.kt")
+        val generationCapture = source.indexOf("val attachGeneration = lifecycle.snapshot()")
+        val attachProceed = source.indexOf("val result = chain.proceed()", generationCapture)
+        assertTrue(generationCapture in 0 until attachProceed)
+        assertSourceContains(
+            "src/main/java/com/dpis/module/runtime/font/FlutterProcessCacheDirectory.kt",
+            "lifecycle.reset()",
+            "if (hookGeneration != lifecycle.snapshot() || attachHookInstalled) return",
+            "val attachGeneration = lifecycle.snapshot()",
+            "val result = chain.proceed()",
+            "attachGeneration,",
+            "if (actionGeneration != lifecycle.snapshot()) return",
+        )
+    }
+
     @Test
     fun processScopedInstallersDeclareHotReloadReset() {
         assertSourceContains(
@@ -42,8 +58,8 @@ class HotReloadInstallerResetSourceTest {
             "MutationScheduler.resetForHotReload()",
         )
         assertSourceContains(
-            "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.java",
-            "public static void resetForHotReload()",
+            "src/main/java/com/dpis/module/runtime/font/FlutterSettingsFontHookInstaller.kt",
+            "fun resetForHotReload()",
             "FlutterClassLoaderHooks.resetForHotReload()",
             "FlutterSemanticHooks.resetForHotReload()",
         )
@@ -123,6 +139,7 @@ class HotReloadInstallerResetSourceTest {
             "DisplayHookInstaller.resetForHotReload()",
             "ForceTextSizeHookInstaller.resetForHotReload()",
             "FlutterSettingsFontHookInstaller.resetForHotReload()",
+            "HyperOsFlutterFontHookInstaller.resetForHotReload()",
             "QqMetricsOwner.resetForHotReload()",
             "ResourcesProbeHookInstaller.resetForHotReload()",
             "ResourcesManagerHooker.resetForHotReload()",
@@ -158,7 +175,10 @@ class HotReloadInstallerResetSourceTest {
         )
     }
 
-    private fun assertSourceContains(relativePath: String, vararg expected: String) {
+    private fun assertSourceContains(
+        relativePath: String,
+        vararg expected: String,
+    ) {
         val source = SourceSmokeTestPaths.read(relativePath)
         for (snippet in expected) {
             assertTrue("$relativePath should contain: $snippet", source.contains(snippet))

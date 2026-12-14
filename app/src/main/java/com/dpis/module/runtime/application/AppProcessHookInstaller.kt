@@ -85,8 +85,21 @@ object AppProcessHookInstaller {
                     ", reason={" + plan.reason.formatForLog() + "}",
         )
         if (packagePlan.typefaceActive) {
-            installTypefaceHooks(xposed, packageName, store, packagePlan.targetTypefaceId, openFontLibrary)
-            HyperOsFlutterFontHookInstaller.installTypefaceProbe(xposed, packageName, store)
+            val fontLibrary = openFontLibraryForPackage(packageName, openFontLibrary)
+            if (fontLibrary != null) {
+                installTypefaceHooks(
+                    xposed,
+                    packageName,
+                    store,
+                    packagePlan.targetTypefaceId,
+                ) { fontLibrary }
+            }
+            HyperOsFlutterFontHookInstaller.installTypefaceProbe(
+                xposed,
+                packageName,
+                packagePlan.targetTypefaceId,
+                fontLibrary,
+            )
         }
         if (plan.viewportEnabled) {
             val runtimeViewport = runtimeSnapshot?.viewport
@@ -256,6 +269,19 @@ object AppProcessHookInstaller {
             DpisLog.e("failed to install typeface hooks: package=$packageName", throwable)
         }
     }
+
+    // Opening remote font storage must not prevent unrelated hooks from installing.
+    @Suppress("TooGenericExceptionCaught")
+    private fun openFontLibraryForPackage(
+        packageName: String?,
+        openFontLibrary: () -> LibraryStore,
+    ): LibraryStore? =
+        try {
+            openFontLibrary()
+        } catch (exception: Exception) {
+            DpisLog.e("failed to open font library: package=$packageName", exception)
+            null
+        }
 
     private fun isDebugPropertyPackageMatch(propertyName: String, packageName: String?): Boolean {
         return DebugPackageOverride.matches(propertyName, packageName)

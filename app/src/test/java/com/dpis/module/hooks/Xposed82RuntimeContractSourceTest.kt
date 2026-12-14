@@ -76,10 +76,10 @@ class Xposed82RuntimeContractSourceTest {
     }
 
     @Test
-    fun typefaceLoadingKeepsThePublishedFileFallback() {
+    fun typefaceLoadingUsesSharedPublishedFileFallback() {
         assertTrue(
             read("runtime/font/TypefaceHooks.kt").contains(
-                "PublishedFontFileResolver.resolve(typefaceId)",
+                "PublishedFontFileResolver.candidates(typefaceId)",
             )
         )
     }

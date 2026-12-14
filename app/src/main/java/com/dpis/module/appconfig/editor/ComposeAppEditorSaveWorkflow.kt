@@ -35,7 +35,13 @@ class ComposeAppEditorSaveWorkflow(
 
         fun showMessage(messageResId: Int)
 
-        fun afterSuccessfulSave(item: AppListItem, draft: EditorDraft)
+        fun afterSuccessfulSave(
+            item: AppListItem,
+            draft: EditorDraft,
+            onRuntimeSyncComplete: (Boolean) -> Unit,
+        )
+
+        fun showRuntimeSyncFailure(item: AppListItem)
     }
 
     fun save(item: AppListItem?, draft: EditorDraft?): Boolean {
@@ -51,7 +57,9 @@ class ComposeAppEditorSaveWorkflow(
         }
         if (result.messageResId != 0) effects.showMessage(result.messageResId)
         if (!result.success) return false
-        effects.afterSuccessfulSave(item, draft)
+        effects.afterSuccessfulSave(item, draft) { synced ->
+            if (!synced) effects.showRuntimeSyncFailure(item)
+        }
         return true
     }
 }

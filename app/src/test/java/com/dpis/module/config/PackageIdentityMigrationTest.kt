@@ -1,6 +1,7 @@
 package com.dpis.module.config
 
 import com.dpis.module.FakePrefs
+import com.dpis.module.fonts.runtime.FontApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,9 +12,14 @@ class PackageIdentityMigrationTest {
     @Test
     fun migratesEachValidFieldToTheArchiveOwnerAndKeepsPerFieldConflicts() {
         val prefs = FakePrefs()
+        val identity = PackageIdentity("com.example.app", 999)
         prefs.edit()
             .putInt("font.com.example.app.scale_percent", 140)
             .putString("font.com.example.app.typeface_id", "legacy-face")
+            .putString("font.com.example.app.mode", FontApplyMode.FIELD_REWRITE)
+            .putString("package_config.com.example.app.font.mode", FontApplyMode.OFF)
+            .putString("font.com.example.emulated.mode", FontApplyMode.SYSTEM_EMULATION)
+            .putInt(identity.packageConfigKey("font.typeface_id"), 1)
             .putString(
                 "package_config.com.example.app.font.typeface_id",
                 "archive-face",
@@ -24,49 +30,37 @@ class PackageIdentityMigrationTest {
             )
             .putInt("package_config.com.example.app.viewport.scale_milli_percent", 150000)
             .commit()
-        val store = DpisConfigStore(prefs, 999)
+        val store = DpisConfigStore(prefs, identity.userId)
+        val before = store.readPackageConfig(identity)
+        assertEquals(140, before.fontScalePercent())
+        assertEquals("archive-face", before.typefaceId())
+        assertEquals(FontApplyMode.OFF, store.getTargetFontApplyMode(identity.packageName))
+        val runtime = store.snapshotRuntimeDelivery()
+        assertEquals(FontApplyMode.OFF, runtime["package_config.com.example.app.font.mode"])
+        assertEquals(FontApplyMode.SYSTEM_EMULATION, runtime["font.com.example.emulated.mode"])
 
         assertTrue(store.migrateLegacyPackageConfigToAggregated())
+        assertEquals(before, store.readPackageConfig(identity))
         assertTrue(store.migratePackageConfigToUserScoped())
-        val migrated = store.readPackageConfig(PackageIdentity("com.example.app", 999))
 
-        assertEquals(140, migrated.fontScalePercent())
-        assertEquals("archive-face", migrated.typefaceId())
+        assertEquals(before, store.readPackageConfig(identity))
+        assertEquals(FontApplyMode.OFF, store.getTargetFontApplyMode(identity.packageName))
+        assertEquals(FontApplyMode.OFF, prefs.getString(identity.packageConfigKey("font.mode"), null))
+        assertEquals(1, prefs.getInt(identity.packageConfigResidualKey("font.typeface_id"), 0))
         assertEquals(
-            140,
-            prefs.getInt(
-                PackageIdentity("com.example.app", 999).packageConfigKey("font.scale_percent"),
-                0,
-            ),
-        )
-        assertEquals(
-            "archive-face",
-            prefs.getString(
-                PackageIdentity("com.example.app", 999).packageConfigKey("font.typeface_id"),
-                null,
-            ),
+            FontApplyMode.FIELD_REWRITE,
+            prefs.getString(identity.packageConfigResidualKey("legacy.font.mode"), null),
         )
         assertEquals(
-            "relative_scale",
-            prefs.getString(
-                PackageIdentity("com.example.app", 999)
-                    .packageConfigKey("viewport.target_type"),
-                null,
-            ),
+            FontApplyMode.SYSTEM_EMULATION,
+            store.readPackageConfig("com.example.emulated").fontApplyMode(),
         )
-        assertEquals(
-            150000,
-            prefs.getInt(
-                PackageIdentity("com.example.app", 999)
-                    .packageConfigKey("viewport.scale_milli_percent"),
-                0,
-            ),
-        )
-        assertFalse(
-            prefs.contains(
-                PackageIdentity("com.example.app", 0).packageConfigKey("font.scale_percent"),
-            ),
-        )
+        assertEquals(140, prefs.getInt(identity.packageConfigKey("font.scale_percent"), 0))
+        assertEquals("archive-face", prefs.getString(identity.packageConfigKey("font.typeface_id"), null))
+        assertEquals("relative_scale", prefs.getString(identity.packageConfigKey("viewport.target_type"), null))
+        assertEquals(150000, prefs.getInt(identity.packageConfigKey("viewport.scale_milli_percent"), 0))
+        val otherOwner = PackageIdentity(identity.packageName, 0)
+        assertFalse(prefs.contains(otherOwner.packageConfigKey("font.scale_percent")))
         assertEquals(999, prefs.getInt(PACKAGE_IDENTITY_MIGRATION_OWNER_USER_ID, -1))
     }
 

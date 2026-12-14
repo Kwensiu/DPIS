@@ -1238,3 +1238,50 @@ consistent with the 404dpi target while retaining Configuration density. The use
 window is usable but cannot visually judge scaling. Perfetto/workload markers are absent and
 window/display callbacks remain interleaved, so rendered scale and scroll performance are not proven
 by this capture.
+
+### 2026-12-13 F4 Flutter resolver diagnosis
+
+A read-only RustDesk capture for `font_adfc4a93af84b624_ttc_1` reported
+`no-valid-font-candidate` during startup and again in the package-ready supplement,
+before JNI typeface configuration. The catalog and shared published TTC were both
+readable by the app UID and had the same SHA-256; per-face published files were
+absent, while the resolver's shared-TTC fallback existed. An in-memory check of
+that exact TTC's face 1 produced a checksum-valid standalone SFNT that FontTools
+parsed as Source Code Pro Bold. These checks narrow the unresolved boundary to
+TTC extraction/runtime temporary-file handling or Android Typeface validation;
+they do not identify which stage failed. The resolver now records candidate
+source/path/face index, TTC extraction, temporary-file creation/write, and
+Typeface validation results with exception types. Rebuild and cold-start RustDesk
+before using the new records; native-ready, asset-hit, rendered face, and
+package-ready consistency remain device checks.
+
+### 2026-12-13 F4 Flutter device diagnostic retest
+
+Installed `2.3.3-debug.r58` on PJZ110 (serial `aeec529f`); the installed APK
+SHA-256 matched the local Modern Debug APK. RustDesk remained configured for
+`font_adfc4a93af84b624_ttc_1`. The `dpi_config.xml` and `font_library.xml`
+SHA-256 values were identical before and after installation.
+
+A cold-start process (PID 24249) loaded DPIS and reached `onPackageReady`. Two
+resolver attempts used the same published shared TTC path
+`/data/local/tmp/dpis_font_adfc4a93af84b624.ttc` and face index 1. Both passed
+file readability checks, read all 377284 bytes, and extracted face 1 to a
+206804-byte standalone SFNT. Both then failed at `temp-create` with
+`java.io.IOException`; temporary-file writing and Typeface validation were not
+reached. The configured replacement was cleared and package-ready reported
+`no-valid-font-candidate`. The previous log did not include the IOException message. The resolver now
+creates extracted faces under the target process's application cache directory,
+logs exception messages, and records cleanup outcomes. JUnit covers cache
+placement, creation and write failures, validation failure cleanup, and
+fallback; ktlint 2.0.0, detekt 1.23.8, the full Modern/Legacy JVM tests, and
+both Debug builds pass. This is local verification only; device acceptance
+remains pending until the updated APK is tested for successful write, Typeface
+validation, native readiness, asset hits, and a rendered face.
+
+No Flutter typeface replacement configure/ready or asset-hit record followed
+in this run. The generic Flutter probe reported `route=NONE` and
+`status=detected-not-hooked`. RustDesk did not remain foreground for a reliable
+render capture, and the failed temporary-file stage prevented face 1 from
+reaching native configuration; rendered face is therefore unverified. Startup
+and package-ready attempted the same candidate/index and failed at the same
+stage.

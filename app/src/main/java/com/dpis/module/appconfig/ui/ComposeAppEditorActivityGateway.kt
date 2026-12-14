@@ -14,7 +14,6 @@ import com.dpis.module.fonts.hookdomain.Presentation
 import com.dpis.module.fonts.hookdomain.Registry
 import com.dpis.module.hooks.HookDomainOverride
 import com.dpis.module.hooks.HookDomainOverrideStore
-import com.dpis.module.quirks.WechatDpiEditor
 import com.dpis.module.quirks.ui.WechatDpiHelp
 import com.dpis.module.templates.GlobalPrefillStore
 import com.dpis.module.templates.TemplateConfigValue
@@ -97,7 +96,6 @@ class ComposeAppEditorActivityGateway(
 
     override fun setDpisEnabled(packageName: String, enabled: Boolean): Boolean {
         if (!activity.runtimeLaunchSession.setDpisEnabled(packageName, enabled)) return false
-        WechatDpiEditor.publishForDpisState(packageName, enabled)
         activity.startupSession.requestAppsLoad()
         return true
     }

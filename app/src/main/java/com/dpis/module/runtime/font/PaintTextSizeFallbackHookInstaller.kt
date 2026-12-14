@@ -4,7 +4,7 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.runtime.FontApplyMode
 import kotlin.concurrent.Volatile
 
-/** Field-rewrite factor helper retained for installers that do not hook Paint.setTextSize. */
+/** Shared field-rewrite target selection for the app-process hook installers. */
 object PaintTextSizeFallbackHookInstaller {
     @Volatile
     private var installedPid = -1
@@ -14,19 +14,12 @@ object PaintTextSizeFallbackHookInstaller {
         installedPid = -1
     }
 
-    @JvmStatic
-    fun resolveFieldRewriteFactor(store: DpisConfigStore?, packageName: String): Float {
-        if (store == null) {
-            return 1.0f
+    internal fun resolveFieldRewriteTargetPercent(store: DpisConfigStore?, packageName: String): Int? {
+        if (store == null || store.getTargetFontApplyMode(packageName) != FontApplyMode.FIELD_REWRITE) {
+            return null
         }
-        val mode = store.getTargetFontApplyMode(packageName)
-        if (FontApplyMode.FIELD_REWRITE != mode) {
-            return 1.0f
+        return store.getTargetFontScalePercent(packageName)?.takeIf {
+            it > 0 && store.isTargetDpisEnabled(packageName)
         }
-        val percent = store.getTargetFontScalePercent(packageName)
-        if (percent == null || percent <= 0 || percent == 100) {
-            return 1.0f
-        }
-        return percent / 100.0f
     }
 }

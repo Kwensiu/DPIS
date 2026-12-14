@@ -6,6 +6,7 @@ import com.dpis.module.hooks.ProcessRuntimeSnapshotRegistry
 import com.dpis.module.runtime.chromium.ChromiumViewportProbeHookInstaller
 import com.dpis.module.runtime.font.ActivityThreadFontHookInstaller
 import com.dpis.module.runtime.font.FlutterSettingsFontHookInstaller
+import com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller
 import com.dpis.module.runtime.font.ForceTextSizeHookInstaller
 import com.dpis.module.runtime.font.PaintTextSizeFallbackHookInstaller
 import com.dpis.module.runtime.font.ResourcesFontScheduler
@@ -43,6 +44,7 @@ object AppProcessHotReloadResetter {
         DisplayHookInstaller.resetForHotReload()
         ForceTextSizeHookInstaller.resetForHotReload()
         FlutterSettingsFontHookInstaller.resetForHotReload()
+        HyperOsFlutterFontHookInstaller.resetForHotReload()
         ProcessRuntimeSnapshotRegistry.clearForHotReload()
         AppProcessDensityProjection.resetForHotReload()
         ResourceProjectionRegistry.clearForHotReload()

@@ -18,6 +18,25 @@
 
 ## 1. Current Architecture Baseline
 
+### App-side per-package property publication
+
+Save, clear, pre-launch sync, and recovery serialize property writes per Android
+owner and package. Full syncs read the owner's persisted settings under the
+package lock and publish Viewport, font, hook domains, and applicable WeChat DPI
+in a single root command. Font-scale-only syncs leave the independent typeface
+mirror intact. Restore clears recheck package membership under the same lock,
+and the first-install scan takes exclusive access for its owner. A package
+batch stops at the first failed property write. Local pending records preserve
+whole-package, font-scale, and typeface clears independently of the configured
+package list. Recovery reads current settings, acknowledges only the scope
+that succeeded, and never schedules another recovery on its own failure.
+
+Re-enabling an app from the app list, a batch action, or Quick Config queues
+an immediate full sync for each successfully saved package. DPIS Start and
+Restart run synchronous package publication before launching the target. A
+launcher outside DPIS can still start the app before the asynchronous sync
+finishes, especially when the root command is delayed or fails.
+
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 
 ModernHookEntry requests min/target API102 and AUTO reload, registers official Yuki framework
@@ -35,6 +54,26 @@ QQ manager-metrics supplement selection before registration. Observer-only `view
 registrations, retained backends after scope closure, and runtime callback/effect evidence remain
 independent. QQ manager-metrics invocation/registration receipts remain separate actual-attempt
 evidence, distinct from the pre-install intent and later viewport-owner effects.
+
+Modern Flutter typeface candidates preserve the requested TTC face by extracting that face to a
+standalone SFNT before native configuration. Early app-process installation and package-ready
+replay may run before `ActivityThread.currentApplication()` is available. In that case the
+Flutter typeface installer waits on the existing `Application.attach(Context)` lifecycle point,
+uses the supplied target-process Context cache directory, and runs queued startup/package-ready
+resolution through the same candidate resolver. Application cache remains preferred when
+available; the captured Context contributes only its cache path. Hot-reload reset advances a
+lifecycle generation, clears the captured path and pending actions, and prevents in-flight attach
+callbacks or dispatched actions from publishing state after reset. Device verification must check
+cache-file write and Typeface validation separately from native-ready, asset-hit, and rendered-face
+evidence.
+
+The r70 RustDesk capture confirmed Context cache use, TTC face 1 extraction/write (206,804 bytes),
+Typeface acceptance, and an absolute-path `System.load` success before two LSPosed callback errors.
+The error records identify `LspModuleClassLoader` but omit the throwing callback's stack and JNI
+method; they do not prove the library was absent or that class-loader association was the cause.
+Flutter JNI diagnostics now record the call stage, caller/JNI-owner classes and loader identities,
+and retain full throwables. Repeat on-device to distinguish runtime-load notification from generic
+status callbacks before changing library-loading strategy or declaring Flutter face/render success.
 
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
@@ -431,6 +470,21 @@ Font mode
     -> custom hook-chain UI controls this mode only
 ```
 
+WebView text zoom is installed by `HookPlanRunner` only when the planned `webview_text_zoom`
+route is enabled. Android `WebView.getSettings()` still corrects the returned settings immediately;
+it also resolves the concrete public `setTextZoom(int)` method from the returned runtime class and
+registers that `Method` once. The base `WebSettings` setter remains hooked when concrete. Each
+setter callback runs the original write first, then reapplies the current target under
+`INTERNAL_UPDATE`; registration diagnostics include the runtime settings class and method declaring
+class. Stable IDs are derived from the declaring method signature. During app-process hot reload,
+old-generation handles are unhooked before `ResetAppProcessHooks`. The registry clears active targets
+but retains successfully discovered concrete setter methods and their runtime settings classes;
+replay re-registers each known setter, then installs the base setter and WebView getter hooks.
+Preserve this discovery metadata across reset because applications may keep a `WebSettings` instance
+without calling `getSettings()` again. A failed setter registration is isolated from the remaining
+known setters. Legacy API 82 remains process-scoped and has no hot-reload callback. X5 remains on its
+independent getter/setter route.
+
 ### Write-Entry Map (viewport)
 
 Three independent app-process code paths can write a viewport projection. They are
@@ -749,6 +803,25 @@ requested mode
               |
               +-- EffectiveModeResolver => compat
 ```
+
+### Imported Typeface File Fallback
+
+After the font Provider fails, the app-process typeface installer tries the
+catalog file and each published candidate until one loads. Published order is
+exact-ID TTF, OTF, TTC, then the shared TTC for a face ID. Unreadable or unloadable
+files do not stop later candidates. Every attempt preserves the selected TTC
+index; failure of every candidate leaves the app's original Typeface unchanged.
+The shared file loader uses `Typeface.Builder` without a fallback family. The Flutter native route uses the same catalog-then-published candidate order
+and validates each candidate with `Typeface.Builder`. TTC candidates are
+extracted to the requested standalone SFNT face before native configuration,
+so the native Flutter asset path (which has no face-index parameter) receives
+the requested face rather than implicitly using face 0. Startup and package-ready
+both resolve through `FlutterTypefaceAssetResolver`; unusable candidates continue
+to the next file. If none loads, the native replacement bytes are cleared so the
+application's original asset remains active. A failed candidate does not leave a
+stale native replacement active. Device validation on Flutter/RustDesk is still
+required for native asset hits, rendered face selection, and package-ready
+reconfiguration.
 
 ### Font Mode Tree
 

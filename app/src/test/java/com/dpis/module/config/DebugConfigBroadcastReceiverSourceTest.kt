@@ -34,9 +34,8 @@ class DebugConfigBroadcastReceiverSourceTest {
     @Test
     fun debugRestartDelegatesToTheUserScopedExplicitLauncher() {
         val source = read("src/debug/java/com/dpis/module/DebugConfigApplier.kt")
-        // The delegate's user/component behavior is called by RootAppProcessLauncherTest.
-        assertTrue(source.contains("RootAppProcessLauncher("))
-        assertTrue(source.contains("launcher.restart(packageName)"))
+        // RootAppProcessLauncherTest covers user and component resolution.
+        assertTrue(Regex("RootAppProcessLauncher\\([^)]*\\)\\.restart\\(").containsMatchIn(source))
         assertFalse(source.contains("monkey"))
     }
 
