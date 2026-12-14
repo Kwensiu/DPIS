@@ -479,7 +479,7 @@ setter callback runs the original write first, then reapplies the current target
 class. Stable IDs are derived from the declaring method signature. During app-process hot reload,
 old-generation handles are unhooked before `ResetAppProcessHooks`. The registry clears active targets
 but retains successfully discovered concrete setter methods and their runtime settings classes;
-replay re-registers each known setter with the new plan target before installing the getter hook.
+replay re-registers each known setter, then installs the base setter and WebView getter hooks.
 Preserve this discovery metadata across reset because applications may keep a `WebSettings` instance
 without calling `getSettings()` again. A failed setter registration is isolated from the remaining
 known setters. Legacy API 82 remains process-scoped and has no hot-reload callback. X5 remains on its

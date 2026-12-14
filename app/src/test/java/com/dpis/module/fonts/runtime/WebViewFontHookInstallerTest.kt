@@ -7,6 +7,7 @@ import com.dpis.module.runtime.font.AndroidWebSettingsSetterRegistration
 import com.dpis.module.runtime.font.WebViewFontHookInstaller
 import com.dpis.module.runtime.font.androidSetterHookId
 import com.dpis.module.runtime.font.createWebSettingsTextZoomHooker
+import com.dpis.module.runtime.font.installAndroidWebViewHooksInOrder
 import com.dpis.module.runtime.hooks.HookBackend
 import com.dpis.module.runtime.hooks.HookCapabilities
 import com.dpis.module.runtime.hooks.HookCapabilitiesResolver
@@ -176,6 +177,18 @@ class WebViewFontHookInstallerTest {
         assertEquals(FIRST_REGISTRATION_COUNT, registry.registeredMethodCount)
         assertEquals(FIRST_REGISTRATION_COUNT, backend.registeredMethodCount)
         assertEquals(method, backend.registeredMethods.single())
+    }
+
+    @Test
+    fun hotReloadReinstallsCachedSettersBeforeInstallingGetterHook() {
+        val installEvents = mutableListOf<String>()
+
+        installAndroidWebViewHooksInOrder(
+            installSettingsHooks = { installEvents += "settings" },
+            installGetterHook = { installEvents += "getter" },
+        )
+
+        assertEquals(listOf("settings", "getter"), installEvents)
     }
 
     @Test

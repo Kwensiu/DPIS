@@ -219,6 +219,14 @@ private data class AndroidWebViewHookContext(
     }
 }
 
+internal fun installAndroidWebViewHooksInOrder(
+    installSettingsHooks: () -> Unit,
+    installGetterHook: () -> Unit,
+) {
+    installSettingsHooks()
+    installGetterHook()
+}
+
 private fun installAndroidWebViewGetterHook(
     context: AndroidWebViewHookContext,
     bootClassLoader: ClassLoader?,
@@ -329,12 +337,16 @@ object WebViewFontHookInstaller {
                 INTERNAL_UPDATE,
                 androidSetterHooks,
             )
-        installAndroidWebViewGetterHook(
-            context,
-            bootClassLoader,
-            ::installAndroidWebSettingsInstanceHook,
+        installAndroidWebViewHooksInOrder(
+            installSettingsHooks = { installAndroidWebSettingsHook(context, bootClassLoader) },
+            installGetterHook = {
+                installAndroidWebViewGetterHook(
+                    context,
+                    bootClassLoader,
+                    ::installAndroidWebSettingsInstanceHook,
+                )
+            },
         )
-        installAndroidWebSettingsHook(context, bootClassLoader)
         X5WebViewFontHookInstaller.install(
             X5WebViewFontHookContext(
                 xposed,
