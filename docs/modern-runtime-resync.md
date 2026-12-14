@@ -470,6 +470,16 @@ Font mode
     -> custom hook-chain UI controls this mode only
 ```
 
+WebView text zoom is installed by `HookPlanRunner` only when the planned `webview_text_zoom`
+route is enabled. Android `WebView.getSettings()` still corrects the returned settings immediately;
+it also resolves the concrete public `setTextZoom(int)` method from the returned runtime class and
+registers that `Method` once. The base `WebSettings` setter remains hooked when concrete. Each
+setter callback runs the original write first, then reapplies the current target under
+`INTERNAL_UPDATE`; registration diagnostics include the runtime settings class and method declaring
+class. Stable IDs are derived from the declaring method signature. During app-process hot reload,
+old-generation handles are unhooked before `ResetAppProcessHooks`; the setter registry is cleared and
+replay installs callbacks with the new plan target. X5 remains on its independent getter/setter route.
+
 ### Write-Entry Map (viewport)
 
 Three independent app-process code paths can write a viewport projection. They are

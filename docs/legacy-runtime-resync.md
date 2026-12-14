@@ -135,6 +135,13 @@ Font mode
     -> resources_font remains manually selectable for read-path value rewrite
     -> custom hook-chain UI controls this mode only
 ```
+Legacy WebView text zoom uses the shared `HookPlanRunner` route when `webview_text_zoom` is
+selected. `WebView.getSettings()` corrects its returned object and registers the concrete runtime
+`setTextZoom(int)` method once by `Method`; the concrete base setter is retained when available.
+Callbacks preserve original-write-then-target-write behavior under `INTERNAL_UPDATE`. Legacy API 82
+has no stable hook IDs or hot-reload callback, so registration is process-scoped; X5 remains on its
+independent route.
+
 The app-process pre-install diagnostic records the flavor-resolved viewport intent: Legacy
 SYSTEM leaves the Display/WindowMetrics supplement unselected, while COMPAT selects the local
 resource/display/window routes. This is selection evidence only; synchronous Xposed registration
