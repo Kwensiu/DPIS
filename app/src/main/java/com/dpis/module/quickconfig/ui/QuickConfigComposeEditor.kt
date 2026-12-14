@@ -26,6 +26,7 @@ import com.dpis.module.hooks.HookDomainOverrideStore
 import com.dpis.module.hooks.SystemScopeCoordinator
 import com.dpis.module.quickconfig.QuickConfigActivity
 import com.dpis.module.quickconfig.QuickConfigEditorSession
+import com.dpis.module.quickconfig.QuickConfigSaveFeedbackState
 import com.dpis.module.quirks.WechatDpiEditor
 import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
@@ -57,7 +58,7 @@ internal class QuickConfigComposeEditor(
         QuickConfigPostSaveEffects(),
     )
     private var destination: ConfigEditorDestination? = ConfigEditorDestination.MAIN
-    private var saveFeedback = false
+    private val saveFeedback = QuickConfigSaveFeedbackState()
     private var scopeRequestPending = false
 
     fun restore(retained: QuickConfigEditorSession) {
@@ -133,7 +134,7 @@ internal class QuickConfigComposeEditor(
                     automaticCustomizableDomains(),
                 ).buttonText(activity),
                 savedDraft,
-                saveFeedback,
+                saveFeedback.isVisible,
                 activity.isSystemHookEnabled,
                 automaticCustomizableDomains(),
                 destination,
@@ -248,13 +249,12 @@ internal class QuickConfigComposeEditor(
             editorSession = saved
             savedDraft = saved.persistedBaseline
             this@QuickConfigComposeEditor.draft = saved.draft
-            saveFeedback = true
+            val saveGeneration = saveFeedback.onSaved()
             activity.publishAfterSave(item.packageName, onRuntimeSyncComplete)
             requestScopeAfterSave(item)
             refresh()
             activity.window.decorView.postDelayed({
-                if (savedDraft === saved.persistedBaseline) {
-                    saveFeedback = false
+                if (saveFeedback.expire(saveGeneration)) {
                     refresh()
                 }
             }, 1500L)
