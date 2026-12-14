@@ -179,21 +179,48 @@ class WebViewFontHookInstallerTest {
     }
 
     @Test
-    fun modernHotReloadReusesStableMethodIdAndInstallsTheNewTarget() {
+    fun hotReloadReinstallsDiscoveredSetterWithoutAnotherGetterCall() {
         val registry = AndroidWebSettingsSetterHookRegistry()
-        val backend = FakeHookBackend()
-        val method = registerSetter(registry, backend, FirstSettings::class.java, TARGET_ZOOM)
-        val originalId = backend.registeredIds.single()
+        val oldBackend = FakeHookBackend()
+        val newBackend = FakeHookBackend()
+        val method = registerSetter(registry, oldBackend, FirstSettings::class.java, TARGET_ZOOM)
+        val originalId = oldBackend.registeredIds.single()
+        var failureCount = 0
 
-        backend.unhookAll()
+        oldBackend.unhookAll()
         registry.resetForHotReload()
-        registerSetter(registry, backend, FirstSettings::class.java, UPDATED_ZOOM)
+        reinstallSetters(registry, newBackend, UPDATED_ZOOM) { _, _ -> failureCount++ }
 
-        assertEquals(originalId, backend.registeredIds.last())
-        assertEquals(FIRST_REGISTRATION_COUNT, backend.registeredMethodCount)
-        val settings = FirstSettings()
-        backend.invoke(method, settings, EXTERNAL_ZOOM)
-        assertEquals(UPDATED_ZOOM, settings.textZoom)
+        assertEquals(NO_REGISTRATIONS, failureCount)
+        assertEquals(originalId, newBackend.registeredIds.last())
+        assertEquals(FIRST_REGISTRATION_COUNT, registry.registeredMethodCount)
+        assertEquals(FIRST_REGISTRATION_COUNT, newBackend.registeredMethodCount)
+        val cachedSettings = FirstSettings()
+        newBackend.invoke(method, cachedSettings, EXTERNAL_ZOOM)
+        assertEquals(UPDATED_ZOOM, cachedSettings.textZoom)
+    }
+
+    @Test
+    fun failedSetterRehookDoesNotBlockOtherDiscoveredSetters() {
+        val registry = AndroidWebSettingsSetterHookRegistry()
+        val oldBackend = FakeHookBackend()
+        val newBackend = FakeHookBackend()
+        val firstMethod = registerSetter(registry, oldBackend, FirstSettings::class.java, TARGET_ZOOM)
+        val secondMethod = registerSetter(registry, oldBackend, SecondSettings::class.java, TARGET_ZOOM)
+        oldBackend.unhookAll()
+        registry.resetForHotReload()
+        newBackend.failuresRemaining = FIRST_REGISTRATION_COUNT
+        var failureCount = NO_REGISTRATIONS
+
+        reinstallSetters(registry, newBackend, UPDATED_ZOOM) { _, _ -> failureCount++ }
+
+        assertEquals(FIRST_REGISTRATION_COUNT, failureCount)
+        assertEquals(listOf(secondMethod), newBackend.registeredMethods)
+        assertEquals(FIRST_REGISTRATION_COUNT, registry.registeredMethodCount)
+        val cachedSettings = SecondSettings()
+        newBackend.invoke(secondMethod, cachedSettings, EXTERNAL_ZOOM)
+        assertEquals(UPDATED_ZOOM, cachedSettings.textZoom)
+        assertTrue(firstMethod !in newBackend.registeredMethods)
     }
 
     @Test
@@ -350,6 +377,37 @@ class WebViewFontHookInstallerTest {
     }
 
     private companion object {
+        private fun reinstallSetters(
+            registry: AndroidWebSettingsSetterHookRegistry,
+            backend: FakeHookBackend,
+            targetZoom: Int,
+            onFailure: (Class<*>, Throwable) -> Unit = { _, _ -> },
+        ) {
+            registry.reinstallDiscoveredSetters(
+                registrationFactory = { settingsClass, method ->
+                    AndroidWebSettingsSetterRegistration(
+                        PACKAGE,
+                        settingsClass,
+                        method,
+                        targetZoom,
+                        androidSetterHookId(method),
+                        backend,
+                        HookCapabilitiesResolver.fromBackend(backend),
+                    )
+                },
+                hookerFactory = { _, target ->
+                    createWebSettingsTextZoomHooker(
+                        target = target,
+                        updateGuard = ThreadLocal.withInitial { false },
+                        acceptsReceiver = { it is ZoomSettings },
+                    ) { receiver, _, zoom ->
+                        (receiver as ZoomSettings).setTextZoom(zoom)
+                    }
+                },
+                onFailure = onFailure,
+            )
+        }
+
         private fun storeWithZoom(
             zoom: Int,
             mode: String = FontApplyMode.FIELD_REWRITE,

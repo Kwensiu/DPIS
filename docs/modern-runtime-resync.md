@@ -477,8 +477,13 @@ registers that `Method` once. The base `WebSettings` setter remains hooked when 
 setter callback runs the original write first, then reapplies the current target under
 `INTERNAL_UPDATE`; registration diagnostics include the runtime settings class and method declaring
 class. Stable IDs are derived from the declaring method signature. During app-process hot reload,
-old-generation handles are unhooked before `ResetAppProcessHooks`; the setter registry is cleared and
-replay installs callbacks with the new plan target. X5 remains on its independent getter/setter route.
+old-generation handles are unhooked before `ResetAppProcessHooks`. The registry clears active targets
+but retains successfully discovered concrete setter methods and their runtime settings classes;
+replay re-registers each known setter with the new plan target before installing the getter hook.
+Preserve this discovery metadata across reset because applications may keep a `WebSettings` instance
+without calling `getSettings()` again. A failed setter registration is isolated from the remaining
+known setters. Legacy API 82 remains process-scoped and has no hot-reload callback. X5 remains on its
+independent getter/setter route.
 
 ### Write-Entry Map (viewport)
 

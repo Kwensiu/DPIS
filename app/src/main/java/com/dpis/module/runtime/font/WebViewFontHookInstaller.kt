@@ -73,6 +73,9 @@ private fun encodeHookId(value: String): String =
 internal class AndroidWebSettingsSetterHookRegistry {
     private val registrations = HashMap<Method, WebSettingsTextZoomTarget>()
 
+    // Retain concrete setters so a new hook generation can restore cached settings objects.
+    private val discoveredSetters = LinkedHashMap<Method, Class<*>>()
+
     @Synchronized
     fun installOrUpdate(
         registration: AndroidWebSettingsSetterRegistration,
@@ -94,7 +97,30 @@ internal class AndroidWebSettingsSetterHookRegistry {
             )
         builder.intercept(hookerFactory(target))
         registrations[registration.method] = target
+        discoveredSetters[registration.method] = registration.settingsClass
         return true
+    }
+
+    @Synchronized
+    fun reinstallDiscoveredSetters(
+        registrationFactory: (Class<*>, Method) -> AndroidWebSettingsSetterRegistration,
+        hookerFactory: (AndroidWebSettingsSetterRegistration, WebSettingsTextZoomTarget) -> Hooker,
+        onFailure: (Class<*>, Throwable) -> Unit,
+    ) {
+        discoveredSetters.forEach { (method, settingsClass) ->
+            try {
+                val registration = registrationFactory(settingsClass, method)
+                installOrUpdate(registration) { target -> hookerFactory(registration, target) }
+            } catch (exception: IllegalArgumentException) {
+                onFailure(settingsClass, exception)
+            } catch (exception: IllegalStateException) {
+                onFailure(settingsClass, exception)
+            } catch (exception: SecurityException) {
+                onFailure(settingsClass, exception)
+            } catch (exception: LinkageError) {
+                onFailure(settingsClass, exception)
+            }
+        }
     }
 
     @Synchronized
@@ -157,13 +183,41 @@ private fun webViewFontLogKey(
     suffix: String?,
 ): String = "${packageName ?: "unknown"}:font:$suffix"
 
+private typealias WebSettingsSetterHookerFactory =
+    (AndroidWebSettingsSetterRegistration, WebSettingsTextZoomTarget) -> Hooker
+
 private data class AndroidWebViewHookContext(
     val xposed: HookBackend,
     val packageName: String,
     val targetZoom: Int,
     val apiCapabilities: HookCapabilities,
     val internalUpdate: ThreadLocal<Boolean?>,
-)
+    val setterRegistry: AndroidWebSettingsSetterHookRegistry,
+) {
+    fun reinstallKnownSetters(hookerFactory: WebSettingsSetterHookerFactory) {
+        setterRegistry.reinstallDiscoveredSetters(
+            registrationFactory = { settingsClass, method ->
+                AndroidWebSettingsSetterRegistration(
+                    packageName = packageName,
+                    settingsClass = settingsClass,
+                    method = method,
+                    targetZoom = targetZoom,
+                    hookId = androidSetterHookId(method),
+                    xposed = xposed,
+                    apiCapabilities = apiCapabilities,
+                )
+            },
+            hookerFactory = hookerFactory,
+            onFailure = { settingsClass, exception ->
+                DpisLog.e(
+                    "WebView setTextZoom hook reinstallation failed: " +
+                        "settingsClass=${settingsClass.name}, error=${exception.javaClass.name}",
+                    exception,
+                )
+            },
+        )
+    }
+}
 
 private fun installAndroidWebViewGetterHook(
     context: AndroidWebViewHookContext,
@@ -273,19 +327,14 @@ object WebViewFontHookInstaller {
                 targetZoom,
                 apiCapabilities,
                 INTERNAL_UPDATE,
+                androidSetterHooks,
             )
         installAndroidWebViewGetterHook(
             context,
             bootClassLoader,
             ::installAndroidWebSettingsInstanceHook,
         )
-        installAndroidWebSettingsHook(
-            xposed,
-            packageName,
-            targetZoom,
-            bootClassLoader,
-            apiCapabilities,
-        )
+        installAndroidWebSettingsHook(context, bootClassLoader)
         X5WebViewFontHookInstaller.install(
             X5WebViewFontHookContext(
                 xposed,
@@ -318,12 +367,12 @@ object WebViewFontHookInstaller {
     }
 
     private fun installAndroidWebSettingsHook(
-        xposed: HookBackend,
-        packageName: String?,
-        targetZoom: Int,
+        context: AndroidWebViewHookContext,
         bootClassLoader: ClassLoader?,
-        apiCapabilities: HookCapabilities,
     ) {
+        context.reinstallKnownSetters { registration, target ->
+            createAndroidSetterHooker(target, registration.method, registration.hookId, registration.xposed)
+        }
         try {
             val webSettingsClass =
                 Class.forName("android.webkit.WebSettings", false, bootClassLoader)
@@ -334,32 +383,32 @@ object WebViewFontHookInstaller {
                 )
             if (Modifier.isAbstract(method.modifiers)) {
                 logWebViewMessage(
-                    webViewFontLogKey(packageName, "websettings-abstract"),
+                    webViewFontLogKey(context.packageName, "websettings-abstract"),
                     "DPIS_FONT skip abstract WebSettings#setTextZoom hook",
                 )
                 return
             }
             installAndroidSetterMethod(
                 AndroidWebSettingsSetterRegistration(
-                    packageName = packageName,
+                    packageName = context.packageName,
                     settingsClass = webSettingsClass,
                     method = method,
-                    targetZoom = targetZoom,
+                    targetZoom = context.targetZoom,
                     hookId = androidSetterHookId(method),
-                    xposed = xposed,
-                    apiCapabilities = apiCapabilities,
+                    xposed = context.xposed,
+                    apiCapabilities = context.apiCapabilities,
                 ),
             )
         } catch (exception: ReflectiveOperationException) {
-            logWebSettingsHookFailure(packageName, exception)
+            logWebSettingsHookFailure(context.packageName, exception)
         } catch (exception: IllegalArgumentException) {
-            logWebSettingsHookFailure(packageName, exception)
+            logWebSettingsHookFailure(context.packageName, exception)
         } catch (exception: IllegalStateException) {
-            logWebSettingsHookFailure(packageName, exception)
+            logWebSettingsHookFailure(context.packageName, exception)
         } catch (exception: SecurityException) {
-            logWebSettingsHookFailure(packageName, exception)
+            logWebSettingsHookFailure(context.packageName, exception)
         } catch (exception: LinkageError) {
-            logWebSettingsHookFailure(packageName, exception)
+            logWebSettingsHookFailure(context.packageName, exception)
         }
     }
 
