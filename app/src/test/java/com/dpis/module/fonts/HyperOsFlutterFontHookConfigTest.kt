@@ -329,6 +329,14 @@ class HyperOsFlutterFontHookConfigTest {
         Assert.assertTrue(startup.substring(probeCall).take(240).contains("fontLibrary"))
         Assert.assertTrue(installer.contains("fun resolveTypefaceAsset("))
         Assert.assertFalse(installer.contains("fontLibrary == null || packageName.isNullOrBlank()"))
+        // Native scale state is JNI-owned and cannot be exercised in this JVM source-wiring test.
+        val typefaceProbe =
+            installer.substringAfter("fun installTypefaceProbe(")
+                .substringBefore("fun resolveTypefaceAsset(")
+        Assert.assertTrue(
+            typefaceProbe.contains("installProbes(xposed, packageName, \"typeface\", configurationApplied = false)") &&
+                !typefaceProbe.contains("installConfigured("),
+        )
         Assert.assertTrue(installer.contains("FlutterProcessCacheDirectory.withDirectory(xposed, packageName)"))
         Assert.assertTrue(supplement.contains("FlutterProcessCacheDirectory.withDirectory("))
         Assert.assertTrue(supplement.contains("HyperOsFlutterFontHookInstaller.resolveTypefaceAsset("))

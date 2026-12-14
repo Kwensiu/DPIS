@@ -78,7 +78,7 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             installConfigured(xposed, packageName, targetFontScalePercent, true, "font-scale")
         }
 
-        /** Debug-only observation for apps with a typeface target but no font-scale target. */
+        /** Installs typeface asset probing without changing native font-scale configuration. */
         @JvmStatic
         fun installTypefaceProbe(
             xposed: HookBackend?,
@@ -94,7 +94,11 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             }
             FlutterProcessCacheDirectory.withDirectory(xposed, packageName) { cacheDirectory ->
                 configureTypefaceProbe(packageName, typefaceId, fontLibrary, cacheDirectory)
-                installConfigured(xposed, packageName, 100, false, "typeface")
+                try {
+                    installProbes(xposed, packageName, "typeface", configurationApplied = false)
+                } catch (throwable: Throwable) {
+                    DpisLog.e("DPIS_FONT Flutter typeface probe setup failed: package=$packageName", throwable)
+                }
             }
         }
 
@@ -196,20 +200,34 @@ class HyperOsFlutterFontHookInstaller private constructor() {
                 nativeCall("configure package=$packageName reason=$reason") {
                     configure(packageName, targetFontScalePercent, enableFontScale)
                 }
-                installRuntimeLibraryProbe(xposed, packageName)
-                installFlutterViewAttachProbe(xposed, packageName)
-                installDebugOnlyProbes(xposed, packageName)
+                installProbes(xposed, packageName, reason, configurationApplied = true)
                 if (probesEnabled()) {
-                    logGenericFlutterProbe(packageName, "post-configure-$reason")
-                    scheduleDelayedGenericFlutterProbe(packageName)
-                    logGenericFlutterProbe(packageName, "post-install-$reason")
-                    DpisLog
-                        .i(
-                            "DPIS_FONT Flutter native font probe configured: package=$packageName, reason=$reason, targetFontScalePercent=$targetFontScalePercent, fontScaleOverride=$enableFontScale",
-                        )
+                    DpisLog.i(
+                        "DPIS_FONT Flutter native font probe configured: package=$packageName, " +
+                            "reason=$reason, targetFontScalePercent=$targetFontScalePercent, " +
+                            "fontScaleOverride=$enableFontScale",
+                    )
                 }
             } catch (throwable: Throwable) {
                 DpisLog.e("DPIS_FONT Flutter native font probe configure failed: package=$packageName, reason=$reason", throwable)
+            }
+        }
+
+        private fun installProbes(
+            xposed: HookBackend?,
+            packageName: String,
+            reason: String,
+            configurationApplied: Boolean,
+        ) {
+            installRuntimeLibraryProbe(xposed, packageName)
+            installFlutterViewAttachProbe(xposed, packageName)
+            installDebugOnlyProbes(xposed, packageName)
+            if (probesEnabled()) {
+                if (configurationApplied) {
+                    logGenericFlutterProbe(packageName, "post-configure-$reason")
+                }
+                scheduleDelayedGenericFlutterProbe(packageName)
+                logGenericFlutterProbe(packageName, "post-install-$reason")
             }
         }
 
