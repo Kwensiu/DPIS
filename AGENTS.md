@@ -55,9 +55,10 @@ packaging, or UI colors and shared chrome.
 
 ### CodeGraph
 
-Before editing shared code, use CodeGraph for callers, callees, and impact. Treat `app/src/**` as
-the behavioral source. Results from `docs/archive/` are historical and are not current behavior.
+  - Declining style suggestions that conflict with existing DPIS conventions or single-implementation abstractions **only when** no real maintainability or correctness issue is introduced.
   - When resolving optional SDK or vendor classes, treat both missing classes and linkage failures as an unavailable optional route so missing transitive dependencies cannot abort unrelated hook installation.
+  - Keep native Flutter font-scale configuration independent from typeface asset replacement; asset-only callbacks must not rewrite the scale target or enabled state.
+  - For hooks on overloads that may forward into another hooked overload, preserve the reentrancy/depth guard across every pass-through call to the original method.
 
 ### Tooling
 

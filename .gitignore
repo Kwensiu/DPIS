@@ -41,6 +41,7 @@ __pycache__/
 *.pyc
 
 /archive/
+/docs/archive/
 
 # Local debug build identity counter
 /build/dpis-debug-build-number.txt
