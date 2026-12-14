@@ -87,7 +87,7 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             fontLibrary: LibraryStore?,
         ) {
             typefaceAssetReplacementReady = false
-            if (!probesEnabled() || fontLibrary == null || packageName.isNullOrBlank()) return
+            if (!probesEnabled() || packageName.isNullOrBlank()) return
             typefaceId ?: run {
                 clearTypefaceAssetReplacement()
                 return
@@ -110,7 +110,6 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             fontLibrary: LibraryStore?,
             contextCacheDirectory: File?,
         ): FlutterTypefaceAssetResolver.Resolved? {
-            val catalogFile = fontLibrary?.resolveFontFile(typefaceId)
             val selectedDirectory =
                 FlutterTypefaceAssetResolver.selectTemporaryDirectory(
                     FlutterProcessCacheDirectory.applicationCacheDirectory(),
@@ -119,7 +118,7 @@ class HyperOsFlutterFontHookInstaller private constructor() {
                 )
             return FlutterTypefaceAssetResolver.resolveInDirectory(
                 typefaceId,
-                catalogFile,
+                { fontLibrary?.resolveFontFile(typefaceId) },
                 selectedDirectory,
             )
         }
@@ -133,7 +132,7 @@ class HyperOsFlutterFontHookInstaller private constructor() {
         private fun configureTypefaceProbe(
             packageName: String,
             typefaceId: String,
-            fontLibrary: LibraryStore,
+            fontLibrary: LibraryStore?,
             cacheDirectory: File,
         ) {
             try {

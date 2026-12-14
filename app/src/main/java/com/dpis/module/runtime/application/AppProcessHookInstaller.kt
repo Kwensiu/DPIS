@@ -93,13 +93,13 @@ object AppProcessHookInstaller {
                     store,
                     packagePlan.targetTypefaceId,
                 ) { fontLibrary }
-                HyperOsFlutterFontHookInstaller.installTypefaceProbe(
-                    xposed,
-                    packageName,
-                    packagePlan.targetTypefaceId,
-                    fontLibrary,
-                )
             }
+            HyperOsFlutterFontHookInstaller.installTypefaceProbe(
+                xposed,
+                packageName,
+                packagePlan.targetTypefaceId,
+                fontLibrary,
+            )
         }
         if (plan.viewportEnabled) {
             val runtimeViewport = runtimeSnapshot?.viewport

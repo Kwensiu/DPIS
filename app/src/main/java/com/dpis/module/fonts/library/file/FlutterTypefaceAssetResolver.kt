@@ -55,12 +55,32 @@ object FlutterTypefaceAssetResolver {
         catalogFile: File?,
         temporaryDirectory: File?,
     ): Resolved? =
-        resolveWithDiagnostics(
-            CandidateRequest(typefaceId, catalogFile, PublishedFontFileResolver.candidates(typefaceId)),
-            null,
+        resolveInDirectory(typefaceId, { catalogFile }, temporaryDirectory)
+
+    internal fun resolveInDirectory(
+        typefaceId: String?,
+        catalogLookup: () -> File?,
+        temporaryDirectory: File?,
+        loadCandidate: ((File, Int) -> Any?)? = null,
+        publishedCandidates: Sequence<File> = PublishedFontFileResolver.candidates(typefaceId),
+    ): Resolved? {
+        val catalogFile =
+            try {
+                catalogLookup()
+            } catch (exception: Exception) {
+                DpisLog.e(
+                    "DPIS_FONT Flutter typeface catalog lookup failed: typefaceId=$typefaceId",
+                    exception,
+                )
+                null
+            }
+        return resolveWithDiagnostics(
+            CandidateRequest(typefaceId, catalogFile, publishedCandidates),
+            loadCandidate,
             DpisLog::i,
             TemporaryFilePolicy(temporaryDirectory),
         )
+    }
 
     private fun requestedFaceIndex(typefaceId: String): Int? {
         val faceIndex = Face.fromLegacyId(typefaceId)?.ttcIndex ?: return null

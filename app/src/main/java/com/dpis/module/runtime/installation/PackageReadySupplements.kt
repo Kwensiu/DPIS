@@ -35,6 +35,16 @@ enum class QqManagerMetricsRetryLifecycleSource(val sourceTag: String) {
     HOT_RELOAD_REPLAY("hot-reload-replay"),
 }
 
+internal fun openFontLibraryOrNull(
+    openFontLibrary: () -> LibraryStore,
+    onFailure: (Exception) -> Unit,
+): LibraryStore? =
+    try {
+        openFontLibrary()
+    } catch (exception: Exception) {
+        onFailure(exception)
+        null
+    }
 
 class PackageReadySupplements(
     private val backend: HookBackend,
@@ -213,16 +223,12 @@ class PackageReadySupplements(
     ) {
         val packageName = packagePlan.packageName ?: return
         val fontLibrary =
-            try {
-                openFontLibrary()
-            } catch (exception: Exception) {
-                HyperOsFlutterFontHookInstaller.clearTypefaceAssetReplacement()
+            openFontLibraryOrNull(openFontLibrary) { exception ->
                 DpisLog.e(
-                    "DPIS_FONT Flutter typeface probe skipped: package=$packageName, " +
+                    "DPIS_FONT Flutter typeface catalog unavailable: package=$packageName, " +
                         "reason=font-library-unavailable",
                     exception,
                 )
-                return
             }
         FlutterProcessCacheDirectory.withDirectory(
             backend,
@@ -239,7 +245,7 @@ class PackageReadySupplements(
                     HyperOsFlutterFontHookInstaller.clearTypefaceAssetReplacement()
                     DpisLog.e(
                         "DPIS_FONT Flutter typeface probe skipped: package=$packageName, " +
-                            "reason=font-library-unavailable",
+                            "reason=resolution-failed",
                         exception,
                     )
                     return@withDirectory

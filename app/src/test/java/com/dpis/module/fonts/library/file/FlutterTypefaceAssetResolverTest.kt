@@ -17,6 +17,28 @@ class FlutterTypefaceAssetResolverTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun catalogLookupFailureContinuesToPublishedCandidate() {
+        val published = candidate("published.ttf", byteArrayOf(0, 1, 0, 0))
+        val attempted = mutableListOf<File>()
+
+        val resolved =
+            FlutterTypefaceAssetResolver.resolveInDirectory(
+                typefaceId = "font_f4",
+                catalogLookup = { throw IOException("catalog unavailable") },
+                temporaryDirectory = temporaryFolder.root,
+                loadCandidate = { file, _ ->
+                    attempted += file
+                    if (file == published) Any() else null
+                },
+                publishedCandidates = sequenceOf(published),
+            )
+
+        assertNotNull(resolved)
+        resolved!!.use { assertEquals(published, it.file) }
+        assertEquals(listOf(published), attempted)
+    }
+
+    @Test
     fun skipsBrokenCatalogAndBadOrEmptyPublishedCandidatesBeforeFirstLoadableFallback() {
         val catalog = candidate("catalog.ttf", byteArrayOf(1, 2, 3, 4))
         val broken = candidate("broken.ttf", byteArrayOf(4, 3, 2, 1))
