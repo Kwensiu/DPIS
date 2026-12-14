@@ -170,6 +170,26 @@ class ForceTextSizeRegressionReferenceTest {
     }
 
     @Test
+    fun nonSpTextViewUnitPassThroughKeepsNestedSetterGuard() {
+        // OEM forwarding from the Android TextView unit overload cannot be invoked in JVM tests.
+        val method =
+            read("src/main/java/com/dpis/module/runtime/font/TextViewTextSizeHookInstaller.kt")
+                .substringAfter("private fun applyUnscaledSpTarget(")
+                .substringBefore("private fun applyForcedTextSizeAndRecord(")
+        val earlyReturn = method.indexOf("if (textView == null")
+        val guardedPassThrough =
+            method.indexOf(
+                "return ForceTextSizeHookRuntime.proceedInsideTextViewSetTextSize(chain)",
+                earlyReturn,
+            )
+        val spRewrite = method.indexOf("val result = ForceTextSizeHookRuntime.proceedInsideTextViewSetTextSize(chain)")
+
+        assertTrue(earlyReturn >= 0)
+        assertTrue(guardedPassThrough > earlyReturn)
+        assertTrue(spRewrite > guardedPassThrough)
+    }
+
+    @Test
     fun replacementHookKeepsCurrentPxFallbackBehindDomainPlan() {
         val source =
             read("src/main/java/com/dpis/module/runtime/font/ForceTextSizeHookRuntime.kt") +

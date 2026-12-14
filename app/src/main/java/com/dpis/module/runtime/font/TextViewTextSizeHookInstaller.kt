@@ -411,7 +411,7 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
         val isSp = !hasUnit || chain.getArg(0) as Int == unit
         val sizeSp = if (isSp && textView != null) chain.getArg(if (hasUnit) 1 else 0) as Float else 0f
         if (textView == null || sizeSp <= 0f || !TextSizePolicy.shouldForceTextUnit(unit, domainPlan)) {
-            return chain.proceed()
+            return ForceTextSizeHookRuntime.proceedInsideTextViewSetTextSize(chain)
         }
         val metrics = textView.resources.displayMetrics
         val originalPx = toPx(unit, sizeSp, metrics)
