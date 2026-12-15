@@ -98,7 +98,10 @@ Android launcher intent after a sync failure.
 The main editor and target launch serialize pending viewport and font writes for the same package.
 Waiting for another write uses the same 12-second deadline as the property commands. A newer save
 tracked by `PendingRuntimePropertySync` during a write remains pending until it has synced
-successfully. QuickConfig writes properties outside this tracker, so an in-flight viewport command
+successfully. Template and enable/disable asynchronous writes use the same owner/package lock as
+startup synchronization, while the launch path force-registers a target when no editor pending
+exists and performs the bounded startup sync. Persistent `persist.debug.dpis.*` fallback writes are best-effort; a failure does not
+stop synchronization, while a live property write failure or timeout still aborts before force-stop. QuickConfig writes properties outside this tracker, so an in-flight viewport command
 with older settings can overwrite its newer value.
 Before issuing force-stop, `ScopeStop` checks eligibility and
 compares the UID, base APK path, native library directory, and last update time with the values

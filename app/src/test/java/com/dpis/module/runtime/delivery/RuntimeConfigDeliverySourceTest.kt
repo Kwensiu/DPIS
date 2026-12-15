@@ -48,6 +48,7 @@ class RuntimeConfigDeliverySourceTest {
         assertTrue(runtimeLaunch.contains("if (synced)"))
         assertTrue(runtimeLaunch.contains("pendingRuntimePropertySync.clearPending(packageName, generation)"))
         assertTrue(runtimeLaunch.contains("fun syncPendingRuntimePropertiesForTargetLaunch(packageName: String?): String?"))
+        assertTrue(runtimeLaunch.contains("pendingRuntimePropertySync.syncForLaunch(packageName, deadline, ::syncFailureMessage)"))
         assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)"))
         assertTrue(runtimeLaunch.contains("fun onRuntimeConfigSaved()"))
         assertTrue(persister.contains("saveHandler.saveResolved("))

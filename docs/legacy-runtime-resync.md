@@ -95,7 +95,12 @@ Feedback diagnostics abort before restarting a target if pending runtime propert
 Restart scope goes straight to target revalidation and process actions. The ordinary Start action can still
 use the Android launcher intent after a sync failure.
 The main editor and target launch serialize pending viewport and font writes for the same package
-under one 12-second deadline, including time spent waiting for a write in progress. QuickConfig
+under one 12-second deadline, including time spent waiting for a write in progress. Template and
+enable/disable publication paths register the target in the same pending tracker before asynchronous
+writes. The launch path force-registers a target when no editor pending exists and performs the
+bounded startup sync under the same owner/package lock. Persistent
+`persist.debug.dpis.*` fallback writes are best-effort; a failure does not stop synchronization,
+while a live property write failure or timeout still aborts before force-stop. QuickConfig
 writes properties outside `PendingRuntimePropertySync`, so an in-flight viewport command with older
 settings can overwrite its newer value.
 Before issuing force-stop, `ScopeStop` checks eligibility and

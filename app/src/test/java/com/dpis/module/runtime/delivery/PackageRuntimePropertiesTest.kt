@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -47,6 +48,64 @@ class PackageRuntimePropertiesTest {
         } finally {
             root.releaseFirstCommand.countDown()
         }
+    }
+
+    @Test
+    fun boundedPackageLockTimesOutWithoutRunningWriter() {
+        val writer = PackageRuntimeProperties { true }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = start {
+            writer.withPackageLock(owner, packageName) {
+                entered.countDown()
+                await(release)
+            }
+        }
+        assertTrue(entered.await(5, SECONDS))
+        var wrote = false
+        val result = writer.withPackageLock(
+            owner,
+            packageName,
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50),
+            onTimeout = { "timeout" },
+            onInterrupted = { "interrupted" },
+        ) {
+            wrote = true
+            "written"
+        }
+        release.countDown()
+        holder.result()
+        assertEquals("timeout", result)
+        assertFalse(wrote)
+    }
+
+    @Test
+    fun boundedPackageLockTimesOutBehindOwnerCleanup() {
+        val writer = PackageRuntimeProperties { true }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = start {
+            writer.withOwnerCleanupLock(owner) {
+                entered.countDown()
+                await(release)
+            }
+        }
+        assertTrue(entered.await(5, SECONDS))
+        var wrote = false
+        val result = writer.withPackageLock(
+            owner,
+            packageName,
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50),
+            onTimeout = { "timeout" },
+            onInterrupted = { "interrupted" },
+        ) {
+            wrote = true
+            "written"
+        }
+        release.countDown()
+        holder.result()
+        assertEquals("timeout", result)
+        assertFalse(wrote)
     }
 
     @Test

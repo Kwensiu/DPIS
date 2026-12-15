@@ -15,6 +15,16 @@ internal class PendingRuntimePropertySync {
         pending.remove(packageName, generation)
     }
 
+    fun syncForLaunch(
+        packageName: String,
+        deadlineNanos: Long,
+        failureMessage: (timedOut: Boolean) -> String,
+        write: (deadlineNanos: Long) -> String?,
+    ): String? {
+        markPending(packageName)
+        return sync(packageName, deadlineNanos, failureMessage, write)
+    }
+
     fun sync(
         packageName: String,
         deadlineNanos: Long,

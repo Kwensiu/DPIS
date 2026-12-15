@@ -44,7 +44,13 @@ class RuntimeLaunchSession(
             activity.showToast(R.string.system_settings_save_failed)
             return false
         }
+        val generation = pendingRuntimePropertySync.markPending(packageName)
         PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, store) { synced ->
+            if (synced) {
+                pendingRuntimePropertySync.clearPending(packageName, generation)
+            } else {
+                pendingRuntimePropertySync.markPending(packageName)
+            }
             if (!synced) activity.runOnUiThread {
                 activity.showToast(R.string.runtime_property_sync_incomplete)
             }
@@ -62,7 +68,7 @@ class RuntimeLaunchSession(
 
     private val processActionHandler = ProcessActionHandler(
         activity,
-        ProcessActionHandler.BeforeTargetLaunch { packageName ->
+        { packageName ->
             syncPendingRuntimePropertiesForTargetLaunch(packageName)
         },
         ProcessActionConfirm(activity) { composeShell() },
@@ -89,7 +95,7 @@ class RuntimeLaunchSession(
     internal fun syncPendingRuntimePropertiesForTargetLaunch(packageName: String?): String? {
         if (packageName.isNullOrBlank()) return null
         val deadline = System.nanoTime() + PRE_LAUNCH_SYNC_TIMEOUT_NANOS
-        return pendingRuntimePropertySync.sync(packageName, deadline, ::syncFailureMessage) {
+        return pendingRuntimePropertySync.syncForLaunch(packageName, deadline, ::syncFailureMessage) {
             writeRuntimeProperties(packageName, it)
         }
     }
@@ -118,11 +124,20 @@ class RuntimeLaunchSession(
 
     private fun writeRuntimeProperties(packageName: String, deadline: Long): String? {
         val store = activity.hookConfigStore ?: return syncFailureMessage(false)
-        val viewport = ViewportPropertySyncer.syncTargetForRestart(packageName, store, deadline)
-        if (!viewport.success) return syncFailureMessage(viewport.timedOut)
-        val font = FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)
-        if (!font.success) return syncFailureMessage(font.timedOut)
-        return null
+        val owner = store.packageConfigOwnerUserId()
+        return PackageRuntimeProperties.shared.withPackageLock(
+            owner,
+            packageName,
+            deadline,
+            onTimeout = { syncFailureMessage(true) },
+            onInterrupted = { syncFailureMessage(false) },
+        ) {
+            val viewport = ViewportPropertySyncer.syncTargetForRestart(packageName, store, deadline)
+            if (!viewport.success) return@withPackageLock syncFailureMessage(viewport.timedOut)
+            val font = FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)
+            if (!font.success) return@withPackageLock syncFailureMessage(font.timedOut)
+            null
+        }
     }
 
     private fun syncFailureMessage(timedOut: Boolean) = activity.getString(

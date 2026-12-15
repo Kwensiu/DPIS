@@ -148,6 +148,47 @@ internal class PackageRuntimeProperties(
         }
     }
 
+    fun <T> withPackageLock(
+        ownerUserId: Int,
+        packageName: String,
+        deadlineNanos: Long,
+        onTimeout: () -> T,
+        onInterrupted: () -> T,
+        action: () -> T,
+    ): T {
+        val locks = owners.computeIfAbsent(ownerUserId) { OwnerLocks() }
+        val remainingForRead = deadlineNanos - System.nanoTime()
+        if (remainingForRead <= 0) return onTimeout()
+        try {
+            if (!locks.installCleanup.readLock().tryLock(remainingForRead, java.util.concurrent.TimeUnit.NANOSECONDS)) {
+                return onTimeout()
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return onInterrupted()
+        }
+        try {
+            val remainingForPackage = deadlineNanos - System.nanoTime()
+            if (remainingForPackage <= 0) return onTimeout()
+            val packageLock = locks.packages.computeIfAbsent(packageName) { ReentrantLock() }
+            try {
+                if (!packageLock.tryLock(remainingForPackage, java.util.concurrent.TimeUnit.NANOSECONDS)) {
+                    return onTimeout()
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return onInterrupted()
+            }
+            try {
+                return action()
+            } finally {
+                packageLock.unlock()
+            }
+        } finally {
+            locks.installCleanup.readLock().unlock()
+        }
+    }
+
     fun <T> withOwnerCleanupLock(ownerUserId: Int, action: () -> T): T =
         owners.computeIfAbsent(ownerUserId) { OwnerLocks() }.installCleanup.write(action)
 

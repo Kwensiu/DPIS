@@ -10,6 +10,48 @@ import org.junit.Test
 
 class PendingRuntimePropertySyncTest {
     @Test
+    fun launchSyncPublishesWhenNoEditorSaveWasPending() {
+        val sync = PendingRuntimePropertySync()
+        var writes = 0
+
+        assertNull(sync.syncForLaunch(PACKAGE_NAME, deadline(), ::failureMessage) {
+            writes++
+            null
+        })
+        assertEquals(1, writes)
+        assertNull(sync.sync(PACKAGE_NAME, deadline(), ::failureMessage) { error("Launch sync did not clear pending") })
+    }
+
+    @Test
+    fun launchSyncFailureRemainsPendingForRetry() {
+        val sync = PendingRuntimePropertySync()
+
+        assertEquals("write failed", sync.syncForLaunch(PACKAGE_NAME, deadline(), ::failureMessage) { "write failed" })
+        assertNull(sync.sync(PACKAGE_NAME, deadline(), ::failureMessage) { null })
+    }
+
+    @Test
+    fun expiredLaunchDeadlineDoesNotWriteAndLeavesTargetPending() {
+        val sync = PendingRuntimePropertySync()
+        var writes = 0
+
+        assertEquals("timed out", sync.syncForLaunch(
+            PACKAGE_NAME,
+            System.nanoTime() - 1,
+            ::failureMessage,
+        ) {
+            writes++
+            null
+        })
+        assertEquals(0, writes)
+        assertNull(sync.sync(PACKAGE_NAME, deadline(), ::failureMessage) {
+            writes++
+            null
+        })
+        assertEquals(1, writes)
+    }
+
+    @Test
     fun failedSyncRemainsPendingAndSuccessfulRetryClearsIt() {
         val sync = PendingRuntimePropertySync()
         sync.markPending(PACKAGE_NAME)
