@@ -1285,3 +1285,41 @@ render capture, and the failed temporary-file stage prevented face 1 from
 reaching native configuration; rendered face is therefore unverified. Startup
 and package-ready attempted the same candidate/index and failed at the same
 stage.
+
+### 2026-12-15 PJZ110 post-reboot runtime verification
+
+After a device reboot, PJZ110 (serial `192.168.5.130:5555`, Android 17 / SDK 37,
+LSPosed Manager 2.2.1, KernelSU) reported boot ID
+`d7a2e1d6-f643-4346-9cb2-4fb0cb5619a6`. Modern Debug `2.3.3-debug.r80` was
+installed with `:app:installModernDebug`; the installed APK SHA-256 matched the
+local APK. DPIS restarted as PID 11810. Kazumi 2.4.9 was explicitly launched
+and ran as PID 27130.
+
+The LSPosed module log recorded `DPIS module loaded`, `onPackageLoaded`, and
+`onPackageReady` for `com.predidit.kazumi`. `/proc/27130/maps` did not contain
+`libdpis_native.so`. No Flutter typeface replacement configure/ready or asset-hit
+record appeared in the current boot logs. The app's persisted Kazumi config had
+no font replacement setting, so no content/font refresh capable of exercising
+the native replacement path was available without changing user configuration.
+The Kazumi update prompt was dismissed with its visible Later action; no update
+was started. Consequently, this run confirms module loading only, not native
+font loading, asset replacement, or rendered typeface. The current checkout
+also has no `NativeFontReloadGate` implementation, so no gate-rejection claim
+was tested.
+
+The production `LsposedScopeReader` was first queried during startup and
+returned an empty list; after LSPosed initialization it exited 0 for user 0 and
+returned 16 packages, including Kazumi and System UI. The DPIS scoped-stop
+confirmation was opened and cancelled without executing the stop. It displayed
+the expected text that selected regular apps will be stopped and System UI will
+be rebuilt by Android. No scope database was modified and no scoped process was
+stopped.
+
+A volatile `debug.dpis.timeout_probe` property was used to check the device's
+KernelSU behavior. A normal delayed `setprop` control succeeded. With the
+originating ADB shell kept open, the device's `su` client PID was killed before a
+second delayed `setprop`; the property remained absent. `resetprop -d` removed
+the probe, `getprop` confirmed it was empty, and a subsequent root command
+succeeded. This did not reproduce a late property write on this KernelSU build;
+it does not establish process-tree behavior for Magisk or other `su`
+implementations, nor does it exercise DPIS's internal timeout branch.
