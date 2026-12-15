@@ -47,7 +47,10 @@ Re-enabling an app from the app list, a batch action, or Quick Config queues
 an immediate full sync for each successfully saved package. DPIS Start and
 Restart run synchronous package publication before launching the target. A
 launcher outside DPIS can still start the app before the asynchronous sync
-finishes, especially when the root command is delayed or fails.
+finishes, especially when the root command is delayed or fails. HyperOS native-proxy
+preparation is required before restarting a configured candidate app. A metadata
+query failure is reported and cancels the restart; a confirmed non-candidate or an
+app without active stored configuration does not require preparation.
 
 ### Imported Typeface File Fallback
 

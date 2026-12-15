@@ -64,6 +64,33 @@ class HyperOsNativeProxyApplyPolicyTest {
     }
 
     @Test
+    fun shouldPrepareForRestartPropagatesMetadataFailureOnlyWhenActiveConfigNeedsProbe() {
+        val store = DpisConfigStore(FakePrefs())
+        val packageName = "com.example.app"
+        val candidate = item(candidate = false)
+        var lookupCalls = 0
+        val failingLookup: (String) -> Boolean = {
+            lookupCalls++
+            throw IllegalStateException("PackageManager unavailable")
+        }
+
+        assertFalse(
+            HyperOsNativeProxyApplyPolicy.shouldPrepareForRestart(candidate, store, failingLookup),
+        )
+        assertEquals(0, lookupCalls)
+
+        assertTrue(store.setTargetFontScalePercent(packageName, 140))
+        assertTrue(store.setTargetDpisEnabled(packageName, true))
+        try {
+            HyperOsNativeProxyApplyPolicy.shouldPrepareForRestart(candidate, store, failingLookup)
+            throw AssertionError("Expected metadata lookup failure")
+        } catch (expected: IllegalStateException) {
+            assertEquals("PackageManager unavailable", expected.message)
+        }
+        assertEquals(1, lookupCalls)
+    }
+
+    @Test
     fun shouldPrepareForRestartRequiresCandidateAndApply() {
         val store = DpisConfigStore(FakePrefs())
         val packageName = "com.example.app"

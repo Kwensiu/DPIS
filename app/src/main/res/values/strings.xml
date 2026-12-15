@@ -471,6 +471,7 @@ Mini Programs are not supported yet.</string>
     <string name="dialog_font_hook_domain_webview_text_zoom">WebView text zoom</string>
     <string name="dialog_font_hook_domain_flutter_settings" translatable="false">Flutter settings</string>
     <string name="dialog_font_hook_domain_hyperos_native_flutter">HyperOS native Flutter</string>
+    <string name="dialog_hyperos_native_proxy_detection_failed">Could not check HyperOS compatibility for this app. The operation was cancelled; try again.</string>
     <string name="dialog_hyperos_native_proxy_apply_failed">HyperOS compatibility setup failed. Check root access and try again.</string>
     <string name="dialog_hyperos_native_proxy_unmount_failed">HyperOS compatibility rollback failed. Check root access and try again.</string>
     <string name="module_runtime_reload_title">Restart recommended</string>

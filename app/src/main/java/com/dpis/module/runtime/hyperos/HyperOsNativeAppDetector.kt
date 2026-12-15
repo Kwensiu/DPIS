@@ -16,9 +16,21 @@ object HyperOsNativeAppDetector {
     /**
      * Resolves metadata only for a package about to use the native proxy. Keeping this out of
      * the app catalogue avoids asking PackageManager to marshal every installed manifest.
+     * A missing package is a confirmed non-candidate; other lookup failures propagate to callers.
      */
     @JvmStatic
     fun isNativeProxyCandidate(
+        packageManager: PackageManager?,
+        packageName: String?,
+    ): Boolean = try {
+        queryNativeProxyCandidate(packageManager, packageName)
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    /** Strict variant for restart preparation, where an unknown result must block the action. */
+    @JvmStatic
+    fun queryNativeProxyCandidate(
         packageManager: PackageManager?,
         packageName: String?,
     ): Boolean {
@@ -35,8 +47,6 @@ object HyperOsNativeAppDetector {
             }
             isNativeProxyCandidate(applicationInfo)
         } catch (_: PackageManager.NameNotFoundException) {
-            false
-        } catch (_: RuntimeException) {
             false
         }
     }

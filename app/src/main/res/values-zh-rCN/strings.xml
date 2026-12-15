@@ -454,6 +454,7 @@
     <string name="dialog_font_hook_domain_paint_text_size_fallback">Paint 文本大小兜底</string>
     <string name="dialog_font_hook_domain_webview_text_zoom">WebView 文本缩放</string>
     <string name="dialog_font_hook_domain_hyperos_native_flutter">HyperOS 原生 Flutter</string>
+    <string name="dialog_hyperos_native_proxy_detection_failed">无法检查此应用的 HyperOS 兼容性，操作已取消；请重试。</string>
     <string name="dialog_hyperos_native_proxy_apply_failed">HyperOS 兼容设置失败，请检查 root 权限后重试</string>
     <string name="dialog_hyperos_native_proxy_unmount_failed">HyperOS &#x517C;&#x5BB9;&#x56DE;&#x6EDA;&#x5931;&#x8D25;&#xFF0C;&#x8BF7;&#x68C0;&#x67E5; root &#x6743;&#x9650;&#x540E;&#x91CD;&#x8BD5;&#x3002;</string>
     <string name="module_runtime_reload_title">建议重启设备</string>

@@ -15,9 +15,11 @@ class HyperOsNativeProxyFacade(
     private val context: Context,
     private val showToast: (Int) -> Unit,
     private val runOnUiThread: (Runnable) -> Unit,
+    private val metadataCandidateLookup: ((String) -> Boolean)? = null,
+    private val mountExecutor: ((String, Boolean, ((Boolean) -> Unit)?) -> Unit)? = null,
 ) {
     fun isCandidate(item: AppListItem?): Boolean =
-        HyperOsNativeProxyApplyPolicy.isCandidate(item, ::lookupMetadataCandidate)
+        HyperOsNativeProxyApplyPolicy.isCandidate(item, ::lookupMetadataCandidateSafely)
 
     fun syncAfterSave(item: AppListItem, store: DpisConfigStore?) {
         if (!isCandidate(item)) return
@@ -31,14 +33,12 @@ class HyperOsNativeProxyFacade(
         onFinished: (Boolean) -> Unit,
     ): Boolean {
         val current = item ?: return false
-        if (!HyperOsNativeProxyApplyPolicy.shouldPrepareForRestart(
-                current,
-                store,
-                ::lookupMetadataCandidate,
-            )
-        ) {
-            return false
-        }
+        val shouldPrepare = HyperOsNativeProxyApplyPolicy.shouldPrepareForRestart(
+            current,
+            store,
+            ::lookupMetadataCandidate,
+        )
+        if (!shouldPrepare) return false
         executeMount(current.packageName, apply = true, onFinished)
         return true
     }
@@ -49,24 +49,58 @@ class HyperOsNativeProxyFacade(
         prepareRestart: Boolean,
         onReady: () -> Unit,
     ) {
-        if (prepareRestart &&
-            prepareForRestart(item, store) { success ->
-                if (success) onReady()
-            }
-        ) {
+        if (!prepareRestart) {
+            onReady()
             return
         }
-        onReady()
+
+        val current = item ?: run {
+            onReady()
+            return
+        }
+        val shouldPrepare = try {
+            HyperOsNativeProxyApplyPolicy.shouldPrepareForRestart(
+                current,
+                store,
+                ::lookupMetadataCandidate,
+            )
+        } catch (exception: RuntimeException) {
+            showDetectionFailure()
+            return
+        }
+        if (!shouldPrepare) {
+            onReady()
+            return
+        }
+        executeMount(current.packageName, apply = true) { success ->
+            if (success) onReady()
+        }
     }
 
     private fun lookupMetadataCandidate(packageName: String): Boolean =
-        HyperOsNativeAppDetector.isNativeProxyCandidate(context.packageManager, packageName)
+        metadataCandidateLookup?.invoke(packageName)
+            ?: HyperOsNativeAppDetector.queryNativeProxyCandidate(context.packageManager, packageName)
+
+    private fun lookupMetadataCandidateSafely(packageName: String): Boolean = try {
+        metadataCandidateLookup?.invoke(packageName)
+            ?: HyperOsNativeAppDetector.isNativeProxyCandidate(context.packageManager, packageName)
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    private fun showDetectionFailure() {
+        runOnUiThread { showToast(R.string.dialog_hyperos_native_proxy_detection_failed) }
+    }
 
     private fun executeMount(
         packageName: String,
         apply: Boolean,
         onFinished: ((Boolean) -> Unit)?,
     ) {
+        mountExecutor?.let {
+            it(packageName, apply, onFinished)
+            return
+        }
         Thread({
             val result = runMount(packageName, apply)
             val messageResId = if (apply) {

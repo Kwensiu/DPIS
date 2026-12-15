@@ -43,8 +43,8 @@ object HyperOsNativeProxyApplyPolicy {
         metadataLookup: (String) -> Boolean,
     ): Boolean {
         val current = item ?: return false
-        return isCandidate(current, metadataLookup) &&
-            shouldApply(store, current.packageName)
+        if (!shouldApply(store, current.packageName)) return false
+        return isCandidate(current, metadataLookup)
     }
 
 }

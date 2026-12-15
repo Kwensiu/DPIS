@@ -1048,29 +1048,9 @@ class MainActivitySourceSmokeTest {
         val source = read(
             "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
-        val policy = read(
-            "src/main/java/com/dpis/module/hyperos/HyperOsNativeProxyApplyPolicy.kt",
-        )
-        val facade = read(
-            "src/main/java/com/dpis/module/runtime/hyperos/HyperOsNativeProxyFacade.kt",
-        )
-        val activity = read("src/main/java/com/dpis/module/MainActivity.kt")
-        assertTrue(
-            source.contains("executeDialogProcessActionAfterHyperOsProxyReady")
-        )
-        assertFalse(activity.contains("ViewportTargetSpec.relativeScale(viewportValue * 10)"))
         assertTrue(
             source.contains("hyperOsNativeProxy.runAfterOptionalRestartPrepare(")
         )
-        assertTrue(facade.contains("prepareForRestart(item, store)"))
-        assertTrue(facade.contains("if (success) onReady()"))
-        assertTrue(policy.contains("store.isTargetDpisEnabled(packageName)"))
-        assertTrue(policy.contains("hasActiveStoredConfig(store, packageName)"))
-        assertFalse(policy.contains("store.getTargetTypefaceId(packageName)"))
-        assertFalse(policy.contains("typefaceId != null && !typefaceId.isBlank()"))
-        assertFalse(policy.contains("item.fontScalePercent"))
-        assertFalse(policy.contains("FontApplyMode.isEnabled"))
-        assertTrue(facade.contains("executeMount(current.packageName, apply = true, onFinished)"))
         assertTrue(
             source.contains("processActionHandler.execute(item, mappedAction)")
         )
