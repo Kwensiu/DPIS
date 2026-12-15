@@ -105,7 +105,7 @@ object ViewportPropertySyncer {
     ): String {
         val enc = ViewportPropertyProjection.encode(targetSpec, mode)
         fun pair(property: String, persistent: String, value: String) =
-            "${buildSetCommand(property, value)}; ${buildSetCommand(persistent, value)}"
+            "${buildSetCommand(property, value)}; ${buildSetCommand(persistent, value)} || true"
         return listOf(
             pair(
                 ViewportPropertyBridge.propertyNameForPackage(packageName, userId),

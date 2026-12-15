@@ -139,7 +139,7 @@ object FontRuntimePropertySyncer {
         return buildSetCommand(
             HyperOsFlutterFontBridge.compatFontPropertyNameForPackage(packageName, userId),
             systemEmulationValue,
-        ) + "; " + buildSetCommand(
+        ) + "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentCompatFontPropertyNameForPackage(
                 packageName,
                 userId
@@ -148,7 +148,7 @@ object FontRuntimePropertySyncer {
         ) + "; " + buildSetCommand(
             HyperOsFlutterFontBridge.compatFontModePropertyNameForPackage(packageName, userId),
             compatMode,
-        ) + "; " + buildSetCommand(
+        ) + "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentCompatFontModePropertyNameForPackage(
                 packageName,
                 userId
@@ -157,7 +157,7 @@ object FontRuntimePropertySyncer {
         ) + "; " + buildSetCommand(
             HyperOsFlutterFontBridge.forcePropertyNameForPackage(packageName, userId),
             forceFontValue,
-        ) + "; " + buildSetCommand(
+        ) + "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentForcePropertyNameForPackage(packageName, userId),
             forceFontValue,
         )
@@ -221,7 +221,7 @@ object FontRuntimePropertySyncer {
             HyperOsFlutterFontBridge.typefacePropertyNameForPackage(packageName, userId),
             value
         ) +
-                "; " + buildSetCommand(
+                "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentTypefacePropertyNameForPackage(packageName, userId),
             value,
         )
@@ -233,6 +233,12 @@ object FontRuntimePropertySyncer {
 
     private fun buildSetCommand(property: String, value: String) =
         "setprop ${shellQuote(property)} ${shellQuote(value)}"
+
+    private fun buildBestEffortSetCommand(property: String, value: Int) =
+        "${buildSetCommand(property, value)} || true"
+
+    private fun buildBestEffortSetCommand(property: String, value: String) =
+        "${buildSetCommand(property, value)} || true"
 
     private fun shellQuote(value: String?): String =
         if (value.isNullOrEmpty()) "''" else "'${value.replace("'", "'\\''")}'"

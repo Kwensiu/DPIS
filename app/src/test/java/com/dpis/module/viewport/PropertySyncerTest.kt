@@ -19,10 +19,10 @@ class PropertySyncerTest {
             999,
         )
 
-        assertEquals(expectedCommand("0", "relative_scale", "80000", "0", "system", 0), primaryUser)
+        assertEquals(primaryUser, expectedCommand("0", "relative_scale", "80000", "0", "system", 0))
         assertEquals(
-            expectedCommand("0", "relative_scale", "160000", "0", "system", 999),
-            multiAppUser
+            multiAppUser,
+            expectedCommand("0", "relative_scale", "160000", "0", "system", 999)
         )
     }
 
@@ -69,7 +69,7 @@ class PropertySyncerTest {
         val command = ViewportPropertySyncer.buildCompatConfigCommandForTest(
             "com.max.xiaoheihe", 300, ViewportApplyMode.COMPAT,
         )
-        assertEquals(expectedCommand("0", "absolute_dp", "0", "300", "compat"), command)
+        assertEquals(command, expectedCommand("0", "absolute_dp", "0", "300", "compat"))
     }
 
     @Test
@@ -77,7 +77,7 @@ class PropertySyncerTest {
         val command = ViewportPropertySyncer.buildCompatConfigCommandForTest(
             "com.max.xiaoheihe", 300, ViewportApplyMode.SYSTEM,
         )
-        assertEquals(expectedCommand("300", "absolute_dp", "0", "300", "system"), command)
+        assertEquals(command, expectedCommand("300", "absolute_dp", "0", "300", "system"))
     }
 
     @Test
@@ -88,7 +88,7 @@ class PropertySyncerTest {
             ViewportApplyMode.SYSTEM,
             0,
         )
-        assertEquals(expectedCommand("0", "relative_scale", "125000", "0", "system"), command)
+        assertEquals(command, expectedCommand("0", "relative_scale", "125000", "0", "system"))
     }
 
     @Test
@@ -100,26 +100,26 @@ class PropertySyncerTest {
             ),
         )
         assertEquals(
-            expectedCommand("0", "off", "0", "0", "off"),
             ViewportPropertySyncer.buildCompatConfigCommandForTest(
                 "com.max.xiaoheihe", 0, ViewportApplyMode.COMPAT,
             ),
+            expectedCommand("0", "off", "0", "0", "off"),
         )
     }
 
     @Test
     fun viewportBoundaryWidthsArePreserved() {
         assertEquals(
-            expectedCommand("0", "absolute_dp", "0", "1", "compat"),
             ViewportPropertySyncer.buildCompatConfigCommandForTest(
                 "com.max.xiaoheihe", 1, ViewportApplyMode.COMPAT,
             ),
+            expectedCommand("0", "absolute_dp", "0", "1", "compat"),
         )
         assertEquals(
-            expectedCommand("0", "absolute_dp", "0", "9999", "compat"),
             ViewportPropertySyncer.buildCompatConfigCommandForTest(
                 "com.max.xiaoheihe", 9999, ViewportApplyMode.COMPAT,
             ),
+            expectedCommand("0", "absolute_dp", "0", "9999", "compat"),
         )
     }
 
@@ -133,14 +133,14 @@ class PropertySyncerTest {
     ): String {
         val propertyHash = "$userId.eab4efd3"
         return "setprop 'debug.dpis.vp.$propertyHash' '$viewport'; " +
-                "setprop 'persist.debug.dpis.vp.$propertyHash' '$viewport'; " +
+                "setprop 'persist.debug.dpis.vp.$propertyHash' '$viewport' || true; " +
                 "setprop 'debug.dpis.vptype.$propertyHash' '$targetType'; " +
-                "setprop 'persist.debug.dpis.vptype.$propertyHash' '$targetType'; " +
+                "setprop 'persist.debug.dpis.vptype.$propertyHash' '$targetType' || true; " +
                 "setprop 'debug.dpis.vpscale.$propertyHash' '$scalePermille'; " +
-                "setprop 'persist.debug.dpis.vpscale.$propertyHash' '$scalePermille'; " +
+                "setprop 'persist.debug.dpis.vpscale.$propertyHash' '$scalePermille' || true; " +
                 "setprop 'debug.dpis.vpcfg.$propertyHash' '$compatConfig'; " +
-                "setprop 'persist.debug.dpis.vpcfg.$propertyHash' '$compatConfig'; " +
+                "setprop 'persist.debug.dpis.vpcfg.$propertyHash' '$compatConfig' || true; " +
                 "setprop 'debug.dpis.vpmode.$propertyHash' '$mode'; " +
-                "setprop 'persist.debug.dpis.vpmode.$propertyHash' '$mode'"
+                "setprop 'persist.debug.dpis.vpmode.$propertyHash' '$mode' || true"
     }
 }

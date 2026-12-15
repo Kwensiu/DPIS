@@ -10,48 +10,48 @@ class FontRuntimePropertySyncerTest {
     @Test
     fun fieldRewritePublishesForceFontWithoutSystemEmulation() {
         assertEquals(
-            expectedFontCommand("0", "field_rewrite", "200"),
             FontRuntimePropertySyncer.buildTargetCommandForTest("com.miui.gallery", 200, FontApplyMode.FIELD_REWRITE, false, 0),
+            expectedFontCommand("0", "field_rewrite", "200"),
         )
     }
 
     @Test
     fun systemEmulationPublishesCompatFontAndClearsForceFontWhenNativeHookIsOff() {
         assertEquals(
-            expectedFontCommand("200", "system_emulation", "0"),
             FontRuntimePropertySyncer.buildTargetCommandForTest("com.miui.gallery", 200, FontApplyMode.SYSTEM_EMULATION, false, 0),
+            expectedFontCommand("200", "system_emulation", "0"),
         )
     }
 
     @Test
     fun nativeHookPublishesForceFontForEnabledFontModes() {
         assertEquals(
-            expectedFontCommand("200", "system_emulation", "200"),
             FontRuntimePropertySyncer.buildTargetCommandForTest("com.miui.gallery", 200, FontApplyMode.SYSTEM_EMULATION, true, 0),
+            expectedFontCommand("200", "system_emulation", "200"),
         )
     }
 
     @Test
     fun clearTargetClearsAllFontRuntimeMirrors() {
         assertEquals(
-            expectedClearFontScaleCommand() + "; " + expectedTypefaceCommand("0"),
             FontRuntimePropertySyncer.buildClearTargetCommandForTest("com.miui.gallery", 0),
+            expectedClearFontScaleCommand() + "; " + expectedTypefaceCommand("0"),
         )
     }
 
     @Test
     fun clearFontScaleTargetDoesNotClearTypefaceMirror() {
         assertEquals(
-            expectedClearFontScaleCommand(),
             FontRuntimePropertySyncer.buildClearFontScaleCommandForTest("com.miui.gallery", 0),
+            expectedClearFontScaleCommand(),
         )
     }
 
     @Test
     fun typefacePublishesRuntimeMirror() {
         assertEquals(
-            expectedTypefaceCommand("font_abcd1234"),
             FontRuntimePropertySyncer.buildTypefaceCommandForTest("com.miui.gallery", "font_abcd1234", 0),
+            expectedTypefaceCommand("font_abcd1234"),
         )
     }
 
@@ -82,12 +82,12 @@ class FontRuntimePropertySyncerTest {
     }
 
     private fun expectedFontCommand(compatFont: String, mode: String, forceFont: String) =
-        "setprop 'debug.dpis.compatfont.0.a55b5fe1' '$compatFont'; " +
-            "setprop 'persist.debug.dpis.compatfont.0.a55b5fe1' '$compatFont'; " +
+            "setprop 'debug.dpis.compatfont.0.a55b5fe1' '$compatFont'; " +
+            "setprop 'persist.debug.dpis.compatfont.0.a55b5fe1' '$compatFont' || true; " +
             "setprop 'debug.dpis.fontmode.0.a55b5fe1' '$mode'; " +
-            "setprop 'persist.debug.dpis.fontmode.0.a55b5fe1' '$mode'; " +
+            "setprop 'persist.debug.dpis.fontmode.0.a55b5fe1' '$mode' || true; " +
             "setprop 'debug.dpis.forcefont.0.a55b5fe1' '$forceFont'; " +
-            "setprop 'persist.debug.dpis.forcefont.0.a55b5fe1' '$forceFont'"
+            "setprop 'persist.debug.dpis.forcefont.0.a55b5fe1' '$forceFont' || true"
 
     private fun expectedClearFontScaleCommand() =
         "setprop 'debug.dpis.font.0.a55b5fe1' '0'; " +
@@ -95,5 +95,5 @@ class FontRuntimePropertySyncerTest {
 
     private fun expectedTypefaceCommand(typefaceId: String) =
         "setprop 'debug.dpis.typeface.0.a55b5fe1' '$typefaceId'; " +
-            "setprop 'persist.debug.dpis.typeface.0.a55b5fe1' '$typefaceId'"
+            "setprop 'persist.debug.dpis.typeface.0.a55b5fe1' '$typefaceId' || true"
 }
