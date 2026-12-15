@@ -92,6 +92,8 @@ class QuickConfigSourceSmokeTest {
         Assert.assertTrue(editor.contains("activity.hookConfigStore"))
         Assert.assertTrue(editor.contains("activity.publishAfterSave(item.packageName, onRuntimeSyncComplete)"))
         Assert.assertTrue(activity.contains("PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, hookConfigStore) { synced ->"))
+        Assert.assertTrue(activity.contains("PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)"))
+        Assert.assertTrue(activity.contains("hookConfigStore ?: return getString(R.string.process_action_sync_failed)"))
         Assert.assertFalse(editor.contains("syncHyperOsNativeProxy"))
         Assert.assertTrue(editor.contains("scopeCoordinator.requestScope("))
         Assert.assertTrue(editor.contains("requestScopeAfterSave(item)"))

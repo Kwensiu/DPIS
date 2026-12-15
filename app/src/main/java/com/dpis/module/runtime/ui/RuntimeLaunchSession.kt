@@ -9,10 +9,8 @@ import com.dpis.module.process.ui.ProcessActionConfirm
 import com.dpis.module.process.ui.ProcessActionHandler
 import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.runtime.transport.PendingRuntimePropertySync
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyFacade
-import com.dpis.module.viewport.ViewportPropertySyncer
 import com.dpis.module.ui.MainComposeShellHost
 
 /**
@@ -124,20 +122,8 @@ class RuntimeLaunchSession(
 
     private fun writeRuntimeProperties(packageName: String, deadline: Long): String? {
         val store = activity.hookConfigStore ?: return syncFailureMessage(false)
-        val owner = store.packageConfigOwnerUserId()
-        return PackageRuntimeProperties.shared.withPackageLock(
-            owner,
-            packageName,
-            deadline,
-            onTimeout = { syncFailureMessage(true) },
-            onInterrupted = { syncFailureMessage(false) },
-        ) {
-            val viewport = ViewportPropertySyncer.syncTargetForRestart(packageName, store, deadline)
-            if (!viewport.success) return@withPackageLock syncFailureMessage(viewport.timedOut)
-            val font = FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)
-            if (!font.success) return@withPackageLock syncFailureMessage(font.timedOut)
-            null
-        }
+        val result = PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)
+        return if (result.success) null else syncFailureMessage(result.timedOut)
     }
 
     private fun syncFailureMessage(timedOut: Boolean) = activity.getString(

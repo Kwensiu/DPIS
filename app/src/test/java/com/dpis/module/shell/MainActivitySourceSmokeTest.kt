@@ -144,6 +144,8 @@ class MainActivitySourceSmokeTest {
             "src/main/java/com/dpis/module/home/ui/HomeWorkspaceSession.kt"
         )
         assertTrue(homeSession.contains("MainUiAction.workspaceModeChanged("))
+        assertTrue(homeSession.contains("restartDialogs.stopScope { packageName ->"))
+        assertTrue(homeSession.contains("activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(workspace.contains("applyWorkspaceMode(state.workspaceMode)"))
         assertTrue(workspace.contains("MainUiState.WorkspaceMode.TEMPLATE"))
         assertFalse(source.contains("private void updateWatchFilterTabsScrollOffset(int dy)"))
@@ -899,7 +901,8 @@ class MainActivitySourceSmokeTest {
             "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
         assertTrue(runtimeLaunch.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
-        assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)"))
+        assertTrue(runtimeLaunch.contains("PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)"))
+        assertFalse(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)"))
         assertTrue(host.contains("Registry.automaticCustomizableDomains()"))
         assertFalse(source.contains("AppProcessHookInstaller.resolveDebugFontOverrideForPackage("))
         assertTrue(host.contains("Presentation.forOverride("))

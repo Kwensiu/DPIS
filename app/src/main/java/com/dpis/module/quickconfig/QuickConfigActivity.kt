@@ -25,9 +25,7 @@ import com.dpis.module.quickconfig.ui.QuickConfigDiagnosticSession
 import com.dpis.module.quickconfig.ui.QuickConfigDialog
 import com.dpis.module.quickconfig.ui.QuickConfigPresentation
 import com.dpis.module.quickconfig.ui.installQuickConfig
-import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.root.RootAccessProbe
-import com.dpis.module.viewport.ViewportPropertySyncer
 import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.settings.LocalizedActivity
@@ -210,19 +208,17 @@ class QuickConfigActivity : LocalizedActivity() {
     private fun syncRuntimePropertiesForTargetLaunch(packageName: String?): String? {
         if (packageName.isNullOrBlank()) return null
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-        val store = hookConfigStore ?: return null
-        val deadline = System.nanoTime() + 12_000_000_000L
-        val viewport = ViewportPropertySyncer.syncTargetForRestart(packageName, store, deadline)
-        if (!viewport.success) return getString(
-            if (viewport.timedOut) R.string.process_action_sync_timeout
-            else R.string.process_action_sync_failed,
-        )
-        val font = FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)
-        if (!font.success) return getString(
-            if (font.timedOut) R.string.process_action_sync_timeout
-            else R.string.process_action_sync_failed,
-        )
-        return null
+        val store = hookConfigStore ?: return getString(R.string.process_action_sync_failed)
+        val deadline = System.nanoTime() + PRE_LAUNCH_SYNC_TIMEOUT_NANOS
+        val result = PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)
+        return if (result.success) {
+            null
+        } else {
+            getString(
+                if (result.timedOut) R.string.process_action_sync_timeout
+                else R.string.process_action_sync_failed,
+            )
+        }
     }
 
     internal fun resolvePackageVersionName(packageName: String?): String? {
@@ -271,6 +267,7 @@ class QuickConfigActivity : LocalizedActivity() {
 
     companion object {
         private const val EXTRA_PACKAGE_NAME = "com.dpis.module.extra.QUICK_CONFIG_PACKAGE"
+        private const val PRE_LAUNCH_SYNC_TIMEOUT_NANOS = 12_000_000_000L
 
         @JvmStatic
         fun createIntent(context: Context?, packageName: String?): Intent {

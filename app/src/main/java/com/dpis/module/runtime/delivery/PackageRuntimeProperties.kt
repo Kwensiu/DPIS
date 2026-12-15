@@ -94,6 +94,48 @@ internal class PackageRuntimeProperties(
         return synced
     }
 
+    fun syncForLaunch(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+    ): RootCommandRunner.TimedResult = syncForLaunch(
+        packageName,
+        store,
+        deadlineNanos,
+        RootCommandRunner::runWithTimeout,
+    )
+
+    internal fun syncForLaunch(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+        runCommandWithTimeout: (String, Long) -> RootCommandRunner.TimedResult,
+    ): RootCommandRunner.TimedResult {
+        val owner = store.packageConfigOwnerUserId()
+        return withPackageLock(
+            owner,
+            packageName,
+            deadlineNanos,
+            onTimeout = {
+                RootCommandRunner.TimedResult(success = false, timedOut = true)
+            },
+            onInterrupted = {
+                RootCommandRunner.TimedResult(success = false, timedOut = false)
+            },
+        ) {
+            val remainingMillis = java.util.concurrent.TimeUnit.NANOSECONDS
+                .toMillis(deadlineNanos - System.nanoTime())
+            if (remainingMillis <= 0) {
+                RootCommandRunner.TimedResult(success = false, timedOut = true)
+            } else {
+                runCommandWithTimeout(
+                    "set -e\n${packageCommand(packageName, store, owner, clearMissingFontScale = true)}",
+                    remainingMillis,
+                )
+            }
+        }
+    }
+
     private fun syncRecordedAsync(
         packageName: String?,
         store: DpisConfigStore?,
