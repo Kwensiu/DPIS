@@ -295,11 +295,11 @@ Mini Programs are not supported yet.</string>
     <string name="stop_scope_daemon_missing">A compatible LSPosed daemon is not running.</string>
     <string name="stop_scope_reader_missing">Android app_process is unavailable; DPIS cannot read the selected scope for the current user.</string>
     <string name="stop_scope_db_unreadable">Cannot read the LSPosed scope database. Check root access and framework compatibility.</string>
-    <string name="stop_scope_empty">There are no restartable apps in the current user’s LSPosed scope.</string>
-    <string name="stop_scope_confirm">Restart all scoped processes except the system framework. Save your data.</string>
+    <string name="stop_scope_empty">There are no stoppable apps in the current user’s LSPosed scope.</string>
+    <string name="stop_scope_confirm">Stop selected scope apps. System UI will be rebuilt by Android; save your data first.</string>
     <string name="stop_scope_target_changed">The app’s installation changed, or it is no longer eligible for force-stop.</string>
     <string name="stop_scope_unconfirmed">Could not confirm force-stop. %1$s</string>
-    <string name="stop_scope_partial_failure">Could not confirm %1$d scope processes restarted. %2$s</string>
+    <string name="stop_scope_partial_failure">Could not confirm %1$d scope app stops. %2$s</string>
     <string name="restart_hook_confirm">Hooks will be reloaded. We still recommend restarting the apps in scope to make sure scaling is applied correctly.</string>
     <string name="restart_hook_attempted">Tried to reload hooks in scope</string>
     <string name="restart_hook_error_detail">%1$s: %2$s</string>

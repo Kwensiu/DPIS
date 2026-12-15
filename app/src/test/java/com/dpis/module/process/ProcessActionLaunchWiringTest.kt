@@ -15,5 +15,11 @@ class ProcessActionLaunchWiringTest {
         assertFalse(handler.contains("monkey -p"))
         assertTrue(handler.contains("getLaunchIntentForPackage(packageName)"))
         assertTrue(handler.contains("activity.startActivity(launchIntent)"))
+
+        val scopeStop = SourceSmokeTestPaths.read(
+            "src/main/java/com/dpis/module/process/ScopeStop.kt",
+        )
+        assertTrue(scopeStop.contains("beforeTargetStop(target.packageName)?.let { return it }"))
+        assertTrue(scopeStop.contains("RootAppProcessLauncher.buildForceStopCommand"))
     }
 }

@@ -263,7 +263,7 @@
     <string name="restart_device_title">重启设备</string>
     <string name="restart_hook_title">热重载 Hook</string>
     <string name="stop_scope_menu">重启作用域</string>
-    <string name="stop_scope_title">重启作用域进程</string>
+    <string name="stop_scope_title">重启作用域</string>
     <string name="restart_system_ui_title">重启系统界面</string>
     <string name="restart_device_confirm">即将重启设备，注意数据保存</string>
     <string name="restart_device_unavailable">当前无法重启设备。%1$s</string>
@@ -282,11 +282,11 @@
     <string name="stop_scope_daemon_missing">兼容的 LSPosed 守护进程未运行。</string>
     <string name="stop_scope_reader_missing">Android app_process 不可用，DPIS 无法读取当前用户作用域。</string>
     <string name="stop_scope_db_unreadable">无法读取 LSPosed 作用域数据库，请检查 ROOT 权限和框架兼容性。</string>
-    <string name="stop_scope_empty">当前用户的 LSPosed 作用域中没有可重启的应用进程。</string>
-    <string name="stop_scope_confirm">即将重启所有作用域进程（系统框架除外），注意数据保存</string>
+    <string name="stop_scope_empty">当前用户的 LSPosed 作用域中没有可停止的应用。</string>
+    <string name="stop_scope_confirm">即将停止选中的作用域应用。系统界面会由 Android 重建，请先保存数据。</string>
     <string name="stop_scope_target_changed">应用的安装已变更，或应用已不符合强制停止条件。</string>
     <string name="stop_scope_unconfirmed">无法确认强制停止是否成功。%1$s</string>
-    <string name="stop_scope_partial_failure">有 %1$d 个作用域进程未能确认重启。%2$s</string>
+    <string name="stop_scope_partial_failure">有 %1$d 个作用域应用未能确认停止。%2$s</string>
     <string name="restart_hook_confirm">即将热重载 Hook，仍然建议重启应用作用域确保缩放正确</string>
     <string name="restart_hook_attempted">已尝试热重载作用域 Hook</string>
     <string name="restart_hook_error_detail">%1$s：%2$s</string>

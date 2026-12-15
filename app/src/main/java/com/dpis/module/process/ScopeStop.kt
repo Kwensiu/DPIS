@@ -9,7 +9,10 @@ import com.dpis.module.root.RootAppProcessLauncher
 import com.dpis.module.root.RootRestartCommands
 import com.dpis.module.root.SystemUiRestart
 
-internal class ScopeStop(private val context: Context) {
+internal class ScopeStop(
+    private val context: Context,
+    private val beforeTargetStop: (String) -> String? = { null },
+) {
     data class Installation(val apkPath: String, val nativeLibraryDir: String?, val lastUpdateTime: Long)
     data class Target(
         val packageName: String,
@@ -63,6 +66,8 @@ internal class ScopeStop(private val context: Context) {
         if (!targetStillEligible(target, resolveTarget(target.packageName))) {
             return context.getString(R.string.stop_scope_target_changed)
         }
+
+        beforeTargetStop(target.packageName)?.let { return it }
 
         if (target.packageName == SystemUiRestart.PACKAGE_NAME) {
             return SystemUiRestart(context).restart(waitForReplacement = false)

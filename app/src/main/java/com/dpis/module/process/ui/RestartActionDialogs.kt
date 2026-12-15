@@ -35,9 +35,9 @@ internal class RestartActionDialogs(private val activity: Activity) {
         }
     }
 
-    fun stopScope() =
+    fun stopScope(beforeTargetStop: (String) -> String? = { null }) =
         confirm(R.string.stop_scope_title, R.string.stop_scope_confirm) {
-            ScopeStop(activity).stop()
+            ScopeStop(activity, beforeTargetStop).stop()
         }
 
     fun restartSystemUi(onBeforeRestart: () -> String?) =
