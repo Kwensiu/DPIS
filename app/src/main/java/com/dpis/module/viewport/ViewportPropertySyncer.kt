@@ -1,5 +1,9 @@
 package com.dpis.module.viewport
 
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.runtime.transport.ProcessUser.currentUserId
+import com.dpis.module.runtime.transport.RootCommandRunner
+
 object ViewportPropertySyncer {
     @JvmStatic
     fun publishTargetAsync(packageName: String, widthDp: Int) =
@@ -147,6 +151,27 @@ object ViewportPropertySyncer {
             ViewportApplyMode.OFF,
             userId
         )
+
+    private fun buildConfiguredTargetsCommand(store: DpisConfigStore): String {
+        val userId = currentUserId()
+        return store.getConfiguredPackages()
+            .filterNotNull()
+            .filter(String::isNotBlank)
+            .joinToString("; ") { packageName ->
+                buildCompatConfigCommand(
+                    packageName,
+                    if (store.isTargetDpisEnabled(packageName)) {
+                        store.getTargetViewportSpec(packageName)
+                    } else {
+                        ViewportTargetSpec.off()
+                    },
+                    store.getTargetViewportApplyMode(packageName),
+                    userId,
+                )
+            }
+    }
+
+    private fun runRootCommand(command: String) = RootCommandRunner.run(command)
 
     private fun buildSetCommand(property: String, widthDp: Int) =
         buildSetCommand(property, widthDp.toString())

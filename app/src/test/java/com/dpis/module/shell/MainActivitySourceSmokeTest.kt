@@ -899,7 +899,7 @@ class MainActivitySourceSmokeTest {
         val runtimeLaunch = read(
             "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
-        assertTrue(runtimeLaunch.contains("scheduleRuntimePropertiesForTargetLaunch(packageName)"))
+        assertTrue(runtimeLaunch.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)"))
         assertTrue(host.contains("Registry.automaticCustomizableDomains()"))
         assertFalse(source.contains("AppProcessHookInstaller.resolveDebugFontOverrideForPackage("))

@@ -12,6 +12,7 @@ import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.runtime.transport.PendingRuntimePropertySync
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyFacade
+import com.dpis.module.viewport.ViewportPropertySyncer
 import com.dpis.module.ui.MainComposeShellHost
 
 /**
@@ -68,7 +69,15 @@ class RuntimeLaunchSession(
     )
 
     internal fun syncAfterAppConfigSave(packageName: String, onRuntimeSyncComplete: (Boolean) -> Unit) {
-        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, activity.hookConfigStore, onRuntimeSyncComplete)
+        val generation = pendingRuntimePropertySync.markPending(packageName)
+        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, activity.hookConfigStore) { synced ->
+            if (synced) {
+                pendingRuntimePropertySync.clearPending(packageName, generation)
+            } else {
+                pendingRuntimePropertySync.markPending(packageName)
+            }
+            onRuntimeSyncComplete(synced)
+        }
         onRuntimeConfigSaved()
     }
 
@@ -105,17 +114,6 @@ class RuntimeLaunchSession(
         ) {
             executeDialogProcessActionAfterHyperOsProxyReady(item, action)
         }
-    }
-
-    private fun scheduleRuntimePropertiesForTargetLaunch(packageName: String?) {
-        if (packageName.isNullOrBlank()) return
-        pendingRuntimePropertySync.markPending(packageName)
-        val syncThread = Thread(
-            { syncPendingRuntimePropertiesForTargetLaunch(packageName) },
-            "dpis-runtime-property-target-sync",
-        )
-        syncThread.isDaemon = true
-        syncThread.start()
     }
 
     private fun writeRuntimeProperties(packageName: String, deadline: Long): String? {

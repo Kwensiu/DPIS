@@ -25,7 +25,9 @@ import com.dpis.module.quickconfig.ui.QuickConfigDiagnosticSession
 import com.dpis.module.quickconfig.ui.QuickConfigDialog
 import com.dpis.module.quickconfig.ui.QuickConfigPresentation
 import com.dpis.module.quickconfig.ui.installQuickConfig
+import com.dpis.module.runtime.font.FontRuntimePropertySyncer
 import com.dpis.module.root.RootAccessProbe
+import com.dpis.module.viewport.ViewportPropertySyncer
 import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
 import com.dpis.module.settings.LocalizedActivity

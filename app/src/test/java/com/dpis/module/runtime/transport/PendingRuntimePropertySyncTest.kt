@@ -20,6 +20,21 @@ class PendingRuntimePropertySyncTest {
     }
 
     @Test
+    fun clearingAnOlderSaveDoesNotDiscardANewerPendingSave() {
+        val sync = PendingRuntimePropertySync()
+        val olderGeneration = sync.markPending(PACKAGE_NAME)
+        sync.markPending(PACKAGE_NAME)
+        sync.clearPending(PACKAGE_NAME, olderGeneration)
+        var writes = 0
+
+        assertNull(sync.sync(PACKAGE_NAME, deadline(), ::failureMessage) {
+            writes++
+            null
+        })
+        assertEquals(1, writes)
+    }
+
+    @Test
     fun newSaveWaitsForInFlightWriteAndIsSyncedBeforeLaunchCanProceed() {
         val sync = PendingRuntimePropertySync()
         val oldWriteStarted = CountDownLatch(1)

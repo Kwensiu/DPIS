@@ -9,8 +9,10 @@ internal class PendingRuntimePropertySync {
     private val pending = ConcurrentHashMap<String, Any>()
     private val writeLocks = Array(32) { ReentrantLock() }
 
-    fun markPending(packageName: String) {
-        pending[packageName] = Any()
+    fun markPending(packageName: String): Any = Any().also { pending[packageName] = it }
+
+    fun clearPending(packageName: String, generation: Any) {
+        pending.remove(packageName, generation)
     }
 
     fun sync(

@@ -1,6 +1,9 @@
 package com.dpis.module.runtime.font
 
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.fonts.hookdomain.Decision
 import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.runtime.transport.RootCommandRunner
 
 object FontRuntimePropertySyncer {
     @JvmStatic
@@ -176,6 +179,38 @@ object FontRuntimePropertySyncer {
         ) +
                 "; " + buildTargetCommand(packageName, 0, FontApplyMode.OFF, false, userId)
 
+    private fun buildTargetCommands(packageName: String, store: DpisConfigStore): String {
+        val userId = store.packageConfigOwnerUserId()
+        val enabled = store.isTargetDpisEnabled(packageName)
+        val fontScalePercent = if (enabled) store.getTargetFontScalePercent(packageName) else null
+        val mode = if (fontScalePercent != null) {
+            store.getTargetFontApplyMode(packageName)
+        } else {
+            FontApplyMode.OFF
+        }
+        val fontScale = buildTargetCommand(
+            packageName,
+            fontScalePercent ?: 0,
+            mode,
+            fontScalePercent != null && Decision.isHyperOsNativeFlutterEnabled(store, packageName),
+            userId,
+        )
+        val typeface = buildTypefaceCommand(
+            packageName,
+            if (enabled) store.getTargetTypefaceId(packageName) else null,
+            userId,
+        )
+        return "$fontScale; $typeface"
+    }
+
+    private fun buildConfiguredTargetsCommand(store: DpisConfigStore): String =
+        store.getConfiguredPackages()
+            .filterNotNull()
+            .filter(String::isNotBlank)
+            .joinToString("; ") { buildTargetCommands(it, store) }
+
+    private fun runRootCommand(command: String) = RootCommandRunner.run(command)
+
     internal fun buildTypefaceCommand(
         packageName: String,
         typefaceId: String?,
@@ -191,6 +226,7 @@ object FontRuntimePropertySyncer {
             value,
         )
     }
+
 
     private fun buildSetCommand(property: String, value: Int) =
         buildSetCommand(property, value.toString())
