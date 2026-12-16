@@ -171,7 +171,7 @@ configuration, installed packages, or the module APK. Before the test, both
 `persist.debug.dpis.wechat.dpi.c5fe9776` were `500`.
 
 1. Started the DPIS launcher explicitly as user 999 with
-   `am start --user 999 ... io.github.kwensiu.dpis/com.dpis.module.MainActivityLauncher`.
+   `am start --user 999 ... io.github.kwensiu.dpis/io.github.kwensiu.dpis.MainActivityLauncher`.
 2. Polled both properties once per second. The first sample was still `500`;
    by the next sample, both were `0` and stayed `0` for the remaining samples.
 3. Started the DPIS launcher explicitly as user 0. Android brought its
@@ -302,9 +302,9 @@ unverified.
 
 The implementation files changed for the explicit-user app restart are:
 
-- `app/src/main/java/com/dpis/module/root/RootAppProcessLauncher.kt`
-- `app/src/test/java/com/dpis/module/root/RootAppProcessLauncherTest.kt`
-- `app/src/test/java/com/dpis/module/process/ProcessActionHandlerSourceSmokeTest.java`
+- `app/src/main/java/io/github/kwensiu/dpis/root/RootAppProcessLauncher.kt`
+- `app/src/test/java/io/github/kwensiu/dpis/root/RootAppProcessLauncherTest.kt`
+- `app/src/test/java/io/github/kwensiu/dpis/process/ProcessActionHandlerSourceSmokeTest.java`
 
 ## Current Conclusions
 

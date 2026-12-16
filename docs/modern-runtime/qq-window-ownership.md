@@ -100,7 +100,7 @@ because its source permits post-proceed relayout frame mutation. The second
 package log header covers `23:33:24.237–23:33:57.462`, but after filtering it
 retains only five DPIS lines, all app-process lines; system_server callback output
 is absent rather than proven absent. Perfetto also contains a system_server JIT
-slice for `com.dpis.module.runtime.systemserver.diagnostics.HookLog.logConfigMiss`,
+slice for `io.github.kwensiu.dpis.runtime.systemserver.diagnostics.HookLog.logConfigMiss`,
 so system_server DPIS code was loaded/executed in the trace. A `mutation_result`
 with before/after frame and scope is still required for causal closure. Source inspection
 shows `HookLog.logMutationOutcome` includes `package`, `status`, `fields`, `before`, and

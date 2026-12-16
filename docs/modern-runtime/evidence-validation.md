@@ -634,9 +634,9 @@ Both APKs are version `2.3.3-debug.r1924`: Modern
 `b3a41806e0b271ef8c68dbc595f8c793074f4ed3db4af5d77705d57b7766d9ba`) and Legacy
 `app/build/outputs/apk/legacy/debug/app-legacy-debug.apk` (SHA-256
 `654223cc77798ca446060a11e59cee77774f601a100fa00f23bf43326de27175`). The packaged Modern entry is
-`com.dpis.module.entry.ModernHookEntry_YukiHookXposedInit`, with YukiHook min/target API 102,
+`io.github.kwensiu.dpis.entry.ModernHookEntry_YukiHookXposedInit`, with YukiHook min/target API 102,
 `autoHotReload=true`, and scope `system`. The packaged Legacy entry is
-`com.dpis.module.entry.LegacyHookEntry_YukiHookXposedInit`.
+`io.github.kwensiu.dpis.entry.LegacyHookEntry_YukiHookXposedInit`.
 
 No authorized `192.168.5.*` device was online after the build. These results establish JVM, APK build,
 and package-metadata validation only; installation and runtime behavior were not verified.

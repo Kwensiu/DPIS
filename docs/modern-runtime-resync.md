@@ -401,7 +401,7 @@ Current structure note:
 ```text
 101-only
   |
-  +-- app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
+  +-- app/src/modern/java/io/github/kwensiu/dpis/entry/ModernHookEntry.kt
   +-- libxposed XposedModule lifecycle
   +-- runtime.systemserver.HookInstaller installation through XposedInterface
   +-- API 102 target enhancements are optional: stable hook ids and hot-reload
@@ -409,7 +409,7 @@ Current structure note:
 
 100-only
   |
-  +-- app/src/legacy/java/com/dpis/module/entry/LegacyHookEntry.kt
+  +-- app/src/legacy/java/io/github/kwensiu/dpis/entry/LegacyHookEntry.kt
   +-- legacy IXposedHookLoadPackage / IXposedHookZygoteInit lifecycle
   +-- LegacySystemServerHookInstaller
   +-- Legacy-specific WebView layout JS supplement
@@ -653,7 +653,7 @@ DPIS modern target package
   |
   +-- entry/runtime owners
   |     |
-  |     +-- framework entry: app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
+  |     +-- framework entry: app/src/modern/java/io/github/kwensiu/dpis/entry/ModernHookEntry.kt
   |     +-- lifecycle coordinator: runtime.modern.ModernRuntime
   |     +-- reload/handoff owner: runtime.modern.ModernReloadSession
   |           |
@@ -900,7 +900,7 @@ Living-document, safety, status transition, and shared Modern/Legacy review rule
 
 - Read this document before adding, changing, or removing any Modern
   viewport/runtime route. If the change touches shared runtime code under
-  `app/src/main/java/com/dpis/module/`, also read
+  `app/src/main/java/io/github/kwensiu/dpis/`, also read
   `docs/legacy-runtime-resync.md`. See `docs/private/` for
   app-specific investigation notes (not committed).
 - Date-stamped findings go to the archive file for their topic, not below `Appendix A`;

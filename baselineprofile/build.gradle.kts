@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.dpis.module.baselineprofile"
+    namespace = "io.github.kwensiu.dpis.baselineprofile"
     compileSdk = 37
 
     defaultConfig {

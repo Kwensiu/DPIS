@@ -3,12 +3,12 @@
 ## Project Structure & Module Organization
 
 - Main Android module: `app/` (single-module project; see `settings.gradle.kts`).
-- Production code: `app/src/main/java/com/dpis/module/`.
+- Production code: `app/src/main/java/io/github/kwensiu/dpis/`.
 - Flavor-specific code: `app/src/modern/java/` (libxposed API 102) and `app/src/legacy/java/`
   (legacy Xposed API).
 - Resources and UI assets: `app/src/main/res/` and `app/src/main/resources/`.
 - Flavor-specific assets: `app/src/legacy/assets/` and `app/src/modern/resources/`.
-- Unit tests: `app/src/test/java/com/dpis/module/`.
+- Unit tests: `app/src/test/java/io/github/kwensiu/dpis/`.
 - Build outputs/logs are generated under `app/build/` and should not be edited manually.
 - Documentation:
   - Active docs: `docs/`
@@ -164,7 +164,7 @@ module paths or optimized code.
 - Keep `MainActivity` limited to essential app-shell startup and event wiring.
   Do not place feature workflows, dialogs, coordinators, exporters,
   diagnostics, or feature-specific state machines there; put them in focused
-  classes under `app/src/main/java/com/dpis/module/`.
+  classes under `app/src/main/java/io/github/kwensiu/dpis/`.
 - Treat Compose as the presentation and interaction layer. Hoist durable state
   and business/runtime work into focused coordinators, presenters, stores, or
   ViewModels; composables should not become alternate owners of package state,
@@ -258,7 +258,7 @@ module paths or optimized code.
 - `docs/legacy-runtime-resync.md` and `docs/modern-runtime-resync.md` are the
   living route documents. Read the relevant one before adding, modifying, or
   removing a viewport/runtime hook route, and read both when touching shared
-  code under `app/src/main/java/com/dpis/module/`.
+  code under `app/src/main/java/io/github/kwensiu/dpis/`.
 - Record new route exploration, adjustments, abandoned attempts, and runtime
   findings in the relevant living document.
 - Follow `docs/agents/skills/dpis-runtime-route-diagnose/SKILL.md` for the diagnosis order.

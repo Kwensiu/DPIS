@@ -29,7 +29,7 @@ sonar {
 /**
  * Join backslash-continued values. A line-per-`=` reader drops
  * `sonar.coverage.exclusions` and must stay in sync with
- * `com.dpis.module.sonar.SonarProjectProperties` in app unit tests.
+ * `io.github.kwensiu.dpis.sonar.SonarProjectProperties` in app unit tests.
  */
 fun loadSonarProjectProperties(file: File): Map<String, String> {
     val result = linkedMapOf<String, String>()

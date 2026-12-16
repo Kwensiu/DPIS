@@ -1,6 +1,9 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.4.21"
+konsist = "1.0.0-beta.1"
+junitJupiter = "5.14.4"
+junitPlatform = "1.14.4"
 composeBom = "2026.09.00"
 composeMaterial3 = "1.5.0-alpha28"
 wearComposeMaterial3 = "1.6.2"
@@ -51,7 +54,11 @@ yukihook-runtime-libxposed = { group = "com.highcapable.yukihookapi", name = "yu
 yukihook-runtime-xposed82 = { group = "com.highcapable.yukihookapi", name = "yukihook-runtime-xposed82" }
 dexkit = { module = "org.luckypray:dexkit", version.ref = "dexkit" }
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
+junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junitJupiter" }
+junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junitPlatform" }
+konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
 kotest-property = { module = "io.kotest:kotest-property", version.ref = "kotest" }
+
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }

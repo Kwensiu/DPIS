@@ -68,12 +68,12 @@ configuration 名称和现有版本目录 alias。所给证据未包含完整声
 
 ## 4. Modern 桥接
 
-已知入口位置为 `app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt`，实际存在与否以当前仓库为准。已知类型：
+已知入口位置为 `app/src/modern/java/io/github/kwensiu/dpis/entry/ModernHookEntry.kt`，实际存在与否以当前仓库为准。已知类型：
 
 ```text
 com.highcapable.yukihookapi.annotation.xposed.YukiHookLibXposedEntry
 com.highcapable.yukihookapi.hook.xposed.YukiHookXposedModule
-com.dpis.module.ModuleMain
+io.github.kwensiu.dpis.ModuleMain
 ```
 
 配置约束：
@@ -93,8 +93,8 @@ com.dpis.module.ModuleMain
 历史 Modern `java_init.list` 的有效结构：
 
 ```text
-com.dpis.module.entry.ModernHookEntry_YukiHookXposedInit
-com.dpis.module.ModuleMain
+io.github.kwensiu.dpis.entry.ModernHookEntry_YukiHookXposedInit
+io.github.kwensiu.dpis.ModuleMain
 ```
 
 这是 Compiler 设计的 wrapper 加业务 entry，两行本身不证明重复安装。核验生成 wrapper 是否只承担框架接线，以及业务
@@ -102,7 +102,7 @@ Hook 是否只沿预期链安装一次。手工列表重复打包、额外独立
 
 ## 5. Legacy 桥接
 
-已知入口位置为 `app/src/legacy/java/com/dpis/module/entry/LegacyHookEntry.kt`，注解类型为
+已知入口位置为 `app/src/legacy/java/io/github/kwensiu/dpis/entry/LegacyHookEntry.kt`，注解类型为
 `com.highcapable.yukihookapi.annotation.xposed.YukiHookXposed82Entry`。旧 `LegacyModuleHook`
 保留业务生命周期实现，不直接冒充 YukiHook entry。
 
@@ -135,7 +135,7 @@ Hook 是否只沿预期链安装一次。手工列表重复打包、额外独立
 历史 Legacy `xposed_init` 预期只有该生成 wrapper 的声明：
 
 ```text
-com.dpis.module.entry.LegacyHookEntry_YukiHookXposedInit
+io.github.kwensiu.dpis.entry.LegacyHookEntry_YukiHookXposedInit
 ```
 
 `LegacyModuleHook` 仍被桥接使用，不能因为删除手工 `xposed_init` 就顺手删除它。
@@ -170,7 +170,7 @@ Get-Content app/build/generated/ksp/modernDebug/resources/META-INF/xposed/java_i
 Get-Content app/build/generated/ksp/modernDebug/resources/META-INF/xposed/module.prop
 Get-Content app/build/generated/ksp/modernDebug/resources/META-INF/xposed/scope.list
 Get-Content app/build/generated/ksp/legacyDebug/resources/assets/xposed_init
-Get-Content app/build/generated/ksp/legacyDebug/kotlin/com/dpis/module/entry/LegacyHookEntry_YukiHookXposedInit.kt
+Get-Content app/build/generated/ksp/legacyDebug/kotlin/io/github/kwensiu/dpis/entry/LegacyHookEntry_YukiHookXposedInit.kt
 ```
 
 历史 Legacy 正确路径包含 `resources/assets/xposed_init`，不要因为误查
@@ -213,7 +213,7 @@ rg --files app/build | rg '(AndroidManifest\.xml|manifest.*report|manifest-merge
 
 测试迁移检查：
 
-- 历史 `app/src/test/java/com/dpis/module/hooks/LegacyModuleManifestMetadataTest.kt` 曾要求手工
+- 历史 `app/src/test/java/io/github/kwensiu/dpis/hooks/LegacyModuleManifestMetadataTest.kt` 曾要求手工
   metadata；先读当前版本再改，不根据历史方法名盲替换。
 - 把“某手工文件必须存在/等于某旧类名”改为当前稳定契约：metadata 有唯一 owner、flavor 不串线、scope/API
   正确、Modern 设计链合法、Legacy handler 有实际转发。

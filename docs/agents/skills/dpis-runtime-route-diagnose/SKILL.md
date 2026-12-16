@@ -19,7 +19,7 @@ Use this skill before diagnosing or changing behavior involving:
 - font hook chains, route domains, or template recommendations
 - `system_server`, ActivityThread, Resources, Display, WindowMetrics, WebView,
   TextView, Paint, Flutter, or HyperOS font routes
-- shared runtime code under `app/src/main/java/com/dpis/module/`
+- shared runtime code under `app/src/main/java/io/github/kwensiu/dpis/`
 
 ## Do Not Use
 

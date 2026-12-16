@@ -34,7 +34,7 @@ shared protocol and the public surface is explicitly reviewed.
 The current main source package contains many feature-specific classes in one
 directory. That makes code search and ownership harder, but moving everything at
 once would be risky because most top-level classes are package-private and rely
-on the shared `com.dpis.module` package.
+on the shared `io.github.kwensiu.dpis` package.
 
 The clean-room root rewrite was explicitly authorized as a coordinated migration.
 Future package work should return to focused owner-by-owner changes; keep the

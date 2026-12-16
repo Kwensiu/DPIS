@@ -54,7 +54,7 @@ The plan uses these responsibilities:
 - fallback: bounded compatibility behavior while the old ResourcesRead resolver is being removed;
 - diagnostics: observation only, never a second production state owner.
 
-Normal DPIS logic paths use at most two responsibility directory segments below com/dpis/module, for
+Normal DPIS logic paths use at most two responsibility directory segments below io/github/kwensiu/dpis, for
 example resources/projection, viewport/policy, and runtime/hooks. Source sets do not count as logic
 segments. Further nesting requires a documented owner, a real boundary, and a removal or merge
 condition.

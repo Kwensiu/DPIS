@@ -71,7 +71,7 @@ Neither path grants permission to push `main`, merge, or perform another unreque
    - MainActivity.java slim-down: if it is in the diff, audit newly touched or
      exposed workspace/feature logic nested in it. Extract editor sessions,
      dialogs, coordinators, exporters, diagnostics, and other feature state
-     machines into focused classes under `app/src/main/java/com/dpis/module/`.
+     machines into focused classes under `app/src/main/java/io/github/kwensiu/dpis/`.
      Keep MainActivity limited to app-shell startup and event wiring.
    - For runtime hooks, prove or preserve the route in order: entry, guard,
      dependency, install, callback, package resolution, mutation, visible
@@ -102,8 +102,8 @@ Neither path grants permission to push `main`, merge, or perform another unreque
      <temporary-directory> -Force` followed by `Get-Content` on the relevant
   entries; keep the extraction directory temporary and out of Git.
 - If Modern/Legacy YukiHook proof entry classes exist under
-  `app/src/modern/java/com/dpis/module/entry/` or
-  `app/src/legacy/java/com/dpis/module/entry/`, delete or isolate them from
+  `app/src/modern/java/io/github/kwensiu/dpis/entry/` or
+  `app/src/legacy/java/io/github/kwensiu/dpis/entry/`, delete or isolate them from
   production metadata unless the adapter, registrar, lifecycle mapping,
   and runtime effect are complete and verified. A duplicate generated entry
   class name is a blocking failure, not a reason to rename entries blindly.
@@ -155,11 +155,11 @@ Neither path grants permission to push `main`, merge, or perform another unreque
   Missing paths are not evidence of a clean audit; report them and continue
   with paths that exist.
 - Count lines in touched migration roots, including
-  `app/src/main/java/com/dpis/module/runtime`,
-  `app/src/main/java/com/dpis/module/hooks`,
-  `app/src/main/java/com/dpis/module/diagnostics`,
-  `app/src/legacy/java/com/dpis/module`, and
-  `app/src/modern/java/com/dpis/module`. Report every file at or above 1000
+  `app/src/main/java/io/github/kwensiu/dpis/runtime`,
+  `app/src/main/java/io/github/kwensiu/dpis/hooks`,
+  `app/src/main/java/io/github/kwensiu/dpis/diagnostics`,
+  `app/src/legacy/java/io/github/kwensiu/dpis`, and
+  `app/src/modern/java/io/github/kwensiu/dpis`. Report every file at or above 1000
   lines. A PowerShell pattern is:
   `Get-ChildItem <existing-root> -Recurse -File | ForEach-Object { [pscustomobject]@{Path=$_.FullName; Lines=(Get-Content $_.FullName | Measure-Object -Line).Lines} } | Where-Object Lines -ge 1000`.
   Review an exception as a real complexity risk; do not claim the split is

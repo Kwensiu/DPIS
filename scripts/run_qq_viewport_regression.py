@@ -13,13 +13,13 @@ from typing import Sequence
 
 DPIS_PACKAGE = "io.github.kwensiu.dpis"
 QQ_PACKAGE = "com.tencent.mobileqq"
-ACTIVITY = f"{DPIS_PACKAGE}/com.dpis.module.diagnostics.DiagnosticAutomationActivity"
-RECEIVER = f"{DPIS_PACKAGE}/com.dpis.module.diagnostics.DiagnosticAutomationMarkerReceiver"
+ACTIVITY = f"{DPIS_PACKAGE}/io.github.kwensiu.dpis.diagnostics.DiagnosticAutomationActivity"
+RECEIVER = f"{DPIS_PACKAGE}/io.github.kwensiu.dpis.diagnostics.DiagnosticAutomationMarkerReceiver"
 TOKEN = "dpis-debug-automation"
-ACTION_RUN = "com.dpis.module.action.AUTOMATION_DIAGNOSTIC"
-ACTION_START = "com.dpis.module.action.AUTOMATION_WORKLOAD_START"
-ACTION_END = "com.dpis.module.action.AUTOMATION_WORKLOAD_END"
-ACTION_STOP = "com.dpis.module.action.AUTOMATION_DIAGNOSTIC_STOP"
+ACTION_RUN = "io.github.kwensiu.dpis.action.AUTOMATION_DIAGNOSTIC"
+ACTION_START = "io.github.kwensiu.dpis.action.AUTOMATION_WORKLOAD_START"
+ACTION_END = "io.github.kwensiu.dpis.action.AUTOMATION_WORKLOAD_END"
+ACTION_STOP = "io.github.kwensiu.dpis.action.AUTOMATION_DIAGNOSTIC_STOP"
 SCENARIO_LABELS = {
     "cold-mini": "cold-first-mini",
     "restore": "mini-to-full-restore",

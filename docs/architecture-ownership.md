@@ -66,9 +66,8 @@ Physical directory and Kotlin package must match.
 ### Java keep-list
 
 Java remains only where the contract requires it: flavor Xposed entrypoints,
-reflection or JNI boundaries, the pinned Quick Settings tile FQCN
-`com.dpis.module.QuickConfigTileService`, or another externally observed JVM
-signature. Record that reason in the change.
+reflection or JNI boundaries, or another externally observed JVM signature.
+Record that reason in the change.
 
 When extracting a host, keep the Java-callable surface stable (`@JvmStatic`,
 explicit `Host` interfaces, nullable types Java callers still pass).

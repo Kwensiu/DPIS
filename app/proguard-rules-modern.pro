@@ -1,1 +1,1 @@
--keep class com.dpis.module.ModuleMain { *; }
+-keep class io.github.kwensiu.dpis.ModuleMain { *; }

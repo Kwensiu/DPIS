@@ -153,9 +153,8 @@ rules and remaining migration slices.
    `appconfig/ui`, `fonts/ui`, `settings/ui`, and so on). Do not add feature
    screens under root `ui/`. Physical directory and Kotlin package must match.
 6. Java remains only where the contract requires it: flavor Xposed entrypoints,
-   reflection or JNI boundaries, the pinned Quick Settings tile FQCN
-   `com.dpis.module.QuickConfigTileService`, or another externally observed
-   JVM signature. Record that reason in the change.
+   reflection or JNI boundaries, or another externally observed JVM signature.
+   Record that reason in the change.
 
 When extracting a host, keep the Java-callable surface stable (`@JvmStatic`,
 explicit `Host` interfaces, nullable types Java callers still pass). Prefer
@@ -205,7 +204,7 @@ unless it is explicitly testing legacy compatibility.
 - `docs/private/` contains app-specific investigation notes (not committed).
 
 Before changing viewport/runtime hook routes, read the relevant document.
-For shared code under `app/src/main/java/com/dpis/module/`, read both. Any new
+For shared code under `app/src/main/java/io/github/kwensiu/dpis/`, read both. Any new
 route exploration, route detail adjustment, failed attempt, or runtime finding
 must be recorded in the appropriate document. Do not delete historical
 experiments unless they are duplicated or misleading; mark them as inactive,

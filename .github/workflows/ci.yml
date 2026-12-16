@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       test_filter:
-        description: Optional Gradle --tests filter (e.g. com.dpis.module.*Hook*Test)
+        description: Optional Gradle --tests filter (e.g. io.github.kwensiu.dpis.*Hook*Test)
         required: false
         type: string
 
@@ -155,6 +155,10 @@ jobs:
 
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
+
+      - name: Run architecture tests
+        shell: bash
+        run: ./gradlew :architecture-tests:test --no-daemon --no-configuration-cache --stacktrace
 
       - name: Run unit tests
         shell: bash

@@ -1,14 +1,14 @@
 -adaptresourcefilenames
--keepclassmembers class com.dpis.module.DpisApplication {
+-keep class io.github.kwensiu.dpis.DpisApplication {
     static void markXposedSelfLoaded();
     boolean xposedSelfLoadedByLegacyConstructorHook;
 }
 
--keepclassmembers class com.dpis.module.runtime.appprocess.ResourcesManagerHookInstaller {
-    public static void applyResourceOverrides(android.content.res.Configuration, com.dpis.module.DpisConfigStore, java.lang.String, java.lang.String);
+# JNI receives the class object from Kotlin and looks up this method by name.
+-keepclassmembers class io.github.kwensiu.dpis.diagnostics.DpisLog {
+    public static void i(java.lang.String);
 }
 
--keep class com.dpis.module.runtime.font.HyperOsFlutterFontHookInstaller { *; }
 -keepclasseswithmembernames class * {
     native <methods>;
 }

@@ -30,19 +30,19 @@ trace_processor、scripts/run_qq_viewport_regression.py。
 ## 文件职责地图
 
 - Modify:
-  app/src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadCallbacks.kt：只负责
+  app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/read/ResourcesReadCallbacks.kt：只负责
   ResourcesRead 回调分流，不再直接拥有第二个 display viewport resolver。
-- Modify: app/src/main/java/com/dpis/module/viewport/state/ResourcesMetricsReadReuse.kt：区分物理
+- Modify: app/src/main/java/io/github/kwensiu/dpis/viewport/state/ResourcesMetricsReadReuse.kt：区分物理
   source 与已应用 result；管理同一 Resources identity、generation、scope、configuration 下的 result
   reuse。
 - Inspect/possibly modify:
-  app/src/main/java/com/dpis/module/viewport/platform/resources/read/SettledMetricsRead.kt：保留
+  app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/read/SettledMetricsRead.kt：保留
   441 -> 436 的必要写入，并确认 settled result 能在 display read 中被消费。
 - Inspect/possibly modify:
-  app/src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadFallback.kt：确保
+  app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/read/ResourcesReadFallback.kt：确保
   settled miss 不把 projected metrics 重新当作 fresh source。
-- Test: app/src/test/java/com/dpis/module/viewport/ResourcesMetricsReadReuseTest.kt 和
-  app/src/test/java/com/dpis/module/runtime/resources/ResourcesReadMetricsReuseTest.kt：只覆盖可调用的
+- Test: app/src/test/java/io/github/kwensiu/dpis/viewport/ResourcesMetricsReadReuseTest.kt 和
+  app/src/test/java/io/github/kwensiu/dpis/runtime/resources/ResourcesReadMetricsReuseTest.kt：只覆盖可调用的
   source/result 规则。
 - Modify: scripts/run_qq_viewport_regression.py：保留现有 marker/ZIP 修复；仅在当前脚本缺少交互动作时增加一个短
   interaction workload，不扩大为长期自动化框架。
@@ -60,10 +60,10 @@ trace_processor、scripts/run_qq_viewport_regression.py。
 - [ ] Step 1: 建立相关 diff 清单
 
 Run: git diff --
-app/src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadCallbacks.kt
-app/src/main/java/com/dpis/module/viewport/state/ResourcesMetricsReadReuse.kt
-app/src/main/java/com/dpis/module/viewport/platform/resources/read/SettledMetricsRead.kt
-app/src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadFallback.kt
+app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/read/ResourcesReadCallbacks.kt
+app/src/main/java/io/github/kwensiu/dpis/viewport/state/ResourcesMetricsReadReuse.kt
+app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/read/SettledMetricsRead.kt
+app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/read/ResourcesReadFallback.kt
 scripts/run_qq_viewport_regression.py docs/modern-runtime-resync.md docs/legacy-runtime-resync.md
 
 Expected: 只识别本计划相关改动；其他迁移文件保持未触碰。
@@ -155,9 +155,9 @@ AppProcessDensityProjection.applyMetrics。保留以下顺序：
 Run:
 
 .\\gradlew.bat :app:testModernDebugUnitTest --tests
-com.dpis.module.runtime.resources.ResourcesReadRelativeScaleTest --tests
-com.dpis.module.runtime.resources.ResourcesReadStableDensityTest --tests
-com.dpis.module.runtime.resources.ResourcesImplStoredMetricsTest --no-daemon
+io.github.kwensiu.dpis.runtime.resources.ResourcesReadRelativeScaleTest --tests
+io.github.kwensiu.dpis.runtime.resources.ResourcesReadStableDensityTest --tests
+io.github.kwensiu.dpis.runtime.resources.ResourcesImplStoredMetricsTest --no-daemon
 --no-configuration-cache
 
 Expected: PASS；这些测试只证明 JVM 合约，不证明设备卡顿已修复。

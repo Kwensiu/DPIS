@@ -24,6 +24,7 @@
 - [CONTEXT.md](../CONTEXT.md)：领域语言。外观（运行时配色、Wear 映射、token 深度）在 **Appearance**。
 - [ui-guidelines.md](./ui-guidelines.md)：Compose 优先的 UI 修改约定。XML 样板是遗留，不是默认落点。
 - [architecture-ownership.md](./architecture-ownership.md)：Activity / `ui/` / policy 所有权约束，以及后续 host 迁移顺序。
+- [konsist-architecture-tests.md](./konsist-architecture-tests.md)：Konsist 架构规则、当前覆盖范围和已知边界观察。
 - [package-classification-plan.md](./package-classification-plan.md)：按特征增量迁包的账本，不是一次做完的迁移计划。
 - [diagnostic-performance-architecture.md](./diagnostic-performance-architecture.md)：反馈诊断证据模型。
 - [feedback-diagnostic-perfetto.md](./feedback-diagnostic-perfetto.md)：诊断 ZIP 里 Perfetto trace 的分析用法。

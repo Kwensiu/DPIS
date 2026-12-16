@@ -54,14 +54,14 @@ This phase records boundaries only; it does not claim a runtime or QQ performanc
 
 | Current path                                                                                     | Current responsibility                                        | Target responsibility                                        |
 |--------------------------------------------------------------------------------------------------|---------------------------------------------------------------|--------------------------------------------------------------|
-| app/src/main/java/com/dpis/module/viewport/model/ResourceProjectionDecision.kt                   | target, source, scope and effect decision contract            | single decision object for projection ownership              |
-| app/src/main/java/com/dpis/module/viewport/state/ResourceProjectionRegistry.kt                   | Resources/ResourcesImpl identity baseline and decision lookup | sole identity baseline owner                                 |
-| app/src/main/java/com/dpis/module/viewport/state/ScopeEpisodeCoordinator.kt                      | DISPLAY/WINDOW/UNKNOWN episode state                          | sole scope episode owner                                     |
-| app/src/main/java/com/dpis/module/viewport/runtime/ResourceProjectionCoordinator.kt              | route resolution and effect dispatch                          | consume model/policy decisions; keep side effects explicit   |
-| app/src/main/java/com/dpis/module/viewport/platform/resources/manager/ResourcesManagerHooker.kt  | resource creation and configuration hook boundary             | reflection/dispatch only; consume ResourceProjectionDecision |
-| app/src/main/java/com/dpis/module/viewport/platform/resources/impl/ResourcesImplHookInstaller.kt | ResourcesImpl update hook boundary                            | reflection/dispatch only; consume ResourceProjectionDecision |
-| app/src/main/java/com/dpis/module/viewport/platform/resources/read/ResourcesReadHooker.kt        | getter hook boundary and read fallback                        | bounded observation/compatibility consumer                   |
-| app/src/main/java/com/dpis/module/viewport/diagnostics/ViewportRuntimeAudit.kt                   | post-decision audit and counters                              | observe decisions and scope transitions                      |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/model/ResourceProjectionDecision.kt                   | target, source, scope and effect decision contract            | single decision object for projection ownership              |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/state/ResourceProjectionRegistry.kt                   | Resources/ResourcesImpl identity baseline and decision lookup | sole identity baseline owner                                 |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/state/ScopeEpisodeCoordinator.kt                      | DISPLAY/WINDOW/UNKNOWN episode state                          | sole scope episode owner                                     |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/runtime/ResourceProjectionCoordinator.kt              | route resolution and effect dispatch                          | consume model/policy decisions; keep side effects explicit   |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/manager/ResourcesManagerHooker.kt  | resource creation and configuration hook boundary             | reflection/dispatch only; consume ResourceProjectionDecision |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/impl/ResourcesImplHookInstaller.kt | ResourcesImpl update hook boundary                            | reflection/dispatch only; consume ResourceProjectionDecision |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/read/ResourcesReadHooker.kt        | getter hook boundary and read fallback                        | bounded observation/compatibility consumer                   |
+| app/src/main/java/io/github/kwensiu/dpis/viewport/diagnostics/ViewportRuntimeAudit.kt                   | post-decision audit and counters                              | observe decisions and scope transitions                      |
 
 ## Generic Projection Contract
 
@@ -286,7 +286,7 @@ proceeds to the immutable-baseline projection path. This change does not suppres
 441->436 correction.
 
 The focused
-`:app:testModernDebugUnitTest --tests com.dpis.module.viewport.runtime.ResourceProjectionDecisionTest`
+`:app:testModernDebugUnitTest --tests io.github.kwensiu.dpis.viewport.runtime.ResourceProjectionDecisionTest`
 passed. Both Debug flavors built before these two final edits; a post-edit dual-flavor build and
 device validation are pending. The authorized device `192.168.5.130:5555` still timed out with
 `10060` during this round, so cold-mini, mini resize, restore, and a marker-backed Perfetto capture

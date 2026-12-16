@@ -160,7 +160,7 @@ android {
     // Keep SDK, Java, packaging, and flavor conventions local while DPIS remains
     // a single-module app. If more Android modules appear, move these shared
     // defaults into a small convention plugin instead of duplicating them.
-    namespace = "com.dpis.module"
+    namespace = "io.github.kwensiu.dpis"
     // Compose Material3 1.5 alpha is built against API 37; runtime targeting remains API 36.
     compileSdk = 37
     buildToolsVersion = "36.1.0"
@@ -180,7 +180,7 @@ android {
         buildConfigField("boolean", "DPIS_GIT_DIRTY", gitDirty.toString())
         buildConfigField("int", "DPIS_BUILD_NUMBER", debugBuildNumber.toString())
         buildConfigField("String", "DPIS_BUILD_VARIANT", "\"$buildVariant\"")
-        testInstrumentationRunner = "com.dpis.module.DpisTestRunner"
+        testInstrumentationRunner = "io.github.kwensiu.dpis.DpisTestRunner"
         buildConfigField(
             "String",
             "GITHUB_RELEASES_API_URL",
@@ -350,7 +350,11 @@ tasks.register<Test>("testDebugUnitTest") {
 }
 
 tasks.register("testAllDebugUnitTests") {
-    dependsOn("testModernDebugUnitTest", "testLegacyDebugUnitTest")
+    dependsOn("testModernDebugUnitTest", "testLegacyDebugUnitTest", ":architecture-tests:test")
+}
+
+tasks.named("check") {
+    dependsOn(":architecture-tests:test")
 }
 
 val jacocoModernDebugUnitTestReport = tasks.register<JacocoReport>(

@@ -34,14 +34,14 @@ resume 不主动探测 Root。
 
 ## 代码责任
 
-- `app/src/main/java/com/dpis/module/onboarding/`: onboarding 状态、SharedPreferences store 和
+- `app/src/main/java/io/github/kwensiu/dpis/onboarding/`: onboarding 状态、SharedPreferences store 和
   coordinator。
-- `app/src/main/java/com/dpis/module/onboarding/presentation/`: 全屏 Compose 引导页面和 presenter
+- `app/src/main/java/io/github/kwensiu/dpis/onboarding/presentation/`: 全屏 Compose 引导页面和 presenter
   gate。
-- `app/src/main/java/com/dpis/module/root/RootAccessProbe.kt`: 可重试、合并并发请求的 Root 探测器。
-- `app/src/main/java/com/dpis/module/DpisApplication.kt`: onboarding 完成后的 runtime 配置发布，以及检测到
+- `app/src/main/java/io/github/kwensiu/dpis/root/RootAccessProbe.kt`: 可重试、合并并发请求的 Root 探测器。
+- `app/src/main/java/io/github/kwensiu/dpis/DpisApplication.kt`: onboarding 完成后的 runtime 配置发布，以及检测到
   Root 后的恢复。
-- `app/src/main/java/com/dpis/module/root/RootInstalledPackageResolver.kt`: 明确跨用户应用列表功能的
+- `app/src/main/java/io/github/kwensiu/dpis/root/RootInstalledPackageResolver.kt`: 明确跨用户应用列表功能的
   Root 查询。
 
 ## 测试与验证

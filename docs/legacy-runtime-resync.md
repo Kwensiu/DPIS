@@ -8,7 +8,7 @@
 
 - Read this document before adding, changing, or removing any Legacy
   viewport/runtime route. If the change touches shared runtime code under
-  `app/src/main/java/com/dpis/module/`, also read
+  `app/src/main/java/io/github/kwensiu/dpis/`, also read
   `docs/modern-runtime-resync.md`.
 - For WeChat-specific investigation notes and the native target-field route,
   see `docs/private/` (not committed).
@@ -179,7 +179,7 @@ DPIS viewport target package
   |     |
   |     +-- modern
   |     |     |
-  |     |     +-- entry: app/src/modern/java/com/dpis/module/entry/ModernHookEntry.kt
+  |     |     +-- entry: app/src/modern/java/io/github/kwensiu/dpis/entry/ModernHookEntry.kt
   |     |     +-- lifecycle owner: runtime.modern.ModernRuntime
   |     |     +-- reload handoff: runtime.modern.ModernReloadSession
   |     |     +-- system_server route:
@@ -193,7 +193,7 @@ DPIS viewport target package
   |     |
   |     +-- legacy
   |           |
-  |           +-- entry: app/src/legacy/java/com/dpis/module/entry/LegacyHookEntry.kt
+  |           +-- entry: app/src/legacy/java/io/github/kwensiu/dpis/entry/LegacyHookEntry.kt
   |           +-- runtime owner: runtime.legacy.Xposed82Runtime
   |           +-- registration: runtime.legacy.Xposed82HookRegistration
   |           +-- system_server route:
