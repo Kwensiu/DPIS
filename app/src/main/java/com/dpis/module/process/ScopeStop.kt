@@ -89,13 +89,10 @@ internal class ScopeStop(private val context: Context) {
         if (BuildConfig.DPIS_BUILD_VARIANT != "modern") {
             return ScopeSelection(emptySet(), context.getString(R.string.stop_scope_notification_operation_failed))
         }
+        val unavailableMessage = context.getString(R.string.stop_scope_notification_operation_failed)
         val service = DpisApplication.xposedService
-            ?: return ScopeSelection(emptySet(), context.getString(R.string.stop_scope_notification_operation_failed))
-        return try {
-            ScopeSelection(service.scope.filter(packageNamePattern::matches).toSet())
-        } catch (_: RuntimeException) {
-            ScopeSelection(emptySet(), context.getString(R.string.stop_scope_notification_operation_failed))
-        }
+            ?: return ScopeSelection(emptySet(), unavailableMessage)
+        return readScope({ service.scope }, unavailableMessage)
     }
 
     private fun stopOne(
@@ -145,6 +142,15 @@ internal class ScopeStop(private val context: Context) {
     }
 
     companion object {
+        internal fun readScope(
+            loadScope: () -> List<String>,
+            unavailableMessage: String,
+        ): ScopeSelection = try {
+            ScopeSelection(loadScope().filter(packageNamePattern::matches).toSet())
+        } catch (_: RuntimeException) {
+            ScopeSelection(emptySet(), unavailableMessage)
+        }
+
         private val packageNamePattern = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")
         private fun isSystemFramework(packageName: String) = packageName == "android"
 

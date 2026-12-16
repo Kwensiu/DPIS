@@ -13,6 +13,29 @@ class ScopeStopEligibilityTest {
         ScopeStop.Installation("/data/app/old/base.apk", "/data/app/old/lib/arm64", 1L),
     )
 
+    // Only well-formed service package names may become stop candidates.
+    @Test
+    fun readScopeFiltersInvalidPackageNames() {
+        val selection = ScopeStop.readScope(
+            loadScope = { listOf("com.example.app", "not a package", "", "android") },
+            unavailableMessage = "Scope unavailable",
+        )
+
+        assertEquals(listOf("com.example.app"), selection.candidates(modulePackageName).toList())
+    }
+
+    // A failed framework scope read must produce an unavailable result with no stop candidates.
+    @Test
+    fun readScopeFailureReturnsUnavailableSelection() {
+        val selection = ScopeStop.readScope(
+            loadScope = { throw IllegalStateException("service died") },
+            unavailableMessage = "Scope unavailable",
+        )
+
+        assertEquals("Scope unavailable", selection.error)
+        assertTrue(selection.candidates(modulePackageName).none())
+    }
+
     @Test
     fun includesSystemUiWhenItIsTheOnlySelectedApp() {
         val selection = ScopeStop.ScopeSelection(setOf("com.android.systemui"))

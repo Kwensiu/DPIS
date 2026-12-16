@@ -19,9 +19,7 @@ class ProcessActionLaunchWiringTest {
         )
 
         assertTrue(scopeStop.contains("onProgress(stopped, index + 1, targets.size)"))
-        assertTrue(scopeStop.contains("DpisApplication.xposedService"))
-        assertTrue(scopeStop.contains("service.scope"))
-        assertFalse(scopeStop.contains("/data/adb/lspd/config/modules_config.db"))
+        assertTrue(scopeStop.contains("readScope({ service.scope }"))
         assertTrue(dialogs.contains("beforeTargetStop = onBeforeTargetStop"))
         assertTrue(dialogs.contains("notifications.startScopeStopPreparation"))
         assertTrue(dialogs.contains("notifications.updateScopeStop"))

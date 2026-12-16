@@ -91,7 +91,8 @@ DPIS continues the operation and shows a one-time permission hint. The
 
 After the user confirms Restart scope, Modern reads the enabled module's current app scope once
 through `XposedService.scope`. Scope changes made while it runs take effect on the next operation.
-The public LSPosed scope response omits `user_id`, so it is scoped to the Android user running DPIS.
+The public LSPosed scope response omits `user_id`; the API contract alone does not establish how the
+framework isolates scope by Android user.
 Legacy has no scope service and reports the scope as unavailable without stopping apps. The operation
 skips both the `android` system framework, which
 requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
