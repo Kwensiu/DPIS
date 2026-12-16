@@ -84,10 +84,11 @@ through a private chain. Native API use is confined to this flavor registration
 boundary, preference transport, and framework logging.
 
 Home Hook hot reload requires the Modern service lifecycle. The Legacy build reports that
-requirement directly. Reboot, SystemUI, and scoped stop use the same root/Android paths in both
-flavors. After the user confirms Restart scope, DPIS reads the foreground user's selection once for
-the operation from the compatible LSPosed configuration database. Scope changes made while it runs
-take effect on the next operation. The operation skips both the `android` system framework, which
+requirement directly. Reboot and SystemUI actions use the same root/Android paths in both flavors.
+Restart scope reads the active app scope from `XposedService.scope` in Modern. Legacy has no scope
+service, so the action reports the scope as unavailable and does not stop apps. Scope changes made
+while a Modern operation runs take effect on the next operation. The operation skips both the
+`android` system framework, which
 requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
 then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
 result. A preparation notification appears while DPIS reads the scope; once targets are known,
@@ -97,8 +98,9 @@ DPIS continues and gives a one-time permission hint. The dedicated SystemUI acti
 replacement process.
 Feedback diagnostics abort before restarting a target if pending runtime properties fail to sync.
 Restart scope revalidates targets and synchronizes pending runtime properties before stopping each
-one; a target whose sync fails is counted as failed and left running. The ordinary Start action can
-still use the Android launcher intent after a sync failure.
+one; a target whose sync fails is counted as failed and left running, with the notification reporting
+counts but no per-app reason. The ordinary Start action can still use the Android launcher intent
+after a sync failure.
 The main editor and target launch serialize pending viewport and font writes for the same package
 under one 12-second deadline, including time spent waiting for a write in progress. Template and
 enable/disable publication paths register the target in the same pending tracker before asynchronous

@@ -57,10 +57,6 @@ internal class RootRestartCommands(private val context: Context) {
                 81 -> R.string.restart_system_ui_process_ambiguous
                 82 -> R.string.restart_system_ui_process_changed
                 83 -> R.string.restart_system_ui_rebuild_unconfirmed
-                84 -> R.string.stop_scope_daemon_missing
-                85 -> R.string.stop_scope_reader_missing
-                86 -> R.string.stop_scope_db_unreadable
-                87 -> R.string.stop_scope_schema_unsupported
                 else -> null
             }
             val error = when {
@@ -92,8 +88,6 @@ internal class RootRestartCommands(private val context: Context) {
             active_user=${'$'}(am get-current-user) || exit ${'$'}?
             [ "${'$'}active_user" = '$userId' ] || exit 78
         """.trimIndent()
-
-        fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
         internal fun isNoRootExit(exitCode: Int): Boolean = exitCode == NO_ROOT
     }

@@ -9,8 +9,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.dpis.module.R
-import com.dpis.module.process.HookReloadFailure
 import com.dpis.module.process.HookReloadOutcome
+import com.dpis.module.process.HookReloadFailure
 import com.dpis.module.process.HookReloadProgressSnapshot
 import com.dpis.module.process.ScopeStop
 
@@ -179,25 +179,12 @@ internal class RestartActionNotifications(context: Context) {
             result.error != null -> context.getString(R.string.stop_scope_notification_operation_failed)
             result.noEligibleTargets -> context.getString(R.string.stop_scope_notification_empty)
             successful -> context.getString(R.string.stop_scope_notification_success_body, result.stopped)
-            else -> {
-                val reason = result.representativeFailureReason
-                if (reason == null) {
-                    context.getString(
-                        R.string.stop_scope_notification_failure_body,
-                        result.stopped,
-                        result.total,
-                        result.failed,
-                    )
-                } else {
-                    context.getString(
-                        R.string.stop_scope_notification_failure_body_with_reason,
-                        result.stopped,
-                        result.total,
-                        result.failed,
-                        reason,
-                    )
-                }
-            }
+            else -> context.getString(
+                R.string.stop_scope_notification_failure_body,
+                result.stopped,
+                result.total,
+                result.failed,
+            )
         }
         val title = when {
             successful -> R.string.stop_scope_notification_success_title

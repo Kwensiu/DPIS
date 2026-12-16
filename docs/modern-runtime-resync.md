@@ -89,10 +89,11 @@ available, but system eligibility and user settings control promotion. Without n
 DPIS continues the operation and shows a one-time permission hint. The
 `ModernHookEntry` and `ModernReloadSession` lifecycle own the runtime handoff.
 
-After the user confirms Restart scope, the shared root entry reads the enabled module's
-foreground-user selection once for the operation from the compatible LSPosed configuration database.
-Scope changes made while it runs take effect on the next operation. The public LSPosed
-scope response omits `user_id`. The operation skips both the `android` system framework, which
+After the user confirms Restart scope, Modern reads the enabled module's current app scope once
+through `XposedService.scope`. Scope changes made while it runs take effect on the next operation.
+The public LSPosed scope response omits `user_id`, so it is scoped to the Android user running DPIS.
+Legacy has no scope service and reports the scope as unavailable without stopping apps. The operation
+skips both the `android` system framework, which
 requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
 then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
 result and returns as soon as the command completes. A preparation notification appears while DPIS
@@ -101,10 +102,10 @@ is replaced with a success or failure notification. Notification permission does
 actions; when posting is unavailable DPIS continues and gives a one-time permission hint. Hook
 reload and process actions use separate single-flight gates: duplicate operations of the same type are
 rejected, but a Hook reload does not block scoped stop and vice versa. Android handles the relaunch.
-Device validation requires a root domain that can open the live database and start `app_process`.
-Feedback diagnostics require runtime property sync before force-stop. Restart scope revalidates each
+Stopping selected processes requires root access. Feedback diagnostics require runtime property sync
+before force-stop. Restart scope revalidates each
 target and synchronizes pending runtime properties before stopping it; a target whose sync fails is
-counted as failed and left running. The ordinary Start action can still open the app through its
+counted as failed and left running; the notification reports counts without per-app reasons. The ordinary Start action can still open the app through its
 Android launcher intent after a sync failure.
 The main editor and target launch serialize pending viewport and font writes for the same package.
 Waiting for another write uses the same 12-second deadline as the property commands. A newer save
@@ -356,13 +357,11 @@ Interpretation:
   prove that Compat works without Chrome app-process injection.
 - A DPIS UI clone is not needed for the system_server viewport route, but the
   current app-process scope API is invoked through the active DPIS installation's
-  XposedService context. On PJZ110, the LSPosed scope database stores rows with
-  `user_id`, and the user-0 and user-999 package scopes differ. The API exposes
-  no explicit target-user argument; its effective scope belongs to the calling
-  DPIS Android user. Compat hooks in a clone therefore require the target
-  package scope to be enabled through that user context (or another explicitly
-  verified framework-supported mechanism). The primary-space instance cannot
-  request user-999 scope through the current API.
+  XposedService context. The API exposes no explicit target-user argument; its
+  effective scope belongs to the calling DPIS Android user. Compat hooks in a
+  clone therefore require the target package scope to be enabled through that
+  user context (or another explicitly verified framework-supported mechanism).
+  The primary-space instance cannot request user-999 scope through the current API.
 
 Next verification: in the MultiApp DPIS instance, inspect/request Chrome scope,
 force-stop and explicitly relaunch user-999 Chrome, then require a DPIS module

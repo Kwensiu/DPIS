@@ -15,7 +15,7 @@ A confirmed response means the framework confirmed the reload outcome for that t
 
 ## Restart scope
 
-After confirmation, DPIS first reports that it is reading the current scope. It then shows counts for apps stopped and targets processed. Before each stop, DPIS synchronizes that app's pending runtime properties; if synchronization fails, DPIS leaves that app running and counts it as failed. When a sync fails, the final notification includes a representative reason without naming the app. The final notification reports the number stopped, or how many could not be confirmed. The system framework is excluded from this batch operation.
+After confirmation, DPIS reads the active scope through the Modern build's libxposed service, then reports counts for apps stopped and targets processed. The Legacy build cannot read the active scope and will report that it is unavailable. Before each stop, DPIS synchronizes that app's pending runtime properties; if synchronization fails, DPIS leaves that app running and counts it as failed. The system framework is excluded from this batch operation.
 
 Neither progress notification lists app names. The result notification stays in the notification shade until dismissed.
 

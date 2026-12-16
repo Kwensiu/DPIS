@@ -3,7 +3,9 @@ package com.dpis.module.process
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Process
-import com.dpis.module.root.LsposedScopeReader
+import com.dpis.module.BuildConfig
+import com.dpis.module.DpisApplication
+import com.dpis.module.R
 import com.dpis.module.root.RootAppProcessLauncher
 import com.dpis.module.root.RootRestartCommands
 import com.dpis.module.root.SystemUiRestart
@@ -22,17 +24,14 @@ internal class ScopeStop(private val context: Context) {
         val error: String? = null,
         val requiresRoot: Boolean = false,
         val noEligibleTargets: Boolean = false,
-        val representativeFailureReason: String? = null,
     )
     private data class StopFailure(
         val requiresRoot: Boolean = false,
-        val reason: String? = null,
     )
 
     internal class ScopeSelection(
         private val packages: Set<String>,
         val error: String? = null,
-        val requiresRoot: Boolean = false,
     ) {
         fun candidates(modulePackageName: String): Sequence<String> = packages.asSequence()
             .filterNot { it == modulePackageName || isSystemFramework(it) }
@@ -54,7 +53,6 @@ internal class ScopeStop(private val context: Context) {
                 total = 0,
                 stopped = 0,
                 failed = 0,
-                requiresRoot = selection.requiresRoot,
                 error = selection.error,
             )
         }
@@ -69,7 +67,6 @@ internal class ScopeStop(private val context: Context) {
         var stopped = 0
         var failed = 0
         var requiresRoot = false
-        var representativeFailureReason: String? = null
         targets.forEachIndexed { index, target ->
             val failure = stopOne(target, beforeTargetStop)
             if (failure == null) {
@@ -77,7 +74,6 @@ internal class ScopeStop(private val context: Context) {
             } else {
                 failed++
                 requiresRoot = requiresRoot || failure.requiresRoot
-                representativeFailureReason = representativeFailureReason ?: failure.reason
             }
             onProgress(stopped, index + 1, targets.size)
         }
@@ -86,29 +82,20 @@ internal class ScopeStop(private val context: Context) {
             stopped = stopped,
             failed = failed,
             requiresRoot = requiresRoot,
-            representativeFailureReason = representativeFailureReason,
         )
     }
 
     private fun readCurrentScope(): ScopeSelection {
-        val codePath = RootRestartCommands.quote(context.applicationInfo.sourceDir)
-        val module = RootRestartCommands.quote(context.packageName)
-        val selection = root.run("""
-            $foregroundGuard
-            pidof lspd >/dev/null || exit 84
-            [ -x /system/bin/app_process ] || exit 85
-            [ -r '${LsposedScopeReader.DATABASE}' ] || exit 86
-            CLASSPATH=$codePath exec /system/bin/app_process /system/bin ${LsposedScopeReader::class.java.name} $module $userId
-        """.trimIndent())
-        if (selection.error != null) {
-            return ScopeSelection(emptySet(), selection.error, selection.requiresRoot)
+        if (BuildConfig.DPIS_BUILD_VARIANT != "modern") {
+            return ScopeSelection(emptySet(), context.getString(R.string.stop_scope_notification_operation_failed))
         }
-        val packages = selection.output.lineSequence()
-            .filter { it.startsWith(LsposedScopeReader.PACKAGE_PREFIX) }
-            .map { it.removePrefix(LsposedScopeReader.PACKAGE_PREFIX) }
-            .filter(packageNamePattern::matches)
-            .toSet()
-        return ScopeSelection(packages)
+        val service = DpisApplication.xposedService
+            ?: return ScopeSelection(emptySet(), context.getString(R.string.stop_scope_notification_operation_failed))
+        return try {
+            ScopeSelection(service.scope.filter(packageNamePattern::matches).toSet())
+        } catch (_: RuntimeException) {
+            ScopeSelection(emptySet(), context.getString(R.string.stop_scope_notification_operation_failed))
+        }
     }
 
     private fun stopOne(
@@ -119,7 +106,7 @@ internal class ScopeStop(private val context: Context) {
 
         return ScopeStopPolicy.stopAfterSync(
             sync = { beforeTargetStop(target.packageName) },
-            onSyncFailure = { error -> StopFailure(reason = error) },
+            onSyncFailure = { StopFailure() },
             stop = {
                 if (target.packageName == SystemUiRestart.PACKAGE_NAME) {
                     val result = SystemUiRestart(context).stopForScope()
