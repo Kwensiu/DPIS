@@ -20,7 +20,7 @@ internal object WechatDpiPropertySyncer {
         persistentProperty: String,
         value: String
     ): String =
-        "${buildSetCommand(property, value)}; ${buildSetCommand(persistentProperty, value)}"
+        "${buildSetCommand(property, value)}; ${buildSetCommand(persistentProperty, value)} || true"
 
     private fun shellQuote(value: String?): String =
         if (value.isNullOrEmpty()) "''" else "'${value.replace("'", "'\\''")}'"

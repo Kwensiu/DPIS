@@ -14,11 +14,13 @@ import com.dpis.module.diagnostics.device.PerfettoTrace
 import com.dpis.module.diagnostics.ui.LogGate
 import com.dpis.module.diagnostics.ui.PackagingDialog
 import com.dpis.module.diagnostics.ui.ResultSheet
+import com.dpis.module.quickconfig.DiagnosticLaunchPolicy
 import com.dpis.module.quickconfig.QuickConfigActivity
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.ui.dialog.ComposeOverlay
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Owns Quick Config feedback-diagnostic start, packaging, and result-file actions.
@@ -26,7 +28,7 @@ import java.util.concurrent.Executors
 internal class QuickConfigDiagnosticSession(
     private val activity: QuickConfigActivity,
     private val persistCurrentConfig: (AppListItem) -> AppListItem?,
-    private val syncRuntimeForLaunch: (String?) -> Unit,
+    private val syncRuntimeForLaunch: (String?) -> String?,
 ) {
     private val launcher = TargetAppLauncher(activity)
     private val exportBuilder = ExportBuilder(activity)
@@ -37,6 +39,7 @@ internal class QuickConfigDiagnosticSession(
     private var pendingResult: Coordinator.Result? = null
     private var pendingPackage: DiagnosticPackage? = null
     private var packagingDialog: ComposeOverlay? = null
+    private val runtimeSyncFailure = AtomicReference<String?>()
 
     fun onResume() {
         resumed = true
@@ -90,6 +93,7 @@ internal class QuickConfigDiagnosticSession(
                 activity.getString(R.string.feedback_diagnostic_save_and_start_button),
             ) {
                 val diagnosticItem = persistCurrentConfig(item) ?: return@FeedbackStart
+                runtimeSyncFailure.set(null)
                 val started = coordinator.start(
                     Coordinator.Request.fromPersisted(
                         diagnosticItem,
@@ -171,10 +175,12 @@ internal class QuickConfigDiagnosticSession(
     }
 
     private fun createHost(): Coordinator.Host = object : Coordinator.Host {
-        override fun restartTargetAppForDiagnostic(packageName: String?): Boolean {
-            syncRuntimeForLaunch(packageName)
-            return launcher.restartForDiagnostic(packageName)
-        }
+        override fun restartTargetAppForDiagnostic(packageName: String?): Boolean =
+            DiagnosticLaunchPolicy.launchAfterRuntimeSync(
+                syncRuntime = { syncRuntimeForLaunch(packageName) },
+                launch = { launcher.restartForDiagnostic(packageName) },
+                onSyncFailure = runtimeSyncFailure::set,
+            )
 
         override fun dpisPackageName(): String? = activity.packageName
 
@@ -191,7 +197,12 @@ internal class QuickConfigDiagnosticSession(
         }
 
         override fun onFeedbackDiagnosticUnavailable() {
-            activity.showToast(R.string.feedback_diagnostic_unavailable)
+            val syncFailure = runtimeSyncFailure.getAndSet(null)
+            if (syncFailure == null) {
+                activity.showToast(R.string.feedback_diagnostic_unavailable)
+            } else {
+                activity.showToastMessage(syncFailure)
+            }
         }
 
         override fun onFeedbackDiagnosticRootRequired() {

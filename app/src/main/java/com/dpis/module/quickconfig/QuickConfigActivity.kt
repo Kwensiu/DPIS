@@ -265,6 +265,10 @@ class QuickConfigActivity : LocalizedActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    internal fun showToastMessage(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
     companion object {
         private const val EXTRA_PACKAGE_NAME = "com.dpis.module.extra.QUICK_CONFIG_PACKAGE"
         private const val PRE_LAUNCH_SYNC_TIMEOUT_NANOS = 12_000_000_000L

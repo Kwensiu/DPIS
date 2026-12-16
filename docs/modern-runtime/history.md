@@ -1323,3 +1323,53 @@ the probe, `getprop` confirmed it was empty, and a subsequent root command
 succeeded. This did not reproduce a late property write on this KernelSU build;
 it does not establish process-tree behavior for Magisk or other `su`
 implementations, nor does it exercise DPIS's internal timeout branch.
+
+### 2026-12-16 PJZ110 Kazumi property-sync and restart retest
+
+On the same PJZ110 boot (`d7a2e1d6-f643-4346-9cb2-4fb0cb5619a6`), Modern Debug
+`2.3.3-debug.r84` was installed at 00:19:54. Kazumi `2.4.9` retained the
+configured `Source Code Pro Bold` typeface (`font_adfc4a93af84b624_ttc_1`).
+Saving that existing configuration displayed `已保存` without the reported
+property-sync error. The live `debug.dpis.typeface.0.42a35ca7` property matched
+the configured typeface; its `persist.debug.dpis.*` mirror remained empty.
+
+The subsequent Kazumi restart emitted `已执行重启：Kazumi`. KernelSU audit
+records show the package property command, including the live typeface write,
+completed its command sequence before `am force-stop --user 0
+com.predidit.kazumi`. Kazumi then returned to its MainActivity as PID 31036.
+Its maps contained the installed `libdpis_native.so` without a `(deleted)`
+entry. The current LSPosed module log records DPIS module loading and
+`DPIS_FONT_STYLE hook ready`; a delayed Flutter maps probe saw `libapp`,
+`libflutter`, and `libdpis_native`. No Flutter typeface asset replacement hit was observed. The user subsequently opened Kazumi content and visually reported that the expected text appeared
+replaced after the restart. This observation does not prove Flutter consumed a
+replacement asset; capture a matching replacement-hit log during a fresh render
+to confirm that route.
+
+### 2026-12-16 PJZ110 fresh-process Flutter and DisplayTool evidence
+
+After the device address changed, the device reconnected as PJZ110 and was
+unlocked. DisplayTool Debug was installed and its `show_scene ime_host_probe`
+probe was opened visibly. The dialog displayed `host=864x717 px` and reported
+visible IME insets; `dumpsys input_method` reported `mInputShown=true` and
+`mImeWindowVis=3`. Tapping Close returned to the gallery and the same service
+reported `mInputShown=false` and `mImeWindowVis=0`.
+
+The DisplayTool `font_render_probe` displayed the multilingual sample on the
+device. A new measured `run_scene` record reported
+`run_id=1797384073734_4`, `font_scale=1.15`, `density_dpi=480`,
+`rendered_scale=0.96`, `line_count=2`, and `suspicious=false`. The available
+paint observation record reported requested and observed Typeface identities
+with `same_instance=false`.
+
+Kazumi was then explicitly brought to the foreground as PID 4931. Its native
+font setup logged `DPIS_FONT_STYLE target typeface loaded through fallback` and
+`Flutter typeface asset replacement configure ... loaded=1` for a 5,565,980-byte
+font file. A normal Kazumi title detail page was opened and fully rendered. No
+`Flutter typeface asset open observed` or `replacement hit` was emitted for
+PID 4931; the native hook status remained open/buffer/length/remaining/read/
+seek/close all zero. `/proc/4931/maps` was inaccessible to the shell with
+`Permission denied`, so this run does not establish a current native library
+mapping. The user confirmed that the configured font file itself was visibly effective
+in the rendered Kazumi content, so configured-font application is verified on
+device. This is a user visual confirmation; the native Flutter asset open and
+replacement-hit route was not independently recorded in this run.
