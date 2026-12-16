@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 internal class RootRestartCommands(private val context: Context) {
-    data class Result(val output: String, val error: String?)
+    data class Result(val output: String, val error: String?, val requiresRoot: Boolean = false)
 
     fun checkReboot(): Result = run("command -v setprop >/dev/null || exit 79")
     // A successful property write acknowledges the request. The device may go down before su exits.
@@ -69,7 +69,7 @@ internal class RootRestartCommands(private val context: Context) {
                 !complete -> context.getString(R.string.restart_command_output_unavailable)
                 else -> null
             }
-            Result(text, error)
+            Result(text, error, requiresRoot = isNoRootExit(exit))
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             Result("", reason(e))
@@ -94,5 +94,7 @@ internal class RootRestartCommands(private val context: Context) {
         """.trimIndent()
 
         fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+        internal fun isNoRootExit(exitCode: Int): Boolean = exitCode == NO_ROOT
     }
 }

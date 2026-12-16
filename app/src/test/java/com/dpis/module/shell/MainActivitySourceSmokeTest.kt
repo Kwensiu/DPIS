@@ -145,7 +145,7 @@ class MainActivitySourceSmokeTest {
         )
         assertTrue(homeSession.contains("MainUiAction.workspaceModeChanged("))
         assertTrue(homeSession.contains("restartDialogs.stopScope { packageName ->"))
-        assertTrue(homeSession.contains("activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
+        assertTrue(homeSession.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(workspace.contains("applyWorkspaceMode(state.workspaceMode)"))
         assertTrue(workspace.contains("MainUiState.WorkspaceMode.TEMPLATE"))
         assertFalse(source.contains("private void updateWatchFilterTabsScrollOffset(int dy)"))

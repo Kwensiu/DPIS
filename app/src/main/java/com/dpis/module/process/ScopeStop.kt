@@ -3,23 +3,37 @@ package com.dpis.module.process
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Process
-import com.dpis.module.R
 import com.dpis.module.root.LsposedScopeReader
 import com.dpis.module.root.RootAppProcessLauncher
 import com.dpis.module.root.RootRestartCommands
 import com.dpis.module.root.SystemUiRestart
 
-internal class ScopeStop(
-    private val context: Context,
-    private val beforeTargetStop: (String) -> String? = { null },
-) {
+internal class ScopeStop(private val context: Context) {
     data class Installation(val apkPath: String, val nativeLibraryDir: String?, val lastUpdateTime: Long)
     data class Target(
         val packageName: String,
         val uid: Int,
         val installation: Installation,
     )
-    internal class ScopeSelection(private val packages: Set<String>, val error: String? = null) {
+    data class Result(
+        val total: Int,
+        val stopped: Int,
+        val failed: Int,
+        val error: String? = null,
+        val requiresRoot: Boolean = false,
+        val noEligibleTargets: Boolean = false,
+        val representativeFailureReason: String? = null,
+    )
+    private data class StopFailure(
+        val requiresRoot: Boolean = false,
+        val reason: String? = null,
+    )
+
+    internal class ScopeSelection(
+        private val packages: Set<String>,
+        val error: String? = null,
+        val requiresRoot: Boolean = false,
+    ) {
         fun candidates(modulePackageName: String): Sequence<String> = packages.asSequence()
             .filterNot { it == modulePackageName || isSystemFramework(it) }
             .sortedBy { it == SystemUiRestart.PACKAGE_NAME }
@@ -29,18 +43,51 @@ internal class ScopeStop(
     private val userId = RootRestartCommands.userId(Process.myUid())
     private val foregroundGuard = RootRestartCommands.foregroundUserGuard(userId)
 
-    fun stop(): String? {
+    fun stop(
+        beforeTargetStop: (String) -> String? = { null },
+        onStarted: (Int) -> Unit = {},
+        onProgress: (stopped: Int, completed: Int, total: Int) -> Unit = { _, _, _ -> },
+    ): Result {
         val selection = readCurrentScope()
-        if (selection.error != null) return selection.error
+        if (selection.error != null) {
+            return Result(
+                total = 0,
+                stopped = 0,
+                failed = 0,
+                requiresRoot = selection.requiresRoot,
+                error = selection.error,
+            )
+        }
         val targets = selection.candidates(context.packageName)
             .mapNotNull(::resolveTarget)
             .toList()
-        if (targets.isEmpty()) return context.getString(R.string.stop_scope_empty)
+        if (targets.isEmpty()) {
+            return Result(total = 0, stopped = 0, failed = 0, noEligibleTargets = true)
+        }
 
-        val failures = targets.mapNotNullTo(mutableListOf(), ::stopOne)
-        if (failures.isEmpty()) return null
-        if (failures.size == targets.size) return failures.first()
-        return context.getString(R.string.stop_scope_partial_failure, failures.size, failures.first())
+        onStarted(targets.size)
+        var stopped = 0
+        var failed = 0
+        var requiresRoot = false
+        var representativeFailureReason: String? = null
+        targets.forEachIndexed { index, target ->
+            val failure = stopOne(target, beforeTargetStop)
+            if (failure == null) {
+                stopped++
+            } else {
+                failed++
+                requiresRoot = requiresRoot || failure.requiresRoot
+                representativeFailureReason = representativeFailureReason ?: failure.reason
+            }
+            onProgress(stopped, index + 1, targets.size)
+        }
+        return Result(
+            total = targets.size,
+            stopped = stopped,
+            failed = failed,
+            requiresRoot = requiresRoot,
+            representativeFailureReason = representativeFailureReason,
+        )
     }
 
     private fun readCurrentScope(): ScopeSelection {
@@ -53,7 +100,9 @@ internal class ScopeStop(
             [ -r '${LsposedScopeReader.DATABASE}' ] || exit 86
             CLASSPATH=$codePath exec /system/bin/app_process /system/bin ${LsposedScopeReader::class.java.name} $module $userId
         """.trimIndent())
-        if (selection.error != null) return ScopeSelection(emptySet(), selection.error)
+        if (selection.error != null) {
+            return ScopeSelection(emptySet(), selection.error, selection.requiresRoot)
+        }
         val packages = selection.output.lineSequence()
             .filter { it.startsWith(LsposedScopeReader.PACKAGE_PREFIX) }
             .map { it.removePrefix(LsposedScopeReader.PACKAGE_PREFIX) }
@@ -62,27 +111,30 @@ internal class ScopeStop(
         return ScopeSelection(packages)
     }
 
-    private fun stopOne(target: Target): String? {
-        if (!targetStillEligible(target, resolveTarget(target.packageName))) {
-            return context.getString(R.string.stop_scope_target_changed)
-        }
+    private fun stopOne(
+        target: Target,
+        beforeTargetStop: (String) -> String?,
+    ): StopFailure? {
+        if (!targetStillEligible(target, resolveTarget(target.packageName))) return StopFailure()
 
         return ScopeStopPolicy.stopAfterSync(
             sync = { beforeTargetStop(target.packageName) },
+            onSyncFailure = { error -> StopFailure(reason = error) },
             stop = {
                 if (target.packageName == SystemUiRestart.PACKAGE_NAME) {
-                    SystemUiRestart(context).restart(waitForReplacement = false)
+                    val result = SystemUiRestart(context).stopForScope()
+                    if (result.error == null) null else StopFailure(result.requiresRoot)
                 } else {
                     val stop = RootAppProcessLauncher.buildForceStopCommand(target.packageName, userId)
-                    val result = root.run("""
-                        $foregroundGuard
-                        stop_output=${'$'}($stop 2>&1)
-                        stop_status=${'$'}?
-                        [ -z "${'$'}stop_output" ] || printf '%s\n' "${'$'}stop_output"
-                        [ "${'$'}stop_status" = 0 ] || exit "${'$'}stop_status"
-                        case "${'$'}stop_output" in *Error*|*Exception*) exit 1 ;; esac
+                    val result = root.run($$"""
+                        $$foregroundGuard
+                        stop_output=$($$stop 2>&1)
+                        stop_status=$?
+                        [ -z "$stop_output" ] || printf '%s\n' "$stop_output"
+                        [ "$stop_status" = 0 ] || exit "$stop_status"
+                        case "$stop_output" in *Error*|*Exception*) exit 1 ;; esac
                     """.trimIndent(), timeoutSeconds = 20)
-                    result.error?.let { context.getString(R.string.stop_scope_unconfirmed, it) }
+                    if (result.error == null) null else StopFailure(result.requiresRoot)
                 }
             },
         )

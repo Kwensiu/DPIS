@@ -90,10 +90,15 @@ the operation from the compatible LSPosed configuration database. Scope changes 
 take effect on the next operation. The operation skips both the `android` system framework, which
 requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
 then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
-result. Android handles the relaunch. The dedicated SystemUI action waits for the replacement process.
+result. A preparation notification appears while DPIS reads the scope; once targets are known,
+count-only progress reports processed and stopped totals and is replaced with a success or failure
+notification. Notification permission does not gate process actions; when posting is unavailable
+DPIS continues and gives a one-time permission hint. The dedicated SystemUI action waits for the
+replacement process.
 Feedback diagnostics abort before restarting a target if pending runtime properties fail to sync.
-Restart scope goes straight to target revalidation and process actions. The ordinary Start action can still
-use the Android launcher intent after a sync failure.
+Restart scope revalidates targets and synchronizes pending runtime properties before stopping each
+one; a target whose sync fails is counted as failed and left running. The ordinary Start action can
+still use the Android launcher intent after a sync failure.
 The main editor and target launch serialize pending viewport and font writes for the same package
 under one 12-second deadline, including time spent waiting for a write in progress. Template and
 enable/disable publication paths register the target in the same pending tracker before asynchronous

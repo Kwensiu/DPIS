@@ -126,6 +126,7 @@ class HomeWorkspaceSession(
             override fun stopScope() = restartDialogs.stopScope { packageName ->
                 activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)
             }
+
         }
     }
 }

@@ -12,9 +12,10 @@ class ScopeStopPolicyTest {
 
         val result = ScopeStopPolicy.stopAfterSync(
             sync = { "Runtime properties could not be synchronized." },
+            onSyncFailure = { it },
             stop = {
                 stopped = true
-                null
+                "stopped"
             },
         )
 
@@ -28,6 +29,7 @@ class ScopeStopPolicyTest {
 
         val result = ScopeStopPolicy.stopAfterSync(
             sync = { null },
+            onSyncFailure = { it },
             stop = {
                 stopped = true
                 "stop failed"

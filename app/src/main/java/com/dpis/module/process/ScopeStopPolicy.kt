@@ -1,10 +1,12 @@
 package com.dpis.module.process
 
 internal object ScopeStopPolicy {
-    fun stopAfterSync(
+    fun <T> stopAfterSync(
         sync: () -> String?,
-        stop: () -> String?,
-    ): String? {
-        return sync() ?: stop()
+        onSyncFailure: (String) -> T,
+        stop: () -> T,
+    ): T {
+        val syncError = sync()
+        return if (syncError == null) stop() else onSyncFailure(syncError)
     }
 }

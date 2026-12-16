@@ -80,8 +80,13 @@ status callbacks before changing library-loading strategy or declaring Flutter f
 The Home Hook reload action uses the libxposed service 102 running-target query, then submits a
 hot reload to each returned target. The service exposes no separate framework hot-reload bit.
 Its query and per-target callback provide capability and completion evidence. After attempting
-submission, DPIS shows a brief acknowledgment and waits once for up to 30 seconds. If any result
-failed or remains unconfirmed, DPIS shows the first such result in target order. The
+submission, DPIS posts a count-only ongoing notification and waits once for up to 30 seconds. The
+notification reports each target response and is replaced with a result notification; inactive or
+unsupported states are also reported there. The terminal result includes a representative failure
+category (refused, unsupported, already in progress, process exited, submission failed, or
+unconfirmed) without naming target packages. Android 16 promoted ongoing display is requested when
+available, but system eligibility and user settings control promotion. Without notification access,
+DPIS continues the operation and shows a one-time permission hint. The
 `ModernHookEntry` and `ModernReloadSession` lifecycle own the runtime handoff.
 
 After the user confirms Restart scope, the shared root entry reads the enabled module's
@@ -90,10 +95,16 @@ Scope changes made while it runs take effect on the next operation. The public L
 scope response omits `user_id`. The operation skips both the `android` system framework, which
 requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
 then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
-result and returns as soon as the command completes. Android handles the relaunch.
+result and returns as soon as the command completes. A preparation notification appears while DPIS
+reads the scope; once targets are known, count-only progress reports processed and stopped totals and
+is replaced with a success or failure notification. Notification permission does not gate process
+actions; when posting is unavailable DPIS continues and gives a one-time permission hint. Hook
+reload and process actions use separate single-flight gates: duplicate operations of the same type are
+rejected, but a Hook reload does not block scoped stop and vice versa. Android handles the relaunch.
 Device validation requires a root domain that can open the live database and start `app_process`.
-Feedback diagnostics require runtime property sync before force-stop. Restart scope goes straight to
-target revalidation and process actions. The ordinary Start action can still open the app through its
+Feedback diagnostics require runtime property sync before force-stop. Restart scope revalidates each
+target and synchronizes pending runtime properties before stopping it; a target whose sync fails is
+counted as failed and left running. The ordinary Start action can still open the app through its
 Android launcher intent after a sync failure.
 The main editor and target launch serialize pending viewport and font writes for the same package.
 Waiting for another write uses the same 12-second deadline as the property commands. A newer save
