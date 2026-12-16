@@ -19,7 +19,7 @@ class ProcessActionLaunchWiringTest {
         val scopeStop = SourceSmokeTestPaths.read(
             "src/main/java/com/dpis/module/process/ScopeStop.kt",
         )
-        assertTrue(scopeStop.contains("beforeTargetStop(target.packageName)?.let { return it }"))
+        assertTrue(scopeStop.contains("ScopeStopPolicy.stopAfterSync("))
         assertTrue(scopeStop.contains("RootAppProcessLauncher.buildForceStopCommand"))
     }
 }

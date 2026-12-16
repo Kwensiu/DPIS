@@ -112,7 +112,7 @@ internal class PackageRuntimeProperties(
         runCommandWithTimeout: (String, Long) -> RootCommandRunner.TimedResult,
     ): RootCommandRunner.TimedResult {
         val owner = store.packageConfigOwnerUserId()
-        return withPackageLock(
+        val result = withPackageLock(
             owner,
             packageName,
             deadlineNanos,
@@ -134,6 +134,8 @@ internal class PackageRuntimeProperties(
                 )
             }
         }
+        if (!result.success) requestRecovery()
+        return result
     }
 
     private fun syncRecordedAsync(

@@ -96,7 +96,8 @@ class PackageRuntimePropertiesTest {
     @Test
     fun launchSyncDoesNotRunWriterWhenPackageLockTimesOut() {
         val root = ControlledRoot()
-        val writer = PackageRuntimeProperties(root::run)
+        val recoveryRequests = AtomicInteger()
+        val writer = PackageRuntimeProperties(root::run, { null }, recoveryRequests::incrementAndGet)
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val holder = start {
@@ -118,6 +119,26 @@ class PackageRuntimePropertiesTest {
         assertFalse(result.success)
         assertTrue(result.timedOut)
         assertTrue(root.commands.isEmpty())
+        assertEquals(1, recoveryRequests.get())
+    }
+
+    @Test
+    fun failedLaunchSyncRequestsRecoveryWhileSuccessfulSyncDoesNot() {
+        val recoveryRequests = AtomicInteger()
+        val writer = PackageRuntimeProperties({ true }, { null }, recoveryRequests::incrementAndGet)
+        val deadline = System.nanoTime() + SECONDS.toNanos(5)
+
+        val success = writer.syncForLaunch(packageName, store, deadline) { _, _ ->
+            RootCommandRunner.TimedResult(success = true, timedOut = false)
+        }
+        assertTrue(success.success)
+        assertEquals(0, recoveryRequests.get())
+
+        val failure = writer.syncForLaunch(packageName, store, deadline) { _, _ ->
+            RootCommandRunner.TimedResult(success = false, timedOut = false)
+        }
+        assertFalse(failure.success)
+        assertEquals(1, recoveryRequests.get())
     }
 
     @Test

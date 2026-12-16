@@ -67,22 +67,25 @@ internal class ScopeStop(
             return context.getString(R.string.stop_scope_target_changed)
         }
 
-        beforeTargetStop(target.packageName)?.let { return it }
-
-        if (target.packageName == SystemUiRestart.PACKAGE_NAME) {
-            return SystemUiRestart(context).restart(waitForReplacement = false)
-        }
-
-        val stop = RootAppProcessLauncher.buildForceStopCommand(target.packageName, userId)
-        val result = root.run("""
-            $foregroundGuard
-            stop_output=${'$'}($stop 2>&1)
-            stop_status=${'$'}?
-            [ -z "${'$'}stop_output" ] || printf '%s\n' "${'$'}stop_output"
-            [ "${'$'}stop_status" = 0 ] || exit "${'$'}stop_status"
-            case "${'$'}stop_output" in *Error*|*Exception*) exit 1 ;; esac
-        """.trimIndent(), timeoutSeconds = 20)
-        return result.error?.let { context.getString(R.string.stop_scope_unconfirmed, it) }
+        return ScopeStopPolicy.stopAfterSync(
+            sync = { beforeTargetStop(target.packageName) },
+            stop = {
+                if (target.packageName == SystemUiRestart.PACKAGE_NAME) {
+                    SystemUiRestart(context).restart(waitForReplacement = false)
+                } else {
+                    val stop = RootAppProcessLauncher.buildForceStopCommand(target.packageName, userId)
+                    val result = root.run("""
+                        $foregroundGuard
+                        stop_output=${'$'}($stop 2>&1)
+                        stop_status=${'$'}?
+                        [ -z "${'$'}stop_output" ] || printf '%s\n' "${'$'}stop_output"
+                        [ "${'$'}stop_status" = 0 ] || exit "${'$'}stop_status"
+                        case "${'$'}stop_output" in *Error*|*Exception*) exit 1 ;; esac
+                    """.trimIndent(), timeoutSeconds = 20)
+                    result.error?.let { context.getString(R.string.stop_scope_unconfirmed, it) }
+                }
+            },
+        )
     }
 
     @Suppress("DEPRECATION")
