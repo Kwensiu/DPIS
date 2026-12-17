@@ -13,6 +13,7 @@ import io.github.kwensiu.dpis.backup.ui.ConfigBackupHost
 import io.github.kwensiu.dpis.applist.ui.AppListScrollStateStore
 import io.github.kwensiu.dpis.applist.ui.InstalledAppsLoadSession
 import io.github.kwensiu.dpis.config.DpisConfigStore
+import io.github.kwensiu.dpis.diagnostics.ui.FeedbackDiagnosticActivitySession
 import io.github.kwensiu.dpis.home.ui.HomeWorkspaceSession
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
 import io.github.kwensiu.dpis.quirks.ui.WechatDpiHelp
@@ -165,16 +166,7 @@ class MainActivity :
         startupSession.onSaveInstanceState(outState)
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        startupSession.onRequestPermissionsResult(requestCode)
-    }
-
+    @Deprecated("Use a ViewModel to retain state across configuration changes.")
     override fun onRetainCustomNonConfigurationInstance(): Any {
         return startupSession.retainNonConfigurationInstance()
     }
