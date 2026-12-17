@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.settings.ui
+package io.github.kwensiu.dpis.fonts.ui
 
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement

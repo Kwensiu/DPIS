@@ -19,12 +19,13 @@ import io.github.kwensiu.dpis.backup.ConfigBackupFactory
 import io.github.kwensiu.dpis.backup.ui.ConfigBackupHost
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
-import io.github.kwensiu.dpis.settings.ui.FontDebugComposeSheet.show
 import io.github.kwensiu.dpis.fonts.diagnostics.DebugDataDiagnostics
 import io.github.kwensiu.dpis.fonts.diagnostics.DebugDataDiagnostics.NoDataReason
-import io.github.kwensiu.dpis.fonts.diagnostics.FontDebugOverlayService
 import io.github.kwensiu.dpis.fonts.diagnostics.DebugStatsSchema
 import io.github.kwensiu.dpis.fonts.diagnostics.DebugStatsStore
+import io.github.kwensiu.dpis.fonts.diagnostics.FontDebugOverlayService
+import io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet
+import io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet.show
 import io.github.kwensiu.dpis.hooks.SystemFrameworkScope
 import io.github.kwensiu.dpis.hooks.SystemHookState
 import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery

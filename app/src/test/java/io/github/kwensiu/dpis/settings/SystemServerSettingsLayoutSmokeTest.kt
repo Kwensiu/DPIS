@@ -146,7 +146,7 @@ class SystemServerSettingsLayoutSmokeTest {
 
     @Test
     fun rowLayoutsAndFontDebugSurfaceKeepExpectedSpacing() {
-        read("src/main/java/io/github/kwensiu/dpis/settings/ui/FontDebugComposeSheet.kt").assertContainsAll("DialogChrome.HorizontalPadding", "MaterialTheme.colorScheme.surfaceContainer", "MaterialTheme.colorScheme.errorContainer")
+        read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontDebugComposeSheet.kt").assertContainsAll("DialogChrome.HorizontalPadding", "MaterialTheme.colorScheme.surfaceContainer", "MaterialTheme.colorScheme.errorContainer")
     }
 
     @Test

@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.diagnostics
+package io.github.kwensiu.dpis.fonts.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -6,8 +6,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.settings.ui.FontDebugSheetContent
-import io.github.kwensiu.dpis.settings.ui.FontDebugSheetState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

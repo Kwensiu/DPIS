@@ -80,6 +80,8 @@ class ArchitectureRulesTest {
         ),
         "main/java/io/github/kwensiu/dpis/settings/ui/SystemServerSettingsPageController.kt" to setOf(
             "io.github.kwensiu.dpis.backup.ui.ConfigBackupHost",
+            "io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet",
+            "io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet.show",
         ),
         "main/java/io/github/kwensiu/dpis/templates/ui/QuickTemplateTargetsPresentationController.kt" to setOf(
             "io.github.kwensiu.dpis.applist.ui.InstalledAppCatalogCoordinator",

@@ -560,7 +560,7 @@ class MainActivitySourceSmokeTest {
         assertTrue(styles.contains("name=\"Theme.Dpis.Ingest\""))
         val resultSheet = read("src/main/java/io/github/kwensiu/dpis/diagnostics/ui/ResultSheet.kt")
         val fontDebug = read(
-            "src/main/java/io/github/kwensiu/dpis/settings/ui/FontDebugComposeSheet.kt"
+            "src/main/java/io/github/kwensiu/dpis/fonts/ui/FontDebugComposeSheet.kt"
         )
         assertTrue(resultSheet.contains("ModalSheet(onDismissRequest = dismiss)"))
         assertTrue(fontDebug.contains("ModalSheet(onDismissRequest = dismiss)"))
