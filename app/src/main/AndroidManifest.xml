@@ -61,6 +61,9 @@
             android:name=".settings.ThemeSettingsActivity"
             android:exported="false" />
         <activity
+            android:name=".settings.NotificationSettingsActivity"
+            android:exported="false" />
+        <activity
             android:name=".about.AboutActivity"
             android:exported="false" />
         <activity

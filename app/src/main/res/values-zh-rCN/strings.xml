@@ -586,6 +586,15 @@
     <string name="system_settings_title">设置</string>
     <string name="system_settings_back">返回</string>
     <string name="system_settings_section_general">常规</string>
+    <string name="settings_notifications_title">通知</string>
+    <string name="settings_notifications_hint">管理 DPIS 通知</string>
+    <string name="settings_notifications_enabled">启用通知</string>
+    <string name="settings_notifications_options">通知选项</string>
+    <string name="settings_diagnostic_foreground_notification_hint">使用前台服务通知提高后台诊断稳定性</string>
+    <string name="settings_scope_stop_notifications">作用域停止进度</string>
+    <string name="settings_hook_reload_notifications">热重载进度</string>
+    <string name="settings_diagnostic_foreground_notification">诊断采集</string>
+
     <string name="settings_section_theme">外观</string>
     <string name="settings_theme_settings_title">主题设置</string>
     <string name="settings_theme_settings_hint">自定义应用外观</string>

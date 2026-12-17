@@ -621,6 +621,16 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="system_settings_title">Settings</string>
     <string name="system_settings_back">Back</string>
     <string name="system_settings_section_general">General</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_hint">Manage DPIS notifications</string>
+    <string name="settings_notifications_enabled">Enable notifications</string>
+    <string name="settings_notifications_options">Notification options</string>
+
+    <string name="settings_diagnostic_foreground_notification_hint">Uses a foreground service notification to improve diagnostic reliability in the background.</string>
+    <string name="settings_scope_stop_notifications">Scope stop progress</string>
+    <string name="settings_hook_reload_notifications">Hook reload progress</string>
+    <string name="settings_diagnostic_foreground_notification">Diagnostic capture</string>
+
     <string name="settings_section_theme">Appearance</string>
     <string name="settings_theme_settings_title">Appearance</string>
     <string name="settings_theme_settings_hint">Customize the app appearance</string>

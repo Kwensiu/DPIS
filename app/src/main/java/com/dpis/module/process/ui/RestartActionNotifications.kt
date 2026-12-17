@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import com.dpis.module.R
 import com.dpis.module.process.HookReloadOutcome
+import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.process.HookReloadFailure
 import com.dpis.module.process.HookReloadProgressSnapshot
 import com.dpis.module.process.ScopeStop
@@ -17,11 +18,13 @@ import com.dpis.module.process.ScopeStop
 internal class RestartActionNotifications(context: Context) {
     private val context = context.applicationContext
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private val configStore = ConfigStoreFactory.createLocalModuleConfigStore(this.context)
     private var notificationsEnabled = false
     private var permissionHintShown = false
 
     @Synchronized
     fun startHookReload(total: Int, onNotificationsUnavailable: () -> Unit) {
+        if (!configStore.notificationsEnabled || !configStore.hookReloadNotificationsEnabled) return
         ensureChannel()
         notificationsEnabled = canPostNotifications()
         if (!notificationsEnabled) {
@@ -45,6 +48,11 @@ internal class RestartActionNotifications(context: Context) {
         progress: HookReloadProgressSnapshot,
         onNotificationsUnavailable: () -> Unit,
     ) {
+        if (!configStore.notificationsEnabled || !configStore.hookReloadNotificationsEnabled) {
+            manager.cancel(HOOK_RELOAD_NOTIFICATION_ID)
+            notificationsEnabled = false
+            return
+        }
         if (!notificationsEnabled) return
         notify(
             HOOK_RELOAD_NOTIFICATION_ID,
@@ -67,6 +75,11 @@ internal class RestartActionNotifications(context: Context) {
         outcome: HookReloadOutcome,
         onNotificationsUnavailable: () -> Unit,
     ) {
+        if (!configStore.notificationsEnabled || !configStore.hookReloadNotificationsEnabled) {
+            manager.cancel(HOOK_RELOAD_NOTIFICATION_ID)
+            notificationsEnabled = false
+            return
+        }
         ensureChannel()
         if (!notificationsEnabled) {
             notificationsEnabled = canPostNotifications()
@@ -87,6 +100,7 @@ internal class RestartActionNotifications(context: Context) {
 
     @Synchronized
     fun failHookReloadUnexpectedly(onNotificationsUnavailable: () -> Unit) {
+        if (!configStore.notificationsEnabled || !configStore.hookReloadNotificationsEnabled) return
         ensureChannel()
         if (!notificationsEnabled) notificationsEnabled = canPostNotifications()
         if (!notificationsEnabled) {
@@ -105,6 +119,7 @@ internal class RestartActionNotifications(context: Context) {
 
     @Synchronized
     fun startScopeStopPreparation(onNotificationsUnavailable: () -> Unit) {
+        if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) return
         ensureChannel()
         notificationsEnabled = canPostNotifications()
         if (!notificationsEnabled) {
@@ -125,6 +140,7 @@ internal class RestartActionNotifications(context: Context) {
 
     @Synchronized
     fun startScopeStop(total: Int, onNotificationsUnavailable: () -> Unit) {
+        if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) return
         ensureChannel()
         notificationsEnabled = canPostNotifications()
         if (!notificationsEnabled) {
@@ -150,6 +166,11 @@ internal class RestartActionNotifications(context: Context) {
         total: Int,
         onNotificationsUnavailable: () -> Unit,
     ) {
+        if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) {
+            manager.cancel(SCOPE_STOP_NOTIFICATION_ID)
+            notificationsEnabled = false
+            return
+        }
         if (!notificationsEnabled) return
         notify(
             SCOPE_STOP_NOTIFICATION_ID,
@@ -165,6 +186,11 @@ internal class RestartActionNotifications(context: Context) {
 
     @Synchronized
     fun finishScopeStop(result: ScopeStop.Result, onNotificationsUnavailable: () -> Unit) {
+        if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) {
+            manager.cancel(SCOPE_STOP_NOTIFICATION_ID)
+            notificationsEnabled = false
+            return
+        }
         ensureChannel()
         if (!notificationsEnabled) notificationsEnabled = canPostNotifications()
         if (!notificationsEnabled) {
@@ -202,7 +228,17 @@ internal class RestartActionNotifications(context: Context) {
     }
 
     @Synchronized
-    fun postActionBusy(onNotificationsUnavailable: () -> Unit) {
+    fun postHookReloadBusy(onNotificationsUnavailable: () -> Unit) {
+        postActionBusy(configStore.hookReloadNotificationsEnabled, onNotificationsUnavailable)
+    }
+
+    @Synchronized
+    fun postScopeStopBusy(onNotificationsUnavailable: () -> Unit) {
+        postActionBusy(configStore.scopeStopNotificationsEnabled, onNotificationsUnavailable)
+    }
+
+    private fun postActionBusy(categoryEnabled: Boolean, onNotificationsUnavailable: () -> Unit) {
+        if (!configStore.notificationsEnabled || !categoryEnabled) return
         ensureChannel()
         if (!canPostNotifications()) {
             showPermissionHint(onNotificationsUnavailable)

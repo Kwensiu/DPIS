@@ -19,6 +19,11 @@ After confirmation, DPIS reads the active scope through the Modern build's libxp
 
 Neither progress notification lists app names. The result notification stays in the notification shade until dismissed.
 
+## Notification settings
+
+Open **Settings → General → Notifications** to disable optional DPIS notifications or manage **Scope stop progress**, **Hook reload progress**, and **Diagnostic capture** separately. Turning off the global switch hides optional operation progress and result notifications and diagnostic completion notices; it does not disable diagnostic capture support. Turning off a process-action category only hides that category's notices; its operation still runs. The **Diagnostic capture** switch controls whether DPIS uses a foreground service notification to improve background reliability during diagnostic capture, even when the global optional-notifications switch is off. Turning it off skips both the foreground service and its wake lock; capture may be less stable if DPIS is backgrounded. Diagnostic completion notices follow the global notification switch. Android notification settings may still affect notification visibility. The preference is checked when a capture starts; changing it does not stop an already-running capture service.
+
+
 ## Notification access
 
-If DPIS notifications or the process-action notification channel are disabled, the operation continues and DPIS shows a one-time hint to enable notifications so its progress and result can be seen. On Android 16 and later, DPIS can request the system's promoted ongoing progress presentation when available. Android controls whether that presentation is eligible and shown; the regular progress notification is used otherwise.
+If DPIS's global switch and the relevant process-action category are enabled, but Android notification permission or the process-action channel prevents posting, the operation continues and DPIS shows a one-time hint to restore system notification access. Turning off the DPIS global switch or that category suppresses its notifications without triggering this permission hint. On Android 16 and later, DPIS can request the system's promoted ongoing progress presentation when available. Android controls whether that presentation is eligible and shown; the regular progress notification is used otherwise.

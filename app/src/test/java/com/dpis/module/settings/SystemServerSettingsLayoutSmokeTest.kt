@@ -52,6 +52,56 @@ class SystemServerSettingsLayoutSmokeTest {
     }
 
     @Test
+    fun notificationSettingsAreReachableFromPhoneAndWearSettings() {
+        val settings = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
+        val wearSettings = read("src/main/java/com/dpis/module/ui/wear/WearWorkspaceContent.kt")
+        val session = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")
+        val navigator = read("src/main/java/com/dpis/module/ui/SecondaryActivityNavigator.kt")
+        val activity = read("src/main/java/com/dpis/module/settings/NotificationSettingsActivity.kt")
+        val notificationContent = read("src/main/java/com/dpis/module/settings/ui/NotificationSettingsContent.kt")
+        val diagnosticService = read("src/main/java/com/dpis/module/diagnostics/device/DiagnosticForegroundService.kt")
+        val switchRow = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
+        val actions = read("src/main/java/com/dpis/module/process/ui/RestartActionDialogs.kt")
+        val reloadHook = actions.substringAfter("fun reloadHook()").substringBefore("fun stopScope(")
+        val stopScope = actions.substringAfter("fun stopScope(").substringBefore("fun restartSystemUi(")
+        val presentation = read("src/main/java/com/dpis/module/ui/MainWorkspacePresentationCoordinator.kt")
+        val wearPresentation = presentation.substringAfter("fun renderWear(").substringBefore("fun refreshApps()")
+
+        assertTrue(reloadHook.contains("notifications.postHookReloadBusy("))
+        assertTrue(Regex("""SettingsSwitchRow\(\s*null,""").findAll(notificationContent).count() == 4)
+        assertTrue(notificationContent.indexOf("R.string.settings_notifications_enabled") < notificationContent.indexOf("PageChromeTokens.SectionBlockGap"))
+        assertTrue(notificationContent.indexOf("PageChromeTokens.SectionBlockGap") < notificationContent.indexOf("R.string.settings_scope_stop_notifications"))
+        assertTrue(notificationContent.contains("R.string.settings_diagnostic_foreground_notification"))
+        assertTrue(notificationContent.contains("R.string.settings_diagnostic_foreground_notification_hint"))
+        val foregroundStart = diagnosticService.substringAfter("fun start(").substringBefore("fun stop(")
+        foregroundStart.assertContainsAll("configStore.diagnosticForegroundNotificationEnabled")
+        assertFalse(foregroundStart.contains("configStore.notificationsEnabled"))
+        diagnosticService.assertContainsAll("if (!configStore.notificationsEnabled)")
+        assertFalse(diagnosticService.contains("diagnosticResultNotificationsEnabled"))
+        assertFalse(notificationContent.contains("R.string.settings_notifications_enabled_hint"))
+        switchRow.assertContainsAll("iconRes: Int?", "leadingContent = iconRes?.let")
+        assertFalse(reloadHook.contains("notifications.postScopeStopBusy("))
+        assertTrue(stopScope.contains("notifications.postScopeStopBusy("))
+        assertFalse(stopScope.contains("notifications.postHookReloadBusy("))
+        settings.assertContainsAll(
+            "R.drawable.ic_notifications_24",
+            "R.string.settings_notifications_title",
+            "onOpenNotifications",
+        )
+        wearSettings.assertContainsAll(
+            "R.drawable.ic_notifications_24",
+            "R.string.settings_notifications_title",
+            "onOpenNotifications",
+        )
+        assertTrue(wearPresentation.contains("WearSettingsWorkspaceContent("))
+        assertTrue(wearPresentation.contains("settings::openNotifications"))
+        session.assertContainsAll("override fun openNotifications()", "SecondaryDestination.Notifications")
+        navigator.assertContainsAll("SecondaryDestination.Notifications", "NotificationSettingsActivity::class.java")
+        activity.assertContainsAll("NotificationSettingsActivityContent(", "config::setNotificationsEnabled")
+        read("src/main/AndroidManifest.xml").assertContainsAll(".settings.NotificationSettingsActivity")
+    }
+
+    @Test
     fun settingsControllerOwnsSemanticRowsAndDebugGates() {
         val source = read("src/main/java/com/dpis/module/settings/ui/SystemServerSettingsPageController.kt")
         val session = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")

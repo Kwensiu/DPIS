@@ -35,7 +35,7 @@ internal class RestartActionDialogs(private val activity: Activity) {
         execute(
             RestartActionGate.Lane.HOOK_RELOAD,
             onFailure = { notifications.failHookReloadUnexpectedly(::showNotificationPermissionHint) },
-            onRejected = { notifications.postActionBusy(::showNotificationPermissionHint) },
+            onRejected = { notifications.postHookReloadBusy(::showNotificationPermissionHint) },
         ) {
             val outcome = HookReload().reload(
                 onStarted = { total ->
@@ -61,7 +61,7 @@ internal class RestartActionDialogs(private val activity: Activity) {
                     ::showNotificationPermissionHint,
                 )
             },
-            onRejected = { notifications.postActionBusy(::showNotificationPermissionHint) },
+            onRejected = { notifications.postScopeStopBusy(::showNotificationPermissionHint) },
         ) {
             notifications.startScopeStopPreparation(::showNotificationPermissionHint)
             val result = ScopeStop(activity).stop(

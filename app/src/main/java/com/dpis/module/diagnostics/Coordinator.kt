@@ -91,9 +91,20 @@ class Coordinator private constructor(
         fun onFeedbackDiagnosticFinished(result: Result?)
         fun onFeedbackDiagnosticAutoFinished() {}
         fun showFeedbackDiagnosticAutoFinishedToastInBackground(): Throwable? = null
-        fun startFeedbackDiagnosticForegroundService(durationMs: Long): Throwable? = null
-        fun stopFeedbackDiagnosticForegroundService(): Throwable? = null
-        fun postFeedbackDiagnosticFinishedNotification(): Throwable? = null
+        sealed interface ForegroundServiceStartResult {
+            /** The start request was accepted; this does not confirm onStartCommand/startForeground. */
+            data object Requested : ForegroundServiceStartResult
+
+            data object DisabledByPreference : ForegroundServiceStartResult
+            data object NotConfigured : ForegroundServiceStartResult
+            data class Failed(val error: Throwable) : ForegroundServiceStartResult
+        }
+
+        fun startFeedbackDiagnosticForegroundService(
+            durationMs: Long,
+        ): ForegroundServiceStartResult = ForegroundServiceStartResult.NotConfigured
+        fun stopFeedbackDiagnosticForegroundService() = Unit
+
         fun diagnosticCacheDirectory(): String? = null
     }
 
@@ -317,16 +328,24 @@ class Coordinator private constructor(
                 return@execute
             }
             recordTimelineEvent(if (transportStatus.available) "runtime transport prepared" else transportStatus.message)
-            // Keep the session runnable behind the target even when Perfetto is disabled.
+            // The optional service keeps the session runnable behind the target when enabled.
+            // Capture continues if it is disabled or startup fails.
             // Serialize the request check and service start with cancel(), which stops it.
             synchronized(this@Coordinator) {
                 if (!isActiveRequest(request)) return@execute
-                val serviceFailure =
-                    host.startFeedbackDiagnosticForegroundService(perfettoDurationMs)
-                if (serviceFailure == null) {
-                    recordTimelineEvent("diagnostic foreground service start requested")
-                } else {
-                    recordTimelineEvent("diagnostic foreground service start failed: ${serviceFailure.message ?: serviceFailure::class.java.simpleName}")
+                when (val startResult = host.startFeedbackDiagnosticForegroundService(perfettoDurationMs)) {
+                    Host.ForegroundServiceStartResult.Requested ->
+                        recordTimelineEvent("diagnostic foreground service start requested")
+                    Host.ForegroundServiceStartResult.DisabledByPreference ->
+                        recordTimelineEvent("diagnostic foreground service skipped: disabled by preference")
+                    Host.ForegroundServiceStartResult.NotConfigured ->
+                        recordTimelineEvent("diagnostic foreground service not configured")
+                    is Host.ForegroundServiceStartResult.Failed ->
+
+                        recordTimelineEvent(
+                            "diagnostic foreground service start failed: " +
+                                (startResult.error.message ?: startResult.error::class.java.simpleName),
+                        )
                 }
             }
             if (perfettoDurationMs <= 0L) {
@@ -438,6 +457,7 @@ class Coordinator private constructor(
         activeHandler.removeCallbacksAndMessages(null)
         recordTimelineEvent(reason)
         recordTimelineEvent("diagnostic phase: CAPTURING -> FINISHING (reason=$reason)")
+        host.stopFeedbackDiagnosticForegroundService()
         if (reason != "foreground returned to DPIS") {
             recordTimelineEvent("background toast attempted")
             val toastFailure = try {
@@ -454,16 +474,7 @@ class Coordinator private constructor(
                 )
                 activeHandler.post { host.onFeedbackDiagnosticAutoFinished() }
             }
-            val notificationFailure = try {
-                host.postFeedbackDiagnosticFinishedNotification()
-            } catch (throwable: Throwable) {
-                throwable
-            }
-            if (notificationFailure == null) {
-                recordTimelineEvent("diagnostic finished notification posted")
-            } else {
-                recordTimelineEvent("diagnostic finished notification failed: ${notificationFailure.message ?: notificationFailure::class.java.simpleName}")
-            }
+
         }
         packagingFuture = packagingExecutor.submit(::finishInBackground)
     }
