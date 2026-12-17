@@ -43,7 +43,7 @@ object DebugStatsReporter {
         val safeViewClass = viewClass.takeUnless { it.isNullOrEmpty() } ?: "unknown"
         val now = System.currentTimeMillis(); val second = now / 1000L
         val eventContext = resolveContext(context)
-        var snapshotToSend: Snapshot?
+        val snapshotToSend: Snapshot?
         synchronized(lock) {
             totalEvents++; appendEvent(second, chain, safeViewClass); pruneOldBuckets(second)
             if (now - lastSnapshotAt >= SNAPSHOT_INTERVAL_MS) { pendingSnapshot = buildSnapshot(now, second); lastSnapshotAt = now }
@@ -66,15 +66,15 @@ object DebugStatsReporter {
     } catch (_: Throwable) { null }
 
     private fun appendEvent(second: Long, chain: String, viewClass: String) {
-        var tail = buckets.peekLast()
-        if (tail == null || tail.second != second) { tail = SecondBucket(second); buckets.addLast(tail) }
+        val tail = buckets.peekLast()?.takeIf { it.second == second }
+            ?: SecondBucket(second).also(buckets::addLast)
         val chainViewKey = "$chain @ $viewClass"
         increment(tail.chainCounts, chain); increment(tail.chainViewCounts, chainViewKey)
         increment(cumulativeChain, chain); increment(cumulativeChainView, chainViewKey)
     }
 
     private fun pruneOldBuckets(currentSecond: Long) {
-        while (buckets.isNotEmpty() && currentSecond - buckets.peekFirst().second >= WINDOW_30S) buckets.removeFirst()
+        while (buckets.peekFirst()?.let { currentSecond - it.second >= WINDOW_30S } == true) buckets.removeFirst()
     }
 
     private fun buildSnapshot(updatedAt: Long, currentSecond: Long): Snapshot {

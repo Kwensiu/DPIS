@@ -233,6 +233,8 @@ object FontScaleOverride {
     }
 
     @JvmStatic
+    // Preserve Android's framework metric field semantics for resource emulation.
+    @Suppress("DEPRECATION")
     fun applyScaledDensity(metrics: DisplayMetrics?, config: Configuration?) {
         if (metrics == null || config == null) {
             return

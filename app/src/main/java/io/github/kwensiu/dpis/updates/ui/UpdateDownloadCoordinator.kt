@@ -58,7 +58,6 @@ class UpdateDownloadCoordinator(
     private var activeDownloadConnection: HttpURLConnection? = null
 
     init {
-        require(!(host == null || updateCoordinator == null || downloadExecutor == null || executor == null)) { "all arguments must be non-null" }
         this.host = host
         this.updateCoordinator = updateCoordinator
         this.downloadExecutor = downloadExecutor

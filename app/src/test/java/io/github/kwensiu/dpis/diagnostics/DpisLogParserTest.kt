@@ -21,7 +21,7 @@ class DpisLogParserTest {
                     "DPIS system_server config miss: entry=config-dispatch",
         ).joinToString("\n")
 
-        val entries = DpisLogParser.parseLsposedDpis(raw).orEmpty().filterNotNull()
+        val entries = DpisLogParser.parseLsposedDpis(raw).filterNotNull()
 
         assertEquals(1, entries.size)
         assertTrue(entries[0].external)
@@ -45,7 +45,7 @@ class DpisLogParserTest {
                     "(system)[io.github.chimio.inxlocker,IntentAnalyzer,id,0,1] package: null",
         ).joinToString("\n")
 
-        val entries = DpisLogParser.parseLsposedDpis(raw).orEmpty().filterNotNull()
+        val entries = DpisLogParser.parseLsposedDpis(raw).filterNotNull()
 
         assertEquals(1, entries.size)
         assertTrue(entries[0].external)
@@ -64,7 +64,7 @@ class DpisLogParserTest {
                     "com.salt.music/18861: status=3, message=null",
         ).joinToString("\n")
 
-        val entries = DpisLogParser.parseLsposedDpis(raw).orEmpty().filterNotNull()
+        val entries = DpisLogParser.parseLsposedDpis(raw).filterNotNull()
 
         assertEquals(1, entries.size)
         assertEquals("W", entries[0].level)
@@ -85,7 +85,7 @@ class DpisLogParserTest {
                     "bin.mt.plus.canary/31210: status=3, message=null",
         ).joinToString("\n")
 
-        val entries = DpisLogParser.parseLsposedDpis(raw).orEmpty().filterNotNull()
+        val entries = DpisLogParser.parseLsposedDpis(raw).filterNotNull()
 
         assertEquals(2, entries.size)
         assertEquals("06-24 13:05:41.218", entries[0].timestamp)
@@ -114,10 +114,22 @@ class DpisLogParserTest {
             "Auto hot reload failed for io.github.kwensiu.dpis",
         ).joinToString("\n")
 
-        val entries = DpisLogParser.parseLsposedDpis(raw).orEmpty().filterNotNull()
+        val entries = DpisLogParser.parseLsposedDpis(raw).filterNotNull()
 
         assertEquals(4, entries.size)
         assertTrue(entries.all { it.message.contains("io.github.kwensiu.dpis") })
+    }
+
+    @Test
+    fun trimsAsciiControlCharactersFromGenericLsposedMessages() {
+        val raw =
+            "[ 2026-06-24T04:44:47.000     1000:  1841:  1841 I/LSPosedService ] " +
+                "\u0001Auto hot reload failed for io.github.kwensiu.dpis"
+
+        val entries = DpisLogParser.parseLsposedDpis(raw).filterNotNull()
+
+        assertEquals(1, entries.size)
+        assertEquals("Auto hot reload failed for io.github.kwensiu.dpis", entries[0].message)
     }
 
     @Test

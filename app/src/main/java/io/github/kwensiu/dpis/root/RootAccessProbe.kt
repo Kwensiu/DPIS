@@ -113,7 +113,6 @@ object RootAccessProbe {
         var process: Process? = null
         try {
             val startedProcess = SecureProcessLauncher.start("su", "-c", PROBE_COMMAND)
-                ?: return cache(Result.Companion.unavailable())
             process = startedProcess
             val finished = startedProcess.waitFor(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             if (!finished) {
@@ -226,7 +225,7 @@ object RootAccessProbe {
     private fun readSuVersion(): String {
         var process: Process? = null
         try {
-            val startedProcess = SecureProcessLauncher.start("su", "-v") ?: return ""
+            val startedProcess = SecureProcessLauncher.start("su", "-v")
             process = startedProcess
             if (!startedProcess.waitFor(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 startedProcess.destroyForcibly()

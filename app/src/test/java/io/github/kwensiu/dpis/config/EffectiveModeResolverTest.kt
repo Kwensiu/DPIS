@@ -9,7 +9,7 @@ import org.junit.Test
 class EffectiveModeResolverTest {
     @Test
     fun viewportEmulationTurnsOffWhenSystemHooksDisabled() {
-        val mode = EffectiveModeResolver.resolveViewportMode(ViewportApplyMode.SYSTEM_EMULATION, false)
+        val mode = EffectiveModeResolver.resolveViewportMode(ViewportApplyMode.SYSTEM, false)
 
         assertEquals(ViewportApplyMode.OFF, mode)
     }
@@ -37,10 +37,10 @@ class EffectiveModeResolverTest {
 
     @Test
     fun replaceModesRemainUnchanged() {
-        val viewportMode = EffectiveModeResolver.resolveViewportMode(ViewportApplyMode.FIELD_REWRITE, false)
+        val viewportMode = EffectiveModeResolver.resolveViewportMode(ViewportApplyMode.COMPAT, false)
         val fontMode = EffectiveModeResolver.resolveFontMode(FontApplyMode.FIELD_REWRITE, false)
 
-        assertEquals(ViewportApplyMode.FIELD_REWRITE, viewportMode)
+        assertEquals(ViewportApplyMode.COMPAT, viewportMode)
         assertEquals(FontApplyMode.FIELD_REWRITE, fontMode)
     }
 }

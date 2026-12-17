@@ -27,6 +27,7 @@ object ForegroundAppResolver {
     }
 
     @JvmStatic
+    @Suppress("DEPRECATION")
     fun resolve(context: Context?): String? {
         if (context == null || !hasUsageAccess(context)) return null
         val usageStats = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
@@ -42,7 +43,9 @@ object ForegroundAppResolver {
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            ) {
                 packageName = event.packageName
             }
         }

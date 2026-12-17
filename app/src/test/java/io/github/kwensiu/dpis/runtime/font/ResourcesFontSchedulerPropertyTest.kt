@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(io.kotest.common.ExperimentalKotest::class)
 class ResourcesFontSchedulerPropertyTest {
     @Before
     fun setUp() {

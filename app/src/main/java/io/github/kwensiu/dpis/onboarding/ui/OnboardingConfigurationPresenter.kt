@@ -10,13 +10,14 @@ import io.github.kwensiu.dpis.backup.ConfigBackupFactory
 import io.github.kwensiu.dpis.backup.ui.ConfigBackupHost
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.settings.AppUiScaleManager
+import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.settings.ThemeModeStore
 import io.github.kwensiu.dpis.settings.ui.interfaceScaleStore
 import io.github.kwensiu.dpis.templates.BatchScopeRequestCoordinator
 
 class OnboardingConfigurationPresenter(
-    private val activity: LocalizedActivity,
+    private val activity: MainActivity,
 ) {
     enum class RestoreStatus { IDLE, IMPORTING, SUCCEEDED, FAILED }
     enum class ScopeStatus { NONE, AVAILABLE, REQUESTING, APPLIED, MANUAL, PENDING }

@@ -10,7 +10,7 @@ object TransportSelfTest {
     fun runUiTransportSelfTest(packageName: String?, shellRunner: ShellRunner?): Status {
         val transport = RuntimeTransport.statusForTest()
         if (!transport.available) {
-            return Status.unavailable(transport.message?.orEmpty()).also { lastStatus = it }
+            return Status.unavailable(transport.message).also { lastStatus = it }
         }
 
         val token = "ui-self-test-${System.currentTimeMillis()}"
@@ -19,10 +19,10 @@ object TransportSelfTest {
         }
 
         val snapshot = RuntimeTransport.peekSnapshot(shellRunner)
-        val events = snapshot.events.orEmpty()
+        val events = snapshot.events
         val ok = snapshot.available && events.any { it?.contains(token) == true }
         return (if (ok) Status.ok(events.size) else Status.failed(
-            snapshot.note?.orEmpty(),
+            snapshot.note,
             events.size,
         )).also { lastStatus = it }
     }
@@ -39,6 +39,7 @@ object TransportSelfTest {
     fun hasHotPathProbe(timelineEvents: List<String>?): Boolean =
         timelineEvents?.any { it.contains("source=runtime-hotpath") } == true
 
+    @ConsistentCopyVisibility
     data class Status private constructor(
         val prepared: Boolean,
         val uiWriteReadOk: Boolean,

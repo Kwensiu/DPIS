@@ -30,6 +30,7 @@ import java.io.IOException
  */
 class FontLibrarySession(
     private val activity: LocalizedActivity,
+    private val launchActivityForResult: (Intent, Int) -> Unit,
     private val onOpenFontDetails: (String) -> Unit,
 ) {
     private lateinit var fontLibraryStore: LibraryStore
@@ -125,7 +126,6 @@ class FontLibrarySession(
         }, "dpis-font-library-catalog-recovery").start()
     }
 
-    @Suppress("DEPRECATION")
     fun openFontImportPicker() {
         val mimeTypes = arrayOf(
             "font/ttf",
@@ -141,7 +141,7 @@ class FontLibrarySession(
             .setType("*/*")
             .putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
         try {
-            activity.startActivityForResult(intent, REQUEST_IMPORT_FONT)
+            launchActivityForResult(intent, REQUEST_IMPORT_FONT)
         } catch (_: ActivityNotFoundException) {
             showToast(R.string.font_library_picker_failed)
         }
@@ -177,26 +177,27 @@ class FontLibrarySession(
         confirmLargeFontImport(dialog.uri, dialog.sourceName, dialog.mimeType, name)
     }
 
-    @Suppress("DEPRECATION")
     fun openFontLibraryExportPicker() {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(LibraryArchiveCodec.MIME_TYPE)
             .putExtra(Intent.EXTRA_TITLE, activity.getString(R.string.font_library_archive_file_name))
         try {
-            activity.startActivityForResult(intent, REQUEST_EXPORT_FONT_LIBRARY)
+            launchActivityForResult(intent, REQUEST_EXPORT_FONT_LIBRARY)
         } catch (_: ActivityNotFoundException) {
             showToast(R.string.font_library_archive_export_failed)
         }
     }
 
-    @Suppress("DEPRECATION")
     fun openFontLibraryImportPicker() {
+
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(LibraryArchiveCodec.MIME_TYPE)
         try {
-            activity.startActivityForResult(intent, REQUEST_IMPORT_FONT_LIBRARY)
+            launchActivityForResult(intent, REQUEST_IMPORT_FONT_LIBRARY)
+
+
         } catch (_: ActivityNotFoundException) {
             showToast(R.string.font_library_archive_import_failed)
         }
@@ -452,8 +453,8 @@ class FontLibrarySession(
     }
 
     companion object {
-        private const val REQUEST_IMPORT_FONT = 2001
-        private const val REQUEST_EXPORT_FONT_LIBRARY = 2002
-        private const val REQUEST_IMPORT_FONT_LIBRARY = 2003
+        internal const val REQUEST_IMPORT_FONT = 2001
+        internal const val REQUEST_EXPORT_FONT_LIBRARY = 2002
+        internal const val REQUEST_IMPORT_FONT_LIBRARY = 2003
     }
 }

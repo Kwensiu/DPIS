@@ -47,6 +47,8 @@ internal object ResourcesImplStoredMetrics {
 
     /** Copies the authoritative stored Metrics, not updateConfiguration's scratch argument. */
     @JvmStatic
+    // Snapshot the exact framework metrics object, including its emulated scaledDensity.
+    @Suppress("DEPRECATION")
     fun snapshot(resources: Any?): DisplayMetrics? {
         if (resources == null) return null
         val resourcesImpl = resourcesImplOf(resources) ?: return null
@@ -83,6 +85,8 @@ internal object ResourcesImplStoredMetrics {
         path,
     )
 
+    // Restore the framework metric fields exactly as captured for this route.
+    @Suppress("DEPRECATION")
     private fun applyInternal(
         resourcesImpl: Any?,
         densityDpi: Int,

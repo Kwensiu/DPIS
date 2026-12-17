@@ -156,6 +156,16 @@ private fun semVerToVersionCode(version: String): Int {
     return major * 10_000 + minor * 100 + patch
 }
 
+kotlin {
+    compilerOptions {
+        allWarningsAsErrors.set(true)
+        extraWarnings.set(true)
+        // YukiHook's KotlinPoet output uses explicit public modifiers. Keep
+        // this diagnostic visible until its generator supports extra warnings.
+        freeCompilerArgs.add("-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:warning")
+    }
+}
+
 android {
     // Keep SDK, Java, packaging, and flavor conventions local while DPIS remains
     // a single-module app. If more Android modules appear, move these shared
@@ -278,6 +288,8 @@ android {
 
     lint {
         lintConfig = file("lint.xml")
+        abortOnError = true
+        warningsAsErrors = true
     }
 
     externalNativeBuild {

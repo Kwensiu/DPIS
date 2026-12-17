@@ -162,6 +162,8 @@ internal object ResourceProjectionDiagnostics {
         )
     }
 
+    // The evidence records the actual field modified by the font route.
+    @Suppress("DEPRECATION")
     fun fontOnlyApplied(
         packageName: String?,
         config: Configuration,

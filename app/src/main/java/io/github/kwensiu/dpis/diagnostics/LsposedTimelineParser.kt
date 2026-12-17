@@ -138,7 +138,7 @@ internal object LsposedTimelineParser {
         val planMessage = selectedPlanMessage(entry.message) ?: return null
         val packageName = fieldValue(planMessage, "package", "").orEmpty()
         val processName = fieldValue(planMessage, "process", entry.process).orEmpty()
-        val outerProcess = entry.process.orEmpty()
+        val outerProcess = entry.process
         val sessionId = fieldValue(planMessage, "sessionId", "").orEmpty()
         val correlationId = fieldValue(planMessage, "correlationId", "").orEmpty()
         if (fieldValue(planMessage, "plane", "") != "app-process" ||
@@ -257,10 +257,7 @@ internal object LsposedTimelineParser {
                 + " stage=aggregate"
                 + " level=" + valueOrDefault(entry.level, "I")
                 + " plane=" + fieldValue(performanceMessage, "plane", "")
-                + " package=" + valueOrDefault(
-            if (input != null) input.packageName else "",
-            "unknown"
-        )
+                + " package=" + valueOrDefault(input?.packageName, "unknown")
                 + " process=" + valueOrDefault(entry.process, "unknown")
                 + correlationSuffix(performanceMessage)
                 + " message=" + sanitize(performanceMessage))
@@ -352,12 +349,12 @@ internal object LsposedTimelineParser {
         entry: DpisLogEntry?,
         input: Input?
     ): Boolean {
-        val packageName = if (input != null) input.packageName else ""
-        if (packageName == null || packageName.isBlank()) {
+        val packageName = input?.packageName.orEmpty()
+        if (packageName.isBlank()) {
             return true
         }
-        val message = if (entry != null) entry.message else ""
-        val process = if (entry != null) entry.process else ""
+        val message = entry?.message.orEmpty()
+        val process = entry?.process.orEmpty()
         return message.contains(packageName) || process == packageName
     }
 
@@ -417,12 +414,9 @@ internal object LsposedTimelineParser {
                 + " route=" + event.route()
                 + " stage=" + event.stage()
                 + " level=" + event.level()
-                + " package=" + valueOrDefault(
-            if (input != null) input.packageName else "",
-            "unknown"
-        )
+                + " package=" + valueOrDefault(input?.packageName, "unknown")
                 + " process=" + valueOrDefault(entry.process, "unknown")
-                + correlationSuffix(entry.message.orEmpty())
+                + correlationSuffix(entry.message)
                 + " message=" + sanitize(event.message()))
     }
 
@@ -458,10 +452,7 @@ internal object LsposedTimelineParser {
                 + " route=" + event.route()
                 + " stage=repeated_write"
                 + " level=W"
-                + " package=" + valueOrDefault(
-            if (input != null) input.packageName else "",
-            "unknown"
-        )
+                + " package=" + valueOrDefault(input?.packageName, "unknown")
                 + " process=" + valueOrDefault(entry.process, "unknown")
                 + " message=same route event repeated within "
                 + REPEAT_WARNING_WINDOW_MS

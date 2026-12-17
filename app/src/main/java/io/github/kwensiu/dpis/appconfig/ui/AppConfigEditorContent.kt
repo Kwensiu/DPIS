@@ -1,7 +1,5 @@
 package io.github.kwensiu.dpis.appconfig.ui
 
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.widget.ImageView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
@@ -40,22 +38,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.appconfig.AppConfigInput
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorChip
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
-import io.github.kwensiu.dpis.applist.ui.StatusFormatter
 import io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
@@ -95,68 +88,6 @@ fun AppConfigEditorContent(
     val inputFocusBoundary = LocalTextInputFocusBoundary.current ?: rememberTextInputFocusBoundary()
     val density = LocalDensity.current
     val completeInput = { focusManager.clearFocus(force = true) }
-    val viewportTargetSpec = AppConfigInput.parseViewportTargetSpec(
-        draft.viewportInputFor(draft.viewportMode),
-        draft.viewportMode
-    )
-    val fontScalePercent = AppConfigInput.parseFontScalePercentOrNull(draft.fontInput)
-    val effectiveViewportApplyMode = if (viewportTargetSpec.isEnabled()) {
-        draft.viewportApplyMode
-    } else {
-        ViewportApplyMode.OFF
-    }
-    val effectiveFontMode = if (fontScalePercent != null) draft.fontMode else FontApplyMode.OFF
-    val appSpecificConfigActive = viewportTargetSpec.isEnabled()
-        || fontScalePercent != null
-        || !draft.selectedTypefaceId.isNullOrEmpty()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val resources = context.resources
-    val statusLabel = StatusFormatter.formatCompact(
-        resources,
-        StatusFormatter.StatusInput(
-            state.item.inScope,
-            state.item.scopeKnown,
-            state.item.installed,
-            viewportTargetSpec,
-            effectiveViewportApplyMode,
-            fontScalePercent,
-            effectiveFontMode,
-            draft.selectedTypefaceId,
-            draft.dpisEnabled,
-            appSpecificConfigActive,
-            null
-        )
-    )
-    val warnViewport = state.item.scopeKnown && StatusFormatter.shouldWarnViewportEmulation(
-        viewportTargetSpec,
-        effectiveViewportApplyMode,
-        state.systemHooksEnabled,
-        draft.dpisEnabled
-    )
-    val warnFont = state.item.scopeKnown && StatusFormatter.shouldWarnFontEmulation(
-        fontScalePercent,
-        effectiveFontMode,
-        state.systemHooksEnabled,
-        draft.dpisEnabled
-    )
-    val styledStatus = StatusFormatter.applyConfigSegmentsWarnStyle(
-        statusLabel,
-        MaterialTheme.colorScheme.error.toArgb(),
-        warnViewport,
-        warnFont
-    )
-    val statusText = buildAnnotatedString {
-        append(styledStatus)
-        if (styledStatus is Spanned) {
-            styledStatus.getSpans(0, styledStatus.length, ForegroundColorSpan::class.java).forEach { span ->
-                addStyle(
-                    SpanStyle(color = Color(span.foregroundColor)),
-                    styledStatus.getSpanStart(span),
-                    styledStatus.getSpanEnd(span)
-                )
-            }
-        }
-    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -328,7 +259,7 @@ fun AppConfigEditorContent(
                     isError = !state.wechatDpiInputValid,
                     label = stringResource(R.string.dialog_wechat_dpi_hint),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    trailingIcon = if (!draft.wechatDpiInput.isNullOrEmpty()) {
+                    trailingIcon = if (draft.wechatDpiInput.isNotEmpty()) {
                         { EditorClearButton { state.actions.updateWechatDpiInput("") } }
                     } else null
                 )

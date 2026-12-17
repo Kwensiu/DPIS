@@ -50,7 +50,7 @@ internal object WechatDpiHooks {
         val dedicatedDpiConfigured =
             WechatDpiRoutePolicy.targetDpi(
                 loadPackage.packageName,
-                loadPackage.appInfo.uid.div(100000) ?: 0,
+                loadPackage.appInfo.uid.div(100000),
             ) != null
         val viewportDensityOwner =
             WechatDpiRoutePolicy.viewportDensityOwner(loadPackage.packageName)
@@ -79,7 +79,7 @@ internal object WechatDpiHooks {
             registration,
             result,
             versionCode,
-            loadPackage.appInfo.uid.div(100000) ?: 0
+            loadPackage.appInfo.uid.div(100000)
         )
     }
 
@@ -146,6 +146,7 @@ internal object WechatDpiHooks {
 
     private fun methodName(method: Method): String = "${method.declaringClass.name}#${method.name}"
 
+    @Suppress("DEPRECATION") // Diagnostics report the legacy scaledDensity field projected for WeChat.
     private fun applyWechatDpi(
         metrics: DisplayMetrics,
         methodName: String,

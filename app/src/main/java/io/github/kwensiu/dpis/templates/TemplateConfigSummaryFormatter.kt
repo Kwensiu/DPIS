@@ -1,6 +1,5 @@
 package io.github.kwensiu.dpis.templates
 
-import java.util.List
 import java.util.Objects
 
 class TemplateConfigSummaryFormatter(text: Text?, private val typefaceResolver: TypefaceResolver?) {
@@ -153,7 +152,7 @@ class TemplateConfigSummaryFormatter(text: Text?, private val typefaceResolver: 
         val emptySummary: String
 
         init {
-            this.summaryParts = List.copyOf<String?>(summaryParts)
+            this.summaryParts = summaryParts.toList().toMutableList()
             this.typefaceStatus =
                 if (typefaceStatus != null) typefaceStatus else TypefaceStatus.none()
             this.emptySummary = if (emptySummary != null) emptySummary else ""

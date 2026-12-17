@@ -226,7 +226,7 @@ class FontDebugOverlayService : Service() {
         ) else
             3
         val lines: Array<String?> =
-            (if (statsText == null) DebugStatsSchema.NO_DATA_TEXT else statsText).split("\n".toRegex())
+            statsText.split("\\n".toRegex())
                 .dropLastWhile { it.isEmpty() }.toTypedArray()
         val top = StringBuilder()
         if (hasFontStats) {
@@ -574,8 +574,8 @@ class FontDebugOverlayService : Service() {
                 val count: Int
                 val unit: Int
                 try {
-                    count = matcher.group(1).toInt()
-                    unit = matcher.group(2).toInt()
+                    count = matcher.group(1)?.toInt() ?: continue
+                    unit = matcher.group(2)?.toInt() ?: continue
                 } catch (ignored: NumberFormatException) {
                     continue
                 }

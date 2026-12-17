@@ -2,6 +2,8 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.viewport.model.ConfigurationDensityPolicy
 import io.github.kwensiu.dpis.viewport.model.MetricsDensityPolicy
 import io.github.kwensiu.dpis.viewport.model.MetricsPixelPolicy
@@ -68,7 +70,7 @@ class ResourceProjectionDecisionTest {
         assertEquals(404, metrics.densityDpi)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2208, metrics.heightPixels)
-        assertEquals(404f / 160f * 1.1f, metrics.scaledDensity, 0.0001f)
+        assertEquals(404f / 160f * 1.1f, metrics.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -98,7 +100,7 @@ class ResourceProjectionDecisionTest {
             heightPixels = 2208
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
         }
 
         assertTrue(ResourceProjectionApplier.applyMetrics(decision, metrics, fontScale = 1f))
@@ -124,7 +126,7 @@ class ResourceProjectionDecisionTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density * 1.1f
+            writeScaledDensity(density * 1.1f)
             widthPixels = 1080
             heightPixels = 2208
         }

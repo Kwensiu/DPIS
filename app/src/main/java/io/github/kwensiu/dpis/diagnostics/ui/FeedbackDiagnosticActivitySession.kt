@@ -37,7 +37,12 @@ class FeedbackDiagnosticActivitySession(
     private val exportExecutor = Executors.newSingleThreadExecutor()
     private val session = retained?.session ?: Session(activity.applicationContext)
     private val launcher = TargetAppLauncher(activity)
-    private val packageActions = PackageActions(activity, exportExecutor, SAVE_REQUEST)
+    private val packageActions = PackageActions(
+        activity,
+        exportExecutor,
+        { intent -> activity.launchActivityForResult(intent, SAVE_REQUEST) },
+    )
+
     private val confirm = FeedbackDiagnosticConfirm(
         activity,
         { activity.mainWorkspaceSession.composeShell() },

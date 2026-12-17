@@ -132,9 +132,8 @@ object GenericWindowScopeDetector : WindowScopeDetector {
             }
             windowConfigurationField = field
         }
-        var value: Any? = null
-        try {
-            value = field.get(config)
+        val value = try {
+            field.get(config)
         } catch (exception: ReflectiveOperationException) {
             recordWindowConfigurationMiss("read_failed/" + exception.javaClass.simpleName, config)
             return null

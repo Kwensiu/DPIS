@@ -3,6 +3,8 @@ package io.github.kwensiu.dpis.runtime.resources
 import io.github.kwensiu.dpis.FakePrefs
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
@@ -137,7 +139,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 9603
             density = 60.01875f
-            scaledDensity = 60.01875f
+            writeScaledDensity(60.01875f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -149,7 +151,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(9603, config.densityDpi.toLong())
         Assert.assertEquals(1.0f, config.fontScale, 0.0f)
         Assert.assertEquals(9603, metrics.densityDpi.toLong())
-        Assert.assertEquals(60.01875f, metrics.scaledDensity, 0.0f)
+        Assert.assertEquals(60.01875f, metrics.readScaledDensity(), 0.0f)
     }
 
     @Test
@@ -183,7 +185,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 560
         metrics.density = 3.5f
-        metrics.scaledDensity = 3.5f
+        metrics.writeScaledDensity(3.5f)
         metrics.widthPixels = 1216
         metrics.heightPixels = 2640
         val prefs = FakePrefs()
@@ -240,7 +242,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 320
         metrics.density = 2.0f
-        metrics.scaledDensity = 2.5f
+        metrics.writeScaledDensity(2.5f)
         metrics.widthPixels = 1200
         metrics.heightPixels = 2000
         val prefs = FakePrefs()
@@ -263,7 +265,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(DensityOverride.densityFromDpi(533), metrics.density, 0.0001f)
         Assert.assertEquals(
             DensityOverride.scaledDensityFrom(533, config.fontScale),
-            metrics.scaledDensity,
+            metrics.readScaledDensity(),
             0.0001f
         )
         Assert.assertEquals(1200, metrics.widthPixels.toLong())
@@ -281,7 +283,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 1200
         metrics.heightPixels = 2000
         val prefs = FakePrefs()
@@ -305,7 +307,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(480, metrics.densityDpi.toLong())
         Assert.assertEquals(1200, metrics.widthPixels.toLong())
         Assert.assertEquals(2000, metrics.heightPixels.toLong())
-        Assert.assertEquals(3.45f, metrics.scaledDensity, 0.0001f)
+        Assert.assertEquals(3.45f, metrics.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -316,7 +318,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         val store = DpisConfigStore(prefs)
 
@@ -325,7 +327,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(480, config.densityDpi.toLong())
         Assert.assertEquals(480, metrics.densityDpi.toLong())
         Assert.assertEquals(3.0f, metrics.density, 0.0001f)
-        Assert.assertEquals(3.0f, metrics.scaledDensity, 0.0001f)
+        Assert.assertEquals(3.0f, metrics.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -339,7 +341,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         prefs.edit().putInt("font.bin.mt.plus.canary.scale_percent", 115).commit()
         val store = DpisConfigStore(prefs)
@@ -351,7 +353,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(480, metrics.densityDpi.toLong())
         Assert.assertEquals(
             DensityOverride.scaledDensityFrom(480, 1.15f),
-            metrics.scaledDensity,
+            metrics.readScaledDensity(),
             0.0001f
         )
     }
@@ -367,7 +369,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", TARGET_WIDTH_DP)
         val store = DpisConfigStore(prefs)
@@ -408,7 +410,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 2208
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 200)
         val store = DpisConfigStore(prefs)
@@ -446,7 +448,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 2208
         metrics.densityDpi = 456
         metrics.density = 2.85f
-        metrics.scaledDensity = 2.85f
+        metrics.writeScaledDensity(2.85f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 800)
         val store = DpisConfigStore(prefs)
@@ -480,7 +482,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 1080
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.45f
+        metrics.writeScaledDensity(3.45f)
 
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 360)
@@ -515,7 +517,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 2546
         metrics.densityDpi = 420
         metrics.density = 2.625f
-        metrics.scaledDensity = 2.625f
+        metrics.writeScaledDensity(2.625f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 411)
         val store = DpisConfigStore(prefs)
@@ -556,7 +558,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 2208
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 360)
         val store = DpisConfigStore(prefs)
@@ -586,7 +588,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 0
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 500)
         val store = DpisConfigStore(prefs)
@@ -622,7 +624,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 0
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 500)
         val store = DpisConfigStore(prefs)
@@ -653,7 +655,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 2208
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         val prefs = FakePrefs()
         putCompatViewport(prefs, "bin.mt.plus.canary", 500)
         val store = DpisConfigStore(prefs)
@@ -781,7 +783,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 1080
         metrics.densityDpi = 374
         metrics.density = 2.3375f
-        metrics.scaledDensity = 2.688125f
+        metrics.writeScaledDensity(2.688125f)
 
         applyDensityOverride(packageName, config, metrics, store)
 
@@ -1158,7 +1160,7 @@ class ResourcesImplHookInstallerTest {
         windowMetrics.heightPixels = 1920
         windowMetrics.densityDpi = 480
         windowMetrics.density = 3.0f
-        windowMetrics.scaledDensity = 3.0f
+        windowMetrics.writeScaledDensity(3.0f)
 
         applyDensityOverrideForTest(
             packageName, windowConfig, windowMetrics, store, true
@@ -1172,7 +1174,7 @@ class ResourcesImplHookInstallerTest {
         Assert.assertEquals(DensityOverride.densityFromDpi(320), windowMetrics.density, 0.0001f)
         Assert.assertEquals(
             DensityOverride.scaledDensityFrom(320, 1.0f),
-            windowMetrics.scaledDensity, 0.0001f
+            windowMetrics.readScaledDensity(), 0.0001f
         )
         Assert.assertEquals(1080, windowMetrics.widthPixels.toLong())
         Assert.assertEquals(1920, windowMetrics.heightPixels.toLong())
@@ -1210,7 +1212,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
+            writeScaledDensity(3.0f)
             widthPixels = 1918
             heightPixels = 1079
         }
@@ -1246,7 +1248,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
+            writeScaledDensity(3.0f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -1434,7 +1436,7 @@ class ResourcesImplHookInstallerTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = widthPx
         metrics.heightPixels = heightPx
         return metrics
@@ -1489,7 +1491,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 2376
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
 
         applyDensityOverride(packageName, config, metrics, store)
 
@@ -1534,7 +1536,7 @@ class ResourcesImplHookInstallerTest {
         metrics.heightPixels = 1920
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
 
         applyDensityOverride(packageName, config, metrics, store)
 

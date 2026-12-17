@@ -203,7 +203,7 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
         val store = DpisConfigStore(FakePrefs(), OWNER_USER_ID)
         store.setSystemServerHooksEnabled(false)
         store.setTargetViewportWidthDp(QQ_PACKAGE, 200)
-        store.setTargetViewportApplyMode(QQ_PACKAGE, ViewportApplyMode.FIELD_REWRITE)
+        store.setTargetViewportApplyMode(QQ_PACKAGE, ViewportApplyMode.COMPAT)
         assertEquals(200, TargetViewportWidthResolver.resolve(store, QQ_PACKAGE))
 
         val backend = RecordingHookBackend()
@@ -222,7 +222,7 @@ class ResourcesProbeQqManagerMetricsAttemptTest {
             heightPixels = 2208
             densityDpi = 480
             density = 3f
-            scaledDensity = 3.45f
+            android.util.DisplayMetrics::class.java.getField("scaledDensity").setFloat(this, 3.45f)
         }
 
         assertSame(original, invokeHook(resourcesHooker) { original })

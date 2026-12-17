@@ -598,7 +598,7 @@ internal object DiagnosticReportText {
 
     private fun rootProvider(rootAccess: RootAccessProbe.Result?): String {
         val result = rootAccess ?: RootAccessProbe.Result.unknown()
-        return if (!result.provider.isNullOrBlank()) {
+        return if (result.provider.isNotBlank()) {
             result.provider
         } else {
             DiagnosticTextFormat.UNKNOWN

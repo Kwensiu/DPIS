@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
@@ -51,6 +52,10 @@ class QuickConfigActivity : LocalizedActivity() {
     internal var presentation: QuickConfigPresentation? = null
     private lateinit var editor: QuickConfigComposeEditor
     private lateinit var diagnostics: QuickConfigDiagnosticSession
+    private val saveFeedbackDiagnosticLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            diagnostics.handleSaveFeedbackDiagnosticResult(result.resultCode, result.data)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +74,7 @@ class QuickConfigActivity : LocalizedActivity() {
             onStartDiagnostic = { item, draft -> diagnostics.start(item, draft) },
         )
 
+        @Suppress("DEPRECATION")
         val retainedSession = lastCustomNonConfigurationInstance as QuickConfigEditorSession?
         if (retainedSession != null) {
             editor.restore(retainedSession)
@@ -98,6 +104,7 @@ class QuickConfigActivity : LocalizedActivity() {
         editor.open(item)
     }
 
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onRetainCustomNonConfigurationInstance(): Any? = editor.retain()
 
     private fun openUsageAccessSettings() {
@@ -133,11 +140,10 @@ class QuickConfigActivity : LocalizedActivity() {
         super.onDestroy()
     }
 
-    @Suppress("deprecation")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        diagnostics.handleActivityResult(requestCode, resultCode, data)
+    internal fun launchSaveFeedbackDiagnosticPicker(intent: Intent) {
+        saveFeedbackDiagnosticLauncher.launch(intent)
     }
+
 
     private fun createItem(packageName: String): AppListItem? {
         try {

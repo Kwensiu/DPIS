@@ -161,7 +161,7 @@ class LibraryStore @JvmOverloads constructor(
                 continue
             }
             attemptedCollections++
-            val status = publishFontFile(File(entry.storedPath))
+            val status = publishFontFile(File(requireNotNull(entry.storedPath)))
             statusesByPath.put(entry.storedPath, status)
             if (status == PublicationStatus.PUBLISHED) {
                 publishedCollections++
@@ -214,7 +214,7 @@ class LibraryStore @JvmOverloads constructor(
         if (entry == null) {
             return null
         }
-        val file = File(entry.storedPath)
+        val file = entry.storedPath?.let(::File) ?: return null
         return if (file.isFile()) file else null
     }
 
@@ -242,12 +242,11 @@ class LibraryStore @JvmOverloads constructor(
             return DeleteResult.DELETE_FAILED
         }
         for (candidate in collectionEntries) {
-            val file = File(candidate.storedPath)
+            val storedPath = candidate.storedPath ?: continue
+            val file = File(storedPath)
             if (file.exists()
-                && !hasRemainingPathReference(
-                    remainingEntries,
-                    candidate.storedPath!!
-                ) && !deleteStoredFile(file)
+                && !hasRemainingPathReference(remainingEntries, storedPath)
+                && !deleteStoredFile(file)
             ) {
                 writeEntries(originalEntries)
                 return DeleteResult.DELETE_FAILED
@@ -416,10 +415,9 @@ class LibraryStore @JvmOverloads constructor(
 
         val baseId: String = FONT_ID_PREFIX + sha256.substring(0, 16)
         var targetFile: File? = findExistingStoredFileForHash(entries, sha256)
-        var stagingFile: File? = null
-        var publicationStatus = PublicationStatus.PRIVATE
+        val publicationStatus: PublicationStatus
         if (targetFile == null) {
-            stagingFile = File(fontDirectory, baseId + FileKind.TTC.extension)
+            val stagingFile = File(fontDirectory, baseId + FileKind.TTC.extension)
             if (stagingFile.exists() && !stagingFile.delete()) {
                 tempFile.delete()
                 throw IOException("Unable to replace staging font file: " + stagingFile)
@@ -563,12 +561,12 @@ class LibraryStore @JvmOverloads constructor(
 
     @Throws(IOException::class)
     private fun ensureFontDirectory() {
-        requireNotNull(fontDirectory) { "fontDirectory" }
-        if (!fontDirectory!!.exists() && !fontDirectory.mkdirs()) {
+        val directory = requireNotNull(fontDirectory) { "fontDirectory" }
+        if (!directory.exists() && !directory.mkdirs()) {
             throw IOException("Unable to create font directory: " + fontDirectory)
         }
-        if (!fontDirectory.isDirectory()) {
-            throw IOException("Font directory is not a directory: " + fontDirectory)
+        if (!directory.isDirectory()) {
+            throw IOException("Font directory is not a directory: " + directory)
         }
     }
 
@@ -801,7 +799,7 @@ class LibraryStore @JvmOverloads constructor(
         }
 
         private fun resolveStoredFile(entry: LibraryEntry): File? {
-            val file = File(entry.storedPath)
+            val file = entry.storedPath?.let(::File) ?: return null
             return if (file.isFile()) file else null
         }
 
@@ -856,10 +854,12 @@ class LibraryStore @JvmOverloads constructor(
         }
 
         private fun recoveredDisplayName(file: File, ttcIndex: Int, faceCount: Int): String {
-            var baseName = file.getName()
-            val extensionIndex = baseName.lastIndexOf('.')
-            if (extensionIndex > 0) {
-                baseName = baseName.substring(0, extensionIndex)
+            val fileName = file.getName()
+            val extensionIndex = fileName.lastIndexOf('.')
+            val baseName = if (extensionIndex > 0) {
+                fileName.substring(0, extensionIndex)
+            } else {
+                fileName
             }
             return if (faceCount > 1) baseName + " (TTC " + ttcIndex + ")" else baseName
         }

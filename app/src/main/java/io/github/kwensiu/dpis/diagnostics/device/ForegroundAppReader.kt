@@ -22,7 +22,7 @@ object ForegroundAppReader {
     fun readForegroundPackage(): String {
         var process: Process? = null
         try {
-            val startedProcess = SecureProcessLauncher.startMerged("su", "-c", COMMAND) ?: return ""
+            val startedProcess = SecureProcessLauncher.startMerged("su", "-c", COMMAND)
             process = startedProcess
             if (!startedProcess.waitFor(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 startedProcess.destroyForcibly()
@@ -48,7 +48,7 @@ object ForegroundAppReader {
         }
         val matcher = COMPONENT_PATTERN.matcher(output)
         while (matcher.find()) {
-            val packageName = matcher.group(1)
+            val packageName = matcher.group(1).orEmpty()
             if (!packageName.startsWith("android.")) {
                 return packageName
             }

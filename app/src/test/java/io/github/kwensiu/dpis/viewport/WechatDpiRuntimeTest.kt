@@ -1,6 +1,8 @@
 package io.github.kwensiu.dpis.viewport
 
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.quirks.WechatDpiRuntime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -13,17 +15,17 @@ class WechatDpiRuntimeTest {
         val source = DisplayMetrics()
         source.density = 2.0f
         source.densityDpi = 320
-        source.scaledDensity = 2.5f
+        source.writeScaledDensity(2.5f)
 
         val detached = WechatDpiRuntime.detached(source, 400)
 
         assertNotSame(source, detached)
         assertEquals(2.0f, source.density, 0.0001f)
         assertEquals(320, source.densityDpi)
-        assertEquals(2.5f, source.scaledDensity, 0.0001f)
+        assertEquals(2.5f, source.readScaledDensity(), 0.0001f)
         assertEquals(2.5f, detached!!.density, 0.0001f)
         assertEquals(400, detached.densityDpi)
-        assertEquals(3.125f, detached.scaledDensity, 0.0001f)
+        assertEquals(3.125f, detached.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -31,7 +33,6 @@ class WechatDpiRuntimeTest {
         val metrics = DisplayMetrics()
         metrics.density = 0f
         metrics.densityDpi = 320
-        metrics.scaledDensity = 2.0f
 
         assertNull(WechatDpiRuntime.detached(metrics, 400))
         assertNull(WechatDpiRuntime.detached(metrics, 0))

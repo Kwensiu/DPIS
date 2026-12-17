@@ -188,6 +188,7 @@ internal object DisplayViewportProjection {
      * platform routes Display density through the same projected Resources instance, this
      * consumer becomes redundant and can be removed.
      */
+    @Suppress("DEPRECATION") // Read and write scaledDensity to retain the existing display font-scale projection.
     private fun applyCompatDisplayDensity(
         metrics: DisplayMetrics,
         targetDensityDpi: Int,
@@ -237,6 +238,7 @@ internal object DisplayViewportProjection {
     ): Boolean = displayInfo != null && target != null &&
             applyCompatDisplayInfoDensity(displayInfo, target.densityDpi, displayId)
 
+    @Suppress("DEPRECATION") // Preserve the existing callback font-scale projection and scaledDensity diagnostics.
     fun applyDisplayMetrics(metrics: DisplayMetrics?, sourceTag: String) {
         if (metrics == null) {
             return
@@ -304,6 +306,7 @@ internal object DisplayViewportProjection {
             }
             val originalDensityDpi = metrics.densityDpi
             val originalDensity = metrics.density
+            @Suppress("DEPRECATION") // Preserve original and projected scaledDensity during callback projection and restoration.
             val originalScaledDensity = metrics.scaledDensity
             val originalWidthPixels = metrics.widthPixels
             val originalHeightPixels = metrics.heightPixels
@@ -558,7 +561,6 @@ internal object DisplayViewportProjection {
         }
     }
 
-    @JvmOverloads
     private fun currentPackageUsesCompatViewport(): Boolean {
         val store = targetStore ?: return false
         val packageName = targetPackageName ?: return false
@@ -568,9 +570,6 @@ internal object DisplayViewportProjection {
         val effectiveStore = WebApkRuntimeOwnerBridge.resolveEffectiveStore(
             store, effectivePackageName,
         ) ?: return false
-        if (effectivePackageName.isNullOrBlank()) {
-            return false
-        }
         val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(effectivePackageName)
         snapshot?.viewport?.let { decision ->
             /**

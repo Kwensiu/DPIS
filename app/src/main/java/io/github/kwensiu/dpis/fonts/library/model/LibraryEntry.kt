@@ -59,22 +59,22 @@ class LibraryEntry @JvmOverloads internal constructor(
             PublicationStatus.PRIVATE
     }
 
-    override fun equals(`object`: Any?): Boolean {
-        if (this === `object`) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) {
             return true
         }
-        if (`object` !is LibraryEntry) {
+        if (other !is LibraryEntry) {
             return false
         }
-        return importedAtEpochMs == `object`.importedAtEpochMs && ttcIndex == `object`.ttcIndex && id == `object`.id
-                && displayName == `object`.displayName
-                && sourceFileName == `object`.sourceFileName
-                && storedFileName == `object`.storedFileName
-                && storedPath == `object`.storedPath
-                && sha256 == `object`.sha256
-                && collectionId == `object`.collectionId
-                && collectionDisplayName == `object`.collectionDisplayName
-                && publicationStatus == `object`.publicationStatus
+        return importedAtEpochMs == other.importedAtEpochMs && ttcIndex == other.ttcIndex && id == other.id
+                && displayName == other.displayName
+                && sourceFileName == other.sourceFileName
+                && storedFileName == other.storedFileName
+                && storedPath == other.storedPath
+                && sha256 == other.sha256
+                && collectionId == other.collectionId
+                && collectionDisplayName == other.collectionDisplayName
+                && publicationStatus == other.publicationStatus
     }
 
     override fun hashCode(): Int {

@@ -30,7 +30,7 @@ object FlutterFontManifestTransformer {
             for (index in 0..<families.length()) {
                 val family = families.optJSONObject(index)
                 if (family != null
-                    && DEFAULT_FAMILY == family.optString("family", null)
+                    && DEFAULT_FAMILY == family.optString("family", "")
                 ) {
                     return manifest.trim { it <= ' ' }
                 }
@@ -66,7 +66,7 @@ object FlutterFontManifestTransformer {
         val body = trimmed.substring(0, trimmed.length - 1).trim { it <= ' ' }
         val family = ("{\"family\":\"" + DEFAULT_FAMILY
                 + "\",\"fonts\":[{\"asset\":\"" + PLACEHOLDER_ASSET + "\"}]}")
-        return if (body == "[") body + family + "]" else body + "," + family + "]"
+        return if (body == "[") "$body$family]" else "$body,$family]"
     }
 
     private fun isTopLevelArray(value: String): Boolean {
@@ -77,8 +77,7 @@ object FlutterFontManifestTransformer {
         var curlyDepth = 0
         var quoted = false
         var escaped = false
-        for (index in 0..<value.length) {
-            val current = value.get(index)
+        for (current in value) {
             if (quoted) {
                 if (escaped) {
                     escaped = false
@@ -107,6 +106,6 @@ object FlutterFontManifestTransformer {
                 }
             }
         }
-        return !quoted && !escaped && squareDepth == 0 && curlyDepth == 0
+        return !quoted && squareDepth == 0 && curlyDepth == 0
     }
 }

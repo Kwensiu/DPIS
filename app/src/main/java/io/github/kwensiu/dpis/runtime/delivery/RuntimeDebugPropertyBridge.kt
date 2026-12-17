@@ -49,13 +49,14 @@ object RuntimeDebugPropertyBridge {
         reader: (String) -> String,
     ): Boolean {
         var value = reader(key)
-        if (value.isNullOrBlank()) {
+        if (value.isBlank()) {
             value = reader(persistentKey)
         }
-        if (value.isNullOrBlank()) {
+        if (value.isBlank()) {
             return defaultValue
         }
-        return value.trim() == "1" || value.trim().equals("true", ignoreCase = true)
+        val normalizedValue = value.trim()
+        return normalizedValue == "1" || normalizedValue.equals("true", ignoreCase = true)
     }
 
     private fun readSystemProperty(key: String): String {

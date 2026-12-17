@@ -495,7 +495,6 @@ object ViewportRuntimeMarkerBridge {
         val key = MarkerCacheKey(packageName, userId, expectedTargetFingerprint, raw)
         val cached = PARSED_MARKERS[key]
         if (cached != null) {
-            val age = nowElapsedRealtimeMillis - cached.cachedAtMillis
             if (cached.record != null &&
                 nowElapsedRealtimeMillis - cached.record.elapsedRealtimeMillis in 0..MAX_AGE_MILLIS
             ) {

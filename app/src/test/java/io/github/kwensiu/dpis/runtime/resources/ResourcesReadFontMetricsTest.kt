@@ -2,6 +2,8 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.RuntimeEvents
@@ -66,7 +68,7 @@ class ResourcesReadFontMetricsTest {
         val stored = DisplayMetrics().apply {
             densityDpi = 404
             density = 2.73375f
-            scaledDensity = 2.73375f
+            writeScaledDensity(2.73375f)
             widthPixels = 720
             heightPixels = 1400
         }
@@ -82,7 +84,7 @@ class ResourcesReadFontMetricsTest {
 
         assertEquals(404, result.densityDpi)
         assertEquals(404f / 160f, result.density, 0.0001f)
-        assertEquals(404f / 160f, result.scaledDensity, 0.0001f)
+        assertEquals(404f / 160f, result.readScaledDensity(), 0.0001f)
         assertEquals(720, result.widthPixels)
         assertEquals(1400, result.heightPixels)
     }
@@ -101,7 +103,7 @@ class ResourcesReadFontMetricsTest {
         val stored = DisplayMetrics().apply {
             densityDpi = 404
             density = 404f / 160f
-            scaledDensity = density * 1.25f
+            writeScaledDensity(density * 1.25f)
             widthPixels = 720
             heightPixels = 1400
         }
@@ -125,13 +127,13 @@ class ResourcesReadFontMetricsTest {
             resources, result, config, PACKAGE_NAME, true, store,
             metricsTargetFontOverrideEnabled = true,
         )
-        assertEquals(404f / 160f * 1.5f, result.scaledDensity, 0.0001f)
+        assertEquals(404f / 160f * 1.5f, result.readScaledDensity(), 0.0001f)
 
         repeat(2) {
             ResourcesReadFallback.apply(resources, result, config, PACKAGE_NAME, true, store)
             assertEquals(404, result.densityDpi)
             assertEquals(404f / 160f, result.density, 0.0001f)
-            assertEquals(404f / 160f, result.scaledDensity, 0.0001f)
+            assertEquals(404f / 160f, result.readScaledDensity(), 0.0001f)
             assertEquals(720, result.widthPixels)
             assertEquals(1400, result.heightPixels)
         }
@@ -330,11 +332,11 @@ class ResourcesReadFontMetricsTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 4.5f
+        metrics.writeScaledDensity(4.5f)
 
         ResourcesReadHooker.applyMetricsOverride(resources, metrics, config, PACKAGE_NAME)
 
-        assertEquals(3.0f, metrics.scaledDensity, 0.0001f)
+        assertEquals(3.0f, metrics.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -349,14 +351,14 @@ class ResourcesReadFontMetricsTest {
         val baseMetrics = DisplayMetrics()
         baseMetrics.densityDpi = 480
         baseMetrics.density = 3.0f
-        baseMetrics.scaledDensity = 3.0f
+        baseMetrics.writeScaledDensity(3.0f)
         val targetConfig = Configuration()
         targetConfig.densityDpi = 480
         targetConfig.fontScale = 1.4f
         val targetMetrics = DisplayMetrics()
         targetMetrics.densityDpi = 480
         targetMetrics.density = 3.0f
-        targetMetrics.scaledDensity = 4.2f
+        targetMetrics.writeScaledDensity(4.2f)
 
         ResourcesReadHooker.applyMetricsOverride(
             resources,
@@ -373,8 +375,8 @@ class ResourcesReadFontMetricsTest {
             store,
         )
 
-        assertEquals(3.0f, baseMetrics.scaledDensity, 0.0001f)
-        assertEquals(4.2f, targetMetrics.scaledDensity, 0.0001f)
+        assertEquals(3.0f, baseMetrics.readScaledDensity(), 0.0001f)
+        assertEquals(4.2f, targetMetrics.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -437,7 +439,7 @@ class ResourcesReadFontMetricsTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 4.2f
+        metrics.writeScaledDensity(4.2f)
 
         ResourcesReadHooker.applyMetricsOverrideForTest(
             resources,
@@ -453,7 +455,7 @@ class ResourcesReadFontMetricsTest {
         assertEquals(1.3f, config.fontScale, 0.0001f)
         assertEquals(480, metrics.densityDpi)
         assertEquals(3.0f, metrics.density, 0.0001f)
-        assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
+        assertEquals(4.2f, metrics.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -468,7 +470,7 @@ class ResourcesReadFontMetricsTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
 
         ResourcesFontScheduler.observeResourcesFontScale(resources, PACKAGE_NAME, 1.0f, 1.4f)
         ResourcesFontScheduler.observeResourcesFontScale(resources, PACKAGE_NAME, 1.4f, 1.4f)
@@ -488,7 +490,7 @@ class ResourcesReadFontMetricsTest {
         )
 
         assertEquals(1.4f, config.fontScale, 0.0001f)
-        assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
+        assertEquals(4.2f, metrics.readScaledDensity(), 0.0001f)
     }
 
     @Test
@@ -548,7 +550,7 @@ class ResourcesReadFontMetricsTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
 
@@ -564,7 +566,7 @@ class ResourcesReadFontMetricsTest {
 
         assertEquals(480, metrics.densityDpi)
         assertEquals(3.0f, metrics.density, 0.0001f)
-        assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
+        assertEquals(4.2f, metrics.readScaledDensity(), 0.0001f)
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2208, metrics.heightPixels)
     }
@@ -599,7 +601,7 @@ class ResourcesReadFontMetricsTest {
             val metrics = DisplayMetrics().apply {
                 densityDpi = 480
                 density = 3f
-                scaledDensity = 4.2f
+                writeScaledDensity(4.2f)
                 widthPixels = 1080
                 heightPixels = 2208
             }
@@ -607,7 +609,7 @@ class ResourcesReadFontMetricsTest {
 
             assertEquals(480, metrics.densityDpi)
             assertEquals(3f, metrics.density, 0.0001f)
-            assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
+            assertEquals(4.2f, metrics.readScaledDensity(), 0.0001f)
             val routes = RuntimeHotPathEvents.performanceSnapshotForTest()
             assertEquals(1L, routes["font.resources.snapshot"]!!.pathCounts["route_snapshot_missing"])
             assertEquals(1L, routes["font.resources.resolve"]!!.pathCounts["store_fallback_same_value"])
@@ -646,7 +648,7 @@ class ResourcesReadFontMetricsTest {
             val metrics = DisplayMetrics().apply {
                 densityDpi = 486
                 density = 486f / DisplayMetrics.DENSITY_DEFAULT
-                scaledDensity = density * 1.2f
+                writeScaledDensity(density * 1.2f)
                 widthPixels = 1080
                 heightPixels = 2208
             }
@@ -657,7 +659,7 @@ class ResourcesReadFontMetricsTest {
 
             assertEquals(480, metrics.densityDpi)
             assertEquals(3f, metrics.density, 0.0001f)
-            assertEquals(3.6f, metrics.scaledDensity, 0.0001f)
+            assertEquals(3.6f, metrics.readScaledDensity(), 0.0001f)
             assertEquals(1080, metrics.widthPixels)
             assertEquals(2208, metrics.heightPixels)
             val route = RuntimeHotPathEvents.performanceSnapshotForTest()["font.resources.metrics.apply"]!!

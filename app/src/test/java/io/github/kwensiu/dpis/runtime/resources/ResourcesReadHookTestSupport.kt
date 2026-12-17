@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.diagnostics.Coordinator
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
@@ -25,7 +26,7 @@ internal object ResourcesReadHookTestSupport {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
         return metrics

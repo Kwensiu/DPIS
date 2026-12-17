@@ -406,11 +406,8 @@ class ComposeShellSourceSmokeTest {
                 "src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
         val controls = read(
                 "src/main/java/io/github/kwensiu/dpis/ui/editor/EditorControls.kt")
-        val catalog = read(
-                "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppCatalogCoordinator.kt")
         val typefacePicker = read(
                 "src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppTypefacePickerPage.kt")
-        val activity = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
         val editorController = read(
                 "src/main/java/io/github/kwensiu/dpis/appconfig/editor/EditorActions.kt")
         val editorSessionController = read(
@@ -512,7 +509,6 @@ class ComposeShellSourceSmokeTest {
         val coordinator = read(
                 "src/main/java/io/github/kwensiu/dpis/ui/MainWorkspacePresentationCoordinator.kt")
         val viewModel = read("src/main/java/io/github/kwensiu/dpis/ui/MainViewModel.kt")
-        val activity = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
         val templates = read(
                 "src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceContent.kt")
         val templatePresentation = read(

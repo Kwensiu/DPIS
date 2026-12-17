@@ -140,7 +140,7 @@ object LsposedLogReader {
                 try {
                     BufferedReader(
                         InputStreamReader(
-                            runningProcess!!.inputStream, StandardCharsets.UTF_8
+                            runningProcess.inputStream, StandardCharsets.UTF_8
                         )
                     ).use { reader ->
                         readAll(reader, output)
@@ -153,7 +153,7 @@ object LsposedLogReader {
                 try {
                     BufferedReader(
                         InputStreamReader(
-                            runningProcess!!.errorStream, StandardCharsets.UTF_8
+                            runningProcess.errorStream, StandardCharsets.UTF_8
                         )
                     ).use { errReader ->
                         readAll(errReader, error)

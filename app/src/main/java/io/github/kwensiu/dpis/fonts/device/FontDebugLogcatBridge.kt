@@ -66,7 +66,7 @@ object FontDebugLogcatBridge {
         extras.putString(DebugStatsStore.EXTRA_CHAIN_ALL, formatted)
         extras.putInt(
             DebugStatsStore.EXTRA_EVENT_TOTAL,
-            counts.values.stream().mapToInt { obj: Int? -> obj!!.toInt() }.sum()
+            counts.values.sumOf { it ?: 0 }
         )
         extras.putLong(DebugStatsStore.EXTRA_UPDATED_AT, System.currentTimeMillis())
         DebugStatsUpdateWriter.applyExtras(context, extras)

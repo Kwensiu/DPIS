@@ -108,7 +108,6 @@ internal fun ConfigEditorAnimatedContent(
 private enum class ConfigEditorPage { MAIN, HOOK_CHAIN, TYPEFACE }
 
 /** Child content of an existing configuration session; it edits the caller-owned draft directly. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HookChainEditorPage(
     destination: ConfigEditorDestination,
@@ -137,6 +136,7 @@ internal fun HookChainEditorPage(
     val unknownDomains = remember(rawDomains, fontDomainsResetRequested) {
         if (usesAutomaticDomains) emptySet() else override.unknownDomains
     }
+    val fontPage = ConfigEditorDestination.HOOK_CHAIN_FONT.hookChainTabIndex()
     val destinationPage = destination.hookChainTabIndex()
     val pagerState = rememberPagerState(initialPage = destinationPage, pageCount = { 2 })
     val pagerScope = rememberCoroutineScope()
@@ -144,8 +144,6 @@ internal fun HookChainEditorPage(
         pagerScope.launch { pagerState.animateScrollToPage(nextDestination.hookChainTabIndex()) }
     }
     val currentDestination by rememberUpdatedState(destination)
-    val interfacePage = ConfigEditorDestination.HOOK_CHAIN_INTERFACE.hookChainTabIndex()
-    val fontPage = ConfigEditorDestination.HOOK_CHAIN_FONT.hookChainTabIndex()
 
     // The saved editor destination remains authoritative across rotation and restoration. Pager
     // state is only the gesture/animation surface and reports a new destination once the nearest
@@ -176,7 +174,7 @@ internal fun HookChainEditorPage(
             raw ?: "",
             raw == null,
             selectedApplyMode,
-            ViewportApplyMode.OFF.equals(selectedApplyMode)
+            ViewportApplyMode.OFF == selectedApplyMode
         )
     }
 
@@ -249,7 +247,7 @@ internal fun HookChainEditorPage(
                             raw ?: "",
                             raw == null,
                             mode,
-                            ViewportApplyMode.OFF.equals(mode)
+                            ViewportApplyMode.OFF == mode
                         )
                     },
                     contentPadding = interfacePagePadding
@@ -357,7 +355,6 @@ private fun ViewportApplyModePage(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FontDomainsPage(
     selectedDomains: Set<String>,
@@ -457,7 +454,6 @@ private fun FontDomainsPage(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HookDomainOptionRow(
     title: String,
@@ -471,7 +467,7 @@ private fun HookDomainOptionRow(
     val updateChecked = rememberClickValueAction(onCheckedChange)
     val shapes = dpisSegmentedShapes(index, total)
     val disabledScrim = MaterialTheme.colorScheme.surface.copy(
-        alpha = HookChainPageTokens.DisabledScrimAlpha
+        alpha = HookChainPageTokens.DISABLED_SCRIM_ALPHA
     )
     SegmentedListItem(
         onClick = { updateChecked(!checked) },
@@ -536,7 +532,7 @@ private object HookChainPageTokens {
     val InterfaceContentTopPadding = 16.dp
     val InterfaceContentBottomPadding = 20.dp
     val InterfaceRowHorizontalPadding = 12.dp
-    const val DisabledScrimAlpha = 0.42f
+    const val DISABLED_SCRIM_ALPHA = 0.42f
     val SubtitleTopGap = 2.dp
     val StatusDotSize = 6.dp
     val StatusDotGap = 6.dp

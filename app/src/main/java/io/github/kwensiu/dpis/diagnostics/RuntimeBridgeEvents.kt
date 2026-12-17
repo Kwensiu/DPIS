@@ -39,7 +39,8 @@ object RuntimeBridgeEvents {
     private val pendingHotPathEvents =
         LinkedBlockingQueue<PendingHotPathEvent>(MAX_PENDING_HOT_PATH_EVENTS)
     private val retainedAppliedEvents = ArrayDeque<String>()
-    private val dispatcherLock = Object()
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private val dispatcherLock = java.lang.Object()
     private val droppedHotPathEvents = AtomicLong()
 
     @Volatile
@@ -507,6 +508,7 @@ object RuntimeBridgeEvents {
                         } finally {
                             synchronized(dispatcherLock) {
                                 dispatchingHotPathEvents--
+                                @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
                                 dispatcherLock.notifyAll()
                             }
                         }

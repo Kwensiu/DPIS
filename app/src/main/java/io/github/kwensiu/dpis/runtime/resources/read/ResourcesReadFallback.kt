@@ -210,6 +210,8 @@ internal object ResourcesReadFallback {
     }
 
 
+    // The cache tracks the actual framework field used by resource emulation.
+    @Suppress("DEPRECATION")
     fun rememberResolvedMetrics(
         resourceScope: Any?,
         metrics: DisplayMetrics,

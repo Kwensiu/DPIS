@@ -21,7 +21,6 @@ class ResourcesMetricsReadReuseTest {
             heightPixels = 2376
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
         }
 
         assertFalse(ResourcesMetricsReadReuse.isValidViewportSource(metrics))
@@ -29,7 +28,7 @@ class ResourcesMetricsReadReuseTest {
             ResourcesMetricsReadReuse.isValidViewportSource(
                 436,
                 metrics.density.toBits(),
-                metrics.scaledDensity.toBits(),
+                metrics.density.toBits(),
                 0,
                 2376,
             ),
@@ -176,7 +175,6 @@ class ResourcesMetricsReadReuseTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
             widthPixels = 1090
             heightPixels = 2398
         }
@@ -231,7 +229,6 @@ class ResourcesMetricsReadReuseTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
             widthPixels = 1080
             heightPixels = 2208
         }
@@ -252,7 +249,7 @@ class ResourcesMetricsReadReuseTest {
                 sourceHeightPx = 2208,
             ),
         )
-        assertEquals(4.17f, metrics.scaledDensity, 0.0001f)
+        assertEquals(3.0f, metrics.density, 0.0001f)
         assertFalse(
             ResourcesMetricsReadReuse.applyCachedConfiguration(
                 scope,

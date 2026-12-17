@@ -8,7 +8,7 @@ import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -74,17 +74,17 @@ class ViewportRuntimeMarkerBridgeTest {
         )
 
         assertTrue(result.hit)
-        assertNotNull(result.record)
         assertEquals(500L, result.ageMillis)
-        assertEquals(record.targetFingerprint, result.record!!.targetFingerprint)
-        assertEquals(record.sourceSignature, result.record!!.sourceSignature)
-        assertEquals(record.resultSignature, result.record!!.resultSignature)
-        assertEquals(900, result.record!!.effectiveSmallestWidthDp)
-        assertEquals(1_093, result.record!!.resultWidthDp)
-        assertEquals(900, result.record!!.resultHeightDp)
-        assertEquals(900, result.record!!.resultSmallestWidthDp)
-        assertEquals(326, result.record!!.resultDensityDpi)
-        assertEquals("s", result.record!!.provenance)
+        val parsedRecord = requireNotNull(result.record)
+        assertEquals(record.targetFingerprint, parsedRecord.targetFingerprint)
+        assertEquals(record.sourceSignature, parsedRecord.sourceSignature)
+        assertEquals(record.resultSignature, parsedRecord.resultSignature)
+        assertEquals(900, parsedRecord.effectiveSmallestWidthDp)
+        assertEquals(1_093, parsedRecord.resultWidthDp)
+        assertEquals(900, parsedRecord.resultHeightDp)
+        assertEquals(900, parsedRecord.resultSmallestWidthDp)
+        assertEquals(326, parsedRecord.resultDensityDpi)
+        assertEquals("s", parsedRecord.provenance)
     }
 
     @Test
@@ -111,11 +111,12 @@ class ViewportRuntimeMarkerBridgeTest {
         )
 
         assertTrue(result.hit)
-        assertEquals(900, result.record!!.effectiveSmallestWidthDp)
-        assertEquals(0, result.record!!.resultWidthDp)
-        assertEquals(0, result.record!!.resultHeightDp)
-        assertEquals(0, result.record!!.resultSmallestWidthDp)
-        assertEquals(0, result.record!!.resultDensityDpi)
+        val parsedRecord = requireNotNull(result.record)
+        assertEquals(900, parsedRecord.effectiveSmallestWidthDp)
+        assertEquals(0, parsedRecord.resultWidthDp)
+        assertEquals(0, parsedRecord.resultHeightDp)
+        assertEquals(0, parsedRecord.resultSmallestWidthDp)
+        assertEquals(0, parsedRecord.resultDensityDpi)
     }
 
     @Test
@@ -204,9 +205,10 @@ class ViewportRuntimeMarkerBridgeTest {
         )
 
         assertTrue(result.hit)
-        assertEquals(1_093, result.record!!.resultWidthDp)
-        assertEquals(900, result.record!!.resultSmallestWidthDp)
-        assertEquals(326, result.record!!.resultDensityDpi)
+        val parsedRecord = requireNotNull(result.record)
+        assertEquals(1_093, parsedRecord.resultWidthDp)
+        assertEquals(900, parsedRecord.resultSmallestWidthDp)
+        assertEquals(326, parsedRecord.resultDensityDpi)
     }
 
     @Test
@@ -476,9 +478,10 @@ class ViewportRuntimeMarkerBridgeTest {
 
         assertTrue(published)
         assertTrue(parsed.hit)
-        assertEquals(540, parsed.record!!.effectiveSmallestWidthDp)
-        assertEquals(540, parsed.record!!.resultSmallestWidthDp)
-        assertEquals(320, parsed.record!!.resultDensityDpi)
+        val parsedRecord = requireNotNull(parsed.record)
+        assertEquals(540, parsedRecord.effectiveSmallestWidthDp)
+        assertEquals(540, parsedRecord.resultSmallestWidthDp)
+        assertEquals(320, parsedRecord.resultDensityDpi)
     }
 
     private fun marker(

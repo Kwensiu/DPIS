@@ -91,6 +91,7 @@ object ResourceProjectionCoordinator {
         )
     }
 
+    @Suppress("DEPRECATION")
     private fun applyDensityOverride(
         packageName: String?,
         config: Configuration?,
@@ -119,14 +120,14 @@ object ResourceProjectionCoordinator {
         val owner = runtimeViewport?.owner ?: RuntimeOwner.UNRESOLVED
         val fontScale = FontScaleOverride.resolveForResources(store, packageName, config.fontScale)
         val fontScaleApplied = FontScaleOverride.applyToConfiguration(config, fontScale)
-        if (metrics != null && (metrics.widthPixels <= 0 || metrics.heightPixels <= 0)) {
+        if (metrics?.let { it.widthPixels <= 0 || it.heightPixels <= 0 } == true) {
             ResourceProjectionEffects.applyScaledDensityIfChanged(metrics, config)
             ResourceProjectionDiagnostics.invalidDisplayConfiguration(packageName, config)
             return false
         }
         val routeGeneration = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
         val published =
-            if (packageName != null && runtimeViewport?.targetSpec != null && routeGeneration != null) {
+            if (runtimeViewport?.targetSpec != null && routeGeneration != null) {
                 VirtualDisplayState.findDisplayRecordForTarget(
                     packageName,
                     runtimeViewport.targetSpec,
@@ -171,7 +172,7 @@ object ResourceProjectionCoordinator {
          * into one, and the choice disappears.
          */
         val configurationAlreadyCarriesTarget = windowScopedOverride == null &&
-                !(runtimeViewport?.appProcessProjectionCandidate == true) &&
+                runtimeViewport?.appProcessProjectionCandidate != true &&
                 RelativeViewportOwnership.configurationAlreadyCarriesTarget(
                     store,
                     packageName,
@@ -252,9 +253,7 @@ object ResourceProjectionCoordinator {
             resolution.record?.takeIf {
                 it.provenance == ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER &&
                         it.displayScoped() && it.routeGeneration == routeGeneration
-            } ?: if (
-                packageName != null && runtimeViewport?.targetSpec != null && routeGeneration != null
-            ) {
+            } ?: if (runtimeViewport?.targetSpec != null && routeGeneration != null) {
                 VirtualDisplayState.findDisplayRecordForTarget(
                     packageName,
                     runtimeViewport.targetSpec,

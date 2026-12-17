@@ -97,7 +97,7 @@ internal class FieldRewriteHooks(private val registration: Xposed82HookRegistrat
                     FONT_TEXTVIEW_UPDATE.set(true)
                 },
 
-                after = after@{ param ->
+                after = after@{ _ ->
                     FONT_TEXTVIEW_UPDATE.remove()
                 },
             )

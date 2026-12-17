@@ -439,7 +439,7 @@ class ModernHookBackendRegistrationTest {
         private val failure: RuntimeException? = null,
         private val setupFailure: RuntimeException? = null,
     ) {
-        val target = String::class.java.getDeclaredMethod("length")
+        val target: java.lang.reflect.Method = String::class.java.getDeclaredMethod("length")
         var priority: Int? = null
         var id: String? = null
         var exceptionMode: XposedInterface.ExceptionMode? = null
@@ -451,8 +451,8 @@ class ModernHookBackendRegistrationTest {
         var invokeHookerDuringNextIntercept = false
         var failureOnNextIntercept: RuntimeException? = null
 
-        private lateinit var frameworkHandle: XposedInterface.HookHandle
-        private lateinit var builder: XposedInterface.HookBuilder
+        private var frameworkHandle: XposedInterface.HookHandle? = null
+        private var builder: XposedInterface.HookBuilder? = null
         val api: XposedInterface
 
         init {
@@ -463,7 +463,7 @@ class ModernHookBackendRegistrationTest {
                     "replaceHook" -> {
                         replacementCalls++
                         replacementHooker = args.single() as XposedInterface.Hooker
-                        frameworkHandle
+                        frameworkHandle!!
                     }
 
                     "unhook" -> {
@@ -477,17 +477,17 @@ class ModernHookBackendRegistrationTest {
             builder = apiProxy { name, args ->
                 when (name) {
                     "setPriority" -> {
-                        priority = args.single() as Int; builder
+                        priority = args.single() as Int; builder!!
                     }
 
                     "setId" -> {
-                        id = args.single() as String; builder
+                        id = args.single() as String; builder!!
                     }
 
                     "setExceptionMode" -> {
                         setupFailure?.let { throw it }
                         exceptionMode = args.single() as XposedInterface.ExceptionMode
-                        builder
+                        builder!!
                     }
 
                     "intercept" -> {
@@ -502,7 +502,7 @@ class ModernHookBackendRegistrationTest {
                             invokeHookerDuringNextIntercept = false
                             registeredHooker!!.intercept(chainProxy())
                         }
-                        frameworkHandle
+                        frameworkHandle!!
                     }
 
                     else -> error("Unexpected framework builder call: $name")
@@ -513,7 +513,7 @@ class ModernHookBackendRegistrationTest {
                     "getApiVersion" -> 102
                     "hook" -> {
                         assertSame(target, args.single())
-                        builder
+                        builder!!
                     }
 
                     else -> error("Unexpected framework API call: $name")

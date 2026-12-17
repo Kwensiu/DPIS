@@ -82,7 +82,7 @@ internal class ModernReloadSession(
         resetPackageReadyObservation: () -> Unit,
     ) {
         hotReloadObservation("onHotReloaded.beforeReset", oldHandles)
-        val savedState = param.getSavedInstanceState()
+        val savedState = param.savedInstanceState
         val saved = restoreHotReloadState(savedState)
         val replayProcessName = saved.processName ?: currentProcessName
         val dispatch = coordinator.handle(
@@ -98,7 +98,7 @@ internal class ModernReloadSession(
                     packageClassLoader = saved.classLoader?.let(::RuntimeClassLoaderRef),
                     applicationInfo = saved.applicationInfo?.let(::RuntimeApplicationInfoRef),
                     systemServerClassLoader = saved.systemServerClassLoader?.let(::RuntimeClassLoaderRef),
-                    moduleLoadedObserved = moduleLoadedObserved || savedState != null,
+                    moduleLoadedObserved = true,
                 ),
                 oldHookIds = oldHandles.map(HookBackend.HookHandle::id),
             ),

@@ -74,7 +74,10 @@ object ForceTextSizeHookRuntime {
         xposed: HookBackend,
         packageName: String,
         store: DpisConfigStore?,
-        domainPlan: FontDomainPlan? = Arbitration.resolveDomainPlan(true, true),
+        domainPlan: FontDomainPlan? = Arbitration.resolveDomainPlan(
+            fontScaleEnabled = true,
+            fieldRewriteEnabled = true,
+        ),
         apiCapabilities: HookCapabilities = HookCapabilitiesResolver.fromBackend(xposed)
     ) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
@@ -246,7 +249,7 @@ object ForceTextSizeHookRuntime {
         }
     }
 
-    internal fun isPaintSizeOwnedByTextLayout(trace: Array<StackTraceElement?>?): Boolean {
+    internal fun isPaintSizeOwnedByTextLayout(trace: Array<out StackTraceElement?>?): Boolean {
         if (trace == null) {
             return false
         }
@@ -256,10 +259,7 @@ object ForceTextSizeHookRuntime {
             if (element == null) {
                 continue
             }
-            val className = element.className
-            if (className == null) {
-                continue
-            }
+            val className = element.className ?: continue
             if (className.startsWith("android.text.style.")) {
                 fromSpan = true
             }
@@ -288,6 +288,8 @@ object ForceTextSizeHookRuntime {
             "textview_absolute_rewrite"
     }
 
+    // This route compares against Android's actual emulated framework metric field.
+    @Suppress("DEPRECATION")
     internal fun isSpAlreadyCoveredByScaledDensity(
         textView: TextView?,
         factor: Float,

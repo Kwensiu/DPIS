@@ -2,6 +2,8 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.viewport.state.ResourceProjectionRegistry
 import io.github.kwensiu.dpis.viewport.state.SettledResourceState
@@ -49,7 +51,7 @@ internal class ResourceProjectionTestIdentityFixture {
         heightPixels = source.heightPixels
         densityDpi = source.densityDpi
         density = source.density
-        scaledDensity = source.scaledDensity
+        writeScaledDensity(source.readScaledDensity())
         xdpi = source.xdpi
         ydpi = source.ydpi
     }

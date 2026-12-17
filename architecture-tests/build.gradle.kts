@@ -4,6 +4,10 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        allWarningsAsErrors.set(true)
+        extraWarnings.set(true)
+    }
 }
 
 tasks.test {
@@ -11,6 +15,7 @@ tasks.test {
     systemProperty("repoRoot", rootProject.projectDir.absolutePath)
     inputs.files(
         fileTree("${rootProject.projectDir}/app/src/main/java") { include("**/*.kt") },
+        fileTree("${rootProject.projectDir}/app/src/debug/java") { include("**/*.kt") },
         fileTree("${rootProject.projectDir}/app/src/modern/java") { include("**/*.kt") },
         fileTree("${rootProject.projectDir}/app/src/legacy/java") { include("**/*.kt") },
     ).withPropertyName("productionKotlinSources")

@@ -22,6 +22,8 @@ internal object TextViewTextSizeHookInstaller {
     private const val HOOK_ID_TEXTVIEW_SET_TEXT_SIZE_DEFAULT_SP = "textview_set_text_size_default_sp"
     private const val HOT_LOG_INTERVAL = 32
 
+    // Read the framework field to keep TextView scaling aligned with emulated metrics.
+    @Suppress("DEPRECATION")
     fun install(
         xposed: HookBackend,
         textViewClass: Class<*>,
@@ -31,7 +33,7 @@ internal object TextViewTextSizeHookInstaller {
         domainPlan: FontDomainPlan?,
         apiCapabilities: HookCapabilities
     ) {
-val setTextSizeMethod = textViewClass.getDeclaredMethod(
+        val setTextSizeMethod = textViewClass.getDeclaredMethod(
                 "setTextSize",
                 Int::class.javaPrimitiveType,
                 Float::class.javaPrimitiveType
@@ -194,7 +196,7 @@ val setTextSizeMethod = textViewClass.getDeclaredMethod(
                         ForceTextSizeDiagnostics.logSampled(
                             ForceTextSizeDiagnostics.buildHotFontLogKey(
                                 packageName,
-                                "text-size-unit-" + unit
+                                "text-size-unit-$unit"
                             ),
                             ("DPIS_FONT ForceTextSize override: unit=" + unit
                                     + ", size=" + size

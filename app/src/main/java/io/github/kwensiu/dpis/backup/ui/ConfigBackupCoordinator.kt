@@ -45,8 +45,7 @@ class ConfigBackupCoordinator(
     fun export(uri: Uri?): Result {
         if (uri == null) return Result.failure(Code.IO_ERROR)
         val entries = configStore.snapshotBackup().entries
-            .mapNotNull { (key, value) -> key?.let { it to value } }
-            .toMap(LinkedHashMap<String, Any?>())
+            .associateTo(LinkedHashMap<String, Any?>()) { (key, value) -> key to value }
             .also { templateStore.copyToBackup(it) }
         return try {
             resolver.openOutputStream(uri)?.use { output ->
@@ -63,7 +62,7 @@ class ConfigBackupCoordinator(
     fun snapshotCurrentEntries(): Map<String, Any?> {
         val entries = LinkedHashMap<String, Any?>()
         configStore.snapshotBackup().entries.forEach { (key, value) ->
-            if (key != null) entries[key] = value
+            entries[key] = value
         }
         templateStore.copyToBackup(entries)
         return entries
@@ -126,9 +125,8 @@ class ConfigBackupCoordinator(
         } catch (error: Exception) {
             return Result.failure(Code.INVALID_FILE, error)
         }
-        val incoming = document.entries
-            .mapNotNull { (key, value) -> key?.let { it to value } }
-            .toMap(LinkedHashMap<String, Any?>())
+        val incoming = document.entries.entries
+            .associateTo(LinkedHashMap<String, Any?>()) { (key, value) -> key to value }
         if (ConfigBackupRestorePolicy.hasUnknownKeys(incoming)) {
             return Result.failure(Code.INVALID_FILE, IllegalArgumentException("Unknown backup key"))
         }

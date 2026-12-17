@@ -32,7 +32,7 @@ object HookCallback {
         source: PerAppDisplayConfigSource,
         entryName: String?,
     ): Any? {
-        var result: Any? = null
+        val result: Any?
         val originalCall = OriginalCallGuard()
         try {
             val thisObject = chain.thisObject
@@ -276,7 +276,7 @@ object HookCallback {
                     before,
                     "phase=pre, policy=${mutationPolicySummary(entryName, config, applyEnvironment)}",
                 )
-                var changed = EnvironmentWrite.apply(
+                val changed = EnvironmentWrite.apply(
                     entryName,
                     before.configuration,
                     before.frame,

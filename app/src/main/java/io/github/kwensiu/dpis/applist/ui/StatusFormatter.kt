@@ -108,8 +108,8 @@ object StatusFormatter {
         if (!dpisEnabled || viewportWidthDp == null) return false
         val requested = ViewportApplyMode.normalize(viewportMode)
         val effective = EffectiveModeResolver.resolveViewportMode(requested, systemHooksEnabled)
-        return requested == ViewportApplyMode.SYSTEM_EMULATION &&
-            effective != ViewportApplyMode.SYSTEM_EMULATION
+        return requested == ViewportApplyMode.SYSTEM &&
+            effective != ViewportApplyMode.SYSTEM
     }
 
     @JvmStatic
@@ -261,7 +261,7 @@ object StatusFormatter {
         labels.wechatDpi + " " + String.format(labels.locale, "%d", dpi)
 
     private fun modeText(labels: Labels, mode: String): String =
-        if (mode == ViewportApplyMode.FIELD_REWRITE || mode == FontApplyMode.FIELD_REWRITE) {
+        if (mode == ViewportApplyMode.COMPAT || mode == FontApplyMode.FIELD_REWRITE) {
             labels.replace
         } else labels.emulation
 

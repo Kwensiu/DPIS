@@ -29,6 +29,9 @@ import kotlin.math.abs
 
 /** Resolves marker, window and display targets after settled reuse has declined. */
 internal object ViewportMetricsRead {
+    // This route intentionally reads and writes the framework's scaledDensity field
+    // to preserve metric emulation across supported Android versions.
+    @Suppress("DEPRECATION")
     fun apply(
         resourceScope: Any?,
         metrics: DisplayMetrics,
@@ -358,6 +361,8 @@ internal object ViewportMetricsRead {
         return abs(widthPixels - window.width) > 1 || abs(heightPixels - window.height) > 1
     }
 
+    // Diagnostic evidence must report the actual emulated framework field.
+    @Suppress("DEPRECATION")
     private fun logMetricsIfChanged(
         metricsChanged: Boolean,
         packageName: String?,
@@ -375,30 +380,25 @@ internal object ViewportMetricsRead {
         if (!metricsChanged) {
             return
         }
-        val detail = ("source=ResourcesRead(getDisplayMetrics)"
-                + ", densitySource=" + densitySource
-                + ", densityDpi=" + originalDensityDpi + "->" + metrics.densityDpi
-                + ", density=" + originalDensity + "->" + metrics.density
-                + ", scaledDensity=" + originalScaledDensity + "->" + metrics.scaledDensity
-                + ", widthPx=" + originalWidthPixels + "->" + metrics.widthPixels
-                + ", heightPx=" + originalHeightPixels + "->" + metrics.heightPixels)
+        val detail = "source=ResourcesRead(getDisplayMetrics), densitySource=$densitySource, " +
+                "densityDpi=$originalDensityDpi->${metrics.densityDpi}, " +
+                "density=$originalDensity->${metrics.density}, " +
+                "scaledDensity=$originalScaledDensity->${metrics.scaledDensity}, " +
+                "widthPx=$originalWidthPixels->${metrics.widthPixels}, " +
+                "heightPx=$originalHeightPixels->${metrics.heightPixels}"
         if (ResourcesReadHooker.logIfChanged(
                 packageName + ":ResourcesRead(getDisplayMetrics)",
-                ("DPIS_VIEWPORT ResourcesRead(getDisplayMetrics) override: package=" + packageName
-                        + ", densitySource=" + densitySource
-                        + ", resolution=" + describeResolution(
-                    if (localViewportResult != null) localViewportResult.resolution else null
-                )
-                        + ", config=" + ResourcesReadHooker.describeConfiguration(config)
-                        + ", localTarget=" + describeLocalMetricsResult(localViewportResult)
-                        + ", virtualDisplay=" + describeVirtualDisplayResult(applied)
-                        + ", densityDpi "
-                        + originalDensityDpi + " -> " + metrics.densityDpi
-                        + ", density " + originalDensity + " -> " + metrics.density
-                        + ", scaledDensity " + originalScaledDensity + " -> "
-                        + metrics.scaledDensity
-                        + ", widthPx " + originalWidthPixels + " -> " + metrics.widthPixels
-                        + ", heightPx " + originalHeightPixels + " -> " + metrics.heightPixels)
+                "DPIS_VIEWPORT ResourcesRead(getDisplayMetrics) override: package=$packageName" +
+                        ", densitySource=$densitySource" +
+                        ", resolution=${describeResolution(localViewportResult?.resolution)}" +
+                        ", config=${ResourcesReadHooker.describeConfiguration(config)}" +
+                        ", localTarget=${describeLocalMetricsResult(localViewportResult)}" +
+                        ", virtualDisplay=${describeVirtualDisplayResult(applied)}" +
+                        ", densityDpi $originalDensityDpi -> ${metrics.densityDpi}" +
+                        ", density $originalDensity -> ${metrics.density}" +
+                        ", scaledDensity $originalScaledDensity -> ${metrics.scaledDensity}" +
+                        ", widthPx $originalWidthPixels -> ${metrics.widthPixels}" +
+                        ", heightPx $originalHeightPixels -> ${metrics.heightPixels}"
             )
         ) {
             RuntimeHotPathEvents.applied(
@@ -410,6 +410,8 @@ internal object ViewportMetricsRead {
         }
     }
 
+    // Reuse is valid only when the actual emulated framework field still matches.
+    @Suppress("DEPRECATION")
     private fun reuseResolvedMetrics(
         resourceScope: Any?,
         packageName: String?,
@@ -449,7 +451,7 @@ internal object ViewportMetricsRead {
         )
         val resolution =
             TargetViewportWidthResolver.resolve(store, packageName, source)
-        if (resolution == null || !resolution.isAppProcessBorrowTarget) {
+        if (!resolution.isAppProcessBorrowTarget) {
             return null
         }
         val stableTarget =
@@ -519,41 +521,25 @@ internal object ViewportMetricsRead {
     }
 
     private fun describeVirtualDisplayResult(result: VirtualDisplayOverride.Result?): String {
-        if (result == null) {
-            return "none"
-        }
-        return ("{widthDp=" + result.widthDp
-                + ",heightDp=" + result.heightDp
-                + ",smallestWidthDp=" + result.smallestWidthDp
-                + ",densityDpi=" + result.densityDpi
-                + ",widthPx=" + result.widthPx
-                + ",heightPx=" + result.heightPx + "}")
+        return result?.let {
+            "{widthDp=${it.widthDp},heightDp=${it.heightDp},smallestWidthDp=${it.smallestWidthDp},densityDpi=${it.densityDpi},widthPx=${it.widthPx},heightPx=${it.heightPx}}"
+        } ?: "none"
     }
 
     private fun describeResolution(resolution: ViewportTargetResolution?): String {
-        if (resolution == null) {
-            return "none"
-        }
-        return ("{reason=" + resolution.reason
-                + ",target=" + resolution.effectiveSmallestWidthDp
-                + ",record=" + (if (resolution.record != null) "yes" else "no") + "}")
+        return resolution?.let {
+            "{reason=${it.reason},target=${it.effectiveSmallestWidthDp},record=${if (it.record != null) "yes" else "no"}}"
+        } ?: "none"
     }
 
     private fun describeLocalMetricsResult(result: LocalMetricsViewportResult?): String {
-        if (result == null || result.viewportResult == null) {
-            return "none"
-        }
-        return ResourcesReadHooker.describeViewportResult(result.viewportResult)
+        return result?.viewportResult?.let(ResourcesReadHooker::describeViewportResult) ?: "none"
     }
 
     private class LocalMetricsViewportResult(
         val resolution: ViewportTargetResolution?,
         val viewportResult: ViewportOverride.Result?
     ) {
-        val densityDpi: Int
-
-        init {
-            this.densityDpi = if (viewportResult != null) viewportResult.densityDpi else 0
-        }
+        val densityDpi: Int = viewportResult?.densityDpi ?: 0
     }
 }

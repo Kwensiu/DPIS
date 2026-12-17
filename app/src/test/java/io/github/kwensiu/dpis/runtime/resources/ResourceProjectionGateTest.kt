@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
@@ -72,17 +73,15 @@ class ResourceProjectionGateTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.75f
+            writeScaledDensity(3.75f)
         }
         val resourceScope = FakeResourcesImpl(metrics)
-        requireNotNull(
-            ResourceProjectionRegistry.bind(
-                resourceScope,
-                rejectedMarkerPackage,
-                runtime.generation,
-                baselineConfig,
-                metrics,
-            ),
+        ResourceProjectionRegistry.bind(
+            resourceScope,
+            rejectedMarkerPackage,
+            runtime.generation,
+            baselineConfig,
+            metrics,
         )
         val cachedDecision = requireNotNull(
             ResourceProjectionRegistry.decisionFor(

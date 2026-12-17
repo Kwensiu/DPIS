@@ -413,7 +413,7 @@ internal object StructuredEvidenceExporter {
             return emptyList()
         }
         val routes = ArrayList<SelectedRoute>()
-        if (request.viewportTargetSpec != null && request.viewportTargetSpec.isEnabled) {
+        if (request.viewportTargetSpec.isEnabled) {
             routes.add(
                 SelectedRoute(
                     "viewport",

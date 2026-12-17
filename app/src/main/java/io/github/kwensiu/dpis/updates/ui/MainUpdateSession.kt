@@ -16,7 +16,7 @@ import io.github.kwensiu.dpis.onboarding.OnboardingStore
 import io.github.kwensiu.dpis.onboarding.ui.OnboardingConfigurationPresenter
 import io.github.kwensiu.dpis.onboarding.ui.OnboardingGate
 import io.github.kwensiu.dpis.quickconfig.ForegroundAppResolver
-import io.github.kwensiu.dpis.settings.LocalizedActivity
+import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.updates.GitHubReleaseNotesFetcher
 import io.github.kwensiu.dpis.updates.ReleaseNotesCacheStore
 import io.github.kwensiu.dpis.updates.ReleaseNotesController
@@ -38,7 +38,8 @@ import java.util.concurrent.Executors
  * initializer, which runs before [android.app.Activity.attach] and has no Context yet.
  */
 class MainUpdateSession(
-    private val activity: LocalizedActivity,
+    private val activity: MainActivity,
+
     private val onHomeUpdateStateChanged: Runnable,
     private val onAppearanceChanged: Runnable = Runnable {},
     private val onConfigurationChanged: Runnable = Runnable {},
@@ -203,10 +204,7 @@ class MainUpdateSession(
 
     private fun requestAppListAccess() {
         if (!isAppListPermissionDeclared() || hasAppListAccess()) return
-        activity.requestPermissions(
-            arrayOf(InstalledAppsLoadSession.XIAOMI_GET_INSTALLED_APPS_PERMISSION),
-            InstalledAppsLoadSession.REQUEST_XIAOMI_GET_INSTALLED_APPS,
-        )
+        activity.requestXiaomiInstalledAppsPermission()
     }
 
     private fun isAppListPermissionDeclared(): Boolean = runCatching {

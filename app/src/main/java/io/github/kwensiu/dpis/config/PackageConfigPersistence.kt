@@ -141,9 +141,6 @@ fun packageConfigKeysForPackage(packageName: String?): Array<String?> {
     return keys
 }
 fun isRemovedKey(key: String, vararg removedKeys: String?): Boolean {
-    if (removedKeys == null) {
-        return false
-    }
     for (removedKey in removedKeys) {
         if (key == removedKey) {
             return true

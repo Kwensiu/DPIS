@@ -26,6 +26,8 @@ import kotlin.math.abs
 
 internal object ResourceProjectionEffects {
     /** Returns true only when the viewport gate rejects this callback. */
+    // Preserve framework scaledDensity semantics for the runtime metrics projection.
+    @Suppress("DEPRECATION")
     fun apply(
         callback: ResourceProjectionCallback,
         environment: ResourceProjectionEnvironment,
@@ -72,7 +74,7 @@ internal object ResourceProjectionEffects {
         val usesAppProcessWindowMetrics =
             selection.source == ResourcesImplResultSelector.Source.APP_PROCESS_WINDOW_METRICS
         if (result == null) {
-            val originalScaledDensity = if (metrics != null) metrics.scaledDensity else -1f
+            val originalScaledDensity = metrics?.scaledDensity ?: -1f
             val metricsApplied = applyScaledDensityIfChanged(metrics, config)
             if (fontScaleApplied || metricsApplied) {
                 ResourceProjectionDiagnostics.fontOnlyApplied(
@@ -152,17 +154,15 @@ internal object ResourceProjectionEffects {
             applyScaledDensityIfChanged(metrics, config)
             return true
         }
-        val sharedResult =
-            if (trustedDisplayVirtualTarget != null)
-                trustedDisplayVirtualTarget
-            else if (!windowScoped && observedInsetContent && packageName != null)
+        val sharedResult = trustedDisplayVirtualTarget
+            ?: if (!windowScoped && observedInsetContent && packageName != null) {
                 VirtualDisplayState.getForTarget(
                     packageName,
                     resolution.spec,
                     targetViewportWidth,
                     routeGeneration,
                 )
-            else
+            } else {
                 VirtualDisplayPlan.derivePublishableResult(
                     originalWidthDp,
                     originalHeightDp,
@@ -172,6 +172,7 @@ internal object ResourceProjectionEffects {
                     sourceHeightPx,
                     result.smallestWidthDp,
                 )
+            }
         val publishableSharedResult =
             if (windowScoped || observedInsetContent) null else sharedResult
         val canPublishFromResourcesImpl =
@@ -183,7 +184,7 @@ internal object ResourceProjectionEffects {
         if (canPublishFromResourcesImpl && publishableSharedResult != null) {
             // A non-window route is the display publication boundary even when raw
             // Configuration evidence is stale. Keep the record discoverable by target.
-            val publicationSource = if (source != null && !windowScoped && !observedInsetContent) {
+            val publicationSource = if (source != null) {
                 ViewportSourceSnapshot.displayInfo(
                     ViewportSourceSnapshot.ORIGIN_RESOURCES_IMPL,
                     source.widthDp,
@@ -405,6 +406,8 @@ internal object ResourceProjectionEffects {
         return false
     }
 
+    // This effect intentionally writes Android's actual framework metric field.
+    @Suppress("DEPRECATION")
     fun applyScaledDensityIfChanged(
         metrics: DisplayMetrics?,
         config: Configuration?

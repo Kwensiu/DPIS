@@ -27,11 +27,9 @@ internal object ResourceHost {
                 }
                 cached = method
             }
-            if (cached != null) {
-                val value: Any? = cached.invoke(null)
-                if (value is String && !value.isBlank()) {
-                    return value
-                }
+            val value: Any? = cached.invoke(null)
+            if (value is String && !value.isBlank()) {
+                return value
             }
         } catch (ignored: Throwable) {
         }

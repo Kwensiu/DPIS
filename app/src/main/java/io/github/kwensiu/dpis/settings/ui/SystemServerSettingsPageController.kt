@@ -49,7 +49,7 @@ import kotlin.concurrent.Volatile
 
 /** Java-facing settings workflow controller used by the Compose presentation. */
 class SystemServerSettingsPageController(
-    private val activity: LocalizedActivity,
+    private val activity: MainActivity,
 ) : DpisApplication.ServiceStateListener {
     private val launcherIconVisibilityStore: LauncherIconVisibilityStore
     private val interfaceScaleStore: InterfaceScaleStore

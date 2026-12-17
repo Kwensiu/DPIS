@@ -256,15 +256,10 @@ internal class ResourcesReadCallbacks(
                 )
             }
             val publishedDisplay = settledTarget?.let {
-                val routePackage = frozenRoute.packageName ?: packageName
-                val snapshot = ProcessRuntimeSnapshotRegistry.forPackage(routePackage)
-                val targetSpec = frozenRoute.targetSpec ?: snapshot?.viewport?.targetSpec
-                val generation = frozenRoute.generation ?: snapshot?.generation
-                if (routePackage != null && targetSpec != null && generation != null) {
-                    VirtualDisplayState.getForTarget(routePackage, targetSpec, null, generation)
-                } else {
-                    null
-                }
+                val routePackage = frozenRoute.packageName
+                val targetSpec = frozenRoute.targetSpec
+                val generation = frozenRoute.generation
+                VirtualDisplayState.getForTarget(routePackage, targetSpec, null, generation)
             }
             if (settledTarget != null && publishedDisplay != null &&
                 ResourcesReadHooker.canSkipSettledDisplayMetricsRead(

@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.viewport
 
 import io.github.kwensiu.dpis.FakePrefs
+import io.github.kwensiu.dpis.readScaledDensity
 
 import android.graphics.Point
 import android.util.DisplayMetrics
@@ -86,7 +87,6 @@ class VirtualDisplayOverrideTest {
         metrics.heightPixels = 2208
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
 
         DisplayHookInstaller.applyDisplayMetrics(metrics, "getRealMetrics")
 
@@ -124,7 +124,6 @@ class VirtualDisplayOverrideTest {
             heightPixels = 2208
             densityDpi = 320
             density = 2.0f
-            scaledDensity = 2.0f
         }
 
         DisplayHookInstaller.applyDisplayMetrics(metrics, "getMetrics")
@@ -196,7 +195,7 @@ class VirtualDisplayOverrideTest {
         assertEquals(2376, metrics.heightPixels.toLong())
         assertEquals(400, metrics.densityDpi.toLong())
         assertEquals(2.5f, metrics.density, 0.001f)
-        assertEquals(2.5f, metrics.scaledDensity, 0.001f)
+        assertEquals(2.5f, metrics.density, 0.001f)
     }
 
     @Test
@@ -264,7 +263,7 @@ class VirtualDisplayOverrideTest {
         assertEquals(2376, metrics.heightPixels.toLong())
         assertEquals(576, metrics.densityDpi.toLong())
         assertEquals(3.6f, metrics.density, 0.001f)
-        assertEquals(3.6f, metrics.scaledDensity, 0.001f)
+        assertEquals(3.6f, metrics.density, 0.001f)
 
         val secondary = displayMetrics(1080, 2376, 480, 3.0f)
         assertEquals(
@@ -307,7 +306,7 @@ class VirtualDisplayOverrideTest {
         assertEquals(2376, metrics.heightPixels.toLong())
         assertEquals(576, metrics.densityDpi.toLong())
         assertEquals(3.6f, metrics.density, 0.001f)
-        assertEquals(3.6f, metrics.scaledDensity, 0.001f)
+        assertEquals(3.6f, metrics.density, 0.001f)
 
         val secondaryMetrics = displayMetrics(1080, 2376, 480, 3.0f)
         assertEquals(
@@ -352,7 +351,7 @@ class VirtualDisplayOverrideTest {
         assertEquals(1600, metrics.heightPixels.toLong())
         assertEquals(400, metrics.densityDpi.toLong())
         assertEquals(2.5f, metrics.density, 0.001f)
-        assertEquals(2.5f, metrics.scaledDensity, 0.001f)
+        assertEquals(2.5f, metrics.density, 0.001f)
     }
 
     @Test
@@ -455,7 +454,6 @@ class VirtualDisplayOverrideTest {
         metrics.heightPixels = height
         metrics.densityDpi = densityDpi
         metrics.density = density
-        metrics.scaledDensity = density
         return metrics
     }
 
@@ -564,10 +562,10 @@ class VirtualDisplayOverrideTest {
             "com.max.xiaoheihe",
             "Xiaoheihe",
             "1.2.3",
-            true,
-            true,
-            true,
-            false,
+            scopeKnown = true,
+            inScope = true,
+            dpisEnabled = true,
+            previewFromGlobalPrefill = false,
             ViewportTargetSpec.absoluteDp(300),
             ViewportApplyMode.COMPAT,
             100,

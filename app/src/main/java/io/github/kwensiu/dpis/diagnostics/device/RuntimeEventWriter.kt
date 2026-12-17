@@ -46,7 +46,8 @@ internal class RuntimeEventWriter(
     }
 
     private val pendingLines = LinkedBlockingQueue<PendingLine>(MAX_PENDING_LINES)
-    private val writerLock = Any()
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private val writerLock = java.lang.Object()
     private val enqueuedLines = AtomicLong()
     private val writeAttempts = AtomicLong()
     private val writeSuccesses = AtomicLong()
@@ -100,7 +101,7 @@ internal class RuntimeEventWriter(
         synchronized(writerLock) {
             while (outstandingLines.get() > 0L && System.nanoTime() < deadline) {
                 try {
-                    (writerLock as Object).wait(25L)
+                    writerLock.wait(25L)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     return
@@ -184,7 +185,7 @@ internal class RuntimeEventWriter(
                         } finally {
                             synchronized(writerLock) {
                                 outstandingLines.addAndGet(-batchLineCount.toLong())
-                                (writerLock as Object).notifyAll()
+                                writerLock.notifyAll()
                             }
                         }
                     } catch (ignored: InterruptedException) {
@@ -195,7 +196,7 @@ internal class RuntimeEventWriter(
                     } finally {
                         synchronized(writerLock) {
                             if (writerThread === Thread.currentThread()) writerThread = null
-                            (writerLock as Object).notifyAll()
+                            writerLock.notifyAll()
                         }
                     }
                 }

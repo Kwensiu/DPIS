@@ -3,6 +3,8 @@ package io.github.kwensiu.dpis.hooks
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.runtime.window.ViewRootProbeHookInstaller
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.viewport.DensityOverride
 import io.github.kwensiu.dpis.runtime.resources.ResourcesProbeHookInstaller
 import org.junit.Assert.assertEquals
@@ -17,7 +19,7 @@ class ProbeHookInstallerTest {
         metrics.heightPixels = 1840
         metrics.densityDpi = 576
         metrics.density = 3.6f
-        metrics.scaledDensity = 3.6f
+        metrics.writeScaledDensity(3.6f)
 
         assertEquals(
             "Resources probe(getDisplayMetrics): widthPx=900, heightPx=1840, densityDpi=576, density=3.6, scaledDensity=3.6",
@@ -74,7 +76,7 @@ class ProbeHookInstallerTest {
         metrics.heightPixels = 2208
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.45f
+        metrics.writeScaledDensity(3.45f)
 
         val overridden =
             ResourcesProbeHookInstaller.createOverriddenDisplayMetrics(metrics, 200, 1.15f)!!
@@ -86,7 +88,7 @@ class ProbeHookInstallerTest {
         assertEquals(DensityOverride.densityFromDpi(864), overridden.density, 0.0001f)
         assertEquals(
             DensityOverride.scaledDensityFrom(864, 1.15f),
-            overridden.scaledDensity,
+            overridden.readScaledDensity(),
             0.0001f
         )
     }

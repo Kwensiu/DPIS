@@ -29,6 +29,8 @@ internal object SettledMetricsRead {
         val publishedRecord: VirtualDisplayOverride.Result? = null,
     )
 
+    // This route reads and writes Android's actual framework metric field.
+    @Suppress("DEPRECATION")
     fun applyPublishedOrStored(
         resourceScope: Any?,
         metrics: DisplayMetrics?,
@@ -323,6 +325,8 @@ internal object SettledMetricsRead {
         )
     }
 
+    // Preserve the framework field's emulated value when writing settled metrics.
+    @Suppress("DEPRECATION")
     private fun writeMetrics(
         resourceScope: Any?,
         metrics: DisplayMetrics,

@@ -110,13 +110,11 @@ class InstalledAppsLoadSession(
         val requestId = request.requestId
         val forceInstalledAppCatalogReload = request.forceInstalledAppCatalogReload
         Thread({
-            var snapshot: List<AppListItem>? = null
             var settled: List<AppListItem>? = null
             try {
-                snapshot = loadInstalledApps(forceInstalledAppCatalogReload)
+                val snapshot = loadInstalledApps(forceInstalledAppCatalogReload)
                 if (catalogCoordinator.labelsResolved()) {
                     settled = snapshot
-                    snapshot = null
                 } else {
                     activity.runOnUiThread {
                         dispatchInstalledAppsLoadSnapshot(requestId, snapshot)
@@ -140,10 +138,7 @@ class InstalledAppsLoadSession(
 
     fun loadScopeState(): ScopeState {
         val scopePackages = HashSet<String>()
-        val service = DpisApplication.xposedService
-        if (service == null) {
-            return ScopeState(scopePackages, false)
-        }
+        val service = DpisApplication.xposedService ?: return ScopeState(scopePackages, false)
         return try {
             scopePackages.addAll(service.scope)
             ScopeState(scopePackages, true)
@@ -218,10 +213,7 @@ class InstalledAppsLoadSession(
             if (!permissionRequestInFlight) {
                 permissionRequestInFlight = true
                 DpisLog.i("installed apps permission request started")
-                activity.requestPermissions(
-                    arrayOf(XIAOMI_GET_INSTALLED_APPS_PERMISSION),
-                    REQUEST_XIAOMI_GET_INSTALLED_APPS,
-                )
+                activity.requestXiaomiInstalledAppsPermission()
             }
             false
         } catch (_: RuntimeException) {

@@ -129,6 +129,7 @@ object AppProcessViewportStateSeeder {
             }
         }
 
+        @Suppress("DEPRECATION") // Preserve caller font scale from the framework's legacy metrics value.
         fun baselineMetrics(original: DisplayMetrics): DisplayMetrics {
             if (normalization == "physical") return original
             return DisplayMetrics().also {

@@ -35,6 +35,7 @@ object ResourcesLifecycleEvidence {
      * callers that only observe a read.
      */
     @JvmStatic
+    @Suppress("DEPRECATION") // Capture the field observed by the legacy font route.
     fun record(
         packageName: String?,
         source: String,
@@ -127,6 +128,7 @@ object ResourcesLifecycleEvidence {
     private fun describeConfiguration(config: Configuration): String =
         "${config.screenWidthDp}x${config.screenHeightDp}/sw${config.smallestScreenWidthDp}@${config.densityDpi},font=${config.fontScale}"
 
+    @Suppress("DEPRECATION") // Report the actual scaledDensity field in runtime evidence.
     private fun describeMetrics(metrics: DisplayMetrics?): String = metrics?.let {
         "${it.widthPixels}x${it.heightPixels}@${it.densityDpi},density=${it.density},scaled=${it.scaledDensity}"
     } ?: "unknown"

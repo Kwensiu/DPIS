@@ -74,7 +74,7 @@ class HookDomainPlan(
 
     private fun normalizeUnknownDomains(domains: Set<String>): Set<String> = buildSet {
         domains.forEach { domain ->
-            val id = domain?.trim().orEmpty()
+            val id = domain.trim()
             if (id.isNotEmpty() && !Registry.isKnown(id)) add(id)
         }
     }

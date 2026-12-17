@@ -18,7 +18,7 @@ import io.github.kwensiu.dpis.diagnostics.DpisLogParser
 import io.github.kwensiu.dpis.diagnostics.LogReadResult
 import io.github.kwensiu.dpis.diagnostics.device.LsposedLogReader
 import io.github.kwensiu.dpis.root.RootAccessProbe
-import io.github.kwensiu.dpis.settings.LocalizedActivity
+import io.github.kwensiu.dpis.diagnostics.LogActivity
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -36,7 +36,7 @@ import java.util.zip.ZipOutputStream
  * [io.github.kwensiu.dpis.diagnostics.LogActivity] only forwards lifecycle and SAF results.
  */
 class LogActivitySession(
-    private val activity: LocalizedActivity,
+    private val activity: LogActivity,
 ) {
     private val logExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -120,10 +120,7 @@ class LogActivitySession(
         logExecutor.shutdownNow()
     }
 
-    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != REQUEST_EXPORT_LOGS) {
-            return
-        }
+    fun onExportPickerResult(resultCode: Int, data: Intent?) {
         if (resultCode != Activity.RESULT_OK || data?.data == null) {
             return
         }
@@ -248,7 +245,8 @@ class LogActivitySession(
             .setType(LOG_PACKAGE_MIME_TYPE)
             .putExtra(Intent.EXTRA_TITLE, buildLogExportFileName())
         try {
-            activity.startActivityForResult(intent, REQUEST_EXPORT_LOGS)
+            activity.launchExportLogsPicker(intent)
+
         } catch (_: ActivityNotFoundException) {
             showToast(R.string.log_export_picker_failed)
         }
@@ -284,7 +282,7 @@ class LogActivitySession(
         showToast(R.string.log_exporting)
         logExecutor.execute {
             var uri: Uri? = null
-            var success = false
+            var success: Boolean
             try {
                 val file = writeSharedLogZip(buildExportPackage())
                 uri = FileProvider.getUriForFile(
@@ -578,7 +576,6 @@ class LogActivitySession(
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 5_000L
         private const val UI_ENTRY_WINDOW_LIMIT = 1_000
-        const val REQUEST_EXPORT_LOGS = 1101
         private const val SHARED_LOG_DIRECTORY_NAME = "shared_logs"
         private const val LOG_PACKAGE_MIME_TYPE = "application/zip"
         private const val DPIS_LOG_ENTRY_NAME = "dpis-log.txt"

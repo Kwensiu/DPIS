@@ -154,7 +154,7 @@ internal object SystemServerHooks {
         if (source == null || launchActivityItem == null) return
         val activityInfo = readLaunchActivityInfo(launchActivityItem)
         val packageName = activityInfo?.packageName ?: return
-        if (packageName.isNullOrBlank()) return
+        if (packageName.isBlank()) return
         val userId = userIdFrom(activityInfo)
             ?: run {
                 logDebug("legacy system_server launch-activity-item skipped: package=$packageName, reason=user-unresolved")

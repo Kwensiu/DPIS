@@ -3,7 +3,7 @@ package io.github.kwensiu.dpis.settings.ui
 import android.app.Activity
 import android.content.Intent
 import io.github.kwensiu.dpis.MainActivity
-import io.github.kwensiu.dpis.settings.LocalizedActivity
+
 import io.github.kwensiu.dpis.settings.SettingsActions
 import io.github.kwensiu.dpis.settings.SettingsUiState
 import io.github.kwensiu.dpis.ui.SecondaryDestination
@@ -14,7 +14,7 @@ import io.github.kwensiu.dpis.ui.SecondaryNavigation
  * remains the platform shell.
  */
 class SettingsWorkspaceSession(
-    private val activity: LocalizedActivity,
+    private val activity: MainActivity,
     private val onComposeStateChanged: Runnable,
     private val secondaryNavigation: SecondaryNavigation,
 ) : SettingsActions {
@@ -27,7 +27,7 @@ class SettingsWorkspaceSession(
             secondaryNavigation: SecondaryNavigation,
         ): SettingsWorkspaceSession {
             return SettingsWorkspaceSession(
-                activity as LocalizedActivity,
+                activity as MainActivity,
                 onComposeStateChanged,
                 secondaryNavigation,
             )
@@ -117,7 +117,7 @@ class SettingsWorkspaceSession(
     }
 
     override fun restartOnboarding() {
-        (activity as MainActivity).updateSession.restartOnboarding()
+        activity.updateSession.restartOnboarding()
     }
 
     override fun openAbout() {

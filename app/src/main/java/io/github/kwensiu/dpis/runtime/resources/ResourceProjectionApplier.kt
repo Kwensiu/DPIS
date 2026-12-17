@@ -22,6 +22,8 @@ object ResourceProjectionApplier {
     }
 
     @JvmStatic
+    // Compare the actual framework metric field used by resource emulation.
+    @Suppress("DEPRECATION")
     fun metricsAlreadyMatch(
         decision: ResourceProjectionDecision,
         metrics: DisplayMetrics,
@@ -46,6 +48,8 @@ object ResourceProjectionApplier {
     }
 
     @JvmStatic
+    // Keep scaledDensity writes aligned with framework resource emulation.
+    @Suppress("DEPRECATION")
     fun applyMetrics(
         decision: ResourceProjectionDecision,
         metrics: DisplayMetrics,

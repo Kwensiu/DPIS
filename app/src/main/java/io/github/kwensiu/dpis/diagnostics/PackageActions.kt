@@ -17,7 +17,7 @@ import java.util.concurrent.ExecutorService
 class PackageActions(
     private val activity: Activity,
     private val executor: ExecutorService,
-    private val saveRequestCode: Int,
+    private val launchActivityForResult: (Intent) -> Unit,
 ) {
     fun launchSaveFeedbackDiagnosticPicker(
         diagnosticPackage: ExportBuilder.DiagnosticPackage?,
@@ -30,8 +30,7 @@ class PackageActions(
             .setType(ExportBuilder.MIME_TYPE)
             .putExtra(Intent.EXTRA_TITLE, diagnosticPackage.fileName)
         try {
-            @Suppress("DEPRECATION")
-            activity.startActivityForResult(intent, saveRequestCode)
+            launchActivityForResult(intent)
         } catch (_: android.content.ActivityNotFoundException) {
             showToast(R.string.feedback_diagnostic_save_failed)
         }

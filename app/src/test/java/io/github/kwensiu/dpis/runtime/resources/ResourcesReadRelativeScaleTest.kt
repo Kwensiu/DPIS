@@ -3,6 +3,8 @@ package io.github.kwensiu.dpis.runtime.resources
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.FakePrefs
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.RuntimeEvents
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
@@ -446,7 +448,7 @@ class ResourcesReadRelativeScaleTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 1920
         val store = DpisConfigStore(FakePrefs())
@@ -467,7 +469,7 @@ class ResourcesReadRelativeScaleTest {
         assertEquals(DensityOverride.densityFromDpi(480), metrics.density, 0.0001f)
         assertEquals(
             DensityOverride.scaledDensityFrom(480, 1.0f),
-            metrics.scaledDensity,
+            metrics.readScaledDensity(),
             0.0001f,
         )
         assertEquals(1080, metrics.widthPixels)
@@ -486,7 +488,7 @@ class ResourcesReadRelativeScaleTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 1920
         val store = DpisConfigStore(FakePrefs())
@@ -508,7 +510,7 @@ class ResourcesReadRelativeScaleTest {
         assertEquals(DensityOverride.densityFromDpi(480), metrics.density, 0.0001f)
         assertEquals(
             DensityOverride.scaledDensityFrom(480, 1.0f),
-            metrics.scaledDensity,
+            metrics.readScaledDensity(),
             0.0001f,
         )
         assertEquals(1080, metrics.widthPixels)
@@ -552,7 +554,7 @@ class ResourcesReadRelativeScaleTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 320
         metrics.density = 2.0f
-        metrics.scaledDensity = 2.0f
+        metrics.writeScaledDensity(2.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 1920
         val store = DpisConfigStore(FakePrefs())
@@ -606,7 +608,7 @@ class ResourcesReadRelativeScaleTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 600
             density = 3.75f
-            scaledDensity = 3.75f
+            writeScaledDensity(3.75f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -661,7 +663,7 @@ class ResourcesReadRelativeScaleTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 1920
         val store = DpisConfigStore(FakePrefs())

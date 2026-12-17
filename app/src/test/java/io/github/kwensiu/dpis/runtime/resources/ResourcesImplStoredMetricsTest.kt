@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.runtime.resources
 
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
@@ -47,7 +48,7 @@ class ResourcesImplStoredMetricsTest {
             heightPixels = 2208
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
         }
         val implementation = MetricsImplementation(metrics)
         startCapture()
@@ -75,7 +76,7 @@ class ResourcesImplStoredMetricsTest {
             heightPixels = 2960
             densityDpi = 640
             density = 4f
-            scaledDensity = 4f
+            writeScaledDensity(4f)
         }
         val resources = ChildWrapper(MetricsImplementation(metrics))
         startCapture()

@@ -126,7 +126,7 @@ class PendingRuntimePropertyClearsTest {
         val olderResult = CompletableFuture<Boolean>()
         val newerResult = CompletableFuture<Boolean>()
         val typeface = PropertyKeys.name(other, owner, "typeface")
-        lateinit var pending: PendingRuntimePropertyClears
+        val pendingRef = arrayOfNulls<PendingRuntimePropertyClears>(1)
         val writer = PackageRuntimeProperties({ command ->
             if ("'$typeface' 'serif'" in command) {
                 olderWriteStarted.countDown()
@@ -135,8 +135,8 @@ class PendingRuntimePropertyClearsTest {
             } else {
                 false
             }
-        }, { pending }, {})
-        pending = PendingRuntimePropertyClears(prefs, writer)
+        }, { checkNotNull(pendingRef[0]) }, {})
+        pendingRef[0] = PendingRuntimePropertyClears(prefs, writer)
         assertTrue(store.setTargetTypefaceId(other, "serif"))
         writer.syncTypefaceAsync(other, store, olderResult::complete)
         try {
@@ -214,9 +214,10 @@ class PendingRuntimePropertyClearsTest {
         val store = DpisConfigStore(config, owner)
         val result = CompletableFuture<Boolean>()
         val recoveries = mutableListOf<Unit>()
-        lateinit var pending: PendingRuntimePropertyClears
-        val noRoot = PackageRuntimeProperties({ false }, { pending }, { recoveries.add(Unit) })
-        pending = PendingRuntimePropertyClears(prefs, noRoot)
+        val pendingRef = arrayOfNulls<PendingRuntimePropertyClears>(1)
+        val noRoot = PackageRuntimeProperties({ false }, { checkNotNull(pendingRef[0]) }, { recoveries.add(Unit) })
+        val pending = PendingRuntimePropertyClears(prefs, noRoot)
+        pendingRef[0] = pending
         assertTrue(store.setTargetTypefaceId(other, "serif"))
         assertTrue(store.clearTargetPackageConfig(other))
         assertTrue(other !in store.getConfiguredPackages())

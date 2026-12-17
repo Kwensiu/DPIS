@@ -314,7 +314,7 @@ object InstalledAppCatalogPolicy {
                 // real package record here so the All Apps page can offer Enable correctly.
                 val identity = store?.packageIdentity(item.packageName)
                 val hasStoredPackageState =
-                    identity != null && store?.hasRealPackageConfig(identity) == true
+                    identity != null && store.hasRealPackageConfig(identity)
                 val listItem =
                     if (item.packageName in configuredPackages || hasStoredPackageState) {
                     createAppListItem(

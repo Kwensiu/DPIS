@@ -63,7 +63,6 @@ class StringResourceParityTest {
 
     @Test
     fun localeSwitchUsesWrappedBaseContextAndExplicitRecreate() {
-        val settings = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SystemServerSettingsPageController.kt")
         val localized = read("src/main/java/io/github/kwensiu/dpis/settings/LocalizedActivity.kt")
         val localeManager = read("src/main/java/io/github/kwensiu/dpis/settings/AppLocaleManager.kt")
         val main = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
@@ -84,7 +83,7 @@ class StringResourceParityTest {
         fontDetail.assertContainsAll(": LocalizedActivity()")
         manifest.assertContainsAll("android:supportsRtl=\"false\"")
         manifest.assertNotContainsAll("AppLocalesMetadataHolderService")
-        settings.assertContainsAll("class SystemServerSettingsPageController(", "private val activity: LocalizedActivity")
+
     }
 
     private fun assertLocalizedStringNames(defaultNames: Set<String>, defaultsNonTranslatable: Set<String>, localizedPath: String) {

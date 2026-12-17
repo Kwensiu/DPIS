@@ -29,7 +29,7 @@ object ViewportDebugReporter {
         if (result == null || packageName.isNullOrEmpty()) return
         val changed =
             result.widthDp != sourceWidthDp || result.heightDp != sourceHeightDp || result.densityDpi != sourceDensityDpi
-        var modeText = if (ViewportApplyMode.FIELD_REWRITE == viewportMode) "兼容" else "系统"
+        var modeText = if (ViewportApplyMode.COMPAT == viewportMode) "兼容" else "系统"
         if (!changed) modeText += "(未变化)"
         val summary =
             "视口 $packageName | $modeText | dp ${sourceWidthDp}x$sourceHeightDp -> ${result.widthDp}x${result.heightDp}" +

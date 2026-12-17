@@ -65,7 +65,7 @@ object WechatDpiMethodLocator {
                         .addInvoke(MethodMatcher.create().returnType("boolean")),
                 )
                 val methods = ArrayList<Method>()
-                bridge.findMethod(query)?.forEach { data ->
+                bridge.findMethod(query).forEach { data ->
                     val method = data.getMethodInstance(classLoader)
                     if (isDisplayMetricsGetter(method)) methods += densityManagerMethods(method.declaringClass)
                 }

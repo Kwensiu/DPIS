@@ -35,7 +35,7 @@ class StatusFormatterTest {
             "Injected | Interface 320dp(System) | Font[C] 115%(System)",
             StatusFormatter.format(
                 englishLabels,
-                input(true, 320, ViewportApplyMode.SYSTEM_EMULATION, 115, FontApplyMode.SYSTEM_EMULATION, "font_roboto", true),
+                input(true, 320, ViewportApplyMode.SYSTEM, 115, FontApplyMode.SYSTEM_EMULATION, "font_roboto", true),
             ),
         )
     }
@@ -57,7 +57,7 @@ class StatusFormatterTest {
             "Injected | Disabled",
             StatusFormatter.format(
                 englishLabels,
-                input(true, 360, ViewportApplyMode.SYSTEM_EMULATION, 120, FontApplyMode.SYSTEM_EMULATION, "font_roboto", false),
+                input(true, 360, ViewportApplyMode.SYSTEM, 120, FontApplyMode.SYSTEM_EMULATION, "font_roboto", false),
             ),
         )
     }
@@ -68,7 +68,7 @@ class StatusFormatterTest {
             "Injected | Interface 320dp | Font[C] 115%",
             StatusFormatter.formatCompact(
                 englishLabels,
-                input(true, 320, ViewportApplyMode.SYSTEM_EMULATION, 115, FontApplyMode.SYSTEM_EMULATION, "font_roboto", true),
+                input(true, 320, ViewportApplyMode.SYSTEM, 115, FontApplyMode.SYSTEM_EMULATION, "font_roboto", true),
             ),
         )
     }
@@ -79,19 +79,19 @@ class StatusFormatterTest {
             "Interface 320dp",
             StatusFormatter.formatCompact(
                 englishLabels,
-                input(false, false, 320, ViewportApplyMode.FIELD_REWRITE, null, FontApplyMode.OFF, null, true),
+                input(false, false, 320, ViewportApplyMode.COMPAT, null, FontApplyMode.OFF, null, true),
             ),
         )
     }
 
     @Test
     fun warnsViewportEmulationWhenSystemHooksDisabled() {
-        assertTrue(StatusFormatter.shouldWarnViewportEmulation(360, ViewportApplyMode.SYSTEM_EMULATION, false, true))
+        assertTrue(StatusFormatter.shouldWarnViewportEmulation(360, ViewportApplyMode.SYSTEM, false, true))
     }
 
     @Test
     fun doesNotWarnViewportEmulationWhenSystemHooksEnabled() {
-        assertFalse(StatusFormatter.shouldWarnViewportEmulation(360, ViewportApplyMode.SYSTEM_EMULATION, true, true))
+        assertFalse(StatusFormatter.shouldWarnViewportEmulation(360, ViewportApplyMode.SYSTEM, true, true))
     }
 
     @Test
@@ -101,7 +101,7 @@ class StatusFormatterTest {
 
     @Test
     fun doesNotWarnAnyEmulationWhenDpisDisabled() {
-        assertFalse(StatusFormatter.shouldWarnViewportEmulation(360, ViewportApplyMode.SYSTEM_EMULATION, false, false))
+        assertFalse(StatusFormatter.shouldWarnViewportEmulation(360, ViewportApplyMode.SYSTEM, false, false))
         assertFalse(StatusFormatter.shouldWarnFontEmulation(120, FontApplyMode.SYSTEM_EMULATION, false, false))
     }
 
@@ -182,7 +182,7 @@ class StatusFormatterTest {
             "Injected | No value",
             StatusFormatter.formatCompact(
                 englishLabels,
-                input(true, true, true, ViewportTargetSpec.off(), ViewportApplyMode.SYSTEM_EMULATION, null, FontApplyMode.SYSTEM_EMULATION, null, true, false, null),
+                input(true, true, true, ViewportTargetSpec.off(), ViewportApplyMode.SYSTEM, null, FontApplyMode.SYSTEM_EMULATION, null, true, false, null),
             ),
         )
     }
@@ -193,7 +193,7 @@ class StatusFormatterTest {
             "未安装 | 空数值",
             StatusFormatter.formatCompact(
                 chineseLabels,
-                input(false, true, false, ViewportTargetSpec.off(), ViewportApplyMode.SYSTEM_EMULATION, null, FontApplyMode.SYSTEM_EMULATION, null, true, false, null),
+                input(false, true, false, ViewportTargetSpec.off(), ViewportApplyMode.SYSTEM, null, FontApplyMode.SYSTEM_EMULATION, null, true, false, null),
             ),
         )
     }
@@ -226,7 +226,7 @@ class StatusFormatterTest {
             "Injected | Font 115%",
             StatusFormatter.formatCompact(
                 englishLabels,
-                input(true, true, null as ViewportTargetSpec?, ViewportApplyMode.SYSTEM_EMULATION, 115, FontApplyMode.SYSTEM_EMULATION, null, true),
+                input(true, true, null as ViewportTargetSpec?, ViewportApplyMode.SYSTEM, 115, FontApplyMode.SYSTEM_EMULATION, null, true),
             ),
         )
     }

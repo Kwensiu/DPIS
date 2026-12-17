@@ -173,7 +173,7 @@ internal object TypefaceHooks {
             )
             hookInstalled = true
             hookInstalledPid = Process.myPid()
-            DpisLog.i(LOG_PREFIX.toString() + "hook installed for " + packageName)
+            DpisLog.i(LOG_PREFIX + "hook installed for " + packageName)
             XposedBridge.log("DPIS " + LOG_PREFIX + "hook installed for " + packageName)
             RuntimeEvents.recordTypeface(
                 packageName, "hook_installed", "typeface hook installed: id=" + targetTypefaceId
@@ -197,7 +197,7 @@ internal object TypefaceHooks {
         if (typefaceId == null || typefaceId.isBlank()) {
             logIfChanged(
                 packageName.toString() + ":missing-typeface-id",
-                LOG_PREFIX.toString() + "target typeface missing: package=" + packageName
+                LOG_PREFIX + "target typeface missing: package=" + packageName
             )
             return null
         }
@@ -205,7 +205,7 @@ internal object TypefaceHooks {
         if (systemTypeface != null) {
             logIfChanged(
                 packageName.toString() + ":loaded:" + typefaceId,
-                (LOG_PREFIX.toString() + "target typeface loaded: package=" + packageName
+                (LOG_PREFIX + "target typeface loaded: package=" + packageName
                         + ", typefaceId=" + typefaceId)
             )
             return systemTypeface
@@ -213,7 +213,7 @@ internal object TypefaceHooks {
         if (SystemFontRegistry.isSystemFontId(typefaceId)) {
             logIfChanged(
                 packageName.toString() + ":system-load-failed:" + typefaceId,
-                (LOG_PREFIX.toString() + "system typeface unavailable: package=" + packageName
+                (LOG_PREFIX + "system typeface unavailable: package=" + packageName
                         + ", typefaceId=" + typefaceId)
             )
             return null
@@ -225,7 +225,7 @@ internal object TypefaceHooks {
             logTypefaceIfChanged(
                 packageName, "source_provider_loaded", typefaceId,
                 packageName.toString() + ":loaded-provider:" + typefaceId,
-                (LOG_PREFIX.toString() + "target typeface loaded through provider: package=" + packageName
+                (LOG_PREFIX + "target typeface loaded through provider: package=" + packageName
                         + ", typefaceId=" + typefaceId)
             )
             return providerTypeface
@@ -244,14 +244,14 @@ internal object TypefaceHooks {
             logTypefaceIfChanged(
                 packageName, "load_failed", typefaceId,
                 packageName.toString() + ":load-failed:" + typefaceId,
-                (LOG_PREFIX.toString() + "font load failed: package=" + packageName
+                (LOG_PREFIX + "font load failed: package=" + packageName
                         + ", typefaceId=" + typefaceId)
             )
         } else {
             logTypefaceIfChanged(
                 packageName, "source_fallback_loaded", typefaceId,
                 packageName.toString() + ":loaded-fallback:" + typefaceId,
-                (LOG_PREFIX.toString() + "target typeface loaded through fallback: package=" + packageName
+                (LOG_PREFIX + "target typeface loaded through fallback: package=" + packageName
                         + ", typefaceId=" + typefaceId)
             )
         }
@@ -347,12 +347,12 @@ internal object TypefaceHooks {
             )
             logIfChanged(
                 packageName.toString() + ":attach-hook",
-                LOG_PREFIX.toString() + "TextView attach hook installed for " + packageName
+                LOG_PREFIX + "TextView attach hook installed for " + packageName
             )
         } catch (throwable: Throwable) {
             logIfChanged(
                 packageName.toString() + ":attach-hook-skipped",
-                (LOG_PREFIX.toString() + "TextView attach hook skipped: package=" + packageName
+                (LOG_PREFIX + "TextView attach hook skipped: package=" + packageName
                         + ", error=" + throwable.javaClass.simpleName)
             )
         }
@@ -397,12 +397,12 @@ internal object TypefaceHooks {
             )
             logIfChanged(
                 packageName.toString() + ":draw-hook",
-                LOG_PREFIX.toString() + "TextView draw hook installed for " + packageName
+                LOG_PREFIX + "TextView draw hook installed for " + packageName
             )
         } catch (throwable: Throwable) {
             logIfChanged(
                 packageName.toString() + ":draw-hook-skipped",
-                (LOG_PREFIX.toString() + "TextView draw hook skipped: package=" + packageName
+                (LOG_PREFIX + "TextView draw hook skipped: package=" + packageName
                         + ", error=" + throwable.javaClass.simpleName)
             )
         }
@@ -416,7 +416,7 @@ internal object TypefaceHooks {
     private fun logReplacementHit(packageName: String?, source: String?) {
         if (logIfChanged(
                 packageName.toString() + ":replacement-hit:" + source,
-                (LOG_PREFIX.toString() + "replacement hit: package=" + packageName
+                (LOG_PREFIX + "replacement hit: package=" + packageName
                         + ", source=" + source)
             )
         ) {

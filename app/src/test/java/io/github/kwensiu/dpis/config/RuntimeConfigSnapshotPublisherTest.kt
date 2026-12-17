@@ -58,7 +58,7 @@ class RuntimeConfigSnapshotPublisherTest {
         assertEquals(TemplateConfigValue.EMPTY, GlobalPrefillStore(remotePreferences).read())
         assertNull(QuickTemplateStore(remotePreferences).read("remote-template"))
         assertNull(QuickTemplateStore(remotePreferences).read("local-template"))
-        assertFalse(remoteStore.snapshotAll().keys.any { it?.startsWith("runtime.") == true })
+        assertFalse(remoteStore.snapshotAll().keys.any { it.startsWith("runtime.") })
         assertFalse(localStore.snapshotBackup().keys.any { it.startsWith("runtime.") })
 
         assertEquals(Integer.valueOf(600), localStore.getWechatDpi("com.tencent.mm"))

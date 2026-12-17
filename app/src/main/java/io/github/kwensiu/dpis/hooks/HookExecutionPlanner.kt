@@ -103,7 +103,7 @@ object HookExecutionPlanner {
         }
         val domainPlan = HookDomainPlan(
             finalDomains, builtinDomains, override.unknownDomains,
-            hookDomainSource, automaticDomainPlan.reason ?: "none",
+            hookDomainSource, automaticDomainPlan.reason,
         )
         val fontDomainPlan = domainPlan.toFontDomainPlan()
         /**
@@ -283,7 +283,7 @@ object HookExecutionPlanner {
         fontScaleActive: Boolean, requestedFont: String?, resolvedFont: FontMode,
         systemHooks: Boolean, policy: HookRuntimePolicy?,
     ): String = when {
-        !systemHooks && ViewportApplyMode.SYSTEM_EMULATION == ViewportApplyMode.normalize(
+        !systemHooks && ViewportApplyMode.SYSTEM == ViewportApplyMode.normalize(
             requestedViewport
         ) &&
                 ViewportApplyMode.OFF == resolvedViewport -> "viewport-system-hooks-off"

@@ -69,7 +69,7 @@ class ResourcesFontSchedulerInvalidArgsTest {
     @Test
     fun blankPackageNameUsesOnlyPackageCategory() {
         ResourcesFontScheduler.observeResourcesFontScale(Any(), "", 1.0f, 1.4f)
-        var counters = RuntimeHotPathEvents.counterSnapshot()
+        val counters = RuntimeHotPathEvents.counterSnapshot()
         assertEquals(1L, counters["font.scheduler.observe/invalid_args"])
         assertEquals(1L, counters["font.scheduler.observe/invalid_packageName"])
         assertEquals(0L, counters["font.scheduler.observe/invalid_resourceScope"] ?: 0L)

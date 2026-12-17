@@ -91,7 +91,6 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun composeSavePromotesApprovedScopeIntoCurrentEditorDraft() {
-        val source = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
         val coordinator = read(
                 "src/main/java/io/github/kwensiu/dpis/appconfig/editor/ComposeEditorScopeRequestCoordinator.kt"
         )
@@ -327,7 +326,6 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun loadInstalledApps_publishesRowsBeforeIcons() {
-        val source = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
         val coordinatorSource = read(
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppCatalogCoordinator.kt"
         )
@@ -337,9 +335,6 @@ class MainActivitySourceSmokeTest {
         val iconSource = read("src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppIcon.kt")
         val workspaceSource = read("src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
 
-        val runtimeLaunch = read(
-            "src/main/java/io/github/kwensiu/dpis/runtime/ui/RuntimeLaunchSession.kt"
-        )
         val loadSession = read(
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppsLoadSession.kt"
         )
@@ -375,17 +370,16 @@ class MainActivitySourceSmokeTest {
         assertTrue(
             loadSession.contains("com.android.permission.GET_INSTALLED_APPS")
         )
-        assertTrue(loadSession.contains("activity.requestPermissions("))
+        assertTrue(loadSession.contains("activity.requestXiaomiInstalledAppsPermission()"))
         assertTrue(loadSession.contains("REQUEST_XIAOMI_GET_INSTALLED_APPS"))
-        assertTrue(source.contains("onRequestPermissionsResult("))
-        val startupPermissions = read(
-            "src/main/java/io/github/kwensiu/dpis/ui/MainStartupSession.kt"
-        )
         assertTrue(
-            startupPermissions.contains(
-                "installedAppsLoadSession.onRequestPermissionsResult(requestCode)",
-            )
+            source.contains("registerForActivityResult(ActivityResultContracts.RequestPermission())"),
         )
+        assertTrue(source.contains("installedAppsLoadSession.onRequestPermissionsResult("))
+        assertTrue(
+            source.contains("InstalledAppsLoadSession.REQUEST_XIAOMI_GET_INSTALLED_APPS"),
+        )
+        assertTrue(source.contains("xiaomiPermissionLauncher.launch("))
         assertTrue(loadSession.contains("permissionRequestCompleted"))
         assertTrue(
             loadSession.contains("isXiaomiPermissionDeclared()")
@@ -576,7 +570,6 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun homeStatusCardRetainsManualUpdateCheckEntry() {
-        val source = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
         val homeSession = read(
             "src/main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceSession.kt"
         )
@@ -650,8 +643,6 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun retainedAppListSkipsImmediateServiceReloadOnRotation() {
-        val source = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
-
         val startup = read(
             "src/main/java/io/github/kwensiu/dpis/ui/MainStartupSession.kt"
         )
@@ -784,7 +775,6 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun installedCatalog_defersIconsUntilRowsAreVisible() {
-        val source = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
         val coordinatorSource = read(
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppCatalogCoordinator.kt"
         )
@@ -947,8 +937,6 @@ class MainActivitySourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceContent.kt")
         val editorSurface = read(
             "src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateEditorContent.kt")
-        val editorSheet = read(
-            "src/main/java/io/github/kwensiu/dpis/ui/editor/EditorBottomSheet.kt")
         val shellHost = read("src/main/java/io/github/kwensiu/dpis/ui/MainComposeShellHost.kt")
 
         val templateSource = read("src/main/java/io/github/kwensiu/dpis/templates/TemplateWorkspacePresentationSource.kt")

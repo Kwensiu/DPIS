@@ -2,6 +2,8 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.RuntimeEvents
@@ -66,7 +68,7 @@ class ResourcesReadMetricsReuseTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -106,7 +108,7 @@ class ResourcesReadMetricsReuseTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 650
             density = 650f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -144,7 +146,7 @@ class ResourcesReadMetricsReuseTest {
         val cachedMetrics = DisplayMetrics().apply {
             densityDpi = 578
             density = DensityOverride.densityFromDpi(578)
-            scaledDensity = DensityOverride.scaledDensityFrom(578, 1.09f)
+            writeScaledDensity(DensityOverride.scaledDensityFrom(578, 1.09f))
             widthPixels = 1080
             heightPixels = 2208
         }
@@ -152,7 +154,7 @@ class ResourcesReadMetricsReuseTest {
             scope,
             densityDpi = cachedMetrics.densityDpi,
             densityBits = cachedMetrics.density.toBits(),
-            scaledDensityBits = cachedMetrics.scaledDensity.toBits(),
+            scaledDensityBits = cachedMetrics.readScaledDensity().toBits(),
             widthPx = cachedMetrics.widthPixels,
             heightPx = cachedMetrics.heightPixels,
             nowNanos = 1L,
@@ -164,7 +166,7 @@ class ResourcesReadMetricsReuseTest {
         val fullscreenMetrics = DisplayMetrics().apply {
             densityDpi = 578
             density = DensityOverride.densityFromDpi(578)
-            scaledDensity = DensityOverride.scaledDensityFrom(578, 1.09f)
+            writeScaledDensity(DensityOverride.scaledDensityFrom(578, 1.09f))
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -180,7 +182,7 @@ class ResourcesReadMetricsReuseTest {
                 2L,
                 sourceDensityDpi = fullscreenMetrics.densityDpi,
                 sourceDensityBits = fullscreenMetrics.density.toBits(),
-                sourceScaledDensityBits = fullscreenMetrics.scaledDensity.toBits(),
+                sourceScaledDensityBits = fullscreenMetrics.readScaledDensity().toBits(),
                 sourceWidthPx = fullscreenMetrics.widthPixels,
                 sourceHeightPx = fullscreenMetrics.heightPixels,
             ),
@@ -226,7 +228,7 @@ class ResourcesReadMetricsReuseTest {
             heightPixels = 2398
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
         }
         val config = Configuration().apply {
             screenWidthDp = 400
@@ -257,13 +259,13 @@ class ResourcesReadMetricsReuseTest {
             heightPixels = 2398
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
         }
         ResourcesMetricsReadReuse.remember(
             scope,
             valid.densityDpi,
             valid.density.toBits(),
-            valid.scaledDensity.toBits(),
+            valid.readScaledDensity().toBits(),
             valid.widthPixels,
             valid.heightPixels,
             1L,
@@ -273,7 +275,7 @@ class ResourcesReadMetricsReuseTest {
             heightPixels = 2398
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
         }
 
         assertFalse(
@@ -281,7 +283,7 @@ class ResourcesReadMetricsReuseTest {
                 scope,
                 invalid.densityDpi,
                 invalid.density.toBits(),
-                invalid.scaledDensity.toBits(),
+                invalid.readScaledDensity().toBits(),
                 invalid.widthPixels,
                 invalid.heightPixels,
                 invalid,
@@ -354,7 +356,7 @@ class ResourcesReadMetricsReuseTest {
 
         assertEquals(
             DensityOverride.scaledDensityFrom(480, 0.94f),
-            metrics.scaledDensity,
+            metrics.readScaledDensity(),
             0.0001f,
         )
     }
@@ -552,6 +554,6 @@ class ResourcesReadMetricsReuseTest {
         this.heightPixels = heightPixels
         this.densityDpi = densityDpi
         density = densityDpi / 160f
-        scaledDensity = density * fontScale
+        writeScaledDensity(density * fontScale)
     }
 }

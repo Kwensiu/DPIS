@@ -315,7 +315,7 @@ object TargetViewportWidthResolver {
                     (frozenRoute.owner == RuntimeOwner.UNRESOLVED &&
                             frozenRoute.autoFallbackAllowed)
         }
-        var displayRecord =
+        val displayRecord =
             VirtualDisplayState.findDisplayRecordForTarget(
                 packageName,
                 targetSpec,
@@ -502,11 +502,11 @@ object TargetViewportWidthResolver {
     ): Int? {
         if (runtimeOverride != null) {
             if (runtimeOverride > 0) return runtimeOverride
-            if (ViewportApplyMode.FIELD_REWRITE != ViewportApplyMode.normalize(requestedMode)) return null
+            if (ViewportApplyMode.COMPAT != ViewportApplyMode.normalize(requestedMode)) return null
         }
         val mode =
             EffectiveModeResolver.resolveViewportMode(requestedMode, systemServerHooksEnabled)
-        if (ViewportApplyMode.SYSTEM_EMULATION == ViewportApplyMode.normalize(requestedMode) && ViewportApplyMode.OFF == mode) return null
+        if (ViewportApplyMode.SYSTEM == ViewportApplyMode.normalize(requestedMode) && ViewportApplyMode.OFF == mode) return null
         return targetViewportWidthDp?.takeIf { it > 0 }
     }
 

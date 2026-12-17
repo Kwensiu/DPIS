@@ -59,9 +59,6 @@ internal fun EditorSheetScaffoldFrame(
         animationSpec = tween(durationMillis = ComposeMotionTokens.SHEET_SETTLE_DURATION_MILLIS),
         label = "editor-sheet-scrim",
     )
-    val sheetExpanded = bottomSheetState.currentValue == SheetValue.Expanded &&
-        bottomSheetState.targetValue == SheetValue.Expanded
-
     Box(
         Modifier
             .fillMaxSize()

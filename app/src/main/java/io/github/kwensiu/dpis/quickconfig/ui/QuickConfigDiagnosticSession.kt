@@ -31,7 +31,12 @@ internal class QuickConfigDiagnosticSession(
     private val launcher = TargetAppLauncher(activity)
     private val exportBuilder = ExportBuilder(activity)
     private val exportExecutor = Executors.newSingleThreadExecutor()
-    private val packageActions = PackageActions(activity, exportExecutor, SAVE_REQUEST)
+    private val packageActions = PackageActions(
+        activity,
+        exportExecutor,
+        activity::launchSaveFeedbackDiagnosticPicker,
+    )
+
     private val coordinator = Coordinator(createHost())
     private var resumed = false
     private var pendingResult: Coordinator.Result? = null
@@ -54,9 +59,8 @@ internal class QuickConfigDiagnosticSession(
         exportExecutor.shutdownNow()
     }
 
-    fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != SAVE_REQUEST ||
-            resultCode != Activity.RESULT_OK ||
+    fun handleSaveFeedbackDiagnosticResult(resultCode: Int, data: Intent?): Boolean {
+        if (resultCode != Activity.RESULT_OK ||
             data?.data == null
         ) {
             return false
@@ -202,9 +206,5 @@ internal class QuickConfigDiagnosticSession(
             pendingResult = result
             maybeShowPendingResult()
         }
-    }
-
-    companion object {
-        private const val SAVE_REQUEST = 20024
     }
 }

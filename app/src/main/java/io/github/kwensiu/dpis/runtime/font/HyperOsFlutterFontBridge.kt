@@ -96,8 +96,9 @@ object HyperOsFlutterFontBridge {
             persistentTypefacePropertyNameForPackage(packageName, userId),
             reader,
         )
-        if (value.isNullOrBlank() || value.trim() == "0") return null
-        return value.trim()
+        val trimmedValue = value.trim()
+        if (value.isBlank() || trimmedValue == "0") return null
+        return trimmedValue
     }
 
     private fun readPositiveIntProperty(
@@ -226,6 +227,6 @@ object HyperOsFlutterFontBridge {
         reader: (String) -> String,
     ): String {
         val value = reader(key)
-        return if (value.isNotBlank()) value else reader(persistentKey)
+        return value.ifBlank { reader(persistentKey) }
     }
 }

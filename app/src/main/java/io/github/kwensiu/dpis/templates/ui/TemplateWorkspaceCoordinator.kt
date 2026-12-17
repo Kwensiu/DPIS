@@ -1,6 +1,6 @@
 package io.github.kwensiu.dpis.templates.ui
 
-import android.app.Activity
+import io.github.kwensiu.dpis.MainActivity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -35,7 +35,7 @@ import io.github.kwensiu.dpis.ui.ConfigEditorDestination
  * the main shell from becoming another template workflow.
  */
 class TemplateWorkspaceCoordinator @JvmOverloads constructor(
-    private val activity: Activity,
+    private val activity: MainActivity,
     private val host: Host,
     initialQuery: String,
     initialRoute: RouteState = RouteState(),
@@ -522,7 +522,8 @@ class TemplateWorkspaceCoordinator @JvmOverloads constructor(
             )
         ) return
         routeState.markTargetSelectionActivityStarted()
-        activity.startActivityForResult(
+        activity.launchActivityForResult(
+
             Intent(activity, QuickTemplateTargetSelectionActivity::class.java).putExtra(
                 QuickTemplateTargetSelectionContract.EXTRA_TEMPLATE_ID, templateId,
             ),
@@ -545,8 +546,9 @@ class TemplateWorkspaceCoordinator @JvmOverloads constructor(
         val confirmation: TemplateWorkspacePresentation.ApplyConfirmation,
     )
 
-    private companion object {
+    internal companion object {
         const val REQUEST_TARGET_SELECTION = 10023
+
         const val STATE_DETAIL_KIND = "state.template_detail.kind"
         const val STATE_DETAIL_ID = "state.template_detail.id"
         const val STATE_EDITOR_DESTINATION = "state.template_editor.destination"

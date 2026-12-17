@@ -211,6 +211,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
             }
         }
     }
+    @Suppress("UNUSED_EXPRESSION") // Snapshot reads below subscribe this composable to workspace revisions.
     @Composable fun renderWear(
         mode: MainUiState.WorkspaceMode,
         padding: PaddingValues

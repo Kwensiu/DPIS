@@ -2,6 +2,8 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
@@ -558,7 +560,7 @@ class ResourcesImplRouteScenarioTest {
         )
 
         assertEquals(1.4f, config.fontScale, 0.0001f)
-        assertEquals(4.2f, metrics.scaledDensity, 0.0001f)
+        assertEquals(4.2f, metrics.readScaledDensity(), 0.0001f)
     }
 
     /**
@@ -656,7 +658,7 @@ class ResourcesImplRouteScenarioTest {
         this.heightPixels = heightPixels
         this.densityDpi = densityDpi
         density = densityDpi / 160f
-        scaledDensity = density * fontScale
+        writeScaledDensity(density * fontScale)
     }
 
     private fun assertConfiguration(
@@ -684,6 +686,6 @@ class ResourcesImplRouteScenarioTest {
         assertEquals(widthPixels, metrics.widthPixels)
         assertEquals(heightPixels, metrics.heightPixels)
         assertEquals(densityDpi, metrics.densityDpi)
-        assertEquals(scaledDensity, metrics.scaledDensity, 0.0001f)
+        assertEquals(scaledDensity, metrics.readScaledDensity(), 0.0001f)
     }
 }

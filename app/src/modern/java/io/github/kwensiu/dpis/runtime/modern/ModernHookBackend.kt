@@ -85,8 +85,8 @@ class ModernHookBackend(
         private var closed = false
         @Volatile
         private var ownerThread: Thread? = null
-        private val activeDepth = ThreadLocal.withInitial { 0 }
-        private val callbackDepth = ThreadLocal.withInitial { 0 }
+        private val activeDepth = ThreadLocal.withInitial<Int> { 0 }
+        private val callbackDepth = ThreadLocal.withInitial<Int> { 0 }
 
         fun <T> enter(block: () -> T): T {
             val currentThread = Thread.currentThread()
@@ -103,7 +103,7 @@ class ModernHookBackend(
             }
             if (!shouldTrack) return block()
 
-            val previousDepth = activeDepth.get()
+            val previousDepth = activeDepth.get() ?: 0
             activeDepth.set(previousDepth + 1)
             return try {
                 block()
@@ -119,7 +119,7 @@ class ModernHookBackend(
         }
 
         fun <T> withCallback(block: () -> T): T {
-            val previousDepth = callbackDepth.get()
+            val previousDepth = callbackDepth.get() ?: 0
             callbackDepth.set(previousDepth + 1)
             return try {
                 block()
@@ -130,7 +130,7 @@ class ModernHookBackend(
 
         fun receiptEligible(): Boolean =
             !closed && ownerThread === Thread.currentThread() &&
-                    activeDepth.get() > 0 && callbackDepth.get() == 0
+                    (activeDepth.get() ?: 0) > 0 && (callbackDepth.get() ?: 0) == 0
     }
 
     // Yuki also has no public factory for adopting a previous generation's native handle.
@@ -174,7 +174,7 @@ class ModernHookBackend(
         return try {
             hooker.intercept(guarded)
         } catch (failure: Throwable) {
-            runCatching { log(Log.ERROR, "DPIS-HookBackend", "Hook callback failed: " + failure) }
+            runCatching { log(Log.ERROR, "DPIS-HookBackend", "Hook callback failed: $failure") }
             guard.recover(failure) { chain.proceed() }
         }
     }

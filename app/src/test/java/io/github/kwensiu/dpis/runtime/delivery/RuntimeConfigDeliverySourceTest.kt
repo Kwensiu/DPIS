@@ -13,10 +13,10 @@ class RuntimeConfigDeliverySourceTest {
     fun centralizesRemoteDeliveryResyncAfterRealConfigSaves() {
         val delivery =
             read("src/main/java/io/github/kwensiu/dpis/runtime/delivery/RuntimeConfigDelivery.kt")
-        val mainActivity = read("src/main/java/io/github/kwensiu/dpis/MainActivity.kt")
         val runtimeLaunch = read(
             "src/main/java/io/github/kwensiu/dpis/runtime/ui/RuntimeLaunchSession.kt"
         )
+
         val templateWorkspace = read("src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceCoordinator.kt")
         val templateHost = read("src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceActivityHost.kt")
         val saveEffects = read(

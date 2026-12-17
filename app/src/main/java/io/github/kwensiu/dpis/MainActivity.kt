@@ -6,8 +6,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.kwensiu.dpis.appconfig.AppConfigSaveHandler
+import io.github.kwensiu.dpis.backup.ui.ConfigBackupHost
 import io.github.kwensiu.dpis.applist.ui.AppListScrollStateStore
 import io.github.kwensiu.dpis.applist.ui.InstalledAppsLoadSession
 import io.github.kwensiu.dpis.config.DpisConfigStore
@@ -19,6 +21,7 @@ import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.ui.MainHostWiringSession
 import io.github.kwensiu.dpis.ui.MainStartupSession
 import io.github.kwensiu.dpis.ui.MainWorkspaceSession
+import io.github.kwensiu.dpis.templates.ui.TemplateWorkspaceCoordinator
 import io.github.kwensiu.dpis.ui.SecondaryActivityNavigator
 import io.github.kwensiu.dpis.updates.ui.MainUpdateSession
 
@@ -32,6 +35,13 @@ class MainActivity :
                 showToast(R.string.feedback_diagnostic_notification_permission_denied)
             }
         }
+    private val xiaomiPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            installedAppsLoadSession.onRequestPermissionsResult(
+                InstalledAppsLoadSession.REQUEST_XIAOMI_GET_INSTALLED_APPS,
+            )
+        }
+    private val activityResultLaunchers = registerActivityResultLaunchers()
 
     private val diagnosticPermissionPreferences by lazy {
         getSharedPreferences("diagnostic_permissions", MODE_PRIVATE)
@@ -140,10 +150,14 @@ class MainActivity :
         runOnUiThread { startupSession.onServiceStateChanged() }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        startupSession.onActivityResult(requestCode, resultCode, data)
+    internal fun launchActivityForResult(intent: Intent, requestCode: Int) {
+        activityResultLaunchers.getValue(requestCode).launch(intent)
+    }
+
+    internal fun requestXiaomiInstalledAppsPermission() {
+        xiaomiPermissionLauncher.launch(
+            InstalledAppsLoadSession.XIAOMI_GET_INSTALLED_APPS_PERMISSION,
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -189,6 +203,22 @@ class MainActivity :
     internal fun diagnosticNotificationPermissionGranted(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
             || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun registerActivityResultLaunchers(): Map<Int, ActivityResultLauncher<Intent>> =
+        listOf(
+            ConfigBackupHost.REQUEST_EXPORT,
+            ConfigBackupHost.REQUEST_IMPORT,
+            FeedbackDiagnosticActivitySession.SAVE_REQUEST,
+            TemplateWorkspaceCoordinator.REQUEST_TARGET_SELECTION,
+        ).associateWith { requestCode ->
+            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                startupSession.onActivityResult(
+                    requestCode,
+                    result.resultCode,
+                    result.data,
+                )
+            }
+        }
 
     private fun showToast(message: CharSequence?) {
         if (isFinishing || isDestroyed) {

@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.runtime.resources.read
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
@@ -45,7 +46,7 @@ class ResourcesReadDisplaySourceGateTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 436
             density = 2.725f
-            scaledDensity = 2.725f
+            writeScaledDensity(2.725f)
             widthPixels = 1080
             heightPixels = 2208
         }
@@ -54,7 +55,14 @@ class ResourcesReadDisplaySourceGateTest {
             config, packageName, store, "ResourcesRead(getConfiguration)",
         )
         ResourcesReadFallback.apply(
-            Any(), metrics, config, packageName, false, store, true, false,
+            resourceScope = Any(),
+            metrics = metrics,
+            config = config,
+            packageName = packageName,
+            windowScoped = false,
+            store = store,
+            viewportHandlingEnabled = true,
+            metricsTargetFontOverrideEnabled = false,
             viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
         )
 

@@ -21,6 +21,7 @@ object ResourcesMetricsReadReuse {
      */
     const val REUSE_TTL_NANOS: Long = 10_000_000_000L
 
+    @Suppress("DEPRECATION") // Include legacy scaledDensity in source identity and cached metric restoration.
     internal fun isValidViewportSource(metrics: DisplayMetrics): Boolean =
         isValidViewportSource(
             metrics.densityDpi,
@@ -271,6 +272,7 @@ object ResourcesMetricsReadReuse {
     }
 
     @JvmStatic
+    @Suppress("DEPRECATION") // Restore the cached legacy scaledDensity value with the projected metrics.
     fun applyCachedSource(
         scope: Any?,
         densityDpi: Int,
@@ -312,6 +314,7 @@ object ResourcesMetricsReadReuse {
     }
 
     @JvmStatic
+    @Suppress("DEPRECATION") // Restore the cached legacy scaledDensity value with the projected metrics.
     fun applyCachedConfiguration(
         scope: Any?,
         configurationWidthDp: Int,

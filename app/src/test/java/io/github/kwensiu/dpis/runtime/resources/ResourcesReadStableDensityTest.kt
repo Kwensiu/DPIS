@@ -3,6 +3,8 @@ package io.github.kwensiu.dpis.runtime.resources
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.FakePrefs
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.RuntimeEvents
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
@@ -142,7 +144,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 540
         metrics.density = 3.375f
-        metrics.scaledDensity = 3.375f
+        metrics.writeScaledDensity(3.375f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 2376
 
@@ -170,7 +172,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 2376
         val store = DpisConfigStore(FakePrefs()).also {
@@ -211,7 +213,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 436
             density = 2.73375f
-            scaledDensity = 2.73375f
+            writeScaledDensity(2.73375f)
             widthPixels = 1080
             heightPixels = 2208
         }
@@ -263,7 +265,7 @@ class ResourcesReadStableDensityTest {
         val displayMetrics = DisplayMetrics().apply {
             densityDpi = 436
             density = 2.73375f
-            scaledDensity = 2.73375f
+            writeScaledDensity(2.73375f)
             widthPixels = 1080
             heightPixels = 2208
         }
@@ -293,7 +295,7 @@ class ResourcesReadStableDensityTest {
         val windowMetrics = DisplayMetrics().apply {
             densityDpi = 436
             density = 2.73375f
-            scaledDensity = 2.73375f
+            writeScaledDensity(2.73375f)
             widthPixels = 540
             heightPixels = 1104
         }
@@ -325,7 +327,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 404
             density = 404f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
             widthPixels = 1080
             heightPixels = 2208
         }
@@ -341,7 +343,7 @@ class ResourcesReadStableDensityTest {
 
         metrics.densityDpi = 436
         metrics.density = 436f / DisplayMetrics.DENSITY_DEFAULT
-        metrics.scaledDensity = metrics.density
+        metrics.writeScaledDensity(metrics.density)
         assertFalse(
             ResourcesReadHooker.canSkipSettledDisplayMetricsRead(
                 metrics,
@@ -353,7 +355,7 @@ class ResourcesReadStableDensityTest {
 
         metrics.densityDpi = 404
         metrics.density = 404f / DisplayMetrics.DENSITY_DEFAULT
-        metrics.scaledDensity = metrics.density
+        metrics.writeScaledDensity(metrics.density)
         metrics.heightPixels = 1104
         assertFalse(
             ResourcesReadHooker.canSkipSettledDisplayMetricsRead(
@@ -399,7 +401,7 @@ class ResourcesReadStableDensityTest {
         val viewportDisabledMetrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -413,7 +415,7 @@ class ResourcesReadStableDensityTest {
         val storelessMetrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -437,7 +439,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 540
         metrics.density = DensityOverride.densityFromDpi(540)
-        metrics.scaledDensity = DensityOverride.densityFromDpi(540)
+        metrics.writeScaledDensity(DensityOverride.densityFromDpi(540))
         metrics.widthPixels = 1080
         metrics.heightPixels = 2376
         val store = DpisConfigStore(FakePrefs()).also {
@@ -518,7 +520,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 456
         metrics.density = 2.85f
-        metrics.scaledDensity = 2.85f
+        metrics.writeScaledDensity(2.85f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 2208
 
@@ -540,7 +542,7 @@ class ResourcesReadStableDensityTest {
         assertEquals(DensityOverride.densityFromDpi(216), metrics.density, 0.0001f)
         assertEquals(
             DensityOverride.scaledDensityFrom(216, 0.5f),
-            metrics.scaledDensity,
+            metrics.readScaledDensity(),
             0.0001f,
         )
         assertEquals(1080, metrics.widthPixels)
@@ -564,7 +566,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 480
         metrics.density = 3.0f
-        metrics.scaledDensity = 3.0f
+        metrics.writeScaledDensity(3.0f)
         metrics.widthPixels = 0
         metrics.heightPixels = 0
 
@@ -615,7 +617,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 240
             density = 1.5f
-            scaledDensity = 1.5f
+            writeScaledDensity(1.5f)
             widthPixels = 1080
             heightPixels = 2208
         }
@@ -649,7 +651,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics()
         metrics.densityDpi = 320
         metrics.density = 2.0f
-        metrics.scaledDensity = 2.0f
+        metrics.writeScaledDensity(2.0f)
         metrics.widthPixels = 1080
         metrics.heightPixels = 1920
 
@@ -665,7 +667,7 @@ class ResourcesReadStableDensityTest {
         assertEquals(DensityOverride.densityFromDpi(320), metrics.density, 0.0001f)
         assertEquals(
             DensityOverride.scaledDensityFrom(320, 1.0f),
-            metrics.scaledDensity,
+            metrics.readScaledDensity(),
             0.0001f,
         )
         assertEquals(1080, metrics.widthPixels)
@@ -691,7 +693,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
+            writeScaledDensity(3.0f)
             widthPixels = 1918
             heightPixels = 1079
         }
@@ -727,7 +729,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
+            writeScaledDensity(3.0f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -763,7 +765,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
+            writeScaledDensity(3.0f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -797,7 +799,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
+            writeScaledDensity(3.0f)
             widthPixels = 1080
             heightPixels = 2376
         }
@@ -825,7 +827,7 @@ class ResourcesReadStableDensityTest {
         val metrics = DisplayMetrics().apply {
             densityDpi = 1011
             density = 1011f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
             widthPixels = 1080
             heightPixels = 2208
         }

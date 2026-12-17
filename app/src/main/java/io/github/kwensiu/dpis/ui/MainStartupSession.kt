@@ -311,10 +311,6 @@ class MainStartupSession(
         ensureWorkspaceSession().saveState(outState)
     }
 
-    fun onRequestPermissionsResult(requestCode: Int) {
-        activity.installedAppsLoadSession.onRequestPermissionsResult(requestCode)
-    }
-
     fun retainNonConfigurationInstance(): MainRetainedState {
         return retain(
             requireUiState(),

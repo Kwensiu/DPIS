@@ -137,7 +137,7 @@ class HookExecutionPlannerTest {
             true,
             false,
             viewportEnabled = true,
-            viewportMode = ViewportApplyMode.FIELD_REWRITE
+            viewportMode = ViewportApplyMode.COMPAT
         )
         assertEquals(FontMode.OFF, plan.fontMode)
         assertTrue(plan.viewportEnabled)
@@ -263,7 +263,7 @@ class HookExecutionPlannerTest {
             true,
             false,
             viewportEnabled = true,
-            viewportMode = ViewportApplyMode.FIELD_REWRITE,
+            viewportMode = ViewportApplyMode.COMPAT,
             fontEnabled = true,
             fontMode = FontApplyMode.FIELD_REWRITE,
             flutterSettingsEnabled = true,
@@ -286,7 +286,7 @@ class HookExecutionPlannerTest {
             true,
             true,
             viewportEnabled = true,
-            viewportMode = ViewportApplyMode.FIELD_REWRITE,
+            viewportMode = ViewportApplyMode.COMPAT,
             fontEnabled = true,
             fontMode = FontApplyMode.FIELD_REWRITE,
             debug = DebugFontOverride.of(true, true),
@@ -341,7 +341,7 @@ class HookExecutionPlannerTest {
             true,
             true,
             viewportEnabled = true,
-            viewportMode = ViewportApplyMode.FIELD_REWRITE,
+            viewportMode = ViewportApplyMode.COMPAT,
             fontEnabled = true,
             fontMode = FontApplyMode.SYSTEM_EMULATION
         )
@@ -350,7 +350,7 @@ class HookExecutionPlannerTest {
             true,
             true,
             viewportEnabled = true,
-            viewportMode = ViewportApplyMode.FIELD_REWRITE,
+            viewportMode = ViewportApplyMode.COMPAT,
             fontEnabled = true,
             fontMode = FontApplyMode.SYSTEM_EMULATION
         )
@@ -369,7 +369,7 @@ class HookExecutionPlannerTest {
             false,
             false,
             viewportEnabled = true,
-            viewportMode = ViewportApplyMode.SYSTEM_EMULATION,
+            viewportMode = ViewportApplyMode.SYSTEM,
             fontEnabled = true,
             fontMode = FontApplyMode.SYSTEM_EMULATION
         )
@@ -378,7 +378,7 @@ class HookExecutionPlannerTest {
             false,
             false,
             viewportEnabled = true,
-            viewportMode = ViewportApplyMode.FIELD_REWRITE,
+            viewportMode = ViewportApplyMode.COMPAT,
             fontEnabled = true,
             fontMode = FontApplyMode.FIELD_REWRITE
         )

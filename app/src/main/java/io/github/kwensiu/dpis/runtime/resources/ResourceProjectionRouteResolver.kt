@@ -21,7 +21,6 @@ internal object ResourceProjectionRouteResolver {
         environment: ResourceProjectionEnvironment,
     ): ResourceProjectionRoute? {
         val packageName = environment.packageName
-        val owner = environment.owner
         val windowScopedOverride = environment.windowScopedOverride
         val config = callback.config
         val metrics = callback.metrics
@@ -57,9 +56,7 @@ internal object ResourceProjectionRouteResolver {
                 packageName, resolution, config, originalWidthPixels, originalHeightPixels,
             )
         }
-        var windowScoped = if (windowScopedOverride != null) {
-            windowScopedOverride
-        } else {
+        var windowScoped = windowScopedOverride ?: run {
             ViewportConfigurationScope.isWindowScoped(config)
                     || WindowBoundsState.hasActiveWindow(packageName)
                     || WindowBoundsState.matchesWindowConfiguration(packageName, config)
@@ -87,10 +84,8 @@ internal object ResourceProjectionRouteResolver {
         val acceptedScope = ResourceProjectionEpisode.accept(
             callback, environment, windowScoped, ownPixelsMatchDisplay,
         ) ?: return null
-        val sourceWidthPx = if (metrics != null) metrics.widthPixels else 0
-        val sourceHeightPx = if (metrics != null) metrics.heightPixels else 0
-        val displayBaseline = systemDisplayRecord?.virtualDisplayResult
-            ?: resolution.record?.virtualDisplayResult
+        val sourceWidthPx = metrics?.widthPixels ?: 0
+        val sourceHeightPx = metrics?.heightPixels ?: 0
         val physicalWindowBounds = if (windowScoped) {
             if (metrics != null && metrics.widthPixels > 0 && metrics.heightPixels > 0) {
                 WindowBoundsState.pixelsForCallback(
@@ -108,18 +103,18 @@ internal object ResourceProjectionRouteResolver {
         }
         val stableTarget =
             (ViewportResolvedTarget.virtualDisplayResult(resolution, targetViewportWidth)
-                ?: if (!windowScoped) systemDisplayRecord?.virtualDisplayResult else null)
+                ?: systemDisplayRecord?.virtualDisplayResult?.takeIf { !windowScoped })
                 ?.takeIf { candidate ->
                     windowScoped || metrics == null ||
                             (metrics.widthPixels > 0 && metrics.heightPixels > 0 &&
                                     candidate.widthPx == metrics.widthPixels &&
                                     candidate.heightPx == metrics.heightPixels)
                 }
-        val stableTargetForResult =
-            if (stableTarget != null && targetViewportWidth != null && stableTarget.smallestWidthDp == targetViewportWidth && originalDensityDpi != stableTarget.densityDpi)
-                stableTarget
-            else
-                null
+        val stableTargetForResult = stableTarget?.takeIf {
+            targetViewportWidth != null &&
+                    it.smallestWidthDp == targetViewportWidth &&
+                    originalDensityDpi != it.densityDpi
+        }
         val pixelDerivedTarget =
             if (!windowScoped && stableTargetForResult == null && targetViewportWidth != null && resolution.spec.isAbsoluteDp
                 && originalDensityDpi > 0 && (originalSmallestWidthDp != targetViewportWidth
@@ -135,8 +130,7 @@ internal object ResourceProjectionRouteResolver {
                 )
             else
                 null
-        val trustedDisplayVirtualTarget =
-            if (stableTargetForResult != null) stableTargetForResult else pixelDerivedTarget
+        val trustedDisplayVirtualTarget = stableTargetForResult ?: pixelDerivedTarget
         val resolvedRecordResult =
             ViewportResolvedTarget.viewportResult(resolution, windowScoped, config)
                 ?.takeIf { candidate ->
@@ -169,7 +163,7 @@ internal object ResourceProjectionRouteResolver {
                 null
         val windowOwnsThisCallback =
             windowScoped && physicalWindowBounds != null && !ownPixelsMatchDisplay
-        val observedInsetContent = !windowScoped && !windowOwnsThisCallback &&
+        val observedInsetContent = !windowScoped &&
                 stableTarget != null && sourceWidthPx > 0 && sourceHeightPx > 0 &&
                 abs(sourceWidthPx - stableTarget.widthPx) <= 3 &&
                 sourceHeightPx < stableTarget.heightPx - 3
@@ -179,7 +173,7 @@ internal object ResourceProjectionRouteResolver {
         // the DisplayMetrics height describing two different rectangles. Derive
         // from the observed pixels instead so both describe the same rectangle.
         val insetContentResult =
-            if (observedInsetContent && !windowOwnsThisCallback &&
+            if (observedInsetContent &&
                 (targetViewportWidth == null ||
                         originalSmallestWidthDp != targetViewportWidth ||
                         originalWidthDp <= 0 || originalHeightDp <= 0)
@@ -303,13 +297,6 @@ internal object ResourceProjectionRouteResolver {
          * written into a shorter window, which is what made QQ read a density it
          * never published.
          */
-        val writesDisplayRectangleIntoShorterWindow =
-            selection.result != null &&
-                    displayLikeSelection &&
-                    !preservesWindowOrInsetProjection &&
-                    hasTrustedInputPixels &&
-                    !originalDisplayGateMatches &&
-                    originalHeightPixels < (resolution.record?.virtualDisplayResult?.heightPx ?: 0)
 
         /**
          * An active window owns the projection until it ends.
@@ -370,13 +357,13 @@ internal object ResourceProjectionRouteResolver {
                         originalHeightPixels,
                     )
                 }
-                if (inset != null) {
-                    selection = ResourcesImplResultSelector.Selection(
+                selection = if (inset != null) {
+                    ResourcesImplResultSelector.Selection(
                         inset,
                         ResourcesImplResultSelector.Source.INSET_CONTENT,
                     )
                 } else {
-                    selection = ResourcesImplResultSelector.Selection(
+                    ResourcesImplResultSelector.Selection(
                         null,
                         ResourcesImplResultSelector.Source.DERIVED,
                     )

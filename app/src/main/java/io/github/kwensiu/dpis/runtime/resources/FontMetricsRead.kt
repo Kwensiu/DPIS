@@ -17,6 +17,8 @@ import kotlin.math.abs
 
 /** Owns font-only metrics writes and the shared scheduler scale decision. */
 internal object FontMetricsRead {
+    // Cached font metrics must compare Android's actual emulated framework field.
+    @Suppress("DEPRECATION")
     fun reuseCached(
         resourceScope: Any?,
         metrics: DisplayMetrics,
@@ -50,6 +52,8 @@ internal object FontMetricsRead {
      * Font-only resources reads have no viewport ownership to resolve. Keep
      * this path independent from marker, lane, window, and viewport caches.
      */
+    // Preserve framework scaledDensity semantics while reading and projecting resources.
+    @Suppress("DEPRECATION")
     fun apply(
         resourceScope: Any?,
         metrics: DisplayMetrics,
@@ -268,6 +272,8 @@ internal object FontMetricsRead {
         )
     }
 
+    // Diagnostics report the actual framework emulation value.
+    @Suppress("DEPRECATION")
     private fun logFontMetricsIfChanged(
         metricsChanged: Boolean,
         packageName: String?,

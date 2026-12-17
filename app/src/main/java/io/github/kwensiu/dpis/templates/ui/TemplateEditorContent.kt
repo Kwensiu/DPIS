@@ -33,10 +33,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -128,7 +128,6 @@ fun TemplateEditorSurface(
  * The caller owns [form]'s cross-surface lifetime. Every text mutation is written through to the
  * same draft before requesting recomposition, so a form never depends on View widget state.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 @Suppress("UNUSED_PARAMETER")
 fun TemplateEditorContent(
@@ -155,8 +154,6 @@ fun TemplateEditorContent(
     val viewportHasError = !form.isViewportInputValid()
     val fontHasError = !form.isFontInputValid()
     val context = LocalContext.current
-    val density = LocalDensity.current
-    val focusManager = LocalFocusManager.current
     val inputFocusBoundary = LocalTextInputFocusBoundary.current ?: rememberTextInputFocusBoundary()
     val hookDomainsButtonText = Presentation
         .forAutomaticDomainsRaw(form.fontHookDomainsRaw)
@@ -345,11 +342,7 @@ fun TemplateEditorContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(rememberEditorControlHeight())
-                .onGloballyPositioned { coordinates ->
-                    onContentBottomMeasured?.invoke(with(density) {
-                        (coordinates.positionInParent().y + coordinates.size.height).toDp()
-                    })
-                },
+                .reportContentBottom(onContentBottomMeasured),
             shape = TemplateUiTokens.ActionShape,
             contentPadding = PaddingValues(horizontal = LocalSpacing.current.lg, vertical = LocalSpacing.current.none)
         ) {
@@ -357,6 +350,17 @@ fun TemplateEditorContent(
         }
     }
 }
+
+@Composable
+private fun Modifier.reportContentBottom(onMeasured: ((Dp) -> Unit)?): Modifier {
+    val densityScale = LocalDensity.current.density
+    return onGloballyPositioned { coordinates ->
+        onMeasured?.invoke(measuredContentBottom(coordinates, densityScale))
+    }
+}
+
+private fun measuredContentBottom(coordinates: LayoutCoordinates, densityScale: Float): Dp =
+    ((coordinates.positionInParent().y + coordinates.size.height) / densityScale).dp
 
 @Composable
 private fun TemplateEditorHeader(

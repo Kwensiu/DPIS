@@ -98,7 +98,7 @@ class QuickTemplateTargetSelectionSourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/ui/MainStartupSession.kt",
         )
         assertTrue(startup.contains("handleActivityResult(requestCode, data)"))
-        assertTrue(workspaceCoordinator.contains("activity.startActivityForResult("))
+        assertTrue(workspaceCoordinator.contains("activity.launchActivityForResult("))
         val loadSession = read(
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppsLoadSession.kt",
         )

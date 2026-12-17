@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import io.github.kwensiu.dpis.settings.ThemeModeStore
 
@@ -109,9 +110,7 @@ fun ComposeDesignSystem(
             view.rootView.background?.mutate()?.setTint(rootColor)
         } else if (!drawsTransparentActivityBackground) {
             AppWindowBackground.update(rootColor)
-            activity?.let { host ->
-                host.window.setBackgroundDrawable(ColorDrawable(rootColor))
-            }
+            activity.window.setBackgroundDrawable(rootColor.toDrawable())
         }
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).apply {

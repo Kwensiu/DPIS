@@ -1,7 +1,7 @@
 package io.github.kwensiu.dpis.backup
 
-import android.app.Activity
 import android.content.pm.PackageManager
+import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.backup.ui.ConfigBackupCoordinator
@@ -12,7 +12,7 @@ import io.github.kwensiu.dpis.templates.QuickTemplateStore
 
 /** Assembles backup persistence and its runtime effects for both restore entry points. */
 object ConfigBackupFactory {
-    fun createHost(activity: Activity, port: ConfigBackupHost.Port): ConfigBackupHost =
+    fun createHost(activity: MainActivity, port: ConfigBackupHost.Port): ConfigBackupHost =
         ConfigBackupHost(activity, port) { store ->
             ConfigBackupCoordinator(
                 activity.contentResolver,
@@ -34,7 +34,7 @@ object ConfigBackupFactory {
             )
         }
 
-    private fun readInstalledApplicationScope(activity: Activity): List<String> = try {
+    private fun readInstalledApplicationScope(activity: MainActivity): List<String> = try {
         DpisApplication.xposedService?.scope.orEmpty().filter { packageName ->
             try {
                 activity.packageManager.getApplicationInfo(packageName, 0)

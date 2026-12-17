@@ -19,6 +19,8 @@ import io.github.kwensiu.dpis.viewport.state.ResourceProjectionState.RouteSnapsh
 import io.github.kwensiu.dpis.viewport.state.VirtualDisplayState
 
 internal object MetricsProjection {
+    // Keep scaledDensity reads and writes aligned with framework resource emulation.
+    @Suppress("DEPRECATION")
     fun apply(
         metrics: DisplayMetrics,
         packageName: String,
@@ -134,8 +136,7 @@ internal object MetricsProjection {
             }
 
             previous == null -> {
-                if (baseline == null &&
-                    scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                if (scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
                     scopeIdentity == null
                 ) {
                     ProjectionSources.recordProjectionInvariant(
@@ -350,7 +351,6 @@ internal object MetricsProjection {
         metrics.scaledDensity = metrics.density * resolvedFontScale
         val effectTiming = ViewportRuntimeAudit.finishTiming(effectStart)
         if (auditInputSignature != null && ViewportRuntimeAudit.isCaptureActive()) {
-            val inputSignature = auditInputSignature
             val sourceSignature = ViewportRuntimeAudit.signature(
                 metrics.widthPixels,
                 metrics.heightPixels,
@@ -373,7 +373,7 @@ internal object MetricsProjection {
                     actor = RuntimeOwner.APP_PROCESS,
                     scope = scope,
                     sourceSignature = sourceSignature,
-                    inputSignature = inputSignature,
+                    inputSignature = auditInputSignature,
                     expectedSignature = targetSignature,
                     actualSignature = ViewportRuntimeAudit.signature(
                         metrics.widthPixels,

@@ -250,7 +250,8 @@ class AgentProvider : ContentProvider() {
         if (!has(key) || isNull(key)) null else getString(key)
     private fun JSONObject.optionalBoolean(key: String): Boolean? =
         when (val value = opt(key)) {
-            null, JSONObject.NULL -> null
+            null -> null
+            JSONObject.NULL -> null
             is Boolean -> value
             else -> throw IllegalArgumentException("invalid_boolean")
         }
@@ -276,7 +277,7 @@ class AgentProvider : ContentProvider() {
     ): Cursor? = null
 
     override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, values: ContentValues?): Uri? =
+    override fun insert(uri: Uri, values: ContentValues?): Uri =
         throw UnsupportedOperationException("agent_provider_call_only")
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
         throw UnsupportedOperationException("agent_provider_call_only")

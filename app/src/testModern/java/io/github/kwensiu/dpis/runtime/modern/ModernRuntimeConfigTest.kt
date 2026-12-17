@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.runtime.modern
 
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.os.Process
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.config.DpisConfigStore
@@ -189,7 +190,7 @@ class ModernRuntimeConfigTest {
         when (name) {
             "getPackageName" -> PACKAGE
             "getClassLoader" -> javaClass.classLoader
-            "getApplicationInfo" -> null
+            "getApplicationInfo" -> ApplicationInfo().apply { packageName = PACKAGE }
             else -> error("Unexpected package-ready call: $name")
         }
     }

@@ -139,6 +139,8 @@ object ResourcesProbeHookInstaller {
 
 
     @JvmStatic
+    // Preserve Android's actual framework scaledDensity field in probe metrics.
+    @Suppress("DEPRECATION")
     fun createOverriddenDisplayMetrics(
         metrics: DisplayMetrics?,
         targetWidthDp: Int,
@@ -174,6 +176,8 @@ object ResourcesProbeHookInstaller {
         return Configuration(configuration).also { ViewportOverride.apply(it, result) }
     }
 
+    // Probe output uses the actual framework metric field after emulation.
+    @Suppress("DEPRECATION")
     private fun maybeOverrideDisplayMetrics(metrics: DisplayMetrics): DisplayMetrics {
         val targetWidthDp =
             TargetViewportWidthResolver.resolve(configStore, targetPackageName) ?: return metrics
@@ -193,6 +197,8 @@ object ResourcesProbeHookInstaller {
     }
 
     @JvmStatic
+    // Diagnostic output reports the actual framework metric field.
+    @Suppress("DEPRECATION")
     fun buildDisplayMetricsLog(metrics: DisplayMetrics): String =
         "Resources probe(getDisplayMetrics): widthPx=${metrics.widthPixels}, heightPx=${metrics.heightPixels}, " +
                 "densityDpi=${metrics.densityDpi}, density=${metrics.density}, scaledDensity=${metrics.scaledDensity}"

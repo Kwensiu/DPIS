@@ -8,6 +8,7 @@ object WechatDpiRuntime {
     private const val BOTTOM_TAB_ICON_SCALE_NUMERATOR = 1.1666666f
     private const val BOTTOM_TAB_ICON_SCALE_BASE_DPI = 400.0f
 
+    @Suppress("DEPRECATION") // Preserve WeChat's legacy scaledDensity ratio in detached metrics.
     @JvmStatic
     fun detached(source: DisplayMetrics?, dpi: Int): DisplayMetrics? {
         if (dpi <= 0 || source == null || source.density <= 0f) {

@@ -56,7 +56,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
         }
         experimentLabel = admission.experimentLabel
         sessionId = UUID.randomUUID().toString()
-        targetPackage = admission.request.packageName.orEmpty()
+        targetPackage = admission.request.packageName
         val activeSession = Session(applicationContext)
         if (!DiagnosticAutomationSessionRegistry.install(activeSession, sessionId, experimentLabel)) {
             Log.w(TAG, "rejected: another automation session is still active")
@@ -154,6 +154,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
     private fun acquireScreenWakeLock() {
         runCatching {
             val manager = getSystemService(PowerManager::class.java)
+            @Suppress("DEPRECATION") // Required to wake the display for this debug-only capture.
             screenWakeLock = manager.newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
                     PowerManager.ACQUIRE_CAUSES_WAKEUP,

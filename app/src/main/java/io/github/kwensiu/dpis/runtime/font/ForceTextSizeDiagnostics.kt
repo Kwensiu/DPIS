@@ -150,7 +150,7 @@ internal object ForceTextSizeDiagnostics {
         bridgeLogIfChanged(
             xposed,
             buildBridgeLogKey(packageName, hookId),
-            "DPIS_FONT " + eventName + ": package=" + packageName + ", hookId=" + hookId
+            "DPIS_FONT $eventName: package=$packageName, hookId=$hookId"
         )
     }
 
@@ -170,26 +170,26 @@ internal object ForceTextSizeDiagnostics {
             return
         }
         val count = HOT_LOG_COUNTS.getOrDefault(key, 0)!! + 1
-        HOT_LOG_COUNTS.put(key, count)
+        HOT_LOG_COUNTS[key] = count
         if (count == 1 || (count % interval) == 0) {
-            DpisLog.i(message + ", sample=" + count)
+            DpisLog.i("$message, sample=$count")
         }
     }
 
     internal fun buildFontLogKey(packageName: String?, suffix: String?): String {
-        val pkg = if (packageName == null) "unknown" else packageName
-        return pkg + ":" + FONT_LOG_KEY_PREFIX + ":" + suffix
+        val pkg = packageName ?: "unknown"
+        return "$pkg:$FONT_LOG_KEY_PREFIX:$suffix"
     }
 
     internal fun buildHotFontLogKey(packageName: String?, suffix: String?): String {
-        val pkg = if (packageName == null) "unknown" else packageName
-        return pkg + ":" + FONT_HOT_LOG_KEY_PREFIX + ":" + suffix
+        val pkg = packageName ?: "unknown"
+        return "$pkg:$FONT_HOT_LOG_KEY_PREFIX:$suffix"
     }
 
     private fun buildBridgeLogKey(packageName: String?, hookId: String?): String {
-        val pkg = if (packageName == null) "unknown" else packageName
-        val id = if (hookId == null) "unknown" else hookId
-        return pkg + ":" + BRIDGE_LOG_KEY_PREFIX + ":" + id
+        val pkg = packageName ?: "unknown"
+        val id = hookId ?: "unknown"
+        return "$pkg:$BRIDGE_LOG_KEY_PREFIX:$id"
     }
 
     internal fun logCallerSample(packageName: String?, sourceTag: String?) {
@@ -201,23 +201,21 @@ internal object ForceTextSizeDiagnostics {
             return
         }
         val stackSummary = summarizeStack(Thread.currentThread().stackTrace)
-        if (stackSummary == null || stackSummary.isEmpty()) {
+        if (stackSummary.isNullOrEmpty()) {
             return
         }
-        val callerKey = sourceTag + "|" + stackSummary
+        val callerKey = "$sourceTag|$stackSummary"
         val count = CALLER_SAMPLE_COUNTS.getOrDefault(callerKey, 0)!!
         if (count >= MAX_SAMPLES_PER_CALLER) {
             return
         }
-        CALLER_SAMPLE_COUNTS.put(callerKey, count + 1)
-        CALLER_SOURCE_COUNTS.put(sourceTag, sourceCount + 1)
-        DpisLog.i("DPIS_FONT caller(" + packageName + "," + sourceTag + "): " + stackSummary)
+        CALLER_SAMPLE_COUNTS[callerKey] = count + 1
+        CALLER_SOURCE_COUNTS[sourceTag] = sourceCount + 1
+        DpisLog.i("DPIS_FONT caller($packageName,$sourceTag): $stackSummary")
     }
 
-    private fun summarizeStack(trace: Array<StackTraceElement?>?): String? {
-        if (trace == null) {
-            return null
-        }
+    private fun summarizeStack(trace: Array<out StackTraceElement?>?): String? {
+        trace ?: return null
         val builder = StringBuilder()
         var added = 0
         for (element in trace) {
@@ -235,7 +233,7 @@ internal object ForceTextSizeDiagnostics {
             ) {
                 continue
             }
-            if (builder.length > 0) {
+            if (builder.isNotEmpty()) {
                 builder.append(" <- ")
             }
             builder.append(className)
@@ -251,7 +249,7 @@ internal object ForceTextSizeDiagnostics {
         return builder.toString()
     }
 
-    internal fun summarizePaintFallbackStack(trace: Array<StackTraceElement?>?): String {
+    internal fun summarizePaintFallbackStack(trace: Array<out StackTraceElement?>?): String {
         if (trace == null) {
             return ""
         }
@@ -271,7 +269,7 @@ internal object ForceTextSizeDiagnostics {
             ) {
                 continue
             }
-            if (builder.length > 0) {
+            if (builder.isNotEmpty()) {
                 builder.append(" <- ")
             }
             builder.append(className)

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.backup.ConfigBackupRestorePolicy
@@ -18,7 +19,7 @@ import java.util.Locale
  * Codec and restore rules stay on [ConfigBackupCoordinator].
  */
 class ConfigBackupHost internal constructor(
-    private val activity: Activity,
+    private val activity: MainActivity,
     private val port: Port,
     private val coordinator: (DpisConfigStore) -> ConfigBackupCoordinator,
 ) {
@@ -169,6 +170,7 @@ class ConfigBackupHost internal constructor(
     private fun restoreReady(uri: Uri?) {
         val store = port.configStore()
         if (store == null) {
+            port.onRestoreFailed()
             port.showToast(R.string.status_save_requires_init)
             return
         }
@@ -214,9 +216,9 @@ class ConfigBackupHost internal constructor(
         return ConfigRestoreReadiness.runIfReady(DpisApplication::isXposedConfigReady, restore)
     }
 
-    @Suppress("DEPRECATION")
     private fun startPicker(intent: Intent, requestCode: Int) {
-        activity.startActivityForResult(intent, requestCode)
+        activity.launchActivityForResult(intent, requestCode)
+
     }
 
     private fun buildBackupFileName(): String {
@@ -228,7 +230,8 @@ class ConfigBackupHost internal constructor(
     }
 
     companion object {
-        private const val REQUEST_EXPORT = 1001
-        private const val REQUEST_IMPORT = 1002
+        internal const val REQUEST_EXPORT = 1001
+        internal const val REQUEST_IMPORT = 1002
+
     }
 }

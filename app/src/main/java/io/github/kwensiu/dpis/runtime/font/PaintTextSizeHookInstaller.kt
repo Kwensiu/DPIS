@@ -50,7 +50,7 @@ internal object PaintTextSizeHookInstaller {
             ForceTextSizeDiagnostics.logIfChanged(
                 ForceTextSizeDiagnostics.buildFontLogKey(packageName, "textpaint-hook-skip"),
                 "DPIS_FONT TextPaint.setTextSize hook skipped: "
-                        + t.javaClass.getSimpleName()
+                        + t.javaClass.simpleName
             )
         }
     }
@@ -86,8 +86,8 @@ internal object PaintTextSizeHookInstaller {
                     ProvenanceTracker.invalidateIfDrifted(thisObject, currentPx)
                     val transactionTarget = MutationScheduler.currentTransactionTarget()
                     val alreadyApplied = ProvenanceTracker.isKnownApplied(thisObject, incoming, factor)
-                    var targetPx = ProvenanceTracker.resolveScaled(thisObject, incoming, factor)
-                    var strongerDomainOwns = ForceTextSizeHookRuntime.isInsideTextViewSetTextSize
+                    val targetPx = ProvenanceTracker.resolveScaled(thisObject, incoming, factor)
+                    val strongerDomainOwns = ForceTextSizeHookRuntime.isInsideTextViewSetTextSize
                     var decision = MutationScheduler.decide(
                         incoming, currentPx, targetPx, factor, strongerDomainOwns,
                         transactionTarget, alreadyApplied
@@ -95,9 +95,9 @@ internal object PaintTextSizeHookInstaller {
                     var detailSuffix = ""
                     if (decision.action() == MutationScheduler.Action.APPLY) {
                         val trace = Thread.currentThread().stackTrace
-                        strongerDomainOwns = strongerDomainOwns ||
+                        val textLayoutOwnsSize = strongerDomainOwns ||
                                 ForceTextSizeHookRuntime.isPaintSizeOwnedByTextLayout(trace)
-                        if (strongerDomainOwns) {
+                        if (textLayoutOwnsSize) {
                             decision = MutationScheduler.decide(
                                 incoming, currentPx, targetPx, factor, true,
                                 transactionTarget, alreadyApplied
@@ -112,7 +112,7 @@ internal object PaintTextSizeHookInstaller {
                                 packageName,
                                 eventName,
                                 ("reason=current_target, paint="
-                                        + thisObject.javaClass.getName()
+                                        + thisObject.javaClass.name
                                         + ", factor=" + factor
                                         + ", percent=" + targetPercent)
                             )
@@ -123,12 +123,12 @@ internal object PaintTextSizeHookInstaller {
                             RuntimeHotPathEvents.kept(
                                 packageName,
                                 eventName,
-                                "reason=transaction_target, paint=" + thisObject.javaClass.getName()
+                                "reason=transaction_target, paint=" + thisObject.javaClass.name
                             )
                         }
                         return@Hooker chain.proceed()
                     }
-                    val detail = ("paint=" + thisObject.javaClass.getName()
+                    val detail = ("paint=" + thisObject.javaClass.name
                             + ", in=" + incoming
                             + ", out=" + decision.targetPx()
                             + ", factor=" + factor
@@ -139,7 +139,7 @@ internal object PaintTextSizeHookInstaller {
                         eventName,
                         detail
                     )
-                    var result: Any?
+                    val result: Any?
                     try {
                         result = MutationScheduler.withMutation(decision.targetPx(), factor) {
                             chain.proceed(arrayOf<Any?>(decision.targetPx()))
@@ -180,7 +180,7 @@ internal object PaintTextSizeHookInstaller {
                     }
                     DebugStatsReporter.record(
                         sampleName,
-                        thisObject.javaClass.getName(),
+                        thisObject.javaClass.name,
                         null
                     )
                     result

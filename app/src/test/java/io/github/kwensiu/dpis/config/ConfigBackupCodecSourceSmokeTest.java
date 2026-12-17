@@ -57,6 +57,23 @@ public class ConfigBackupCodecSourceSmokeTest {
     }
 
     @Test
+    public void missingRestoreStoreMarksRestoreAsFailed() throws IOException {
+        String host = read("src/main/java/io/github/kwensiu/dpis/backup/ui/ConfigBackupHost.kt");
+        int restoreStart = host.indexOf("private fun restoreReady(");
+        int restoreEnd = host.indexOf("private fun runRestoreIfReady(", restoreStart);
+        assertTrue(restoreStart >= 0);
+        assertTrue(restoreEnd > restoreStart);
+        String restore = host.substring(restoreStart, restoreEnd);
+        int missingStoreStart = restore.indexOf("if (store == null)");
+        int missingStoreEnd = restore.indexOf("Thread({", missingStoreStart);
+        assertTrue(missingStoreStart >= 0);
+        assertTrue(missingStoreEnd > missingStoreStart);
+        assertTrue(
+                restore.substring(missingStoreStart, missingStoreEnd)
+                        .contains("port.onRestoreFailed()"));
+    }
+
+    @Test
     public void configBackupKeyPolicyKeepsRuntimeStateLocal() throws IOException {
         String policy = read("src/main/java/io/github/kwensiu/dpis/config/ConfigBackupKeyPolicy.kt");
         assertTrue(policy.contains("font.library."));

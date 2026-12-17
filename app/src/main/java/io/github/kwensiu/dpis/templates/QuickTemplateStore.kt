@@ -52,7 +52,7 @@ class QuickTemplateStore {
                 val value: Any? = entry.value
                 if (value is MutableSet<*>) entries.put(
                     entry.key,
-                    java.util.LinkedHashSet<String?>(value as MutableSet<String?>)
+                    value.filterIsInstance<String>().toMutableSet()
                 )
                 else entries.put(entry.key, value)
             }
@@ -70,7 +70,7 @@ class QuickTemplateStore {
         val editor = preferences.edit()
         for (key in preferences.all.keys) if (key.startsWith("template.")) editor.remove(key)
         for (entry in entries.entries) {
-            if (entry.key!!.startsWith("template.")) putTypedValue(editor, entry.key, entry.value)
+            if (entry.key.startsWith("template.")) putTypedValue(editor, entry.key, entry.value)
         }
         return editor.commit()
     }
@@ -103,7 +103,7 @@ class QuickTemplateStore {
                         backup.id,
                         backup.name,
                         backup.updatedAt,
-                        backup.selectedPackages.toMutableSet() as MutableSet<String?>,
+                        LinkedHashSet<String?>().apply { addAll(backup.selectedPackages) },
                         backup.configValue
                     )
                 )
@@ -169,7 +169,7 @@ class QuickTemplateStore {
             normalizedId,
             name.trim { it <= ' ' },
             updatedAt,
-            getSelectedPackages(normalizedId) as MutableSet<String?>,
+            LinkedHashSet<String?>(getSelectedPackages(normalizedId)),
             TemplateCustomSemantics.customValue(
                 TemplateConfigPreferences.read(preferences, prefix + "config.")
             )
@@ -285,9 +285,6 @@ class QuickTemplateStore {
                 java.util.LinkedHashSet<String>()
             val storedIds =
                 getStringSet(KEY_TEMPLATE_IDS)
-            if (storedIds == null) {
-                return ids
-            }
             for (id in storedIds) {
                 val normalized: String? = normalizeId(id)
                 if (normalized != null) {
@@ -403,7 +400,7 @@ class QuickTemplateStore {
 
         init {
             this.selectedPackages = Collections.unmodifiableSet<String?>(
-                sanitizeStringSet(selectedPackages) as MutableSet<String?>
+                sanitizeStringSet(selectedPackages).toMutableSet()
             )
             this.configValue = if (configValue != null) configValue else TemplateConfigValue.EMPTY
         }
@@ -416,17 +413,17 @@ class QuickTemplateStore {
             return configValue
         }
 
-        override fun equals(`object`: Any?): Boolean {
-            if (this === `object`) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) {
                 return true
             }
-            if (`object` !is QuickTemplate) {
+            if (other !is QuickTemplate) {
                 return false
             }
-            return updatedAt == `object`.updatedAt && id == `object`.id
-                    && name == `object`.name
-                    && selectedPackages == `object`.selectedPackages
-                    && configValue == `object`.configValue
+            return updatedAt == other.updatedAt && id == other.id
+                    && name == other.name
+                    && selectedPackages == other.selectedPackages
+                    && configValue == other.configValue
         }
 
         override fun hashCode(): Int {
@@ -446,7 +443,7 @@ class QuickTemplateStore {
         fun containsTemplateEntries(entries: MutableMap<String, *>?): Boolean {
             if (entries == null) return false
             for (key in entries.keys) {
-                if (key != null && key.startsWith("template.")) return true
+                if (key.startsWith("template.")) return true
             }
             return false
         }
@@ -459,7 +456,7 @@ class QuickTemplateStore {
             else if (value is Float) editor.putFloat(key, value)
             else if (value is MutableSet<*>) editor.putStringSet(
                 key,
-                java.util.LinkedHashSet<String>(value as MutableSet<String?>)
+                value.filterIsInstance<String>().toCollection(LinkedHashSet())
             )
         }
 

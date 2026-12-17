@@ -80,7 +80,7 @@ object DpisLogParser {
             line.process,
             line.modulePackage,
             line.tag,
-            if (line.message.isEmpty()) line.raw else line.message,
+            line.message.ifEmpty { line.raw },
             true
         )
     }
@@ -150,8 +150,8 @@ object DpisLogParser {
         val metadata: Array<String?> =
             line.substring(metadataStart + 1, metadataEnd).split(",".toRegex(), limit = 3)
                 .toTypedArray()
-        val modulePackage = if (metadata.size > 0) metadata[0] else ""
-        val tag = if (metadata.size > 1) metadata[1] else ""
+        val modulePackage = metadata.getOrNull(0).orEmpty()
+        val tag = metadata.getOrNull(1).orEmpty()
         val message = line.substring(metadataEnd + 1).trim { it <= ' ' }
         return ParsedLine("", level, process, modulePackage, tag, message, line)
     }
@@ -163,11 +163,13 @@ object DpisLogParser {
         }
         return ParsedLine(
             "",
-            matcher.group(1),
+            matcher.group(1).orEmpty(),
             "",
             "",
             matcher.group(2),
-            matcher.group(3).trim { it <= ' ' },
+            // Preserve ASCII log trimming, including non-whitespace control characters.
+            @Suppress("TrimLambda")
+            matcher.group(3).orEmpty().trim { it.code <= 0x20 },
             line
         )
     }
@@ -190,8 +192,8 @@ object DpisLogParser {
     private fun extractTime(line: String): String? {
         val matcher = LSPOSED_TIMESTAMP_PATTERN.matcher(line)
         if (matcher.matches()) {
-            val fraction = if (matcher.group(2) != null) matcher.group(2) else ""
-            return matcher.group(1).replace('T', ' ') + fraction
+            val fraction = matcher.group(2).orEmpty()
+            return matcher.group(1).orEmpty().replace('T', ' ') + fraction
         }
         if (line.matches("^\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}.*".toRegex())) {
             return line.substring(0, 14)

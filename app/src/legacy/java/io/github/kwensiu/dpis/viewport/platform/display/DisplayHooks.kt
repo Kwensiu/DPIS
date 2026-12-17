@@ -69,12 +69,12 @@ internal class DisplayHooks(private val registration: Xposed82HookRegistration) 
     }
 
     @Throws(ReflectiveOperationException::class)
-    private fun hookDisplayMetricsMethod(displayClass: Class<*>, methodName: String?) {
+    private fun hookDisplayMetricsMethod(displayClass: Class<*>, methodName: String) {
         val method: Method? =
             displayClass.getDeclaredMethod(methodName, DisplayMetrics::class.java)
         registration.hook(
             method,
-            after = after@{ param ->
+            after = { param ->
                 val metrics = param.args[0] as DisplayMetrics?
                 if (!DisplayHookInstaller.applyCompatDisplayMetricsForLegacy(
                         metrics,
@@ -83,7 +83,7 @@ internal class DisplayHooks(private val registration: Xposed82HookRegistration) 
                 ) {
                     DisplayHookInstaller.applyDisplayMetrics(
                         metrics,
-                        methodName ?: return@after,
+                        methodName,
                     )
                 }
             },
@@ -91,12 +91,12 @@ internal class DisplayHooks(private val registration: Xposed82HookRegistration) 
     }
 
     @Throws(ReflectiveOperationException::class)
-    private fun hookDisplayPointMethod(displayClass: Class<*>, methodName: String?) {
+    private fun hookDisplayPointMethod(displayClass: Class<*>, methodName: String) {
         val method: Method? = displayClass.getDeclaredMethod(methodName, Point::class.java)
         registration.hook(
             method,
-            after = after@{ param ->
-                DisplayHookInstaller.applyPoint(param.args[0] as Point?, methodName ?: return@after)
+            after = { param ->
+                DisplayHookInstaller.applyPoint(param.args[0] as Point?, methodName)
             },
         )
     }
@@ -109,7 +109,7 @@ internal class DisplayHooks(private val registration: Xposed82HookRegistration) 
                 displayClass.getDeclaredMethod("getDisplayInfo", displayInfoClass)
             registration.hook(
                 method,
-                after = after@{ param ->
+                after = { param ->
                     val displayId = (param.thisObject as? Display)?.displayId
                     DisplayHookInstaller.applyDisplayInfo(
                         param.args[0],

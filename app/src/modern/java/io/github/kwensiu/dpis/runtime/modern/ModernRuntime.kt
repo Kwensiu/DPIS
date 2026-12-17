@@ -74,7 +74,7 @@ class ModernRuntime(
             }
             HookDiagnostics.recordPending(message)
             DpisLog.i(message)
-            diagnostics.log(android.util.Log.INFO, "DPIS " + message)
+            diagnostics.log(android.util.Log.INFO, "DPIS $message")
             try {
                 WechatDpiRouteCoordinator.handleModuleLoaded(backend, param.processName)
                 moduleDispatch.decisions.filterIsInstance<RuntimeDecision.InstallSystemServer>()
@@ -126,7 +126,7 @@ class ModernRuntime(
             val policy = configuration.systemServerPolicy(store, processName)
             diagnostics.bridge(
                 "system_server starting hook install enter: process=$processName, " +
-                        "classLoader=${param.classLoader?.javaClass?.name ?: "null"}",
+                        "classLoader=${param.classLoader.javaClass.name}",
             )
             dispatch.decisions.filterIsInstance<RuntimeDecision.InstallSystemServer>().firstOrNull()
                 ?.let { decision ->
@@ -191,7 +191,7 @@ class ModernRuntime(
                 processName = currentProcessName,
                 packageName = param.packageName,
                 classLoader = RuntimeClassLoaderRef(param.classLoader),
-                applicationInfo = param.applicationInfo?.let(::RuntimeApplicationInfoRef),
+                applicationInfo = RuntimeApplicationInfoRef(param.applicationInfo),
                 capabilities = configuration.runtimeCapabilities(),
             ),
         )

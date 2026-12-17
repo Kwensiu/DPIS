@@ -3,6 +3,8 @@ package io.github.kwensiu.dpis.viewport
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.FakePrefs
+import io.github.kwensiu.dpis.readScaledDensity
+import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
@@ -54,7 +56,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 1920
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         AppProcessDensityProjection.registerDisplayBaseline(
             packageName,
@@ -220,10 +222,6 @@ class AppProcessDensityProjectionTest {
     fun projectedConfigurationExposesTheImmutableSourceDensity() {
         val packageName = "com.example.projected-baseline"
         val spec = ViewportTargetSpec.relativeScale(119000)
-        val store = DpisConfigStore(FakePrefs()).also {
-            it.setTargetViewportSpec(packageName, spec)
-            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
-        }
         ProcessRuntimeSnapshotRegistry.installLegacy(
             packageName,
             spec,
@@ -245,7 +243,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3.0f
-            scaledDensity = 3.0f
+            writeScaledDensity(3.0f)
         }
         val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation ?: 0L
         AppProcessDensityProjection.registerDisplayBaseline(
@@ -357,14 +355,6 @@ class AppProcessDensityProjectionTest {
             smallestScreenWidthDp = 360
             densityDpi = 480
         }
-        val metrics = DisplayMetrics().apply {
-            widthPixels = 1080
-            heightPixels = 2376
-            densityDpi = 480
-            density = 3f
-            scaledDensity = 3f
-        }
-
         // The configuration of a system-owned display is not rewritten by the app
         // process; the metrics are. system_server never applied the density itself, so
         // declining here left getDisplayMetrics() at the physical density.
@@ -406,7 +396,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 600
             density = 3.75f
-            scaledDensity = 3.75f
+            writeScaledDensity(3.75f)
         }
 
         assertFalse(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
@@ -449,7 +439,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2208
             densityDpi = 582
             density = 3.6375f
-            scaledDensity = 3.6375f
+            writeScaledDensity(3.6375f)
         }
 
         // The app process now applies the resolved metrics for a system route: the process
@@ -590,7 +580,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3.6f
+            writeScaledDensity(3.6f)
         }
 
         assertFalse(AppProcessDensityProjection.applyMetrics(metrics, packageName, store))
@@ -609,7 +599,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         assertTrue(AppProcessDensityProjection.applyMetrics(firstValid, packageName, store))
         assertEquals(375, firstValid.densityDpi)
@@ -619,7 +609,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = Float.NaN
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         assertFalse(AppProcessDensityProjection.applyMetrics(invalidNan, packageName, store))
         assertEquals(480, invalidNan.densityDpi)
@@ -629,7 +619,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         assertFalse(AppProcessDensityProjection.applyMetrics(invalidZero, packageName, store))
 
@@ -638,7 +628,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         assertTrue(AppProcessDensityProjection.applyMetrics(originalSource, packageName, store))
         assertEquals(375, originalSource.densityDpi)
@@ -657,11 +647,11 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3.6f
+            writeScaledDensity(3.6f)
         }
 
         assertTrue(AppProcessDensityProjection.applyMetrics(metrics, packageName, store, 1.25f))
-        assertEquals(2.34375f * 1.25f, metrics.scaledDensity, 0.001f)
+        assertEquals(2.34375f * 1.25f, metrics.readScaledDensity(), 0.001f)
     }
 
     @Test
@@ -676,7 +666,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
 
         assertTrue(
@@ -689,7 +679,7 @@ class AppProcessDensityProjectionTest {
         )
 
         assertEquals(480, metrics.densityDpi)
-        assertEquals(3.75f, metrics.scaledDensity, 0.001f)
+        assertEquals(3.75f, metrics.readScaledDensity(), 0.001f)
     }
 
     @Test
@@ -704,7 +694,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3.6f
+            writeScaledDensity(3.6f)
         }
 
         AppProcessDensityProjection.applyMetrics(metrics, packageName, store)
@@ -728,14 +718,14 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         val second = DisplayMetrics().apply {
             widthPixels = 1440
             heightPixels = 2560
             densityDpi = 560
             density = 3.5f
-            scaledDensity = 3.5f
+            writeScaledDensity(3.5f)
         }
 
         assertTrue(AppProcessDensityProjection.applyMetrics(
@@ -760,7 +750,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
 
         AppProcessDensityProjection.applyMetrics(metrics, packageName, store)
@@ -788,7 +778,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3.6f
+            writeScaledDensity(3.6f)
         }
 
         assertEquals(true, AppProcessDensityProjection.applyConfiguration(config, packageName, store))
@@ -800,7 +790,7 @@ class AppProcessDensityProjectionTest {
         assertEquals(1080, metrics.widthPixels)
         assertEquals(2376, metrics.heightPixels)
         assertEquals(2.34375f, metrics.density, 0.001f)
-        assertEquals(2.8125f, metrics.scaledDensity, 0.001f)
+        assertEquals(2.8125f, metrics.readScaledDensity(), 0.001f)
     }
 
     @Test
@@ -823,7 +813,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
 
         assertTrue(AppProcessDensityProjection.applyConfiguration(config, packageName, store))
@@ -834,7 +824,7 @@ class AppProcessDensityProjectionTest {
         assertEquals(1.0f, config.fontScale, 0.001f)
         assertEquals(375, metrics.densityDpi)
         assertEquals(2.34375f, metrics.density, 0.001f)
-        assertEquals(3.515625f, metrics.scaledDensity, 0.001f)
+        assertEquals(3.515625f, metrics.readScaledDensity(), 0.001f)
     }
 
     /**
@@ -987,7 +977,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         assertTrue(
             AppProcessDensityProjection.applyMetrics(
@@ -1004,7 +994,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
         assertTrue(
             AppProcessDensityProjection.applyMetrics(
@@ -1020,7 +1010,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 436
             density = 436f / DisplayMetrics.DENSITY_DEFAULT
-            scaledDensity = density
+            writeScaledDensity(density)
         }
         RuntimeHotPathEvents.resetForTest()
         RuntimeTransport.start(
@@ -1066,7 +1056,7 @@ class AppProcessDensityProjectionTest {
 
             foreign.densityDpi = 437
             foreign.density = 437f / DisplayMetrics.DENSITY_DEFAULT
-            foreign.scaledDensity = foreign.density
+            foreign.writeScaledDensity(foreign.density)
             assertFalse(
                 AppProcessDensityProjection.applyMetrics(
                     foreign,
@@ -1124,7 +1114,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 480
             density = 3f
-            scaledDensity = 3f
+            writeScaledDensity(3f)
         }
 
         repeat(3) {
@@ -1137,7 +1127,7 @@ class AppProcessDensityProjectionTest {
             heightPixels = 2376
             densityDpi = 404
             density = 404 / 160f
-            scaledDensity = density
+            writeScaledDensity(density)
         }
         assertFalse(AppProcessDensityProjection.applyMetrics(resizedMetrics, packageName, store))
         assertEquals(404, resizedMetrics.densityDpi)

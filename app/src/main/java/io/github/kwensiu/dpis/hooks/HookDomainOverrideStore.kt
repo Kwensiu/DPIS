@@ -99,7 +99,7 @@ class HookDomainOverrideStore(
                 Registry.orderedCustomizableSubset(enabledKnownDomains.orEmpty()),
             )
             unknownDomains.orEmpty().forEach { unknown ->
-                val id = unknown?.trim().orEmpty()
+                val id = unknown.trim()
                 if (id.isNotEmpty() && !Registry.isKnown(id)) ordered.add(id)
             }
             return ordered.joinToString(",")

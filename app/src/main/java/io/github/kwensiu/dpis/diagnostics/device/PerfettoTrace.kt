@@ -202,7 +202,7 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
         } catch (exception: IllegalArgumentException) {
             return StopResult.unavailable("Perfetto trace export was invalid")
         } finally {
-            if (destination != null && !exported) {
+            if (!exported) {
                 destination.delete()
             }
             shellRunner.run(removeTraceFilesCommand())

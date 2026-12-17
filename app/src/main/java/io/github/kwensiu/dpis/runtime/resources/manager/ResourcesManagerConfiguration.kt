@@ -214,7 +214,7 @@ internal object ResourcesManagerConfiguration {
         val runtimeViewport = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport
         val managerRoute = managerViewportRoute(packageName, store, policy)
         val runtimeOwnsViewport = managerRoute.owner == RuntimeOwner.SYSTEM_SERVER
-        val systemMarker = if (runtimeOwnsViewport && !packageName.isNullOrBlank()) {
+        val systemMarker = if (runtimeOwnsViewport && packageName.isNotBlank()) {
             val markerTarget =
                 runtimeViewport?.targetSpec ?: store?.getTargetViewportSpec(packageName)
             markerTarget?.takeIf { it.isEnabled }?.let { target ->
@@ -311,14 +311,13 @@ internal object ResourcesManagerConfiguration {
         if (originalWidthDp <= 0 && originalHeightDp <= 0 && originalDensityDpi <= 0) {
             val seeded = publishedActivityViewport(store, packageName, runtimeViewport)
             if (seeded != null && sourceTag.contains("createResourcesForActivity")) {
-                val seededResult = seeded
-                ViewportOverride.apply(config, seededResult)
+                ViewportOverride.apply(config, seeded)
                 val seededDetail = ("source=" + sourceTag
                         + ", mode=config, scope=display"
-                        + ", widthDp=0->" + seededResult.widthDp
-                        + ", heightDp=0->" + seededResult.heightDp
-                        + ", smallestWidthDp=0->" + seededResult.smallestWidthDp
-                        + ", densityDpi=0->" + seededResult.densityDpi
+                        + ", widthDp=0->" + seeded.widthDp
+                        + ", heightDp=0->" + seeded.heightDp
+                        + ", smallestWidthDp=0->" + seeded.smallestWidthDp
+                        + ", densityDpi=0->" + seeded.densityDpi
                         + ", fontScale=" + fontScale.original + "->" + config.fontScale)
                 if (ResourcesManagerDiagnostics.logIfChanged(
                         packageName + ":" + sourceTag + ":activity-seed",
@@ -385,8 +384,7 @@ internal object ResourcesManagerConfiguration {
         }
         val appProcessRoute = identityBoundAppProcessRoute
         val resolution = if (appProcessRoute) {
-            val generation = requireNotNull(managerGeneration)
-            val identity = requireNotNull(managerResourceIdentity)
+            val generation = managerGeneration
             val resolvedPackageName = packageName
             val target = targetSpec ?: run {
                 ResourcesManagerDiagnostics.recordViewportSkip(
@@ -462,7 +460,7 @@ internal object ResourcesManagerConfiguration {
         } else if (physicalWindowBounds != null) {
             ViewportOverride.deriveWindowScoped(
                 config,
-                if (targetViewportWidth != null) targetViewportWidth else 0,
+                targetViewportWidth ?: 0,
                 stableTarget,
                 physicalWindowBounds.width,
                 physicalWindowBounds.height,
@@ -470,7 +468,7 @@ internal object ResourcesManagerConfiguration {
         } else {
             ViewportOverride.derive(
                 config,
-                if (targetViewportWidth != null) targetViewportWidth else 0,
+                targetViewportWidth ?: 0,
                 windowScoped,
                 stableTarget
             )
@@ -511,7 +509,7 @@ internal object ResourcesManagerConfiguration {
         }
         val routeGeneration = managerGeneration
             ?: ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
-        if (!appProcessRoute && !runtimeOwnsViewport && !windowScoped && resolution.spec.isEnabled && source != null && source.displayScoped() && packageName != null && routeGeneration != null) {
+        if (!appProcessRoute && !runtimeOwnsViewport && !windowScoped && resolution.spec.isEnabled && source.displayScoped() && routeGeneration != null) {
             var canPublishRecord = true
             if (sharedResult != null) {
                 canPublishRecord = VirtualDisplayState.setUnlessDerivedFromTargetConfig(
@@ -537,7 +535,7 @@ internal object ResourcesManagerConfiguration {
         }
         val needsViewportUpdate =
             result.widthDp != originalWidthDp || result.heightDp != originalHeightDp || result.smallestWidthDp != originalSmallestWidthDp || (result.densityDpi > 0 && result.densityDpi != originalDensityDpi)
-        if (!appProcessRoute && !runtimeOwnsViewport && needsViewportUpdate && source != null && source.displayScoped()) {
+        if (!appProcessRoute && !runtimeOwnsViewport && needsViewportUpdate && source.displayScoped()) {
             ViewportRuntimeMarkerBridge.publishRelativeResultIfChanged(
                 packageName, resolution, source, result, windowScoped
             )
@@ -554,7 +552,7 @@ internal object ResourcesManagerConfiguration {
         if (!needsViewportUpdate
             && !fontScale.changed
         ) {
-            val stableResult = if (packageName != null && routeGeneration != null) {
+            val stableResult = if (routeGeneration != null) {
                 VirtualDisplayState.getStableTargetResult(
                     packageName,
                     resolution.spec,

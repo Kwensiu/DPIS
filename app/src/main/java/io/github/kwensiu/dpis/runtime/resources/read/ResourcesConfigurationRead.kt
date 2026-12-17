@@ -312,7 +312,7 @@ internal object ResourcesConfigurationRead {
             0,
             result.smallestWidthDp,
         )
-        if (!windowScoped && !resolution.isAppProcessBorrowTarget && packageName != null && generation != null) {
+        if (!windowScoped && !resolution.isAppProcessBorrowTarget && generation != null) {
             if (resolution.spec.isEnabled) {
                 val existingSystemRecord = VirtualDisplayState.findBySignature(
                     packageName,
@@ -356,7 +356,7 @@ internal object ResourcesConfigurationRead {
             (result.densityDpi <= 0 || result.densityDpi == originalDensityDpi) &&
             !fontScaleApplied
         ) {
-            val stableResult = if (packageName != null && generation != null) {
+            val stableResult = if (generation != null) {
                 VirtualDisplayState.getStableTargetResult(
                     packageName,
                     resolution.spec,

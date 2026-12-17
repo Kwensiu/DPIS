@@ -257,7 +257,7 @@ class WebApkRuntimeOwnerBridge private constructor() {
             sourceTag: String?,
         ): Boolean {
             if (activityClassName == null) return false
-            var owner = WebApkCarrierResolver.ownerPackageFromText(methodIntentText)
+            val owner = WebApkCarrierResolver.ownerPackageFromText(methodIntentText)
                 ?: WebApkCarrierResolver.ownerPackageFromText(activityIntentText)
             if (WebApkCarrierResolver.isWebApkOwnerPackage(owner) && activityClassName.contains(".webapps.")) {
                 return cacheOwner(

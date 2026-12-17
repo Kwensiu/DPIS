@@ -202,7 +202,7 @@ class PerfettoTraceTest {
         val stopped = trace.stop()
 
         assertFalse(stopped.available)
-        assertTrue(stopped.note.orEmpty().contains("size was invalid"))
+        assertTrue(stopped.note.contains("size was invalid"))
         assertFalse(trace.stop().available)
     }
 
@@ -224,7 +224,7 @@ class PerfettoTraceTest {
         assertFalse(exported.available)
         assertTrue(exported.truncated)
         assertEquals(0, exported.traceBytes?.size ?: 0)
-        assertTrue(exported.note.orEmpty().contains("failed_size_limit"))
+        assertTrue(exported.note.contains("failed_size_limit"))
         assertFalse(commands.any { it.startsWith("base64 ") })
     }
 
@@ -263,11 +263,11 @@ class PerfettoTraceTest {
         try {
             assertTrue(
                 failedTrace.consumeStoppedTrace(failedTrace.stop(), failedDestination)
-                    .note.orEmpty().contains("permission denied")
+                    .note.contains("permission denied")
             )
             assertTrue(
                 mismatchTrace.consumeStoppedTrace(mismatchTrace.stop(), mismatchDestination)
-                    .note.orEmpty().contains("copied=3")
+                    .note.contains("copied=3")
             )
         } finally {
             failedDestination.delete()

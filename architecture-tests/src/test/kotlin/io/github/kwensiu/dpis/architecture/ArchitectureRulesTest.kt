@@ -38,13 +38,13 @@ class ArchitectureRulesTest {
 
     private val sourceRoots = linkedMapOf(
         "main" to "app/src/main/java",
+        "debug" to "app/src/debug/java",
         "modern" to "app/src/modern/java",
         "legacy" to "app/src/legacy/java",
     )
 
     private val knownFeatureUiDependencies = mapOf(
         "main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorContent.kt" to setOf(
-            "io.github.kwensiu.dpis.applist.ui.StatusFormatter",
             "io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon",
         ),
         "main/java/io/github/kwensiu/dpis/appconfig/ui/ComposeAppEditorActivityGateway.kt" to setOf(
@@ -140,6 +140,11 @@ class ArchitectureRulesTest {
     fun `main and flavor source sets do not import flavor-only runtime adapters`() {
         val forbiddenBySourceSet = mapOf(
             "main" to setOf(
+                "io.github.kwensiu.dpis.entry",
+                "io.github.kwensiu.dpis.runtime.modern",
+                "io.github.kwensiu.dpis.runtime.legacy",
+            ),
+            "debug" to setOf(
                 "io.github.kwensiu.dpis.entry",
                 "io.github.kwensiu.dpis.runtime.modern",
                 "io.github.kwensiu.dpis.runtime.legacy",

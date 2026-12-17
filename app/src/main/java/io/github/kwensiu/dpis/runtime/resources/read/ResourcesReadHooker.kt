@@ -340,6 +340,8 @@ object ResourcesReadHooker {
      * WHEN TO OVERTURN. Remove this guard if display reads become necessary to
      * repair a value while every compared field already matches the projection.
      */
+    // Settled reuse compares the actual framework metric field to preserve emulation.
+    @Suppress("DEPRECATION")
     internal fun canSkipSettledDisplayMetricsRead(
         metrics: DisplayMetrics,
         config: Configuration,
