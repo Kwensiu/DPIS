@@ -107,9 +107,9 @@ internal fun EditorSheetChildPageHeader(
             text = title,
             modifier = Modifier
                 .fillMaxWidth()
-                // Keep the title clear of the back affordance. The trailing edge remains the
-                // actual title viewport boundary so the marquee can reveal the final character.
-                .padding(start = EditorUiTokens.FeedbackActionSize + 8.dp),
+                // Reserve equal space on both sides so a short title stays centered in the
+                // sheet while a long title can still scroll without the back affordance.
+                .padding(horizontal = EditorUiTokens.FeedbackActionSize + 8.dp),
             style = MaterialTheme.typography.titleLarge,
             centerWhenStatic = true,
             edgeFadeEnabled = false,
