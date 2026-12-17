@@ -4,4 +4,3 @@ package com.dpis.module.diagnostics
 internal object DiagnosticForegroundPolicy {
     fun shouldStart(foregroundNotificationEnabled: Boolean): Boolean = foregroundNotificationEnabled
 }
-
