@@ -11,7 +11,6 @@ import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.AppUiScaleManager
 import io.github.kwensiu.dpis.settings.ThemeModeStore
 import io.github.kwensiu.dpis.ui.WatchUiMode
-import io.github.kwensiu.dpis.settings.ui.isPredictiveBackEnabled
 import io.github.kwensiu.dpis.ui.wrapInterfaceScaleContext
 import io.github.kwensiu.dpis.ui.design.applyComposeWindowBackground
 

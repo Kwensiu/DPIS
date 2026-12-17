@@ -53,10 +53,6 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage",
             "io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage",
         ),
-        "main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceSession.kt" to setOf(
-            "io.github.kwensiu.dpis.settings.ui.isHomeActivationDetectionEnabled",
-            "io.github.kwensiu.dpis.settings.ui.isHomeEditButtonVisible",
-        ),
         "main/java/io/github/kwensiu/dpis/onboarding/ui/OnboardingConfigurationContent.kt" to setOf(
             "io.github.kwensiu.dpis.settings.ui.ThemeAppearanceSettingsSection",
             "io.github.kwensiu.dpis.settings.ui.ThemeSegmentedSurfaceRow",

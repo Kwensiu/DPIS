@@ -7,9 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import io.github.kwensiu.dpis.ui.workspace.WorkspaceShell
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.ui.getDefaultStartupPage
-import io.github.kwensiu.dpis.settings.ui.getHiddenWorkspaces
-import io.github.kwensiu.dpis.settings.ui.getWorkspaceOrder
+import io.github.kwensiu.dpis.settings.getDefaultStartupPage
+import io.github.kwensiu.dpis.settings.getHiddenWorkspaces
+import io.github.kwensiu.dpis.settings.getWorkspaceOrder
 import io.github.kwensiu.dpis.ui.workspace.WorkspaceDestination
 
 /**

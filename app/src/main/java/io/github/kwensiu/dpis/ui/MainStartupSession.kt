@@ -13,7 +13,7 @@ import io.github.kwensiu.dpis.diagnostics.ui.FeedbackDiagnosticActivitySession
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
 import io.github.kwensiu.dpis.runtime.ui.ModuleRuntimeReloadNoticeCoordinator
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.ui.getDefaultStartupPage
+import io.github.kwensiu.dpis.settings.getDefaultStartupPage
 import io.github.kwensiu.dpis.templates.ui.TemplateWorkspaceActivitySession
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 import io.github.kwensiu.dpis.ui.MainUiAction

@@ -1,7 +1,6 @@
-package io.github.kwensiu.dpis.settings.ui
+package io.github.kwensiu.dpis.settings
 
 import android.content.Context
-import io.github.kwensiu.dpis.settings.PageSettingsStore
 
 private fun pagePrefs(context: Context) =
     context.getSharedPreferences(PageSettingsStore.PREFS_NAME, 0)

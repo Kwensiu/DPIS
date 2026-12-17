@@ -41,6 +41,8 @@ import io.github.kwensiu.dpis.settings.SettingsUiState
 import io.github.kwensiu.dpis.settings.SystemHooksToggleController
 import io.github.kwensiu.dpis.settings.SystemHooksToggleController.ScopeGateway
 import io.github.kwensiu.dpis.settings.interfaceScaleStore
+import io.github.kwensiu.dpis.settings.isHomeActivationDetectionEnabled
+import io.github.kwensiu.dpis.settings.setHomeActivationDetectionEnabled
 import io.github.kwensiu.dpis.settings.ui.SettingsComposeDialogs.showBackupActions
 import java.text.DateFormat
 import java.util.Date

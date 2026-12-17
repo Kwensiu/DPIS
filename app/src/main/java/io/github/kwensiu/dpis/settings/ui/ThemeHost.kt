@@ -14,7 +14,13 @@ import io.github.kwensiu.dpis.settings.AppUiScaleManager
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.settings.PageSettingsStore
 import io.github.kwensiu.dpis.settings.ThemeModeStore
+import io.github.kwensiu.dpis.settings.getDefaultStartupPage
 import io.github.kwensiu.dpis.settings.interfaceScaleStore
+import io.github.kwensiu.dpis.settings.isHomeEditButtonVisible
+import io.github.kwensiu.dpis.settings.isPredictiveBackEnabled
+import io.github.kwensiu.dpis.settings.setDefaultStartupPage
+import io.github.kwensiu.dpis.settings.setHomeEditButtonVisible
+import io.github.kwensiu.dpis.settings.setPredictiveBackEnabled
 import io.github.kwensiu.dpis.ui.WatchUiMode
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 import io.github.kwensiu.dpis.ui.design.findActivity

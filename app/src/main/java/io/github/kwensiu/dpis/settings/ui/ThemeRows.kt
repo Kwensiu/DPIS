@@ -63,6 +63,10 @@ import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.settings.AppUiScaleManager
 import io.github.kwensiu.dpis.settings.PageSettingsStore
 import io.github.kwensiu.dpis.settings.ThemeModeStore
+import io.github.kwensiu.dpis.settings.getHiddenWorkspaces
+import io.github.kwensiu.dpis.settings.getWorkspaceOrder
+import io.github.kwensiu.dpis.settings.setWorkspaceOrder
+import io.github.kwensiu.dpis.settings.setWorkspaceVisible
 import io.github.kwensiu.dpis.ui.dialog.DialogColumn
 import io.github.kwensiu.dpis.ui.dialog.DialogDoneButton
 import io.github.kwensiu.dpis.ui.dialog.ModalDialog
