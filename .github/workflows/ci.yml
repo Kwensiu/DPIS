@@ -214,9 +214,9 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
-      - name: Run Modern lint
+      - name: Run Modern and Legacy debug lint
         shell: bash
-        run: ./gradlew :app:lintModernDebug --no-daemon --no-configuration-cache --stacktrace
+        run: ./gradlew :app:lintModernDebug :app:lintLegacyDebug --no-daemon --no-configuration-cache --stacktrace
 
       - name: Upload lint reports
         if: always()
@@ -227,3 +227,5 @@ jobs:
           path: |
             app/build/reports/lint-results-modernDebug.html
             app/build/reports/lint-results-modernDebug.xml
+            app/build/reports/lint-results-legacyDebug.html
+            app/build/reports/lint-results-legacyDebug.xml
