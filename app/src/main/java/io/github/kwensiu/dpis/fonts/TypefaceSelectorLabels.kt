@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.fonts.ui
+package io.github.kwensiu.dpis.fonts
 
 import android.content.Context
 import io.github.kwensiu.dpis.R

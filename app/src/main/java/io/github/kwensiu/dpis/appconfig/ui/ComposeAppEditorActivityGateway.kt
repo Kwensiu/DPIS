@@ -12,7 +12,7 @@ import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.config.PackageConfigRepository
 import io.github.kwensiu.dpis.fonts.hookdomain.Presentation
 import io.github.kwensiu.dpis.fonts.hookdomain.Registry
-import io.github.kwensiu.dpis.fonts.ui.TypefaceSelectorLabels
+import io.github.kwensiu.dpis.fonts.TypefaceSelectorLabels
 import io.github.kwensiu.dpis.hooks.HookDomainOverride
 import io.github.kwensiu.dpis.hooks.HookDomainOverrideStore
 import io.github.kwensiu.dpis.quirks.ui.WechatDpiHelp
