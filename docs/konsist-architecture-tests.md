@@ -1,6 +1,6 @@
 # Konsist 架构检查
 
-DPIS 将 Konsist 用作 Kotlin 源码的架构测试。测试在独立的 JVM 模块中运行，只扫描 `app/src/main/java`、`app/src/modern/java` 和 `app/src/legacy/java`；Konsist 不进入 APK，也不会扫描 Java 源码、Android 资源或运行时行为。
+DPIS 将 Konsist 用作 Kotlin 源码的架构测试。测试在独立的 JVM 模块中运行，扫描 `app/src/main/java`、`app/src/debug/java`、`app/src/modern/java` 和 `app/src/legacy/java`；Konsist 不进入 APK，也不会扫描 Java 源码、Android 资源或运行时行为。
 
 App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `io.github.kwensiu.dpis`。Quick Settings Tile 服务也以新包 FQCN 注册。
 
@@ -16,9 +16,9 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 - App Kotlin 生产代码必须位于 `io.github.kwensiu.dpis` 命名空间。
 - shared UI（`ui/design`、`dialog`、`dialogs`、`editor`、`interop`、`workspace`）禁止导入 feature UI。Wear 的跨页面装配与 root UI 的宿主职责单独审查。
 - 其余三类依赖按文件路径与完整 import 集合精确比对。新增、删除和替换都会触发检查。消除依赖时同步删除对应基线项。
-- `main`、`modern`、`legacy` 三个物理源码集必须非空；main 不得导入 flavor-only runtime 适配器，modern/legacy 不得导入对方的 flavor-only runtime 包或入口类。
+- `main`、`debug`、`modern`、`legacy` 四个物理源码集必须非空；main/debug 不得导入 flavor-only runtime 适配器，modern/legacy 不得导入对方的 flavor-only runtime 包或入口类。
 
-测试分别从三个物理源码根目录扫描 Kotlin 文件：`app/src/main/java`、`app/src/modern/java`、`app/src/legacy/java`。这已覆盖三个源码集，不依赖 Android 合并变体或 Konsist 默认 scope。Flavor 规则按 source root 判断，避免 modern/legacy 中相同包名造成误判。两个 flavor 的编译仍由现有构建 job 覆盖。Konsist 只分析 Kotlin，因此 Java flavor 入口、反射/JNI 契约、资源和实际 hook 效果继续由编译、行为测试及设备证据检查。
+测试分别从四个物理源码根目录扫描 Kotlin 文件：`app/src/main/java`、`app/src/debug/java`、`app/src/modern/java`、`app/src/legacy/java`。这已覆盖三个 Android source set 与共享的 Debug build-type source set，不依赖合并变体或 Konsist 默认 scope。Flavor 规则按 source root 判断，避免 modern/legacy 中相同包名造成误判。两个 flavor 的编译仍由现有构建 job 覆盖。Konsist 只分析 Kotlin，因此 Java flavor 入口、反射/JNI 契约、资源和实际 hook 效果继续由编译、行为测试及设备证据检查。
 
 ## 依赖治理进度
 
@@ -26,7 +26,7 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 | --- | --- | --- | --- |
 | shared UI → feature UI | 3 / 3 | 0 / 0 | 已删除临时基线，直接禁止反向依赖 |
 | UI → runtime | 10 / 16 | 6 / 12 | 启动通知、设置、快速配置、字体和诊断 |
-| feature UI → 其他 feature UI | 17 / 35 | 16 / 33 | 逐项区分共享组件、跨功能流程与宿主装配 |
+| feature UI → 其他 feature UI | 17 / 35 | 16 / 32 | 逐项区分共享组件、跨功能流程与宿主装配 |
 | runtime UI → feature UI | 2 / 3 | 2 / 3 | tools 和 process 的交互边界 |
 
 - 备份恢复由 `ConfigBackupFactory` 为 Settings 与 Onboarding 组装。提交成功后清理同一用户已删除的包属性，恢复失败或回滚时禁止发布快照。Settings 继续处理待授权 scope，安全模式和日志调试的同步独立治理。
@@ -57,7 +57,7 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 
 ### 维护 flavor 和 CI 门禁
 
-Flavor 规则已按三个 source root 独立执行，禁止 main 依赖 flavor-only runtime 适配器，并禁止 modern/legacy 依赖对方的 flavor-only runtime 包或入口类。新增 flavor 适配器时，应先判断它是否真的属于对应 source set；不要为了通过规则把公共契约复制到两个 flavor。
+Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执行，禁止 main/debug 依赖 flavor-only runtime 适配器，并禁止 modern/legacy 依赖对方的 flavor-only runtime 包或入口类。新增 flavor 适配器时，应先判断它是否真的属于对应 source set；不要为了通过规则把公共契约复制到两个 flavor。
 
 `.github/workflows/ci.yml` 的单测 job 已独立运行 `:architecture-tests:test`，使基线比较成为 CI 阻断项。保留现有 Modern/Legacy 单测调用；`testAllDebugUnitTests` 仍是本地聚合入口，不是 CI 依赖前提。
 
@@ -67,7 +67,7 @@ Flavor 规则已按三个 source root 独立执行，禁止 main 依赖 flavor-o
 
 1. Kotlin 包路径与物理目录一致。
 2. Kotlin 生产代码位于 `io.github.kwensiu.dpis` namespace。
-3. 三个生产 Kotlin source set 非空。
+3. 四个生产 Kotlin source root（main、debug、modern、legacy）非空。
 4. flavor-only runtime 适配器只在所属 source set 被引用。
 5. 禁止 shared UI 导入 feature UI，其余三类依赖按精确基线检查。
 
@@ -90,23 +90,26 @@ Flavor 规则已按三个 source root 独立执行，禁止 main 依赖 flavor-o
 | 包名与目录统一 | 源码迁移完成 | App、baselineprofile、架构测试和 JNI 同步到 `io.github.kwensiu.dpis`；旧 Tile 兼容类已删除。Modern、Legacy Debug 构建通过，Release 收缩与设备加载仍待验证 |
 | Konsist 首批门禁 | 已接入 | 包路径、生产命名空间、source set 隔离和精确依赖基线共 8 项架构测试通过 |
 | Settings、引导、备份与批量配置所有权 | 本批职责迁移完成 | 恢复发布、排队 readiness、回滚和批量操作由对应 coordinator 持有；相关行为测试随双 flavor 单测通过 |
-| 编译器警告与双 flavor Lint | 待落地 | 按下节顺序处理实际诊断，并接入显式检查入口 |
+| 编译器警告清理与回归覆盖 | 本地验证通过，待评审及提交 | 双 flavor 单测全部通过；修复严格编译暴露的问题，并恢复 `VirtualDisplayOverrideTest` 中三处 scaled-density 断言。YukiHook 生成源码仍产生已记录的冗余可见性 warning |
+| Android Debug Lint 存量治理 | 已接入 CI，当前门禁未通过 | 2026-12-17 本地 Modern Debug 有 423 errors、72 hints，Legacy Debug 有 426 errors、72 hints；两 flavor 均含旧 Kotlin/Compose 用法、资源建议、反射私有 API、同步偏好写入，以及 AndroidX lifecycle 自定义 lint 与当前 Kotlin API 不兼容提示。不得新增宽泛 suppress 或 baseline 来掩盖 |
 | 剩余架构依赖治理 | 继续按切片推进 | 以依赖基线和 `architecture-ownership.md` 为入口，每次迁移同步减少对应基线 |
 | `runtime-install-policy` 删除 | 等待迁移条件成立 | 先确认 `app/displaytool` 完整承接，再清理当前分支调用、Gradle 依赖和模块 |
 
-本批验证记录为 Modern 2,530 项单测、Legacy 2,521 项单测和 8 项架构测试通过，两个 Debug APK 构建成功。Release 构建缺少 `DPIS_RELEASE_STORE_FILE`、`DPIS_RELEASE_STORE_PASSWORD`、`DPIS_RELEASE_KEY_ALIAS` 和 `DPIS_RELEASE_KEY_PASSWORD`。当次连接设备未满足既有设备验证流程的授权范围，安装、升级、框架入口加载和 native 回调验证仍待完成。
+2026-12-17 当前工作树验证：Legacy Debug 2,522 项单测、Modern Debug 2,531 项单测全部通过；8 项架构测试及两个 flavor 的 `ConfigBackupCodecSourceSmokeTest` 通过；双 flavor 的 `VirtualDisplayOverrideTest` 定向测试通过。Modern Debug Lint 失败（423 errors、72 hints），Legacy Debug Lint 失败（426 errors、72 hints）；两者均包括 AndroidX lifecycle 自定义 lint API 不兼容问题及存量源码/资源问题。新增的 `DpisLogParserTest` 9 项定向测试通过，解析器保留 ASCII 控制字符清理语义。Release 签名构建、安装升级、框架入口加载和 native 回调的设备验证仍未完成。
 
 ## 质量工具的职责与接入顺序
 
 工具提供可执行的约束，具体架构仍需由真实调用链、状态所有权和项目契约决定。官方默认配置可作为起点；DPIS 的例外必须有具体理由，不把所有建议都升级成强制规则。
 
-当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。已有独立架构测试、双 flavor 单测和 JaCoCo/Sonar 接入，但尚未建立下面所有门禁。CI 的 Android Lint 当前只跑 Modern Debug，Sonar 仍为 advisory；检查入口存在也不等于每个分支事件都执行了全部检查。接入时逐项核对实际 task 依赖和 workflow 触发条件。
+当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。已有独立架构测试、双 flavor 单测和 JaCoCo/Sonar 接入。App 与架构测试模块已启用 `allWarningsAsErrors` 和 `extraWarnings`，App Lint 已配置 `abortOnError` 和 `warningsAsErrors`。CI 独立 job 显式运行 Modern、Legacy Debug Lint，Sonar 仍为 advisory。其余门禁按下表逐项推进，并核对实际 task 依赖和 workflow 触发条件。
+
+YukiHook 生成的 KotlinPoet 源码带有显式 `public`，会触发 `REDUNDANT_VISIBILITY_MODIFIER`。当前生成器没有对应配置入口，App 模块通过 `-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:warning` 保留该诊断输出。此例外按诊断类型作用于整个 App 模块，也会覆盖手写代码中的同类警告。生成器支持额外警告或停止生成冗余修饰符后，应移除该选项并重新验证双 flavor。现有运行时逻辑对 `DisplayMetrics.scaledDensity` 的必要读写使用局部弃用抑制，并在源码中说明字体比例推导、投影或恢复的用途。
 
 | 工具或机制 | DPIS 中的职责与决定 | 验收重点 |
 | --- | --- | --- |
-| Kotlin 编译器 | 优先开启 `allWarningsAsErrors` 和 `extraWarnings`，先修正实际警告。按实际编译任务覆盖生产代码、flavor 和测试代码 | 不用全局 suppress、忽略失败或无归属的警告基线通过检查 |
+| Kotlin 编译器 | App 与架构测试模块已开启 `allWarningsAsErrors` 和 `extraWarnings`，按实际编译任务覆盖生产代码、flavor 和测试代码 | 修正实际诊断；生成代码例外必须记录来源、作用范围和移除条件 |
 | 返回值检查 | 与额外警告分开评估 `-Xreturn-value-checker` 及 `@MustUseReturnValues` / `@IgnorableReturnValue` 契约 | `-Wextra` 本身不能承诺拦截所有遗漏的 `Result`、`Flow` 或构建结果；在小范围验证适用性，再决定标注与范围 |
-| Android Lint | 优先补齐 Modern、Legacy 的显式检查和 CI 阻断，保留 `abortOnError` 的失败语义 | 分清 Debug 与 Release 证据；保留有依据的 MissingTranslation 策略，不全局忽略新问题 |
+| Android Lint | 已配置 Modern、Legacy Debug 的显式 CI 检查，启用 `abortOnError` 和 `warningsAsErrors` | 分清 Debug 与 Release 证据；保留有依据的 MissingTranslation 策略，不全局忽略新问题 |
 | ktlint | 用官方规则与 `.editorconfig` 统一格式，作为唯一格式规则来源 | 一次性格式调整独立成切片，避免与行为重构混合；若采用 detekt 的 ktlint wrapper，不再重复安装另一套同职责门禁 |
 | detekt | 用官方推荐配置检查复杂度和代码异味，结合 Compose 与 runtime 边界评估规则 | 核对实际版本与 Kotlin/AGP 的兼容矩阵；存量问题分类治理，必要的精确基线只能收敛，不能用全局阈值放宽掩盖复杂度 |
 | Konsist | 继续约束 Kotlin 包、source set 和已定义的依赖边界 | 先完成职责迁移，再清除精确债务基线；规则通过不能单独证明解耦完成 |
