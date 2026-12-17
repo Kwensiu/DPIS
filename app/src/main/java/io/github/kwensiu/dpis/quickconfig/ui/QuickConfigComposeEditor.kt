@@ -21,6 +21,7 @@ import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.config.PackageConfigRepository
 import io.github.kwensiu.dpis.fonts.hookdomain.Presentation.Companion.forOverride
 import io.github.kwensiu.dpis.fonts.hookdomain.Registry.automaticCustomizableDomains
+import io.github.kwensiu.dpis.fonts.ui.TypefaceSelectorLabels
 import io.github.kwensiu.dpis.hooks.HookDomainOverride
 import io.github.kwensiu.dpis.hooks.HookDomainOverrideStore
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator

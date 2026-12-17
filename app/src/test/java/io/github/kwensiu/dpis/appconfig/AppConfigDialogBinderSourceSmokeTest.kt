@@ -52,7 +52,7 @@ class AppConfigDialogBinderSourceSmokeTest {
         assertTrue(process.contains("STOP"))
         assertTrue(actions.contains("host.executeProcessAction(AppConfigProcessAction.START)"))
         assertTrue(gateway.contains("fun typefaceSelectorText(typefaceId: String?): String"))
-        assertTrue(gateway.contains("AppConfigTypefaceLabels.selectorText(activity, typefaceId)"))
+        assertTrue(gateway.contains("TypefaceSelectorLabels.selectorText(activity, typefaceId)"))
     }
 
     @Test
