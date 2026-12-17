@@ -224,7 +224,7 @@ class ArchitectureRulesTest {
             .filter { file ->
                 val packageParts = file.packagee?.name.orEmpty().split('.')
                 packageParts.take(5) == listOf("io", "github", "kwensiu", "dpis", "ui") &&
-                    packageParts.getOrNull(5) in setOf("design", "dialog", "dialogs", "editor", "interop", "workspace")
+                    packageParts.getOrNull(5) in setOf("appicon", "design", "dialog", "dialogs", "editor", "interop", "workspace")
             }
             .mapNotNull { file ->
                 val imports = file.imports
