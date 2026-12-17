@@ -101,7 +101,7 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 
 工具提供可执行的约束，具体架构仍需由真实调用链、状态所有权和项目契约决定。官方默认配置可作为起点；DPIS 的例外必须有具体理由，不把所有建议都升级成强制规则。
 
-当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。已有独立架构测试、双 flavor 单测和 JaCoCo/Sonar 接入。App 与架构测试模块已启用 `allWarningsAsErrors` 和 `extraWarnings`，App Lint 已配置 `abortOnError` 和 `warningsAsErrors`。CI 独立 job 显式运行 Modern、Legacy Debug Lint，Sonar 仍为 advisory。其余门禁按下表逐项推进，并核对实际 task 依赖和 workflow 触发条件。
+当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。已有独立架构测试、双 flavor 单测和 JaCoCo/Sonar 接入。App 与架构测试模块已启用 `allWarningsAsErrors` 和 `extraWarnings`，App Lint 已配置 `abortOnError` 和 `warningsAsErrors`。CI 当前只运行 Modern Debug Lint；Legacy Debug 本地仍有存量失败，清理通过前不纳入 CI 必跑门禁。Sonar 仍为 advisory。其余门禁按下表逐项推进，并核对实际 task 依赖和 workflow 触发条件。
 
 YukiHook 生成的 KotlinPoet 源码带有显式 `public`，会触发 `REDUNDANT_VISIBILITY_MODIFIER`。当前生成器没有对应配置入口，App 模块通过 `-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:warning` 保留该诊断输出。此例外按诊断类型作用于整个 App 模块，也会覆盖手写代码中的同类警告。生成器支持额外警告或停止生成冗余修饰符后，应移除该选项并重新验证双 flavor。现有运行时逻辑对 `DisplayMetrics.scaledDensity` 的必要读写使用局部弃用抑制，并在源码中说明字体比例推导、投影或恢复的用途。
 
@@ -109,7 +109,7 @@ YukiHook 生成的 KotlinPoet 源码带有显式 `public`，会触发 `REDUNDANT
 | --- | --- | --- |
 | Kotlin 编译器 | App 与架构测试模块已开启 `allWarningsAsErrors` 和 `extraWarnings`，按实际编译任务覆盖生产代码、flavor 和测试代码 | 修正实际诊断；生成代码例外必须记录来源、作用范围和移除条件 |
 | 返回值检查 | 与额外警告分开评估 `-Xreturn-value-checker` 及 `@MustUseReturnValues` / `@IgnorableReturnValue` 契约 | `-Wextra` 本身不能承诺拦截所有遗漏的 `Result`、`Flow` 或构建结果；在小范围验证适用性，再决定标注与范围 |
-| Android Lint | 已配置 Modern、Legacy Debug 的显式 CI 检查，启用 `abortOnError` 和 `warningsAsErrors` | 分清 Debug 与 Release 证据；保留有依据的 MissingTranslation 策略，不全局忽略新问题 |
+| Android Lint | Modern Debug 已配置显式 CI 检查，启用 `abortOnError` 和 `warningsAsErrors`；Legacy Debug 暂不加入 CI，待存量错误清理通过 | 分清 Debug 与 Release 证据；保留有依据的 MissingTranslation 策略，不全局忽略新问题 |
 | ktlint | 用官方规则与 `.editorconfig` 统一格式，作为唯一格式规则来源 | 一次性格式调整独立成切片，避免与行为重构混合；若采用 detekt 的 ktlint wrapper，不再重复安装另一套同职责门禁 |
 | detekt | 用官方推荐配置检查复杂度和代码异味，结合 Compose 与 runtime 边界评估规则 | 核对实际版本与 Kotlin/AGP 的兼容矩阵；存量问题分类治理，必要的精确基线只能收敛，不能用全局阈值放宽掩盖复杂度 |
 | Konsist | 继续约束 Kotlin 包、source set 和已定义的依赖边界 | 先完成职责迁移，再清除精确债务基线；规则通过不能单独证明解耦完成 |
