@@ -15,7 +15,6 @@ import io.github.kwensiu.dpis.appconfig.editor.EditorActions.create
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentationFactory
-import io.github.kwensiu.dpis.appconfig.ui.AppConfigTypefaceLabels
 import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.config.PackageConfigRepository
@@ -129,7 +128,7 @@ internal class QuickConfigComposeEditor(
                 currentItem,
                 activity.resolvePackageVersionName(currentItem.packageName),
                 currentDraft,
-                AppConfigTypefaceLabels.selectorText(activity, currentDraft.selectedTypefaceId),
+                TypefaceSelectorLabels.selectorText(activity, currentDraft.selectedTypefaceId),
                 forOverride(
                     resolveFontHookDomains(currentItem, currentDraft),
                     automaticCustomizableDomains(),
