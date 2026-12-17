@@ -59,53 +59,11 @@ import io.github.kwensiu.dpis.ui.design.rememberClickValueAction
 import io.github.kwensiu.dpis.ui.editor.EditorSheetChildPageHeader
 import io.github.kwensiu.dpis.ui.editor.FeedbackOutlinedButton
 import io.github.kwensiu.dpis.ui.editor.FeedbackSwitch
-import io.github.kwensiu.dpis.ui.editor.SheetDestinationAnimatedContent
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
 import io.github.kwensiu.dpis.ui.workspace.segmentedRowColors
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-
-/** Animates destinations inside one editor surface without replacing its sheet or detail pane. */
-@Composable
-internal fun ConfigEditorAnimatedContent(
-    destination: ConfigEditorDestination,
-    modifier: Modifier = Modifier,
-    animateSize: Boolean = true,
-    clipContentToAnimatedBounds: Boolean = true,
-    mainContent: @Composable () -> Unit,
-    hookContent: @Composable () -> Unit,
-    typefaceContent: (@Composable () -> Unit)? = null
-) {
-    val editorPage = when {
-        destination == ConfigEditorDestination.TYPEFACE -> ConfigEditorPage.TYPEFACE
-        destination.isHookChain -> ConfigEditorPage.HOOK_CHAIN
-        else -> ConfigEditorPage.MAIN
-    }
-    SheetDestinationAnimatedContent(
-        targetState = editorPage,
-        modifier = modifier,
-        animateSize = animateSize,
-        clipContentToAnimatedBounds = clipContentToAnimatedBounds,
-        towardChild = { it != ConfigEditorPage.MAIN },
-        label = "config-editor-destination",
-    ) { targetPage ->
-        when (targetPage) {
-            ConfigEditorPage.TYPEFACE -> {
-                if (typefaceContent != null) {
-                    typefaceContent()
-                } else {
-                    mainContent()
-                }
-            }
-
-            ConfigEditorPage.HOOK_CHAIN -> hookContent()
-            ConfigEditorPage.MAIN -> mainContent()
-        }
-    }
-}
-
-private enum class ConfigEditorPage { MAIN, HOOK_CHAIN, TYPEFACE }
 
 /** Child content of an existing configuration session; it edits the caller-owned draft directly. */
 @Composable

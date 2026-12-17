@@ -97,7 +97,7 @@ import io.github.kwensiu.dpis.applist.ui.AppListPresentation
 import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIconBitmap
 
 import io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage
-import io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent
+import io.github.kwensiu.dpis.ui.editor.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 import io.github.kwensiu.dpis.ui.dialog.ConfirmDialogUiTokens
 import io.github.kwensiu.dpis.ui.dialog.DialogColumn

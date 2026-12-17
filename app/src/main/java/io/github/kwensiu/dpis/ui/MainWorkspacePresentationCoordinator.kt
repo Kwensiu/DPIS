@@ -51,7 +51,7 @@ import io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage
 import io.github.kwensiu.dpis.applist.ui.AppListContent
 import io.github.kwensiu.dpis.applist.ui.AppListPresentation
 import io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage
-import io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent
+import io.github.kwensiu.dpis.ui.editor.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.home.HomeWorkspaceState
 import io.github.kwensiu.dpis.home.ui.HomeWorkspaceContent
 import io.github.kwensiu.dpis.settings.SettingsActions

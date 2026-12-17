@@ -38,7 +38,7 @@ import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorOverlay
 import io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage
 import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerManageTestTag
 import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerSystemListTestTag
-import io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent
+import io.github.kwensiu.dpis.ui.editor.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.fonts.ui.HookChainEditorPage
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem

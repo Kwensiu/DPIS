@@ -17,6 +17,9 @@ class AppConfigDialogBinderSourceSmokeTest {
         val overlay = read("src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorOverlay.kt")
         val typefacePage = read("src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppTypefacePickerPage.kt")
         val hookPage = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/HookChainEditorPage.kt")
+        val editorAnimation = read(
+            "src/main/java/io/github/kwensiu/dpis/ui/editor/ConfigEditorAnimatedContent.kt",
+        )
         val templates = read("src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceContent.kt")
 
         assertTrue(process.contains("enum class AppConfigProcessAction"))
@@ -29,7 +32,9 @@ class AppConfigDialogBinderSourceSmokeTest {
         assertTrue(overlay.contains("fun AppConfigEditorOverlay("))
         assertTrue(typefacePage.contains("fun AppTypefacePickerPage("))
         assertTrue(hookPage.contains("fun HookChainEditorPage("))
+        assertTrue(editorAnimation.contains("fun ConfigEditorAnimatedContent("))
         assertTrue(templates.contains("AppTypefacePickerPage("))
+
         assertTrue(templates.contains("HookChainEditorPage("))
     }
 

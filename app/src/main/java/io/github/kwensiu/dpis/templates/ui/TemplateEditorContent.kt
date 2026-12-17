@@ -51,7 +51,7 @@ import io.github.kwensiu.dpis.fonts.hookdomain.Presentation
 import io.github.kwensiu.dpis.templates.TemplateEditorForm
 import io.github.kwensiu.dpis.ui.editor.AppIdentityMarqueeText
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
-import io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent
+import io.github.kwensiu.dpis.ui.editor.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.ui.editor.CompactEditorTextField
 import io.github.kwensiu.dpis.ui.editor.EditorClearButton
 import io.github.kwensiu.dpis.ui.editor.EditorTypefaceHookRow

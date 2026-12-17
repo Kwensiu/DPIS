@@ -51,7 +51,6 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent",
             "io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage",
             "io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage",
-            "io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent",
         ),
         "main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceSession.kt" to setOf(
             "io.github.kwensiu.dpis.settings.ui.isHomeActivationDetectionEnabled",
@@ -89,9 +88,6 @@ class ArchitectureRulesTest {
         ),
         "main/java/io/github/kwensiu/dpis/templates/ui/QuickTemplateTargetsPresentationController.kt" to setOf(
             "io.github.kwensiu.dpis.applist.ui.InstalledAppCatalogCoordinator",
-        ),
-        "main/java/io/github/kwensiu/dpis/templates/ui/TemplateEditorContent.kt" to setOf(
-            "io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent",
         ),
         "main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceContent.kt" to setOf(
             "io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage",

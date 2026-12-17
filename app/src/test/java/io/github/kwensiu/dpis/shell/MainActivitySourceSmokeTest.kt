@@ -895,6 +895,9 @@ class MainActivitySourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/appconfig/ui/ComposeAppEditorActivityGateway.kt"
         )
         val hookPage = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/HookChainEditorPage.kt")
+        val editorAnimation = read(
+            "src/main/java/io/github/kwensiu/dpis/ui/editor/ConfigEditorAnimatedContent.kt",
+        )
         val methodStart = source.indexOf("private fun resolveFontHookDomainsForDraft(")
         val method = source.substring(methodStart)
 
@@ -906,6 +909,7 @@ class MainActivitySourceSmokeTest {
         assertFalse(method.contains("store.setTargetViewportApplyMode("))
         assertTrue(hookPage.contains("fun HookChainEditorPage("))
         assertTrue(hookPage.contains("onHookChainChanged"))
+        assertTrue(editorAnimation.contains("fun ConfigEditorAnimatedContent("))
     }
 
     @Test

@@ -501,6 +501,9 @@ class ComposeShellSourceSmokeTest {
     @Test
     fun hookChainIsARecoverableChildPageOfBothEditorSessions() {
         val page = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/HookChainEditorPage.kt")
+        val editorAnimation = read(
+            "src/main/java/io/github/kwensiu/dpis/ui/editor/ConfigEditorAnimatedContent.kt",
+        )
         val destination = read("src/main/java/io/github/kwensiu/dpis/ui/ConfigEditorDestination.java")
         val appEditor = read(
                 "src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorContent.kt")
@@ -527,9 +530,9 @@ class ComposeShellSourceSmokeTest {
         assertTrue(page.contains("val selectMode = rememberClickValueAction(onModeSelected)"))
         assertFalse(page.contains("Dialog("))
         assertFalse(page.contains("Scaffold("))
-        assertTrue(page.contains("fun ConfigEditorAnimatedContent("))
-        assertTrue(page.contains("SheetDestinationAnimatedContent("))
-        assertTrue(page.contains("clipContentToAnimatedBounds"))
+        assertTrue(editorAnimation.contains("fun ConfigEditorAnimatedContent("))
+        assertTrue(editorAnimation.contains("SheetDestinationAnimatedContent("))
+        assertTrue(editorAnimation.contains("clipContentToAnimatedBounds"))
         val sheetDestination = read(
             "src/main/java/io/github/kwensiu/dpis/ui/editor/SheetDestinationAnimatedContent.kt",
         )
