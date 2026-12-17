@@ -332,7 +332,7 @@ class MainActivitySourceSmokeTest {
         val appSource = read(
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppSource.kt"
         )
-        val iconSource = read("src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppIcon.kt")
+        val iconSource = read("src/main/java/io/github/kwensiu/dpis/ui/appicon/InstalledAppIcon.kt")
         val workspaceSource = read("src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
 
         val loadSession = read(

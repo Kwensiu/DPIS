@@ -69,7 +69,8 @@ import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
 import io.github.kwensiu.dpis.applist.AppListFilterState
 import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.applist.ui.AppListPresentation
-import io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon
+import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIcon
+
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.fonts.runtime.SystemFontRegistry
 import io.github.kwensiu.dpis.fonts.library.store.LibraryStoreFactory

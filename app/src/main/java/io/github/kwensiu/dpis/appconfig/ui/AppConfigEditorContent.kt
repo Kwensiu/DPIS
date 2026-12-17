@@ -49,7 +49,8 @@ import androidx.compose.ui.graphics.Color
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorChip
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
-import io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon
+import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIcon
+
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 import io.github.kwensiu.dpis.ui.editor.EditorUiTokens

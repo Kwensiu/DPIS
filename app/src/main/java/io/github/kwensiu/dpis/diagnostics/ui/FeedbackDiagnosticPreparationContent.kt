@@ -52,7 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon
+import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIcon
+
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPhase
 import io.github.kwensiu.dpis.ui.dialog.DialogColumn
 import io.github.kwensiu.dpis.ui.dialog.DialogTitle

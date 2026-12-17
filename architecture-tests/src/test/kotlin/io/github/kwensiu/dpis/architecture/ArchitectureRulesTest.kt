@@ -44,9 +44,6 @@ class ArchitectureRulesTest {
     )
 
     private val knownFeatureUiDependencies = mapOf(
-        "main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorContent.kt" to setOf(
-            "io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon",
-        ),
         "main/java/io/github/kwensiu/dpis/appconfig/ui/ComposeAppEditorActivityGateway.kt" to setOf(
             "io.github.kwensiu.dpis.quirks.ui.WechatDpiHelp",
         ),
@@ -55,9 +52,6 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage",
             "io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage",
             "io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent",
-        ),
-        "main/java/io/github/kwensiu/dpis/diagnostics/ui/FeedbackDiagnosticPreparationContent.kt" to setOf(
-            "io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon",
         ),
         "main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceSession.kt" to setOf(
             "io.github.kwensiu.dpis.settings.ui.isHomeActivationDetectionEnabled",

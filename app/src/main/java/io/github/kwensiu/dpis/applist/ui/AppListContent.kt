@@ -94,6 +94,8 @@ import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.applist.AppListScopeTarget
 import io.github.kwensiu.dpis.applist.ui.StatusFormatter
 import io.github.kwensiu.dpis.applist.ui.AppListPresentation
+import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIconBitmap
+
 import io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage
 import io.github.kwensiu.dpis.fonts.ui.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
