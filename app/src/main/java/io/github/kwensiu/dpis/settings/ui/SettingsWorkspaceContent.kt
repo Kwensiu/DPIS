@@ -27,6 +27,8 @@ import io.github.kwensiu.dpis.about.TranslationContributorCatalog
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.SettingsUiState
 import io.github.kwensiu.dpis.settings.ThemeModeStore
+import io.github.kwensiu.dpis.ui.design.ChoiceMenu
+import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 import io.github.kwensiu.dpis.ui.design.ThemeSwatchPreviewCache
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
@@ -90,7 +92,7 @@ fun SettingsWorkspaceContent(
         } else {
             stringResource(it.labelResId)
         }
-        SettingsChoiceOption(it.tag, label)
+        ChoiceOption(it.tag, label)
     }
     val selectedLanguageTag = AppLocaleManager.getLanguageTag(context)
     val selectedLanguageLabel = languageOptions.firstOrNull { it.value == selectedLanguageTag }?.label
@@ -214,7 +216,7 @@ fun SettingsWorkspaceContent(
                         if (hidden) hideLauncherVisible = true else onLauncherHiddenChanged(false)
                     },
                 )
-                SettingsChoiceMenu(
+                ChoiceMenu(
                     expanded = showLanguageMenu,
                     options = languageOptions,
                     selected = selectedLanguageTag,

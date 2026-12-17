@@ -44,7 +44,7 @@ class StringResourceParityTest {
         val dialogs = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsComposeDialogs.kt")
         val dialogLayout = read("src/main/java/io/github/kwensiu/dpis/ui/dialog/DialogLayout.kt")
         val localeManager = read("src/main/java/io/github/kwensiu/dpis/settings/AppLocaleManager.kt")
-        content.assertContainsAll("R.string.settings_language_label", "SettingsChoiceMenu(", "SettingsChoiceRow(")
+        content.assertContainsAll("R.string.settings_language_label", "ChoiceMenu(", "SettingsChoiceRow(")
         content.assertNotContainsAll("LanguageDialogContent(", "showLanguageDialog")
         dialogs.assertContainsAll("LanguageDialogContent(")
         assertTrue(dialogs.indexOf("dismiss()", dialogs.indexOf("onSelected = {")) >= 0)

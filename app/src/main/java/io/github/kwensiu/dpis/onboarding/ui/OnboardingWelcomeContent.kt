@@ -56,8 +56,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.settings.AppLocaleManager
-import io.github.kwensiu.dpis.settings.ui.SettingsChoiceMenu
-import io.github.kwensiu.dpis.settings.ui.SettingsChoiceOption
+import io.github.kwensiu.dpis.ui.design.ChoiceMenu
+import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -338,9 +338,9 @@ internal fun WelcomeLanguageOverlay(
         } else {
             stringResource(option.labelResId)
         }
-        SettingsChoiceOption(option.tag, label)
+        ChoiceOption(option.tag, label)
     }
-    SettingsChoiceMenu(
+    ChoiceMenu(
         expanded = expanded,
         options = options,
         selected = AppLocaleManager.getLanguageTag(context),

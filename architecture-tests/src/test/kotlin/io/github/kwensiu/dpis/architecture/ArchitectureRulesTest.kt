@@ -66,10 +66,6 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.backup.ui.ConfigBackupHost",
             "io.github.kwensiu.dpis.settings.ui.interfaceScaleStore",
         ),
-        "main/java/io/github/kwensiu/dpis/onboarding/ui/OnboardingWelcomeContent.kt" to setOf(
-            "io.github.kwensiu.dpis.settings.ui.SettingsChoiceMenu",
-            "io.github.kwensiu.dpis.settings.ui.SettingsChoiceOption",
-        ),
         "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigComposeEditor.kt" to setOf(
             "io.github.kwensiu.dpis.fonts.ui.TypefaceSelectorLabels",
         ),

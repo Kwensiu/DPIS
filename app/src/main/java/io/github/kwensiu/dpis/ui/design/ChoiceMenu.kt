@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.settings.ui
+package io.github.kwensiu.dpis.ui.design
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,16 +23,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import io.github.kwensiu.dpis.ui.design.rememberClickValueAction
 
-internal data class SettingsChoiceOption(val value: String, val label: String)
+internal data class ChoiceOption(val value: String, val label: String)
 
 /** Anchored choice menu shared by settings rows that pick one discrete value. */
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun SettingsChoiceMenu(
+internal fun ChoiceMenu(
     expanded: Boolean,
-    options: List<SettingsChoiceOption>,
+    options: List<ChoiceOption>,
     selected: String,
     onDismiss: () -> Unit,
     onSelected: (String) -> Unit,

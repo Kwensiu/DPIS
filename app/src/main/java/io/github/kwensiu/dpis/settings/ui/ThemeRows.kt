@@ -66,6 +66,8 @@ import io.github.kwensiu.dpis.settings.ThemeModeStore
 import io.github.kwensiu.dpis.ui.dialog.DialogColumn
 import io.github.kwensiu.dpis.ui.dialog.DialogDoneButton
 import io.github.kwensiu.dpis.ui.dialog.ModalDialog
+import io.github.kwensiu.dpis.ui.design.ChoiceMenu
+import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.ColorSchemeFactory
 import io.github.kwensiu.dpis.ui.design.ReorderableDragFeedback
 import io.github.kwensiu.dpis.ui.design.ThemeSwatchPreviewCache
@@ -157,10 +159,10 @@ internal fun ThemeChoiceMenuAnchor(
     onSelected: (String) -> Unit,
     anchor: @Composable () -> Unit,
 ) {
-    SettingsChoiceMenu(
+    ChoiceMenu(
         expanded = expanded,
         options = options.map { (value, labelRes) ->
-            SettingsChoiceOption(value, stringResource(labelRes))
+            ChoiceOption(value, stringResource(labelRes))
         },
         selected = selected,
         onDismiss = onDismiss,
