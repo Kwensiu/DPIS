@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.diagnostics.ui
+package io.github.kwensiu.dpis.settings.ui
 
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
