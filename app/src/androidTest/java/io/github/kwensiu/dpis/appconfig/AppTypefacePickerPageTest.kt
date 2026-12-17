@@ -11,11 +11,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage
-import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerManageTestTag
-import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerPagerTestTag
-import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerSystemListTestTag
-import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerTabRowTestTag
+import io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage
+import io.github.kwensiu.dpis.fonts.ui.TypefacePickerManageTestTag
+import io.github.kwensiu.dpis.fonts.ui.TypefacePickerPagerTestTag
+import io.github.kwensiu.dpis.fonts.ui.TypefacePickerSystemListTestTag
+import io.github.kwensiu.dpis.fonts.ui.TypefacePickerTabRowTestTag
 import org.junit.Rule
 import org.junit.Assert.assertTrue
 import org.junit.Test

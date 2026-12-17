@@ -407,7 +407,7 @@ class ComposeShellSourceSmokeTest {
         val controls = read(
                 "src/main/java/io/github/kwensiu/dpis/ui/editor/EditorControls.kt")
         val typefacePicker = read(
-                "src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppTypefacePickerPage.kt")
+                "src/main/java/io/github/kwensiu/dpis/fonts/ui/AppTypefacePickerPage.kt")
         val editorController = read(
                 "src/main/java/io/github/kwensiu/dpis/appconfig/editor/EditorActions.kt")
         val editorSessionController = read(

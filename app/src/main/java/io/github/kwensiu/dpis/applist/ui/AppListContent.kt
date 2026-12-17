@@ -87,7 +87,7 @@ import androidx.compose.ui.unit.dp
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent
-import io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage
+import io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage
 import io.github.kwensiu.dpis.applist.AppListFilterState
 import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.applist.AppListPage

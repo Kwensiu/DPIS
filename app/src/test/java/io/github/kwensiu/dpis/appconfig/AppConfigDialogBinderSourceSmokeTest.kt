@@ -15,7 +15,7 @@ class AppConfigDialogBinderSourceSmokeTest {
         )
         val content = read("src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorContent.kt")
         val overlay = read("src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorOverlay.kt")
-        val typefacePage = read("src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppTypefacePickerPage.kt")
+        val typefacePage = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/AppTypefacePickerPage.kt")
         val hookPage = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/HookChainEditorPage.kt")
         val editorAnimation = read(
             "src/main/java/io/github/kwensiu/dpis/ui/editor/ConfigEditorAnimatedContent.kt",

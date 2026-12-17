@@ -48,7 +48,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage
+import io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.fonts.hookdomain.Registry
 import io.github.kwensiu.dpis.fonts.ui.HookChainEditorPage

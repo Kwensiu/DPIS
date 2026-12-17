@@ -35,9 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorOverlay
-import io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage
-import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerManageTestTag
-import io.github.kwensiu.dpis.appconfig.ui.TypefacePickerSystemListTestTag
+import io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage
+import io.github.kwensiu.dpis.fonts.ui.TypefacePickerManageTestTag
+import io.github.kwensiu.dpis.fonts.ui.TypefacePickerSystemListTestTag
 import io.github.kwensiu.dpis.ui.editor.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.fonts.ui.HookChainEditorPage
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination

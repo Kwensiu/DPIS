@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.appconfig.ui
+package io.github.kwensiu.dpis.fonts.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box

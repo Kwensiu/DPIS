@@ -47,7 +47,7 @@ import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorOverlay
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorSessionChip
 import io.github.kwensiu.dpis.ui.editor.EditorUiTokens
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigWizardHint
-import io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage
+import io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage
 import io.github.kwensiu.dpis.applist.ui.AppListContent
 import io.github.kwensiu.dpis.applist.ui.AppListPresentation
 import io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage

@@ -49,7 +49,7 @@ class ArchitectureRulesTest {
         ),
         "main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt" to setOf(
             "io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent",
-            "io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage",
+            "io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage",
             "io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage",
         ),
         "main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceSession.kt" to setOf(
@@ -90,7 +90,7 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.applist.ui.InstalledAppCatalogCoordinator",
         ),
         "main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceContent.kt" to setOf(
-            "io.github.kwensiu.dpis.appconfig.ui.AppTypefacePickerPage",
+            "io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage",
             "io.github.kwensiu.dpis.fonts.ui.HookChainEditorPage",
         ),
         "main/java/io/github/kwensiu/dpis/updates/ui/MainUpdateSession.kt" to setOf(
