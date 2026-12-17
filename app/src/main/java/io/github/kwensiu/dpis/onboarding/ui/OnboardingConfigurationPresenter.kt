@@ -13,7 +13,7 @@ import io.github.kwensiu.dpis.settings.AppUiScaleManager
 import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.settings.ThemeModeStore
-import io.github.kwensiu.dpis.settings.ui.interfaceScaleStore
+import io.github.kwensiu.dpis.settings.interfaceScaleStore
 import io.github.kwensiu.dpis.templates.BatchScopeRequestCoordinator
 
 class OnboardingConfigurationPresenter(

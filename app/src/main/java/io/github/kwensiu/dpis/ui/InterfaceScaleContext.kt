@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import io.github.kwensiu.dpis.settings.AppUiScaleManager
-import io.github.kwensiu.dpis.settings.ui.interfaceScaleStore
+import io.github.kwensiu.dpis.settings.interfaceScaleStore
 import io.github.kwensiu.dpis.ui.WatchUiMode
 
 fun wrapInterfaceScaleContext(context: Context): Context {

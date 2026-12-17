@@ -1,8 +1,6 @@
-package io.github.kwensiu.dpis.settings.ui
+package io.github.kwensiu.dpis.settings
 
 import android.content.Context
-import io.github.kwensiu.dpis.settings.InterfaceScaleStore
-import io.github.kwensiu.dpis.settings.LegacyUiPreferenceKeys
 
 fun interfaceScaleStore(context: Context): InterfaceScaleStore = InterfaceScaleStore(
     context.getSharedPreferences(InterfaceScaleStore.PREFS_NAME, Context.MODE_PRIVATE),
