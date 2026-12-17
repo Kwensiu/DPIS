@@ -312,7 +312,6 @@
     <string name="restart_hook_notification_no_targets">没有运行中的 Hook 目标。</string>
     <string name="process_action_sync_timeout">12 秒内未能同步运行时属性，未停止应用。</string>
     <string name="process_action_sync_failed">无法同步运行时属性，未停止应用。</string>
-    <string name="stop_scope_schema_unsupported">此 LSPosed 作用域数据库结构不受支持，请使用兼容的 LSPosed 版本。</string>
     <string name="process_action_system_ui_unsupported">无法在此处启动或停止系统界面，请使用“重启系统界面”。</string>
     <string name="stop_scope_empty">当前用户的 LSPosed 作用域中没有可停止的应用。</string>
     <string name="stop_scope_confirm">即将停止运行所有作用域应用（系统框架除外），注意数据保存</string>
