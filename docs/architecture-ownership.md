@@ -114,6 +114,8 @@ Compose rewrite, and do not grow `MainActivity` while extracting a host.
    forwards lifecycle and dispatch callbacks.
 4. **Replace remaining XML View binders with Compose** only when that surface
    is already the change. Do not convert the whole editor in one PR.
-5. **Drop `activity_status` as a coordinator assembly source** once no Java
-   host still reads that inflated tree. The completed Compose cutover note is
+5. **Complete: `activity_status` is no longer a coordinator assembly source.**
+   Production code has no remaining reads of that inflated tree; the
+   `MainActivityLayoutSmokeTest` assertion remains as a regression guard. The
+   completed Compose cutover note is
    `docs/archive/specs/compose-workspace-migration.md`.
