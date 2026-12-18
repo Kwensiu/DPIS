@@ -46,6 +46,16 @@ public final class MainUiState {
                         List<AppListItem> appsSnapshot,
                         Set<AppListPage> refreshingPages,
                         WorkspaceMode workspaceMode) {
+        this(appQuery, templateQuery, filterState, appsSnapshot, refreshingPages, workspaceMode, null);
+    }
+
+    private MainUiState(String appQuery,
+                        String templateQuery,
+                        AppListFilterState filterState,
+                        List<AppListItem> appsSnapshot,
+                        Set<AppListPage> refreshingPages,
+                        WorkspaceMode workspaceMode,
+                        EnumMap<AppListPage, List<AppListItem>> visibleSections) {
         this.appQuery = appQuery != null ? appQuery : "";
         this.templateQuery = templateQuery != null ? templateQuery : "";
         this.filterState = filterState != null ? filterState : AppListFilterState.defaultState();
@@ -54,7 +64,9 @@ public final class MainUiState {
                 ? new ArrayList<>(appsSnapshot)
                 : Collections.emptyList();
         this.appsSnapshot = Collections.unmodifiableList(safeApps);
-        this.visibleSections = buildVisibleSections(this.appsSnapshot, this.appQuery, this.filterState);
+        this.visibleSections = visibleSections != null
+                ? visibleSections
+                : buildVisibleSections(this.appsSnapshot, this.appQuery, this.filterState);
         this.refreshingPages = refreshingPages == null || refreshingPages.isEmpty()
                 ? EnumSet.noneOf(AppListPage.class)
                 : EnumSet.copyOf(refreshingPages);
@@ -123,7 +135,7 @@ public final class MainUiState {
             return this;
         }
         return new MainUiState(appQuery, templateQuery, filterState, appsSnapshot,
-                refreshingPages, nextMode);
+                refreshingPages, nextMode, visibleSections);
     }
 
     public MainUiState withRefreshingPage(AppListPage page, boolean refreshing) {
@@ -139,7 +151,7 @@ public final class MainUiState {
             next.remove(page);
         }
         return new MainUiState(appQuery, templateQuery, filterState, appsSnapshot, next,
-                workspaceMode);
+                workspaceMode, visibleSections);
     }
 
     public MainUiState clearRefreshingPages() {

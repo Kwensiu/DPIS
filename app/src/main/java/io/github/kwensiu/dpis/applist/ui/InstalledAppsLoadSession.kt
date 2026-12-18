@@ -27,7 +27,7 @@ class InstalledAppsLoadSession(
     private val dispatchInstalledAppsLoadSnapshot: (Int, List<AppListItem>?) -> Unit,
     private val dispatchInstalledAppsLoadFinished: (Int, List<AppListItem>?) -> Unit,
 ) {
-    private val catalogCoordinator by lazy {
+    private val catalog by lazy {
         InstalledAppCatalogCoordinator(
             InstalledAppCatalogCoordinator.ContextHost(activity),
             InstalledAppCatalogCoordinator.labelStore(activity),
@@ -45,7 +45,7 @@ class InstalledAppsLoadSession(
             if (!InstalledAppCatalogPolicy.shouldInvalidateInstalledCatalog(intent?.action)) {
                 return
             }
-            catalogCoordinator.invalidate()
+            catalog.invalidate()
             requestLoad(true)
         }
     }
@@ -113,7 +113,7 @@ class InstalledAppsLoadSession(
             var settled: List<AppListItem>? = null
             try {
                 val snapshot = loadInstalledApps(forceInstalledAppCatalogReload)
-                if (catalogCoordinator.labelsResolved()) {
+                if (catalog.labelsResolved()) {
                     settled = snapshot
                 } else {
                     activity.runOnUiThread {
@@ -166,9 +166,9 @@ class InstalledAppsLoadSession(
 
     private fun loadInstalledApps(forceInstalledAppCatalogReload: Boolean): List<AppListItem> {
         val scopeState = loadScopeState()
-        val catalog = catalogCoordinator.loadInstalledAppCatalog(forceInstalledAppCatalogReload)
+        val loadedCatalog = catalog.loadInstalledAppCatalog(forceInstalledAppCatalogReload)
         return InstalledAppCatalogPolicy.toAppListItems(
-            catalog,
+            loadedCatalog,
             activity.hookConfigStore,
             scopeState.packages,
             scopeState.known,
@@ -177,9 +177,9 @@ class InstalledAppsLoadSession(
 
     private fun resolveInstalledAppLabels(): List<AppListItem> {
         val scopeState = loadScopeState()
-        val catalog = catalogCoordinator.resolveInstalledAppLabels()
+        val loadedCatalog = catalog.resolveInstalledAppLabels()
         return InstalledAppCatalogPolicy.toAppListItems(
-            catalog,
+            loadedCatalog,
             activity.hookConfigStore,
             scopeState.packages,
             scopeState.known,

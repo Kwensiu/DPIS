@@ -10,6 +10,7 @@ import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,6 +80,40 @@ class AppListPresentationTest {
         assertEquals(2, state.itemsFor(AppListPage.ALL_APPS).size)
         assertEquals(1, state.itemsFor(AppListPage.CONFIGURED_APPS).size)
         assertEquals("com.example.configured", state.itemsFor(AppListPage.CONFIGURED_APPS)[0].packageName)
+    }
+
+    @Test
+    fun unchangedVisibleSectionsAreReusedAcrossWorkspaceAndRefreshStateChanges() {
+        val mainState = MainUiState.initial(
+            "",
+            AppListFilterState.noAdditionalConstraints(),
+            listOf(
+                app("All", "com.example.all", false),
+                app("Configured", "com.example.configured", true),
+            ),
+            emptySet(),
+        )
+
+        val workspaceState = mainState.withWorkspaceMode(MainUiState.WorkspaceMode.TEMPLATE)
+        val refreshingState = mainState.withRefreshingPage(AppListPage.ALL_APPS, true)
+        val queryState = mainState.withQuery("configured")
+
+        assertSame(
+            mainState.visibleItems(AppListPage.ALL_APPS),
+            workspaceState.visibleItems(AppListPage.ALL_APPS),
+        )
+        assertSame(
+            mainState.visibleItems(AppListPage.CONFIGURED_APPS),
+            refreshingState.visibleItems(AppListPage.CONFIGURED_APPS),
+        )
+        assertNotSame(
+            mainState.visibleItems(AppListPage.ALL_APPS),
+            queryState.visibleItems(AppListPage.ALL_APPS),
+        )
+        assertEquals(
+            listOf("com.example.configured"),
+            queryState.visibleItems(AppListPage.ALL_APPS).map { it.packageName },
+        )
     }
 
     @Test

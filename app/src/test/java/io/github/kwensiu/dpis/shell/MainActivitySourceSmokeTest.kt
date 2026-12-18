@@ -339,7 +339,7 @@ class MainActivitySourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppsLoadSession.kt"
         )
         assertTrue(
-            loadSession.contains("catalogCoordinator.loadInstalledAppCatalog(")
+            loadSession.contains("catalog.loadInstalledAppCatalog(")
         )
         assertTrue(catalogSource.contains("getInstalledAppSource()"))
         assertTrue(appSource.contains("getInstalledPackages(0)"))
