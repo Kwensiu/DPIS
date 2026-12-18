@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.applist.ui
+package io.github.kwensiu.dpis.applist
 
 import android.content.Context
 import android.content.Intent
@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Build
 import android.os.Process
-import io.github.kwensiu.dpis.applist.InstalledAppCatalogPolicy
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.root.RootInstalledPackageProvider
 import io.github.kwensiu.dpis.root.RootShellInstalledPackageProvider

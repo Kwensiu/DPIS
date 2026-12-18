@@ -1,19 +1,11 @@
-package io.github.kwensiu.dpis.applist.ui
+package io.github.kwensiu.dpis.applist
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
-import io.github.kwensiu.dpis.applist.AppListItem
-import io.github.kwensiu.dpis.applist.CatalogLabelCacheSnapshot
-import io.github.kwensiu.dpis.applist.InstalledAppCatalogItem
-import io.github.kwensiu.dpis.applist.InstalledAppCatalogLabelStore
-import io.github.kwensiu.dpis.applist.InstalledAppCatalogPolicy
-import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import java.io.File
 
-class InstalledAppCatalogCoordinator(
+class InstalledAppCatalog(
     private val host: Host,
     private val labelStore: InstalledAppCatalogLabelStore? = null,
 ) {
@@ -59,55 +51,20 @@ class InstalledAppCatalogCoordinator(
         installedAppCatalog.isNotEmpty() && installedAppCatalog.all { it.labelResolved }
     }
 
-    /**
-     * Complete catalog with resolved labels. Target pickers keep showing one finished list.
-     */
-    fun loadInstalledAppCatalog(forceInstalledAppCatalogReload: Boolean): List<InstalledAppCatalogItem> {
+    /** Returns the cached raw catalog; label resolution is a separate pass for the app list. */
+    fun loadInstalledAppCatalog(forceInstalledAppCatalogReload: Boolean): List<InstalledAppCatalogItem> =
+        getInstalledAppCatalog(forceInstalledAppCatalogReload)
+
+    /** Complete catalog with resolved labels for consumers that display the whole list at once. */
+    fun loadResolvedInstalledAppCatalog(
+        forceInstalledAppCatalogReload: Boolean,
+    ): List<InstalledAppCatalogItem> {
         getInstalledAppCatalog(forceInstalledAppCatalogReload)
         return resolveCatalogLabels(host.getPackageManager())
     }
 
-    /**
-     * Legacy target pickers display the full list at once. Keep their rows complete while
-     * the Compose app workspace resolves icons only for the page it is about to show.
-     */
-    fun loadInstalledAppCatalogWithIcons(
-        forceInstalledAppCatalogReload: Boolean,
-    ): List<InstalledAppCatalogItem> {
-        val catalog = loadInstalledAppCatalog(forceInstalledAppCatalogReload)
-        val packageManager = host.getPackageManager()
-        catalog.forEach { loadItemIcon(packageManager, it) }
-        return catalog
-    }
-
-    fun loadInstalledApps(
-        forceInstalledAppCatalogReload: Boolean,
-        store: DpisConfigStore?,
-        scopePackages: Set<String>?,
-        scopeKnown: Boolean,
-    ): List<AppListItem> {
-        val catalog = getInstalledAppCatalog(forceInstalledAppCatalogReload)
-        val items = InstalledAppCatalogPolicy.toAppListItems(
-            catalog,
-            store,
-            scopePackages,
-            scopeKnown,
-        )
-        DpisLog.i(
-            "app list items built: catalog=${catalog.size}, result=${items.size}, " +
-                "forceReload=$forceInstalledAppCatalogReload, scopeKnown=$scopeKnown",
-        )
-        return items
-    }
-
-    fun resolveInstalledAppLabels(
-        store: DpisConfigStore?,
-        scopePackages: Set<String>?,
-        scopeKnown: Boolean,
-    ): List<AppListItem> {
+    fun resolveInstalledAppLabels(): List<InstalledAppCatalogItem> =
         resolveCatalogLabels(host.getPackageManager())
-        return loadInstalledApps(false, store, scopePackages, scopeKnown)
-    }
 
     private fun getInstalledAppCatalog(
         forceReload: Boolean,
@@ -196,23 +153,6 @@ class InstalledAppCatalogCoordinator(
             return InstalledAppCatalogLabelStore.shared(
                 File(filesDir, InstalledAppCatalogLabelStore.FILE_NAME),
             )
-        }
-
-        private fun loadApplicationIcon(
-            packageManager: PackageManager,
-            applicationInfo: ApplicationInfo,
-        ): Drawable? = try {
-            applicationInfo.loadIcon(packageManager)
-        } catch (_: RuntimeException) {
-            null
-        }
-
-        private fun loadItemIcon(
-            packageManager: PackageManager,
-            item: InstalledAppCatalogItem,
-        ): Drawable? {
-            item.icon?.let { return it }
-            return loadApplicationIcon(packageManager, item.applicationInfo)?.also { item.icon = it }
         }
     }
 }

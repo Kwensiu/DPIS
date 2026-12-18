@@ -6,7 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.applist.ui.InstalledAppCatalogCoordinator
+import io.github.kwensiu.dpis.applist.InstalledAppCatalog
 import io.github.kwensiu.dpis.config.PackageConfigRepository
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.templates.QuickTemplateStore
@@ -69,9 +69,9 @@ class QuickTemplateTargetsPresentationController(private val context: Context) {
     private val filters = context.getSharedPreferences(FILTER_PREFS_NAME, Context.MODE_PRIVATE)
     private val packageConfigs = PackageConfigRepository(DpisApplication.getActiveHookConfigStore(context))
     private val loader = Executors.newSingleThreadExecutor()
-    private val catalog = InstalledAppCatalogCoordinator(
-        InstalledAppCatalogCoordinator.ContextHost(context),
-        InstalledAppCatalogCoordinator.labelStore(context),
+    private val catalog = InstalledAppCatalog(
+        InstalledAppCatalog.ContextHost(context),
+        InstalledAppCatalog.labelStore(context),
     )
     private val listeners = LinkedHashSet<Listener>()
     private val allApps = ArrayList<RawTargetApp>()

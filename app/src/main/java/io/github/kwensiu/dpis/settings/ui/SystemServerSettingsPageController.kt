@@ -33,7 +33,6 @@ import io.github.kwensiu.dpis.runtime.delivery.RuntimeDebugPropertySyncer
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.InterfaceScaleStore
 import io.github.kwensiu.dpis.settings.LauncherIconVisibilityStore
-import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.settings.PageSettingsStore
 import io.github.kwensiu.dpis.settings.SafeCacheCleaner
 import io.github.kwensiu.dpis.settings.SettingsPresentationController

@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.applist.AppListItem
+import io.github.kwensiu.dpis.applist.InstalledAppCatalog
 import io.github.kwensiu.dpis.applist.InstalledAppCatalogPolicy
 import io.github.kwensiu.dpis.applist.ScopeState
 import io.github.kwensiu.dpis.diagnostics.DpisLog
@@ -28,9 +29,9 @@ class InstalledAppsLoadSession(
     private val dispatchInstalledAppsLoadFinished: (Int, List<AppListItem>?) -> Unit,
 ) {
     private val catalog by lazy {
-        InstalledAppCatalogCoordinator(
-            InstalledAppCatalogCoordinator.ContextHost(activity),
-            InstalledAppCatalogCoordinator.labelStore(activity),
+        InstalledAppCatalog(
+            InstalledAppCatalog.ContextHost(activity),
+            InstalledAppCatalog.labelStore(activity),
         )
     }
 
