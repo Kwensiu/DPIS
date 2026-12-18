@@ -15,7 +15,6 @@ import io.github.kwensiu.dpis.fonts.hookdomain.Registry
 import io.github.kwensiu.dpis.fonts.TypefaceSelectorLabels
 import io.github.kwensiu.dpis.hooks.HookDomainOverride
 import io.github.kwensiu.dpis.hooks.HookDomainOverrideStore
-import io.github.kwensiu.dpis.quirks.ui.WechatDpiHelp
 import io.github.kwensiu.dpis.templates.GlobalPrefillStore
 import io.github.kwensiu.dpis.templates.TemplateConfigValue
 
@@ -24,7 +23,7 @@ import io.github.kwensiu.dpis.templates.TemplateConfigValue
  */
 class ComposeAppEditorActivityGateway(
     private val activity: MainActivity,
-    private val wechatDpiHelp: WechatDpiHelp,
+    private val showWechatDpiHelpAction: () -> Unit,
 ) : ComposeAppEditorController.Host {
 
     override fun resolveEditorItem(packageName: String): AppListItem? {
@@ -78,7 +77,7 @@ class ComposeAppEditorActivityGateway(
 
     override fun refreshEditor() = activity.mainWorkspaceSession.refreshApps()
     override fun requestAppsLoad() = activity.startupSession.requestAppsLoad()
-    override fun showWechatDpiHelp() = wechatDpiHelp.show()
+    override fun showWechatDpiHelp() = showWechatDpiHelpAction()
 
     override fun toggleScope(
         item: AppListItem,

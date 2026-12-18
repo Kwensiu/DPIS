@@ -63,7 +63,7 @@ class MainHostWiringSession(
         )
         val gateway = ComposeAppEditorActivityGateway(
             activity,
-            activity.wechatHelp,
+            activity.wechatHelp::show,
         )
         val saveWorkflow = ComposeAppEditorSaveWorkflow(
             AppConfigEditorPersister(

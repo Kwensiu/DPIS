@@ -26,7 +26,7 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 | --- | --- | --- | --- |
 | shared UI → feature UI | 3 / 3 | 0 / 0 | 已删除临时基线，直接禁止反向依赖 |
 | UI → runtime | 10 / 16 | 6 / 12 | 启动通知、设置、快速配置、字体和诊断 |
-| feature UI → 其他 feature UI | 17 / 35 | 16 / 32 | 逐项区分共享组件、跨功能流程与宿主装配 |
+| feature UI → 其他 feature UI | 17 / 35 | 15 / 31 | 逐项区分共享组件、跨功能流程与宿主装配；`WechatDpiHelp` 由 Main host 注入 appconfig，不再让 appconfig UI 依赖 quirks UI |
 | runtime UI → feature UI | 2 / 3 | 2 / 3 | tools 和 process 的交互边界 |
 
 - 备份恢复由 `ConfigBackupFactory` 为 Settings 与 Onboarding 组装。提交成功后清理同一用户已删除的包属性，恢复失败或回滚时禁止发布快照。Settings 继续处理待授权 scope，安全模式和日志调试的同步独立治理。
@@ -90,9 +90,10 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 | 包名与目录统一 | 源码迁移完成 | App、baselineprofile、架构测试和 JNI 同步到 `io.github.kwensiu.dpis`；旧 Tile 兼容类已删除。Modern、Legacy Debug 构建通过，Release 收缩与设备加载仍待验证 |
 | Konsist 首批门禁 | 已接入 | 包路径、生产命名空间、source set 隔离和精确依赖基线共 8 项架构测试通过 |
 | InstalledAppCatalog 所有权迁移 | 本地提交完成，发布数据待刷新 | 核心与数据来源位于 `applist`；UI session 和模板调用方已迁移，旧 coordinator 测试已清理。相关架构测试、双 flavor 全量单测和 Debug 构建通过。四个跟踪的 Release baseline profile 仍含旧描述符，刷新阻塞项见下表。 |
+| AppConfig 对 WeChat DPI help 的依赖反转 | 本地源码迁移完成 | Gateway 改为接收 host action，去除 appconfig UI 到 quirks UI 的直接依赖；Konsist feature-UI 基线同步减少 1 个文件 / 1 条 import。Modern 与 Legacy 定向测试、架构测试及双 flavor 完整单测通过。 |
 | Settings、引导、备份与批量配置所有权 | 本批职责迁移完成 | 恢复发布、排队 readiness、回滚和批量操作由对应 coordinator 持有；相关行为测试随双 flavor 单测通过 |
 | 编译器警告清理与回归覆盖 | 本地验证通过，待评审及提交 | 双 flavor 单测全部通过；修复严格编译暴露的问题，并恢复 `VirtualDisplayOverrideTest` 中三处 scaled-density 断言。YukiHook 生成源码仍产生已记录的冗余可见性 warning |
-| Android Debug Lint 存量治理 | 已接入 CI，当前门禁未通过 | 2026-12-17 本地 Modern Debug 有 423 errors、72 hints，Legacy Debug 有 426 errors、72 hints；两 flavor 均含旧 Kotlin/Compose 用法、资源建议、反射私有 API、同步偏好写入，以及 AndroidX lifecycle 自定义 lint 与当前 Kotlin API 不兼容提示。不得新增宽泛 suppress 或 baseline 来掩盖 |
+| Android Debug Lint 存量治理 | 已接入 CI，当前门禁未通过 | 2026-12-18 本地 Modern Debug 有 424 errors、72 hints，Legacy Debug 有 426 errors、72 hints；Modern lint 还报告 AndroidX lifecycle 自定义 lint API 与当前 Kotlin API 不兼容。其余问题包含存量 Kotlin/Compose、资源、反射和同步偏好诊断。不得新增宽泛 suppress 或 baseline 来掩盖 |
 | 剩余架构依赖治理 | 继续按切片推进 | 以依赖基线和 `architecture-ownership.md` 为入口，每次迁移同步减少对应基线 |
 | `runtime-install-policy` 删除 | 等待迁移条件成立 | 先确认 `app/displaytool` 完整承接，再清理当前分支调用、Gradle 依赖和模块 |
 | InstalledAppCatalog 重构后 baseline profile 刷新 | 阻塞：需合规 API 33+ 设备 | Modern、Legacy 的 `baseline-prof.txt` 与 `startup-prof.txt` 均为跟踪的 Release 输入，仍包含旧 `InstalledAppCatalogCoordinator` 描述符。按 `CONTRIBUTING.md` 的 Generate Baseline Profile 流程在授权设备重新采集四份文件，再验证 Release；禁止手改生成文件。当前可用设备不在项目允许的授权 `192.168.5.*` 范围内，尚未执行采集。 |
@@ -103,7 +104,7 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 
 工具提供可执行的约束，具体架构仍需由真实调用链、状态所有权和项目契约决定。官方默认配置可作为起点；DPIS 的例外必须有具体理由，不把所有建议都升级成强制规则。
 
-当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。已有独立架构测试、双 flavor 单测和 JaCoCo/Sonar 接入。App 与架构测试模块已启用 `allWarningsAsErrors` 和 `extraWarnings`，App Lint 已配置 `abortOnError` 和 `warningsAsErrors`。CI 当前只运行 Modern Debug Lint；Legacy Debug 本地仍有存量失败，清理通过前不纳入 CI 必跑门禁。Sonar 仍为 advisory。其余门禁按下表逐项推进，并核对实际 task 依赖和 workflow 触发条件。
+当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。已有独立架构测试、双 flavor 单测和 JaCoCo/Sonar 接入。App 与架构测试模块已启用 `allWarningsAsErrors` 和 `extraWarnings`，App Lint 已配置 `abortOnError` 和 `warningsAsErrors`。CI 同时运行 Modern 与 Legacy Debug Lint；2026-12-17 两者的本地检查均报告存量错误，当前错误数量应以最新任务或 CI 日志为准。Sonar 仍为 advisory。其余门禁按下表逐项推进，并核对实际 task 依赖和 workflow 触发条件。
 
 YukiHook 生成的 KotlinPoet 源码带有显式 `public`，会触发 `REDUNDANT_VISIBILITY_MODIFIER`。当前生成器没有对应配置入口，App 模块通过 `-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:warning` 保留该诊断输出。此例外按诊断类型作用于整个 App 模块，也会覆盖手写代码中的同类警告。生成器支持额外警告或停止生成冗余修饰符后，应移除该选项并重新验证双 flavor。现有运行时逻辑对 `DisplayMetrics.scaledDensity` 的必要读写使用局部弃用抑制，并在源码中说明字体比例推导、投影或恢复的用途。
 
@@ -111,7 +112,7 @@ YukiHook 生成的 KotlinPoet 源码带有显式 `public`，会触发 `REDUNDANT
 | --- | --- | --- |
 | Kotlin 编译器 | App 与架构测试模块已开启 `allWarningsAsErrors` 和 `extraWarnings`，按实际编译任务覆盖生产代码、flavor 和测试代码 | 修正实际诊断；生成代码例外必须记录来源、作用范围和移除条件 |
 | 返回值检查 | 与额外警告分开评估 `-Xreturn-value-checker` 及 `@MustUseReturnValues` / `@IgnorableReturnValue` 契约 | `-Wextra` 本身不能承诺拦截所有遗漏的 `Result`、`Flow` 或构建结果；在小范围验证适用性，再决定标注与范围 |
-| Android Lint | Modern Debug 已配置显式 CI 检查，启用 `abortOnError` 和 `warningsAsErrors`；Legacy Debug 暂不加入 CI，待存量错误清理通过 | 分清 Debug 与 Release 证据；保留有依据的 MissingTranslation 策略，不全局忽略新问题 |
+| Android Lint | Modern 与 Legacy Debug 均由 CI 显式检查，启用 `abortOnError` 和 `warningsAsErrors`；历史检查两者均有存量错误 | 分清 Debug 与 Release 证据；以当前 CI/任务日志判断门禁状态；保留有依据的 MissingTranslation 策略，不全局忽略新问题 |
 | ktlint | 用官方规则与 `.editorconfig` 统一格式，作为唯一格式规则来源 | 一次性格式调整独立成切片，避免与行为重构混合；若采用 detekt 的 ktlint wrapper，不再重复安装另一套同职责门禁 |
 | detekt | 用官方推荐配置检查复杂度和代码异味，结合 Compose 与 runtime 边界评估规则 | 核对实际版本与 Kotlin/AGP 的兼容矩阵；存量问题分类治理，必要的精确基线只能收敛，不能用全局阈值放宽掩盖复杂度 |
 | Konsist | 继续约束 Kotlin 包、source set 和已定义的依赖边界 | 先完成职责迁移，再清除精确债务基线；规则通过不能单独证明解耦完成 |

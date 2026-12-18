@@ -24,6 +24,8 @@ class AppConfigDialogBinderSourceSmokeTest {
 
         assertTrue(process.contains("enum class AppConfigProcessAction"))
         assertFalse(process.contains("interface AppConfigEditorHost"))
+        assertTrue(gateway.contains("private val showWechatDpiHelpAction: () -> Unit"))
+        assertFalse(gateway.contains("io.github.kwensiu.dpis.quirks.ui"))
         assertTrue(gateway.contains("fun toggleScope("))
         assertTrue(gateway.contains("fun hookChainText("))
         assertFalse(gateway.contains("fun bind(dialogView: View"))

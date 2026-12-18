@@ -44,9 +44,6 @@ class ArchitectureRulesTest {
     )
 
     private val knownFeatureUiDependencies = mapOf(
-        "main/java/io/github/kwensiu/dpis/appconfig/ui/ComposeAppEditorActivityGateway.kt" to setOf(
-            "io.github.kwensiu.dpis.quirks.ui.WechatDpiHelp",
-        ),
         "main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt" to setOf(
             "io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent",
             "io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage",
