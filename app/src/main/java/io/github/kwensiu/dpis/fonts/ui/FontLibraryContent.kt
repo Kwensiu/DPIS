@@ -45,7 +45,7 @@ import java.util.function.Consumer
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 import io.github.kwensiu.dpis.ui.design.dpisClickable
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
-import io.github.kwensiu.dpis.ui.dialogs.TextInputDialog
+import io.github.kwensiu.dpis.ui.dialog.TextInputDialog
 import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
 import io.github.kwensiu.dpis.ui.workspace.ToolbarIconButton
 import io.github.kwensiu.dpis.ui.workspace.ToolbarOverflowMenu

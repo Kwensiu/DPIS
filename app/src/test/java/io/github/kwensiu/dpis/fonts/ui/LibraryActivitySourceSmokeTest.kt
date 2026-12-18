@@ -34,7 +34,7 @@ class LibraryActivitySourceSmokeTest {
         val detail = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontDetailSession.kt")
         val content = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontLibraryContent.kt")
         val wear = read("src/main/java/io/github/kwensiu/dpis/ui/wear/WearSecondaryPages.kt")
-        val textInput = read("src/main/java/io/github/kwensiu/dpis/ui/dialogs/TextInputDialog.kt")
+        val textInput = read("src/main/java/io/github/kwensiu/dpis/ui/dialog/TextInputDialog.kt")
 
         library.assertContainsAll(
             "FontLibraryDialog.Name(",

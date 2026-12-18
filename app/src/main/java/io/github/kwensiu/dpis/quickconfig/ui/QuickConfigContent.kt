@@ -27,7 +27,7 @@ import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent
 import io.github.kwensiu.dpis.quickconfig.QuickConfigActivity
 import io.github.kwensiu.dpis.ui.design.*
-import io.github.kwensiu.dpis.ui.dialogs.*
+import io.github.kwensiu.dpis.ui.dialog.*
 import io.github.kwensiu.dpis.ui.editor.*
 import io.github.kwensiu.dpis.ui.interop.*
 import io.github.kwensiu.dpis.ui.wear.*

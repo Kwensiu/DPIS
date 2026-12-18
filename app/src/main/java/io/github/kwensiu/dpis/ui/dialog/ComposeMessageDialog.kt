@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.ui.dialogs
+package io.github.kwensiu.dpis.ui.dialog
 
 import android.app.Activity
 import androidx.compose.foundation.layout.Column
@@ -22,10 +22,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import io.github.kwensiu.dpis.ui.dialog.ComposeOverlay
-import io.github.kwensiu.dpis.ui.dialog.ConfirmDialogUiTokens
-import io.github.kwensiu.dpis.ui.dialog.DialogChrome
-import io.github.kwensiu.dpis.ui.dialog.ModalDialog
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 import io.github.kwensiu.dpis.ui.design.rememberClickAction

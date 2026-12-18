@@ -7,7 +7,7 @@ import io.github.kwensiu.dpis.ui.MainComposeShellHost
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.applist.AppListItem
-import io.github.kwensiu.dpis.ui.dialogs.ComposeMessageDialog
+import io.github.kwensiu.dpis.ui.dialog.ComposeMessageDialog
 import io.github.kwensiu.dpis.ui.dialog.ConfirmDialog
 import java.util.function.BooleanSupplier
 import java.util.function.Supplier

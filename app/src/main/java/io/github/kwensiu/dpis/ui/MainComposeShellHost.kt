@@ -43,7 +43,7 @@ import io.github.kwensiu.dpis.ui.MainUiAction
 import io.github.kwensiu.dpis.ui.MainUiState
 import io.github.kwensiu.dpis.ui.dialog.ConfirmAlertDialog
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
-import io.github.kwensiu.dpis.ui.dialogs.MessageAlertDialog
+import io.github.kwensiu.dpis.ui.dialog.MessageAlertDialog
 import io.github.kwensiu.dpis.ui.editor.LocalTextInputFocusBoundary
 import io.github.kwensiu.dpis.ui.editor.imeWindowPan
 import io.github.kwensiu.dpis.ui.editor.rememberTextInputFocusBoundary

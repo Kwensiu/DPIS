@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.ui.dialogs
+package io.github.kwensiu.dpis.ui.dialog
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,9 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.window.DialogProperties
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.ui.dialog.ConfirmDialogUiTokens
-import io.github.kwensiu.dpis.ui.dialog.DialogChrome
-import io.github.kwensiu.dpis.ui.dialog.ModalDialog
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.editor.rememberTextInputFocusBoundary

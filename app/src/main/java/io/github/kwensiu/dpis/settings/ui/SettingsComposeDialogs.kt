@@ -50,7 +50,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.ui.design.*
-import io.github.kwensiu.dpis.ui.dialogs.*
+import io.github.kwensiu.dpis.ui.dialog.*
 import io.github.kwensiu.dpis.ui.editor.*
 import io.github.kwensiu.dpis.ui.interop.*
 import io.github.kwensiu.dpis.ui.wear.*

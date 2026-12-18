@@ -1,4 +1,4 @@
-package io.github.kwensiu.dpis.ui.dialogs
+package io.github.kwensiu.dpis.ui.dialog
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,7 +9,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.about.ui.LicenseDetailContent
-import io.github.kwensiu.dpis.ui.dialog.ConfirmDialogContent
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
