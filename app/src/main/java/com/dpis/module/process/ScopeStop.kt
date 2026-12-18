@@ -42,11 +42,7 @@ internal class ScopeStop(private val context: Context) {
     private val userId = RootRestartCommands.userId(Process.myUid())
     private val foregroundGuard = RootRestartCommands.foregroundUserGuard(userId)
 
-    fun stop(
-        beforeTargetStop: (String) -> String? = { null },
-        onStarted: (Int) -> Unit = {},
-        onProgress: (stopped: Int, completed: Int, total: Int) -> Unit = { _, _, _ -> },
-    ): Result {
+    fun stop(): Result {
         val selection = readCurrentScope()
         if (selection.error != null) {
             return Result(
@@ -63,19 +59,18 @@ internal class ScopeStop(private val context: Context) {
             return Result(total = 0, stopped = 0, failed = 0, noEligibleTargets = true)
         }
 
-        onStarted(targets.size)
         var stopped = 0
         var failed = 0
         var requiresRoot = false
         targets.forEachIndexed { index, target ->
-            val failure = stopOne(target, beforeTargetStop)
+            val failure = stopOne(target)
             if (failure == null) {
                 stopped++
             } else {
                 failed++
                 requiresRoot = requiresRoot || failure.requiresRoot
             }
-            onProgress(stopped, index + 1, targets.size)
+
         }
         return Result(
             total = targets.size,
@@ -95,33 +90,24 @@ internal class ScopeStop(private val context: Context) {
         return readScope({ service.scope }, unavailableMessage)
     }
 
-    private fun stopOne(
-        target: Target,
-        beforeTargetStop: (String) -> String?,
-    ): StopFailure? {
+    private fun stopOne(target: Target): StopFailure? {
         if (!targetStillEligible(target, resolveTarget(target.packageName))) return StopFailure()
 
-        return ScopeStopPolicy.stopAfterSync(
-            sync = { beforeTargetStop(target.packageName) },
-            onSyncFailure = { StopFailure() },
-            stop = {
-                if (target.packageName == SystemUiRestart.PACKAGE_NAME) {
-                    val result = SystemUiRestart(context).stopForScope()
-                    if (result.error == null) null else StopFailure(result.requiresRoot)
-                } else {
-                    val stop = RootAppProcessLauncher.buildForceStopCommand(target.packageName, userId)
-                    val result = root.run($$"""
-                        $$foregroundGuard
-                        stop_output=$($$stop 2>&1)
-                        stop_status=$?
-                        [ -z "$stop_output" ] || printf '%s\n' "$stop_output"
-                        [ "$stop_status" = 0 ] || exit "$stop_status"
-                        case "$stop_output" in *Error*|*Exception*) exit 1 ;; esac
-                    """.trimIndent(), timeoutSeconds = 20)
-                    if (result.error == null) null else StopFailure(result.requiresRoot)
-                }
-            },
-        )
+        if (target.packageName == SystemUiRestart.PACKAGE_NAME) {
+            val result = SystemUiRestart(context).stopForScope()
+            return if (result.error == null) null else StopFailure(result.requiresRoot)
+        }
+
+        val stop = RootAppProcessLauncher.buildForceStopCommand(target.packageName, userId)
+        val result = root.run($$"""
+            $$foregroundGuard
+            stop_output=$($$stop 2>&1)
+            stop_status=$?
+            [ -z "$stop_output" ] || printf '%s\n' "$stop_output"
+            [ "$stop_status" = 0 ] || exit "$stop_status"
+            case "$stop_output" in *Error*|*Exception*) exit 1 ;; esac
+        """.trimIndent(), timeoutSeconds = 20)
+        return if (result.error == null) null else StopFailure(result.requiresRoot)
     }
 
     @Suppress("DEPRECATION")

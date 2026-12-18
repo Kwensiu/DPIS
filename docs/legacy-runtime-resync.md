@@ -97,10 +97,10 @@ notification. Notification permission does not gate process actions; when postin
 DPIS continues and gives a one-time permission hint. The dedicated SystemUI action waits for the
 replacement process.
 Feedback diagnostics abort before restarting a target if pending runtime properties fail to sync.
-Restart scope revalidates targets and synchronizes pending runtime properties before stopping each
-one; a target whose sync fails is counted as failed and left running, with the notification reporting
-counts but no per-app reason. The ordinary Start action can still use the Android launcher intent
-after a sync failure.
+Restart scope revalidates each target against its captured installation identity before attempting to
+stop it. Pending runtime property synchronization is not a prerequisite, so a sync failure does not
+prevent stopping. The notification reports counts but no per-app reason. The ordinary Start action
+can still use the Android launcher intent after a sync failure.
 The main editor and target launch serialize pending viewport and font writes for the same package
 under one 12-second deadline, including time spent waiting for a write in progress. Template and
 enable/disable publication paths register the target in the same pending tracker before asynchronous

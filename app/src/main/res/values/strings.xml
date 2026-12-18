@@ -291,9 +291,6 @@ Mini Programs are not supported yet.</string>
     <string name="process_action_notification_channel">Process action status</string>
     <string name="process_action_notification_busy_title">Process action not started</string>
     <string name="stop_scope_root_required">No Root permission is available.</string>
-    <string name="stop_scope_notification_progress_title">Stopping scoped apps</string>
-    <string name="stop_scope_notification_preparing_body">Reading the current scope.</string>
-    <string name="stop_scope_notification_progress_body">%1$d/%2$d apps stopped; %3$d processed</string>
     <string name="stop_scope_notification_success_title">Scoped apps stopped</string>
     <string name="stop_scope_notification_success_body">Stopped %1$d apps.</string>
     <string name="stop_scope_notification_operation_failed">Could not read the active scope.</string>
@@ -627,7 +624,7 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="settings_notifications_options">Notification options</string>
 
     <string name="settings_diagnostic_foreground_notification_hint">Uses a foreground service notification to improve diagnostic reliability in the background.</string>
-    <string name="settings_scope_stop_notifications">Scope stop progress</string>
+    <string name="settings_scope_stop_notifications">Scope stop results</string>
     <string name="settings_hook_reload_notifications">Hook reload progress</string>
     <string name="settings_diagnostic_foreground_notification">Diagnostic capture</string>
 

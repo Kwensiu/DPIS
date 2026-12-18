@@ -118,73 +118,6 @@ internal class RestartActionNotifications(context: Context) {
     }
 
     @Synchronized
-    fun startScopeStopPreparation(onNotificationsUnavailable: () -> Unit) {
-        if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) return
-        ensureChannel()
-        notificationsEnabled = canPostNotifications()
-        if (!notificationsEnabled) {
-            showPermissionHint(onNotificationsUnavailable)
-            return
-        }
-        notify(
-            SCOPE_STOP_NOTIFICATION_ID,
-            baseNotification(
-                R.string.stop_scope_notification_progress_title,
-                context.getString(R.string.stop_scope_notification_preparing_body),
-                ongoing = true,
-                Notification.CATEGORY_PROGRESS,
-            ).setProgress(0, 0, true).build(),
-            onNotificationsUnavailable,
-        )
-    }
-
-    @Synchronized
-    fun startScopeStop(total: Int, onNotificationsUnavailable: () -> Unit) {
-        if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) return
-        ensureChannel()
-        notificationsEnabled = canPostNotifications()
-        if (!notificationsEnabled) {
-            showPermissionHint(onNotificationsUnavailable)
-            return
-        }
-        notify(
-            SCOPE_STOP_NOTIFICATION_ID,
-            progressNotification(
-                R.string.stop_scope_notification_progress_title,
-                context.getString(R.string.stop_scope_notification_progress_body, 0, total, 0),
-                completed = 0,
-                total = total,
-            ),
-            onNotificationsUnavailable,
-        )
-    }
-
-    @Synchronized
-    fun updateScopeStop(
-        stopped: Int,
-        completed: Int,
-        total: Int,
-        onNotificationsUnavailable: () -> Unit,
-    ) {
-        if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) {
-            manager.cancel(SCOPE_STOP_NOTIFICATION_ID)
-            notificationsEnabled = false
-            return
-        }
-        if (!notificationsEnabled) return
-        notify(
-            SCOPE_STOP_NOTIFICATION_ID,
-            progressNotification(
-                R.string.stop_scope_notification_progress_title,
-                context.getString(R.string.stop_scope_notification_progress_body, stopped, total, completed),
-                completed,
-                total,
-            ),
-            onNotificationsUnavailable,
-        )
-    }
-
-    @Synchronized
     fun finishScopeStop(result: ScopeStop.Result, onNotificationsUnavailable: () -> Unit) {
         if (!configStore.notificationsEnabled || !configStore.scopeStopNotificationsEnabled) {
             manager.cancel(SCOPE_STOP_NOTIFICATION_ID)
@@ -275,6 +208,7 @@ internal class RestartActionNotifications(context: Context) {
         completed: Int,
         total: Int,
     ): Notification = builder
+        .setShortCriticalText("$completed/$total")
         .setRequestPromotedOngoing(true)
         .setStyle(
             Notification.ProgressStyle()
@@ -396,7 +330,19 @@ internal class RestartActionNotifications(context: Context) {
         HookReloadFailure.Reason.UNCONFIRMED -> R.string.restart_hook_notification_reason_unconfirmed
     }
 
-    private companion object {
+    companion object {
+        internal fun clearStaleScopeStopProgressNotification(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.activeNotifications.forEach { notification ->
+                if (
+                    notification.id == SCOPE_STOP_NOTIFICATION_ID &&
+                    notification.notification.flags and Notification.FLAG_ONGOING_EVENT != 0
+                ) {
+                    manager.cancel(notification.tag, notification.id)
+                }
+            }
+        }
+
         private const val CHANNEL_ID = "process_actions"
         private const val HOOK_RELOAD_NOTIFICATION_ID = 0xD152
         private const val SCOPE_STOP_NOTIFICATION_ID = 0xD153

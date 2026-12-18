@@ -278,9 +278,6 @@
     <string name="process_action_notification_channel">进程操作状态</string>
     <string name="process_action_notification_busy_title">进程操作未开始</string>
     <string name="stop_scope_root_required">没有 Root 权限</string>
-    <string name="stop_scope_notification_progress_title">正在停止作用域应用</string>
-    <string name="stop_scope_notification_preparing_body">正在读取当前作用域</string>
-    <string name="stop_scope_notification_progress_body">已停止 %1$d/%2$d 个应用，已处理 %3$d 个</string>
     <string name="stop_scope_notification_success_title">作用域应用已停止</string>
     <string name="stop_scope_notification_success_body">已停止 %1$d 个应用。</string>
     <string name="stop_scope_notification_operation_failed">无法读取当前作用域。</string>
@@ -590,7 +587,7 @@
     <string name="settings_notifications_enabled">启用通知</string>
     <string name="settings_notifications_options">通知选项</string>
     <string name="settings_diagnostic_foreground_notification_hint">使用前台服务通知提高后台诊断稳定性</string>
-    <string name="settings_scope_stop_notifications">作用域停止进度</string>
+    <string name="settings_scope_stop_notifications">作用域停止结果</string>
     <string name="settings_hook_reload_notifications">热重载进度</string>
     <string name="settings_diagnostic_foreground_notification">诊断采集</string>
 

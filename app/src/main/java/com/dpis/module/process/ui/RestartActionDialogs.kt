@@ -50,7 +50,7 @@ internal class RestartActionDialogs(private val activity: Activity) {
         }
     }
 
-    fun stopScope(onBeforeTargetStop: (String) -> String?) =
+    fun stopScope() =
         confirm(R.string.stop_scope_title, R.string.stop_scope_confirm) {
         val notifications = RestartActionNotifications(context)
         execute(
@@ -63,21 +63,7 @@ internal class RestartActionDialogs(private val activity: Activity) {
             },
             onRejected = { notifications.postScopeStopBusy(::showNotificationPermissionHint) },
         ) {
-            notifications.startScopeStopPreparation(::showNotificationPermissionHint)
-            val result = ScopeStop(activity).stop(
-                beforeTargetStop = onBeforeTargetStop,
-                onStarted = { total ->
-                    notifications.startScopeStop(total, ::showNotificationPermissionHint)
-                },
-                onProgress = { stopped, completed, total ->
-                    notifications.updateScopeStop(
-                        stopped,
-                        completed,
-                        total,
-                        ::showNotificationPermissionHint,
-                    )
-                },
-            )
+            val result = ScopeStop(activity).stop()
             notifications.finishScopeStop(result, ::showNotificationPermissionHint)
             null
         }
