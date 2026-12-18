@@ -478,7 +478,7 @@ class MainActivitySourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/ui/MainStartupSession.kt"
         )
         val runtimeLayout = read(
-            "src/main/java/io/github/kwensiu/dpis/tools/ui/LocalToolDialogs.kt"
+            "src/main/java/io/github/kwensiu/dpis/runtime/ui/ModuleRuntimeReloadComposeDialog.kt"
         )
         val strings = read("src/main/res/values/strings.xml")
         val zhStrings = read("src/main/res/values-zh-rCN/strings.xml")

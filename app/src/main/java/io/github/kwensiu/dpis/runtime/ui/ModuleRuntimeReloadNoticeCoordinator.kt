@@ -2,7 +2,6 @@ package io.github.kwensiu.dpis.runtime.ui
 
 import android.app.Activity
 import io.github.kwensiu.dpis.runtime.lifecycle.ModuleRuntimeReloadAdvisor
-import io.github.kwensiu.dpis.tools.ui.ModuleRuntimeReloadComposeDialog
 
 /** Coordinates the one-time reload notice with the host Activity lifecycle. */
 class ModuleRuntimeReloadNoticeCoordinator(private val activity: Activity?) {

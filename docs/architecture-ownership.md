@@ -99,9 +99,9 @@ installed-app access through callbacks rather than importing the app-list
 session. The installed-app catalog remains owned by `applist`, while the
 appconfig-to-quirks help dependency stays removed through Main host injection.
 
-The runtime-UI-to-feature-UI map has one remaining edge (1 file, 1 import): the
-reload notice coordinator imports its dialog from `tools.ui`. A separate source
-and test move will place that dialog under `runtime.ui` and remove the edge.
+The runtime-UI-to-feature-UI map is empty (0 files, 0 imports). The runtime
+reload notice is owned by `runtime.ui`, and the shell supplies its display action;
+no runtime UI currently imports feature UI.
 
 ## How a change should land
 

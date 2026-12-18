@@ -12,7 +12,7 @@ class RuntimeReloadNoticeSourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/runtime/ui/ModuleRuntimeReloadNoticeCoordinator.kt",
         )
         val dialog = read(
-            "src/main/java/io/github/kwensiu/dpis/tools/ui/LocalToolDialogs.kt",
+            "src/main/java/io/github/kwensiu/dpis/runtime/ui/ModuleRuntimeReloadComposeDialog.kt",
         )
 
         assertTrue(advisor.contains(".commit()"))

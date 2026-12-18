@@ -27,7 +27,7 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 | shared UI → feature UI | 3 / 3 | 0 / 0 | 已删除临时基线，直接禁止反向依赖 |
 | UI → runtime | 10 / 16 | 3 / 6 | 仅保留字体库与 Quick Config 的 runtime store、属性同步、快照发布及可选重启准备入口，由专属 workflow host 持有 |
 | feature UI → 其他 feature UI | 17 / 35 | 10 / 20 | 剩余为页面组合与宿主装配：app list、模板、onboarding、Quick Config、设置与更新；`WechatDpiHelp` 仍由 Main host 注入，不保留 appconfig UI → quirks UI |
-| runtime UI → feature UI | 2 / 3 | 1 / 1 | 仅剩 runtime reload notice coordinator → `tools.ui` dialog 的单条依赖；源码和测试搬迁单独跟进 |
+| runtime UI → feature UI | 2 / 3 | 0 / 0 | runtime reload notice 留在 `runtime.ui`，shell 注入显示回调；不再有 runtime UI → feature UI import |
 
 - 备份恢复由 `ConfigBackupFactory` 为 Settings 与 Onboarding 组装。提交成功后清理同一用户已删除的包属性，恢复失败或回滚时禁止发布快照。Settings 继续处理待授权 scope，安全模式和日志调试的同步独立治理。
 - 批量配置由 `AppListBatchConfigOperations` 负责存储、属性同步与快照发布。`AppListBatchActionCoordinator` 负责选择状态与结果展示，宿主只负责装配。
@@ -94,7 +94,7 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 | Settings、引导、备份与批量配置所有权 | 本批职责迁移完成 | 恢复发布、排队 readiness、回滚和批量操作由对应 coordinator 持有；相关行为测试随双 flavor 单测通过 |
 | 编译器警告清理与回归覆盖 | 本地验证通过，待评审及提交 | 双 flavor 单测全部通过；修复严格编译暴露的问题，并恢复 `VirtualDisplayOverrideTest` 中三处 scaled-density 断言。YukiHook 生成源码仍产生已记录的冗余可见性 warning |
 | Android Debug Lint 存量治理 | 已接入 CI，当前门禁未通过 | 2026-12-18 本地 Modern Debug 有 424 errors、72 hints，Legacy Debug 有 426 errors、72 hints；Modern lint 还报告 AndroidX lifecycle 自定义 lint API 与当前 Kotlin API 不兼容。其余问题包含存量 Kotlin/Compose、资源、反射和同步偏好诊断。不得新增宽泛 suppress 或 baseline 来掩盖 |
-| Konsist UI 架构依赖治理 | 架构 owner 迁移已验收；runtime reload notice 搬迁单独跟进 | 同步了启动通知、设置同步、Quick Config 运行时/进程动作、字体库与更新权限流程的归属；当前精确基线为 shared UI → feature UI 0/0、UI → runtime 3/6、feature UI → feature UI 10/20、runtime UI → feature UI 1/1。`architecture-tests:test`、`:app:testAllDebugUnitTests`、`:app:assembleModernDebug` 与 `:app:assembleLegacyDebug` 均通过。验收备注：复用 Gradle daemon 的首轮 KSP 编译报 `lookups.tab is already registered`；单独 KSP task 与最终全量检查在单次 daemon 模式通过，根因未确认，未增加生产代码抑制或缓存绕过 |
+| Konsist UI 架构依赖治理 | 本轮 owner 迁移完成并通过验收 | 同步了启动通知、设置同步、Quick Config 运行时/进程动作、字体库与更新权限流程的归属；当前精确基线为 shared UI → feature UI 0/0、UI → runtime 3/6、feature UI → feature UI 10/20、runtime UI → feature UI 0/0。`architecture-tests:test`、`:app:testAllDebugUnitTests`、`:app:assembleModernDebug` 与 `:app:assembleLegacyDebug` 均通过。验收备注：复用 Gradle daemon 的首轮 KSP 编译报 `lookups.tab is already registered`；单独 KSP task 与最终全量检查在单次 daemon 模式通过，根因未确认，未增加生产代码抑制或缓存绕过 |
 | `runtime-install-policy` 删除 | 阻塞 / 本轮范围外 | 已对照 `app/displaytool` 分支：其 `HookRuntimePolicy` / `AppProcessHookInstaller` 服务独立显示工具，未承接 DPIS policy。当前 `ci/konsist` 仍 include 并依赖该模块，`RuntimeInstallPlanner` 及 Legacy/Modern 生产调用仍在；保留模块、依赖和测试，待 DPIS app/runtime 完成策略迁移、切换全部调用并保留结果协调后再删除。 |
 | InstalledAppCatalog 重构后 baseline profile 刷新 | 阻塞：需合规 API 33+ AOSP/Google APIs 模拟器 | Modern、Legacy 的 `baseline-prof.txt` 与 `startup-prof.txt` 均为跟踪的 Release 输入，仍包含旧 `InstalledAppCatalogCoordinator` 描述符。使用 dedicated API 33+ AOSP/Google APIs emulator（normal non-root shell/adbd）执行 `:app:generateModernReleaseBaselineProfile` 与 `:app:generateLegacyReleaseBaselineProfile`，再验证 Release；禁止手改生成文件。当前唯一 ADB 设备为 API 37 的 PJZ110（`100.73.133.83:5555`），既不是要求的专用模拟器，也不在授权 `192.168.5.*` 网段；上述两个命令均未执行，四个跟踪 profile 文件未改。 |
 

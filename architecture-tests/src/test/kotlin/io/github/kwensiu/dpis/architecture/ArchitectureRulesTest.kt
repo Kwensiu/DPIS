@@ -74,11 +74,7 @@ class ArchitectureRulesTest {
         ),
     )
 
-    private val knownRuntimeUiDependencies = mapOf(
-        "main/java/io/github/kwensiu/dpis/runtime/ui/ModuleRuntimeReloadNoticeCoordinator.kt" to setOf(
-            "io.github.kwensiu.dpis.tools.ui.ModuleRuntimeReloadComposeDialog",
-        ),
-    )
+    private val knownRuntimeUiDependencies = emptyMap<String, Set<String>>()
 
     private val productionScopes by lazy {
         val repositoryRoot = requireNotNull(System.getProperty("repoRoot"))

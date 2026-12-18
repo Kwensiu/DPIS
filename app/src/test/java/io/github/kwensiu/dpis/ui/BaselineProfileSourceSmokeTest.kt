@@ -14,7 +14,7 @@ class BaselineProfileSourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/ui/design/ComposeDesignSystem.kt",
         )
         val notice = readApp(
-            "src/main/java/io/github/kwensiu/dpis/tools/ui/LocalToolDialogs.kt",
+            "src/main/java/io/github/kwensiu/dpis/runtime/ui/ModuleRuntimeReloadComposeDialog.kt",
         )
 
         assertTrue(shell.contains("APP(R.string.workspace_app, R.drawable.ic_apps_24, \"workspace-nav-app\")"))
