@@ -74,9 +74,6 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet",
             "io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet.show",
         ),
-        "main/java/io/github/kwensiu/dpis/templates/ui/QuickTemplateTargetsPresentationController.kt" to setOf(
-            "io.github.kwensiu.dpis.applist.ui.InstalledAppCatalogCoordinator",
-        ),
         "main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceContent.kt" to setOf(
             "io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage",
             "io.github.kwensiu.dpis.fonts.ui.HookChainEditorPage",

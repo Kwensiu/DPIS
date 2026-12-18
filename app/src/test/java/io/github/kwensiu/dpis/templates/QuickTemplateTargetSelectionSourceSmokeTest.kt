@@ -75,7 +75,7 @@ class QuickTemplateTargetSelectionSourceSmokeTest {
         assertFalse(composeContent.contains("TopAppBar("))
         assertTrue(presentation.contains("templates.setSelectedPackages(id, LinkedHashSet<String?>(selectedPackages))"))
         assertTrue(presentation.contains("QuickTemplateTargetSelectionPolicy.retainInstalled"))
-        assertTrue(presentation.contains("catalog.loadInstalledAppCatalogWithIcons(false)"))
+        assertTrue(presentation.contains("catalog.loadResolvedInstalledAppCatalog(false)"))
         assertTrue(presentation.contains("item.icon"))
         assertTrue(presentation.contains("catch (throwable: Throwable)"))
         assertTrue(
@@ -102,7 +102,7 @@ class QuickTemplateTargetSelectionSourceSmokeTest {
         val loadSession = read(
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppsLoadSession.kt",
         )
-        assertTrue(loadSession.contains("InstalledAppCatalogCoordinator("))
+        assertTrue(loadSession.contains("InstalledAppCatalog("))
         assertFalse(mainActivity.contains("REQUEST_QUICK_TEMPLATE_TARGETS"))
         assertTrue(routeState.contains("QuickTemplateTargetCarrierState.shouldClearPendingAfterResult("))
         assertTrue(routeState.contains("QuickTemplateTargetSelectionContract.closeReasonFrom("))

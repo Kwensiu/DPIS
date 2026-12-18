@@ -185,14 +185,17 @@ class QuickTemplateTargetsPresentationController(private val context: Context) {
             var loaded: List<RawTargetApp>? = null
             try {
                 val next = ArrayList<RawTargetApp>()
-                for (item in catalog.loadInstalledAppCatalogWithIcons(false)) {
+                for (item in catalog.loadResolvedInstalledAppCatalog(false)) {
+                    val icon = item.icon ?: runCatching {
+                        item.applicationInfo.loadIcon(context.packageManager)
+                    }.getOrNull()?.also { item.icon = it }
                     next.add(
                         RawTargetApp(
                             item.label,
                             item.packageName,
                             packageConfigs.hasRealPackageConfig(item.packageName),
                             item.systemApp,
-                            item.icon,
+                            icon,
                             item.firstInstallTime,
                             item.lastUpdateTime,
                         ),

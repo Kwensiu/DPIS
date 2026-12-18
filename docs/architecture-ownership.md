@@ -72,6 +72,30 @@ Record that reason in the change.
 When extracting a host, keep the Java-callable surface stable (`@JvmStatic`,
 explicit `Host` interfaces, nullable types Java callers still pass).
 
+## Architecture baseline review
+
+The Konsist architecture test compares the recorded dependency maps with the
+actual imports using exact map equality; a newly introduced edge fails the test
+instead of silently expanding the baseline. The CI `unit-tests` job runs
+`:architecture-tests:test` before the Modern and Legacy unit-test tasks.
+
+The first review batch covered the six UI-to-runtime owners (12 imports):
+`MainStartupSession`, `SystemServerSettingsPageController`,
+`QuickConfigComposeEditor`, `FontDetailSession`, `FontLibrarySession`, and
+`LogGate`. These remain intentional workflow boundaries because the owners
+publish runtime state, synchronize runtime properties, or create runtime-owned
+stores. No package move is justified by this batch.
+
+The second batch is the 10 feature-UI owners (22 imports). It is under review:
+these are page-composition and workflow-host edges across app list, onboarding,
+quick config, settings, templates, updates, diagnostics, backup, fonts, and
+quirks. `FontDebugComposeSheet` and `.show` remain valid settings-to-fonts
+edges. `InstalledAppCatalogCoordinator` remains an open ownership decision:
+it contains catalog loading, icon/label resolution, caching, and app-list
+presentation assembly, while templates uses it for target selection. It should
+not be moved or baseline-deleted until that ownership choice is made explicitly.
+The final batch is the 2 runtime-UI owners (3 imports).
+
 ## How a change should land
 
 Apply in this order when a file is already in the change. Do not pause a

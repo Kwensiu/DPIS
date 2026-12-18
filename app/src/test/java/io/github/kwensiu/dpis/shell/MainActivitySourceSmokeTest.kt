@@ -326,11 +326,11 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun loadInstalledApps_publishesRowsBeforeIcons() {
-        val coordinatorSource = read(
-            "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppCatalogCoordinator.kt"
+        val catalogSource = read(
+            "src/main/java/io/github/kwensiu/dpis/applist/InstalledAppCatalog.kt"
         )
         val appSource = read(
-            "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppSource.kt"
+            "src/main/java/io/github/kwensiu/dpis/applist/InstalledAppSource.kt"
         )
         val iconSource = read("src/main/java/io/github/kwensiu/dpis/ui/appicon/InstalledAppIcon.kt")
         val workspaceSource = read("src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
@@ -339,12 +339,12 @@ class MainActivitySourceSmokeTest {
             "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppsLoadSession.kt"
         )
         assertTrue(
-            loadSession.contains("catalogCoordinator.loadInstalledApps(")
+            loadSession.contains("catalogCoordinator.loadInstalledAppCatalog(")
         )
-        assertTrue(coordinatorSource.contains("getInstalledAppSource()"))
+        assertTrue(catalogSource.contains("getInstalledAppSource()"))
         assertTrue(appSource.contains("getInstalledPackages(0)"))
-        assertFalse(coordinatorSource.contains("getInstalledApplications("))
-        assertFalse(coordinatorSource.contains("GET_META_DATA"))
+        assertFalse(catalogSource.contains("getInstalledApplications("))
+        assertFalse(catalogSource.contains("GET_META_DATA"))
         assertTrue(
             read("src/main/java/io/github/kwensiu/dpis/runtime/hyperos/HyperOsNativeProxyFacade.kt")
                 .contains("HyperOsNativeAppDetector.isNativeProxyCandidate("),
@@ -356,7 +356,7 @@ class MainActivitySourceSmokeTest {
         assertTrue(workspaceSource.contains("if (icon == null)"))
         assertTrue(workspaceSource.contains("surfaceContainerHighest"))
         assertFalse(workspaceSource.contains("preloadIcons("))
-        assertFalse(coordinatorSource.contains("getDefaultActivityIcon()"))
+        assertFalse(catalogSource.contains("getDefaultActivityIcon()"))
     }
 
     @Test
@@ -775,8 +775,8 @@ class MainActivitySourceSmokeTest {
 
     @Test
     fun installedCatalog_defersIconsUntilRowsAreVisible() {
-        val coordinatorSource = read(
-            "src/main/java/io/github/kwensiu/dpis/applist/ui/InstalledAppCatalogCoordinator.kt"
+        val catalogSource = read(
+            "src/main/java/io/github/kwensiu/dpis/applist/InstalledAppCatalog.kt"
         )
 
         val loadSession = read(
@@ -784,12 +784,12 @@ class MainActivitySourceSmokeTest {
         )
         assertTrue(loadSession.contains("loadInstalledApps(forceInstalledAppCatalogReload)"))
         assertTrue(loadSession.contains("dispatchInstalledAppsLoadSnapshot(requestId, snapshot)"))
-        assertTrue(coordinatorSource.contains("applicationInfo.loadIcon(packageManager)"))
-        assertFalse(coordinatorSource.contains("icon = loadApplicationIcon(packageManager, applicationInfo)"))
-        assertFalse(coordinatorSource.contains("maybeScheduleFirstScreenIconWarmup("))
-        assertFalse(coordinatorSource.contains("ExecutorService"))
-        assertFalse(coordinatorSource.contains("onIconsLoaded("))
-        assertFalse(coordinatorSource.contains("getDefaultActivityIcon()"))
+        assertFalse(catalogSource.contains("applicationInfo.loadIcon(packageManager)"))
+        assertFalse(catalogSource.contains("loadApplicationIcon("))
+        assertFalse(catalogSource.contains("maybeScheduleFirstScreenIconWarmup("))
+        assertFalse(catalogSource.contains("ExecutorService"))
+        assertFalse(catalogSource.contains("onIconsLoaded("))
+        assertFalse(catalogSource.contains("getDefaultActivityIcon()"))
     }
 
     @Test

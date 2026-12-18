@@ -166,8 +166,9 @@ class InstalledAppsLoadSession(
 
     private fun loadInstalledApps(forceInstalledAppCatalogReload: Boolean): List<AppListItem> {
         val scopeState = loadScopeState()
-        return catalogCoordinator.loadInstalledApps(
-            forceInstalledAppCatalogReload,
+        val catalog = catalogCoordinator.loadInstalledAppCatalog(forceInstalledAppCatalogReload)
+        return InstalledAppCatalogPolicy.toAppListItems(
+            catalog,
             activity.hookConfigStore,
             scopeState.packages,
             scopeState.known,
@@ -176,7 +177,9 @@ class InstalledAppsLoadSession(
 
     private fun resolveInstalledAppLabels(): List<AppListItem> {
         val scopeState = loadScopeState()
-        return catalogCoordinator.resolveInstalledAppLabels(
+        val catalog = catalogCoordinator.resolveInstalledAppLabels()
+        return InstalledAppCatalogPolicy.toAppListItems(
+            catalog,
             activity.hookConfigStore,
             scopeState.packages,
             scopeState.known,
