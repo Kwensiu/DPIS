@@ -86,15 +86,14 @@ The first review batch covered the six UI-to-runtime owners (12 imports):
 publish runtime state, synchronize runtime properties, or create runtime-owned
 stores. No package move is justified by this batch.
 
-The second batch is the 10 feature-UI owners (22 imports). It is under review:
-these are page-composition and workflow-host edges across app list, onboarding,
-quick config, settings, templates, updates, diagnostics, backup, fonts, and
-quirks. `FontDebugComposeSheet` and `.show` remain valid settings-to-fonts
-edges. `InstalledAppCatalogCoordinator` remains an open ownership decision:
-it contains catalog loading, icon/label resolution, caching, and app-list
-presentation assembly, while templates uses it for target selection. It should
-not be moved or baseline-deleted until that ownership choice is made explicitly.
-The final batch is the 2 runtime-UI owners (3 imports).
+The second batch is the 10 feature-UI owners (22 imports). Most of these remain
+page-composition and workflow-host edges across onboarding, quick config,
+settings, templates, updates, diagnostics, backup, fonts, and quirks.
+`FontDebugComposeSheet` and `.show` remain valid settings-to-fonts edges. The
+installed-app catalog is no longer a UI-owned coordinator: catalog loading,
+package-source selection, caching, label resolution, and app-list projection
+now live under `applist`, while UI sessions and template presentation consume
+that core boundary. The final batch is the 2 runtime-UI owners (3 imports).
 
 ## How a change should land
 
