@@ -38,10 +38,20 @@ class QuickConfigActivity : LocalizedActivity() {
         ProcessActionHandler.BeforeTargetLaunch { packageName ->
             syncRuntimePropertiesForTargetLaunch(packageName)
         },
-        { actionLabel, appLabel, onConfirm ->
-            presentation?.show(
-                QuickConfigDialog.ProcessAction(actionLabel, appLabel) { onConfirm.run() },
-            )
+        { actionLabel, appLabel, onConfirm, onCancel ->
+            val currentPresentation = presentation
+            if (currentPresentation == null) {
+                onCancel.run()
+            } else {
+                currentPresentation.show(
+                    QuickConfigDialog.ProcessAction(
+                        actionLabel,
+                        appLabel,
+                        onConfirm = { onConfirm.run() },
+                        onCancel = { onCancel.run() },
+                    ),
+                )
+            }
         },
     )
     private val systemScopeCoordinator = SystemScopeCoordinator(createSystemScopeHost())

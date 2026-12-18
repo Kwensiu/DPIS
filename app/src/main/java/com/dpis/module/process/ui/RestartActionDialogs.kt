@@ -35,7 +35,9 @@ internal class RestartActionDialogs(private val activity: Activity) {
         execute(
             RestartActionGate.Lane.HOOK_RELOAD,
             onFailure = { notifications.failHookReloadUnexpectedly(::showNotificationPermissionHint) },
-            onRejected = { notifications.postHookReloadBusy(::showNotificationPermissionHint) },
+            onRejected = {
+                notifications.postHookReloadBusy { showToast(R.string.restart_action_busy) }
+            },
         ) {
             val outcome = HookReload().reload(
                 onStarted = { total ->
@@ -52,22 +54,24 @@ internal class RestartActionDialogs(private val activity: Activity) {
 
     fun stopScope() =
         confirm(R.string.stop_scope_title, R.string.stop_scope_confirm) {
-        val notifications = RestartActionNotifications(context)
-        execute(
-            RestartActionGate.Lane.PROCESS_ACTION,
-            onFailure = { error ->
-                notifications.finishScopeStop(
-                    ScopeStop.Result(total = 0, stopped = 0, failed = 1, error = error),
-                    ::showNotificationPermissionHint,
-                )
-            },
-            onRejected = { notifications.postScopeStopBusy(::showNotificationPermissionHint) },
-        ) {
-            val result = ScopeStop(activity).stop()
-            notifications.finishScopeStop(result, ::showNotificationPermissionHint)
-            null
+            val notifications = RestartActionNotifications(context)
+            execute(
+                RestartActionGate.Lane.PROCESS_ACTION,
+                onFailure = { error ->
+                    notifications.finishScopeStop(
+                        ScopeStop.Result(total = 0, stopped = 0, failed = 1, error = error),
+                        ::showNotificationPermissionHint,
+                    )
+                },
+                onRejected = {
+                    notifications.postScopeStopBusy { showToast(R.string.restart_action_busy) }
+                },
+            ) {
+                val result = ScopeStop(activity).stop()
+                notifications.finishScopeStop(result, ::showNotificationPermissionHint)
+                null
+            }
         }
-    }
 
     fun restartSystemUi(onBeforeRestart: () -> String?) =
         confirm(R.string.restart_system_ui_title, R.string.restart_system_ui_confirm) {
@@ -121,7 +125,8 @@ internal class RestartActionDialogs(private val activity: Activity) {
     }
 
     private fun showNotificationPermissionHint() =
-        showToast(R.string.restart_hook_notification_permission_hint)
+        showToast(R.string.process_action_notification_permission_hint)
+
 
     private companion object {
         val actionGate = RestartActionGate()

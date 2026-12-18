@@ -67,7 +67,7 @@ class SystemServerSettingsLayoutSmokeTest {
         val presentation = read("src/main/java/com/dpis/module/ui/MainWorkspacePresentationCoordinator.kt")
         val wearPresentation = presentation.substringAfter("fun renderWear(").substringBefore("fun refreshApps()")
 
-        assertTrue(reloadHook.contains("notifications.postHookReloadBusy("))
+        assertTrue(reloadHook.contains("notifications.postHookReloadBusy"))
         assertTrue(Regex("""SettingsSwitchRow\(\s*null,""").findAll(notificationContent).count() == 4)
         assertTrue(notificationContent.indexOf("R.string.settings_notifications_enabled") < notificationContent.indexOf("PageChromeTokens.SectionBlockGap"))
         assertTrue(notificationContent.indexOf("PageChromeTokens.SectionBlockGap") < notificationContent.indexOf("R.string.settings_scope_stop_notifications"))
@@ -80,9 +80,9 @@ class SystemServerSettingsLayoutSmokeTest {
         assertFalse(diagnosticService.contains("diagnosticResultNotificationsEnabled"))
         assertFalse(notificationContent.contains("R.string.settings_notifications_enabled_hint"))
         switchRow.assertContainsAll("iconRes: Int?", "leadingContent = iconRes?.let")
-        assertFalse(reloadHook.contains("notifications.postScopeStopBusy("))
-        assertTrue(stopScope.contains("notifications.postScopeStopBusy("))
-        assertFalse(stopScope.contains("notifications.postHookReloadBusy("))
+        assertFalse(reloadHook.contains("notifications.postScopeStopBusy"))
+        assertTrue(stopScope.contains("notifications.postScopeStopBusy"))
+        assertFalse(stopScope.contains("notifications.postHookReloadBusy"))
         settings.assertContainsAll(
             "R.drawable.ic_notifications_24",
             "R.string.settings_notifications_title",

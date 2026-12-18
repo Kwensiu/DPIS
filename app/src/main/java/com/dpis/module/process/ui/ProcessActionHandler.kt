@@ -3,17 +3,24 @@ package com.dpis.module.process.ui
 import android.app.Activity
 import android.content.Intent
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.dpis.module.R
 import com.dpis.module.applist.AppListItem
 import com.dpis.module.process.ProcessActionPolicy
+import com.dpis.module.process.SinglePackageProcessActionGate
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.root.RootAppProcessLauncher
 import com.dpis.module.root.SystemUiRestart
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class ProcessActionHandler(
     private val activity: Activity,
     private val beforeTargetLaunch: BeforeTargetLaunch,
     private val confirmSystemApp: ConfirmSystemApp,
+    private val packageActionGate: SinglePackageProcessActionGate = SinglePackageProcessActionGate.processWide,
 ) {
     enum class Action {
         START,
@@ -26,7 +33,7 @@ internal class ProcessActionHandler(
     }
 
     internal fun interface ConfirmSystemApp {
-        fun confirm(actionLabel: String, appLabel: String, onConfirm: Runnable)
+        fun confirm(actionLabel: String, appLabel: String, onConfirm: Runnable, onCancel: Runnable)
     }
 
     private val rootLauncher = RootAppProcessLauncher(activity)
@@ -42,37 +49,122 @@ internal class ProcessActionHandler(
             }
             return
         }
-        if (ProcessActionPolicy.requiresRoot(action)) {
-            RootAccessProbe.refreshAsync { result ->
-                activity.runOnUiThread {
-                    if (!isActivityAlive()) return@runOnUiThread
-                    if (result?.status != RootAccessProbe.Status.AVAILABLE) {
-                        showToast(ProcessActionPolicy.rootRequiredMessageResId(action))
-                    } else {
-                        executeAfterRootCheck(item, action)
+
+        val attempt = acquireActionAttempt(item.packageName) ?: return
+        try {
+            if (!attempt.isActive || !isActivityAlive()) {
+                attempt.cancelPending()
+                return
+            }
+            if (ProcessActionPolicy.requiresRoot(action)) {
+                val probeCompleted = AtomicBoolean()
+                RootAccessProbe.refreshAsync { result ->
+                    if (!probeCompleted.compareAndSet(false, true)) return@refreshAsync
+                    dispatchToActivity(attempt) {
+                        if (result?.status != RootAccessProbe.Status.AVAILABLE) {
+                            try {
+                                showToast(ProcessActionPolicy.rootRequiredMessageResId(action))
+                            } finally {
+                                attempt.cancelPending()
+                            }
+                        } else {
+                            executeAfterRootCheck(item, action, attempt)
+                        }
                     }
                 }
+                return
             }
-            return
+            executeAfterRootCheck(item, action, attempt)
+        } catch (failure: Throwable) {
+            attempt.cancelPending()
+            throw failure
         }
-        executeAfterRootCheck(item, action)
     }
 
-    private fun executeAfterRootCheck(item: AppListItem, action: Action) {
+    private fun executeAfterRootCheck(
+        item: AppListItem,
+        action: Action,
+        attempt: ActionAttempt,
+    ) {
+        if (!attempt.isActive || !isActivityAlive()) {
+            attempt.cancelPending()
+            return
+        }
         if (ProcessActionPolicy.requiresSystemAppConfirmation(item.systemApp, action)) {
-            showSystemAppActionConfirmation(item, action)
+            showSystemAppActionConfirmation(item, action, attempt)
             return
         }
-        runProcessAction(item.packageName, item.label, action)
+        runProcessAction(item.packageName, item.label, action, attempt)
     }
 
-    private fun showSystemAppActionConfirmation(item: AppListItem, action: Action) {
+    private fun showSystemAppActionConfirmation(
+        item: AppListItem,
+        action: Action,
+        attempt: ActionAttempt,
+    ) {
         val actionLabel = resolveActionLabel(action)
+        val decided = AtomicBoolean()
         confirmSystemApp.confirm(
             actionLabel,
             item.label,
-            Runnable { runProcessAction(item.packageName, item.label, action) },
+            {
+                if (decided.compareAndSet(false, true)) {
+                    if (!attempt.isActive || !isActivityAlive()) {
+                        attempt.cancelPending()
+                    } else {
+                        runProcessAction(item.packageName, item.label, action, attempt)
+                    }
+                }
+            },
+            {
+                if (decided.compareAndSet(false, true)) attempt.cancelPending()
+            },
         )
+    }
+
+    private fun acquireActionAttempt(packageName: String): ActionAttempt? {
+        val lease = packageActionGate.tryAcquire(packageName) ?: return null
+        val lifecycle = (activity as? LifecycleOwner)?.lifecycle
+        val observerRegistered = AtomicBoolean()
+        lateinit var attempt: ActionAttempt
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) attempt.cancelPending()
+        }
+        attempt = ActionAttempt(lease) {
+            if (observerRegistered.compareAndSet(true, false)) lifecycle?.removeObserver(observer)
+        }
+        if (lifecycle != null) {
+            try {
+                observerRegistered.set(true)
+                lifecycle.addObserver(observer)
+                if (lifecycle.currentState == Lifecycle.State.DESTROYED) attempt.cancelPending()
+            } catch (failure: Throwable) {
+                attempt.close()
+                throw failure
+            }
+        }
+        return attempt
+    }
+
+    private fun dispatchToActivity(attempt: ActionAttempt, block: () -> Unit) {
+        try {
+            activity.runOnUiThread {
+                if (!attempt.isActive) return@runOnUiThread
+                if (!isActivityAlive()) {
+                    attempt.cancelPending()
+                    return@runOnUiThread
+                }
+                try {
+                    block()
+                } catch (failure: Throwable) {
+                    attempt.cancelPending()
+                    throw failure
+                }
+            }
+        } catch (failure: Throwable) {
+            attempt.cancelPending()
+            throw failure
+        }
     }
 
     private fun resolveActionLabel(action: Action): String = when (action) {
@@ -81,31 +173,46 @@ internal class ProcessActionHandler(
         Action.STOP -> activity.getString(R.string.dialog_process_action_stop)
     }
 
-    private fun runProcessAction(packageName: String, appLabel: String, action: Action) {
-        val actionLabel = resolveActionLabel(action)
-        Thread({
-            val result = when (action) {
-                Action.START -> startPackageWithOptionalSync(packageName)
-                Action.STOP -> rootLauncher.forceStop(packageName)
-                Action.RESTART -> {
-                    syncBeforeTargetLaunch(packageName)?.let {
-                        RootAppProcessLauncher.ShellResult(-1, it)
-                    } ?: run {
-                        val stopped = rootLauncher.forceStop(packageName)
-                        if (stopped.code() == 0) startPackageAfterSync(packageName) else stopped
+    private fun runProcessAction(
+        packageName: String,
+        appLabel: String,
+        action: Action,
+        attempt: ActionAttempt,
+    ) {
+        if (!attempt.beginWork()) return
+        try {
+            val actionLabel = resolveActionLabel(action)
+            Thread({
+                try {
+                    val result = when (action) {
+                        Action.START -> startPackageWithOptionalSync(packageName)
+                        Action.STOP -> rootLauncher.forceStop(packageName)
+                        Action.RESTART -> {
+                            syncBeforeTargetLaunch(packageName)?.let {
+                                RootAppProcessLauncher.ShellResult(-1, it)
+                            } ?: run {
+                                val stopped = rootLauncher.forceStop(packageName)
+                                if (stopped.code() == 0) startPackageAfterSync(packageName) else stopped
+                            }
+                        }
                     }
+                    activity.runOnUiThread {
+                        if (!isActivityAlive()) return@runOnUiThread
+                        if (result.code() == 0) {
+                            showToast(R.string.dialog_process_action_success, actionLabel, appLabel)
+                            return@runOnUiThread
+                        }
+                        val reason = result.output().ifEmpty { "unknown error" }
+                        showToast(R.string.dialog_process_action_failed, actionLabel, appLabel, reason)
+                    }
+                } finally {
+                    attempt.close()
                 }
-            }
-            activity.runOnUiThread {
-                if (!isActivityAlive()) return@runOnUiThread
-                if (result.code() == 0) {
-                    showToast(R.string.dialog_process_action_success, actionLabel, appLabel)
-                    return@runOnUiThread
-                }
-                val reason = result.output().ifEmpty { "unknown error" }
-                showToast(R.string.dialog_process_action_failed, actionLabel, appLabel, reason)
-            }
-        }, "dpis-process-action").start()
+            }, "dpis-process-action").start()
+        } catch (failure: Throwable) {
+            attempt.close()
+            throw failure
+        }
     }
 
     private fun startPackageWithOptionalSync(packageName: String): RootAppProcessLauncher.ShellResult =
@@ -126,12 +233,33 @@ internal class ProcessActionHandler(
         val launchIntent = activity.packageManager.getLaunchIntentForPackage(packageName)
             ?: return RootAppProcessLauncher.ShellResult(-1, "launcher activity not found")
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = CountDownLatch(1)
+        var result = RootAppProcessLauncher.ShellResult(-1, "activity is no longer available")
         activity.runOnUiThread {
-            if (isActivityAlive()) {
-                activity.startActivity(launchIntent)
+            try {
+                if (isActivityAlive()) {
+                    result = try {
+                        activity.startActivity(launchIntent)
+                        RootAppProcessLauncher.ShellResult(0, "")
+                    } catch (failure: Exception) {
+                        RootAppProcessLauncher.ShellResult(-1, failure.message.orEmpty())
+                    }
+                }
+            } finally {
+                launched.countDown()
             }
         }
-        return RootAppProcessLauncher.ShellResult(0, "")
+        var interrupted = false
+        while (true) {
+            try {
+                launched.await()
+                break
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
+        return result
     }
 
 
@@ -145,4 +273,27 @@ internal class ProcessActionHandler(
     }
 
     private fun isActivityAlive(): Boolean = !activity.isFinishing && !activity.isDestroyed
+
+    private class ActionAttempt(
+        private val lease: SinglePackageProcessActionGate.Lease,
+        private val detachLifecycleObserver: () -> Unit,
+    ) {
+        val isActive: Boolean get() = lease.isActive
+
+        fun cancelPending() {
+            lease.cancelPending()
+            if (!lease.isActive) detachLifecycleObserver()
+        }
+
+        fun beginWork(): Boolean {
+            val started = lease.beginWork()
+            if (started || !lease.isActive) detachLifecycleObserver()
+            return started
+        }
+
+        fun close() {
+            lease.close()
+            detachLifecycleObserver()
+        }
+    }
 }
