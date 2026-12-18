@@ -17,6 +17,9 @@ import io.github.kwensiu.dpis.diagnostics.ui.FeedbackDiagnosticActivitySession
 import io.github.kwensiu.dpis.home.ui.HomeWorkspaceSession
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
 import io.github.kwensiu.dpis.quirks.ui.WechatDpiHelp
+import io.github.kwensiu.dpis.process.ui.ProcessActionHost
+import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
+import io.github.kwensiu.dpis.runtime.ui.ModuleRuntimeReloadNoticeCoordinator
 import io.github.kwensiu.dpis.runtime.ui.RuntimeLaunchSession
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.ui.MainHostWiringSession
@@ -50,6 +53,12 @@ class MainActivity :
 
     internal val updateSession: MainUpdateSession = MainUpdateSession(
         this,
+        isInstalledAppsPermissionAvailable = {
+            installedAppsLoadSession.hasXiaomiInstalledAppsAccess()
+        },
+        requestInstalledAppsPermission = {
+            installedAppsLoadSession.requestXiaomiInstalledAppsAccessIfNeeded()
+        },
         onHomeUpdateStateChanged = { startupSession.bindHomeWorkspaceIfVisible() },
         onAppearanceChanged = { mainWorkspaceSession.composeShell()?.applyAppearanceInPlace() },
         onConfigurationChanged = {
@@ -57,11 +66,6 @@ class MainActivity :
         },
     )
     internal val wechatHelp = WechatDpiHelp(this) { mainWorkspaceSession.composeShell() }
-    internal val runtimeLaunchSession = RuntimeLaunchSession(
-        this,
-        requestAppsLoad = { startupSession.requestAppsLoad() },
-        composeShell = { mainWorkspaceSession.composeShell() },
-    )
     internal val saveHandler = AppConfigSaveHandler()
     internal val systemScopeCoordinator: SystemScopeCoordinator = SystemScopeCoordinator(
         object : SystemScopeCoordinator.Host {
@@ -91,6 +95,19 @@ class MainActivity :
     internal val secondaryNavigation = SecondaryActivityNavigator(this)
     internal val hostWiringSession = MainHostWiringSession(this, secondaryNavigation)
     internal val mainWorkspaceSession = MainWorkspaceSession(this, hostWiringSession)
+    private val moduleRuntimeReloadNoticeCoordinator = ModuleRuntimeReloadNoticeCoordinator(this)
+    private val processActionHost = ProcessActionHost(
+        this,
+        beforeTargetLaunch = { packageName ->
+            PackageRuntimeProperties.shared.sync(packageName, hookConfigStore)
+        },
+        composeShell = { mainWorkspaceSession.composeShell() },
+    )
+    internal val runtimeLaunchSession = RuntimeLaunchSession(
+        this,
+        requestAppsLoad = { startupSession.requestAppsLoad() },
+        executeProcessAction = processActionHost::execute,
+    )
     internal val homeWorkspaceSession = HomeWorkspaceSession(
         this,
         loadScopeState = { installedAppsLoadSession.loadScopeState() },
@@ -109,6 +126,9 @@ class MainActivity :
         updateSession,
         hostWiringSession,
         mainWorkspaceSession,
+        showModuleRuntimeReloadAdvice = { onDismissed ->
+            moduleRuntimeReloadNoticeCoordinator.maybeShow(onDismissed)
+        },
     )
     internal val scrollStateStore = AppListScrollStateStore()
 

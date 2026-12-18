@@ -3,13 +3,11 @@ package io.github.kwensiu.dpis.updates.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
 import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.applist.ui.InstalledAppsLoadSession
 import io.github.kwensiu.dpis.home.HomeUpdateUiState
 import io.github.kwensiu.dpis.onboarding.OnboardingCoordinator
 import io.github.kwensiu.dpis.onboarding.OnboardingStore
@@ -31,15 +29,17 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Owns MainActivity update check, prompt, download, and startup disclaimer hosts.
- * The Activity only forwards lifecycle and rebinds home when update UI state changes.
+ * Owns MainActivity's startup prompt composition and update check, prompt, and download hosts.
+ * Onboarding is presented before update prompts; the Activity forwards lifecycle and rebinds
+ * home when update UI state changes.
  *
  * Preference-backed stores are lazy: MainActivity constructs this session in a field
  * initializer, which runs before [android.app.Activity.attach] and has no Context yet.
  */
 class MainUpdateSession(
     private val activity: MainActivity,
-
+    private val isInstalledAppsPermissionAvailable: () -> Boolean,
+    private val requestInstalledAppsPermission: () -> Unit,
     private val onHomeUpdateStateChanged: Runnable,
     private val onAppearanceChanged: Runnable = Runnable {},
     private val onConfigurationChanged: Runnable = Runnable {},
@@ -193,27 +193,11 @@ class MainUpdateSession(
         downloadCoordinator.shutdown()
     }
 
-    private fun hasAppListAccess(): Boolean {
-        if (!isAppListPermissionDeclared()) return true
-        return activity.checkPermission(
-            InstalledAppsLoadSession.XIAOMI_GET_INSTALLED_APPS_PERMISSION,
-            Process.myPid(),
-            Process.myUid(),
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    }
+    private fun hasAppListAccess(): Boolean = isInstalledAppsPermissionAvailable()
 
     private fun requestAppListAccess() {
-        if (!isAppListPermissionDeclared() || hasAppListAccess()) return
-        activity.requestXiaomiInstalledAppsPermission()
+        requestInstalledAppsPermission()
     }
-
-    private fun isAppListPermissionDeclared(): Boolean = runCatching {
-        activity.packageManager.getPermissionInfo(
-            InstalledAppsLoadSession.XIAOMI_GET_INSTALLED_APPS_PERMISSION,
-            0,
-        )
-        true
-    }.getOrDefault(false)
 
     private fun requestUsageAccess() {
         activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))

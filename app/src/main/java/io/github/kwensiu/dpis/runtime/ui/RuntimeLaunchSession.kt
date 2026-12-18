@@ -5,8 +5,6 @@ import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
 import io.github.kwensiu.dpis.applist.AppListItem
-import io.github.kwensiu.dpis.process.ui.ProcessActionConfirm
-import io.github.kwensiu.dpis.process.ui.ProcessActionHandler
 import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
 import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
 import io.github.kwensiu.dpis.runtime.hyperos.HyperOsNativeProxyFacade
@@ -19,7 +17,7 @@ import io.github.kwensiu.dpis.ui.MainComposeShellHost
 class RuntimeLaunchSession(
     private val activity: MainActivity,
     private val requestAppsLoad: () -> Unit,
-    private val composeShell: () -> MainComposeShellHost?,
+    private val executeProcessAction: (AppListItem, AppConfigProcessAction) -> Unit,
 ) {
     private val hyperOsNativeProxy = HyperOsNativeProxyFacade(
         activity,
@@ -56,14 +54,6 @@ class RuntimeLaunchSession(
         onRuntimeConfigSaved()
         return true
     }
-
-    private val processActionHandler = ProcessActionHandler(
-        activity,
-        { packageName ->
-            syncRuntimePropertiesForTargetLaunch(packageName)
-        },
-        ProcessActionConfirm(activity) { composeShell() },
-    )
 
     internal fun syncAfterAppConfigSave(packageName: String, onRuntimeSyncComplete: (Boolean) -> Unit) {
         PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, activity.hookConfigStore, onRuntimeSyncComplete)
@@ -105,13 +95,8 @@ class RuntimeLaunchSession(
         item: AppListItem?,
         action: AppConfigProcessAction,
     ) {
-        val mappedAction = when (action) {
-            AppConfigProcessAction.START -> ProcessActionHandler.Action.START
-            AppConfigProcessAction.RESTART -> ProcessActionHandler.Action.RESTART
-            AppConfigProcessAction.STOP -> ProcessActionHandler.Action.STOP
-        }
         if (item != null) {
-            processActionHandler.execute(item, mappedAction)
+            executeProcessAction(item, action)
         }
     }
 }

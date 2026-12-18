@@ -74,10 +74,13 @@ class SystemServerSettingsLayoutSmokeTest {
             "launcherIconVisibilityStore.isHidden =",
             "ComponentName(",
             "MainActivity::class.java.name + \"Launcher\"",
-            "RuntimeDebugPropertySyncer.publishAsync(",
+            "settingsRuntimeCoordinator.onSafeModePersisted()",
+            "settingsRuntimeCoordinator.onGlobalLogPersisted(",
+            "settingsRuntimeCoordinator.onFontDebugOverlayPersisted(",
             "PageSettingsStore.setHomeActivationDetectionEnabled(activity, enabled)",
             "handle.update(",
         )
+        source.assertNotContainsAll("RuntimeConfigDelivery", "RuntimeDebugPropertySyncer")
         content.assertContainsAll(
             "R.drawable.ic_experiment_24",
             "R.drawable.ic_volunteer_24",
@@ -103,18 +106,18 @@ class SystemServerSettingsLayoutSmokeTest {
     }
 
     @Test
-    fun backupDialogsAndImportFlowUseSharedComposeAndRuntimePaths() {
+    fun backupDialogsAndImportFlowUseSharedComposeHost() {
         val source = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SystemServerSettingsPageController.kt")
         val backupHost = read("src/main/java/io/github/kwensiu/dpis/backup/ui/ConfigBackupHost.kt")
         val dialogs = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsComposeDialogs.kt")
         val dialogLayout = read("src/main/java/io/github/kwensiu/dpis/ui/dialog/DialogLayout.kt")
         source.assertContainsAll(
+            "ConfigBackupFactory.createHost(",
             "showBackupActions(",
             "SettingsComposeDialogs.showLanguage(",
             "backupHost.launchImportPicker()",
             "backupHost.confirmPendingImport()",
             "RestoreScopePromptStore(activity).replacePendingScope(moduleScope)",
-            "RuntimeConfigDelivery.publishLocalSnapshotAfterSave()",
         )
         assertFalse(source.contains("relaunchDpisTask()"))
         assertFalse(source.contains("Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK"))

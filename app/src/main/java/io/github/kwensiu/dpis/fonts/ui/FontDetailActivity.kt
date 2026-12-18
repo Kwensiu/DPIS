@@ -13,7 +13,7 @@ class FontDetailActivity : LocalizedActivity() {
             finish()
             return
         }
-        session = FontDetailSession(this, extraId, ::finish)
+        session = FontDetailSession(this, extraId, ::finish, FontLibraryRuntimeCoordinator(this))
         if (!session.start()) {
             return
         }

@@ -12,46 +12,30 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
 import io.github.kwensiu.dpis.appconfig.AppConfigSaveHandler
 import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.quickconfig.ForegroundAppResolver
 import io.github.kwensiu.dpis.applist.InstalledAppCatalogPolicy
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.runtime.hyperos.HyperOsNativeAppDetector
-import io.github.kwensiu.dpis.runtime.hyperos.HyperOsNativeProxyFacade
-import io.github.kwensiu.dpis.process.ui.ProcessActionHandler
 import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigComposeEditor
-import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigDiagnosticSession
-import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigDialog
+import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigDiagnosticHost
+import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigProcessActionHost
+import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigRuntimeHost
 import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigPresentation
 import io.github.kwensiu.dpis.quickconfig.ui.installQuickConfig
 import io.github.kwensiu.dpis.root.RootAccessProbe
-import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
-import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
 
 class QuickConfigActivity : LocalizedActivity() {
     private val appConfigSaveHandler = AppConfigSaveHandler()
-    private val processActionHandler = ProcessActionHandler(
-        this,
-        { packageName -> syncRuntimePropertiesForTargetLaunch(packageName) },
-        { actionLabel, appLabel, onConfirm ->
-            presentation?.show(
-                QuickConfigDialog.ProcessAction(actionLabel, appLabel) { onConfirm.run() },
-            )
-        },
-    )
     private val systemScopeCoordinator = SystemScopeCoordinator(createSystemScopeHost())
-    private val hyperOsNativeProxy = HyperOsNativeProxyFacade(
-        this,
-        { showToast(it) },
-        { runOnUiThread(it) },
-    )
     internal var presentation: QuickConfigPresentation? = null
+    private lateinit var runtimeHost: QuickConfigRuntimeHost
+    private lateinit var processActionHost: QuickConfigProcessActionHost
+    private lateinit var diagnostics: QuickConfigDiagnosticHost
     private lateinit var editor: QuickConfigComposeEditor
-    private lateinit var diagnostics: QuickConfigDiagnosticSession
     private val saveFeedbackDiagnosticLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             diagnostics.handleSaveFeedbackDiagnosticResult(result.resultCode, result.data)
@@ -61,17 +45,20 @@ class QuickConfigActivity : LocalizedActivity() {
         super.onCreate(savedInstanceState)
         presentation = QuickConfigPresentation()
         installQuickConfig(presentation!!)
-        diagnostics = QuickConfigDiagnosticSession(
+        runtimeHost = QuickConfigRuntimeHost(this)
+        processActionHost = QuickConfigProcessActionHost(this, runtimeHost)
+        diagnostics = QuickConfigDiagnosticHost(
             this,
+            runtimeHost,
             persistCurrentConfig = { item -> editor.saveCurrentForDiagnostic(item) },
-            syncRuntimeForLaunch = { packageName -> syncRuntimePropertiesForTargetLaunch(packageName) },
         )
         editor = QuickConfigComposeEditor(
             this,
             appConfigSaveHandler,
             systemScopeCoordinator,
-            onProcessAction = { item, action -> executeDialogProcessAction(item, action) },
-            onStartDiagnostic = { item, draft -> diagnostics.start(item, draft) },
+            runtimeHost,
+            onProcessAction = processActionHost::execute,
+            onStartDiagnostic = diagnostics::start,
         )
 
         @Suppress("DEPRECATION")
@@ -202,18 +189,6 @@ class QuickConfigActivity : LocalizedActivity() {
     internal val hookConfigStore: DpisConfigStore?
         get() = DpisApplication.getActiveHookConfigStore(this)
 
-    internal fun publishAfterSave(packageName: String, onPublished: (Boolean) -> Unit) {
-        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, hookConfigStore) { synced ->
-            runOnUiThread { if (!isFinishing && !isDestroyed) onPublished(synced) }
-        }
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-    }
-
-    private fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-        PackageRuntimeProperties.shared.sync(packageName, hookConfigStore)
-    }
-
     internal fun resolvePackageVersionName(packageName: String?): String? {
         if (packageName.isNullOrBlank()) {
             return ""
@@ -222,34 +197,6 @@ class QuickConfigActivity : LocalizedActivity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (_: PackageManager.NameNotFoundException) {
             ""
-        }
-    }
-
-    private fun executeDialogProcessAction(
-        item: AppListItem?,
-        action: AppConfigProcessAction,
-    ) {
-        // Re-prepare before restart because APK updates can stale the bind mount.
-        hyperOsNativeProxy.runAfterOptionalRestartPrepare(
-            item,
-            hookConfigStore,
-            action == AppConfigProcessAction.RESTART,
-        ) {
-            executeDialogProcessActionAfterHyperOsProxyReady(item, action)
-        }
-    }
-
-    private fun executeDialogProcessActionAfterHyperOsProxyReady(
-        item: AppListItem?,
-        action: AppConfigProcessAction,
-    ) {
-        val mappedAction = when (action) {
-            AppConfigProcessAction.START -> ProcessActionHandler.Action.START
-            AppConfigProcessAction.RESTART -> ProcessActionHandler.Action.RESTART
-            AppConfigProcessAction.STOP -> ProcessActionHandler.Action.STOP
-        }
-        if (item != null) {
-            processActionHandler.execute(item, mappedAction)
         }
     }
 

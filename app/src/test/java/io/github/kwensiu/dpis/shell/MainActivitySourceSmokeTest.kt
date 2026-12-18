@@ -377,14 +377,30 @@ class MainActivitySourceSmokeTest {
         )
         assertTrue(source.contains("installedAppsLoadSession.onRequestPermissionsResult("))
         assertTrue(
+            source.contains("installedAppsLoadSession.hasXiaomiInstalledAppsAccess()") &&
+                source.contains(
+                    "installedAppsLoadSession.requestXiaomiInstalledAppsAccessIfNeeded()",
+                ),
+        )
+        assertTrue(
             source.contains("InstalledAppsLoadSession.REQUEST_XIAOMI_GET_INSTALLED_APPS"),
         )
         assertTrue(source.contains("xiaomiPermissionLauncher.launch("))
         assertTrue(loadSession.contains("permissionRequestCompleted"))
-        assertTrue(
-            loadSession.contains("isXiaomiPermissionDeclared()")
-        )
+        assertTrue(loadSession.contains("isXiaomiPermissionDeclared()"))
         assertTrue(loadSession.contains("getPermissionInfo("))
+        val updateSession = read(
+            "src/main/java/io/github/kwensiu/dpis/updates/ui/MainUpdateSession.kt",
+        )
+        assertTrue(
+            updateSession.contains("isInstalledAppsPermissionAvailable()") &&
+                updateSession.contains("requestInstalledAppsPermission()"),
+        )
+        assertFalse(
+            updateSession.contains("activity.installedAppsLoadSession") ||
+                updateSession.contains("activity.checkPermission(") ||
+                updateSession.contains("getPermissionInfo("),
+        )
         assertTrue(
             loadSession.contains("dispatchInstalledAppsLoad(true)")
         )
@@ -467,9 +483,14 @@ class MainActivitySourceSmokeTest {
         val strings = read("src/main/res/values/strings.xml")
         val zhStrings = read("src/main/res/values-zh-rCN/strings.xml")
 
-        assertTrue(launch.contains("fun maybeShowModuleRuntimeReloadAdvice(): Boolean"))
-        assertTrue(launch.contains("ModuleRuntimeReloadNoticeCoordinator(activity)"))
-        assertTrue(launch.contains("maybeShow { continueStartupDialogs() }"))
+        assertTrue(
+            launch.contains(
+                "showModuleRuntimeReloadAdvice(Runnable { continueStartupDialogs() })",
+            ),
+        )
+        assertTrue(source.contains("ModuleRuntimeReloadNoticeCoordinator(this)"))
+        assertTrue(source.contains("moduleRuntimeReloadNoticeCoordinator.maybeShow(onDismissed)"))
+        assertTrue(launch.contains("showModuleRuntimeReloadAdvice(Runnable { continueStartupDialogs() })"))
         assertTrue(runtimeLayout.contains("ComposeOverlay.show(activity)"))
         assertTrue(runtimeLayout.contains("ModalDialog(onDismissRequest = dismiss)"))
         assertFalse(source.contains("ModuleRuntimeReloader.softReloadAsync("))
@@ -750,17 +771,10 @@ class MainActivitySourceSmokeTest {
         )
         assertTrue(source.contains("RuntimeLaunchSession("))
         assertTrue(source.contains("requestAppsLoad = { startupSession.requestAppsLoad() }"))
-        assertTrue(runtimeLaunch.contains("ProcessActionHandler("))
-        assertTrue(runtimeLaunch.contains("syncRuntimePropertiesForTargetLaunch(packageName)"))
-        assertTrue(
-            runtimeLaunch.contains(
-                "ProcessActionConfirm(activity) { composeShell() }",
-            )
-        )
+        assertTrue(source.contains("private val processActionHost = ProcessActionHost("))
+        assertTrue(source.contains("executeProcessAction = processActionHost::execute"))
         assertTrue(source.contains("AppConfigSaveHandler()"))
-        assertTrue(
-            runtimeLaunch.contains("processActionHandler.execute(item, mappedAction)")
-        )
+        assertTrue(runtimeLaunch.contains("executeProcessAction(item, action)"))
         assertTrue(
             read("src/main/java/io/github/kwensiu/dpis/appconfig/editor/AppConfigEditorPersister.kt")
                 .contains("saveHandler.saveResolved(")
@@ -1053,8 +1067,8 @@ class MainActivitySourceSmokeTest {
         assertFalse(policy.contains("item.fontScalePercent"))
         assertFalse(policy.contains("FontApplyMode.isEnabled"))
         assertTrue(facade.contains("executeMount(current.packageName, apply = true, onFinished)"))
-        assertTrue(
-            source.contains("processActionHandler.execute(item, mappedAction)")
-        )
+        val processHost = read("src/main/java/io/github/kwensiu/dpis/process/ui/ProcessActionHost.kt")
+        assertTrue(activity.contains("executeProcessAction = processActionHost::execute"))
+        assertTrue(processHost.contains("processActionHandler.execute(item, mappedAction)"))
     }
 }

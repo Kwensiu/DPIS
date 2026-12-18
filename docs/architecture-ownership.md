@@ -79,21 +79,29 @@ actual imports using exact map equality; a newly introduced edge fails the test
 instead of silently expanding the baseline. The CI `unit-tests` job runs
 `:architecture-tests:test` before the Modern and Legacy unit-test tasks.
 
-The first review batch covered the six UI-to-runtime owners (12 imports):
-`MainStartupSession`, `SystemServerSettingsPageController`,
-`QuickConfigComposeEditor`, `FontDetailSession`, `FontLibrarySession`, and
-`LogGate`. These remain intentional workflow boundaries because the owners
-publish runtime state, synchronize runtime properties, or create runtime-owned
-stores. No package move is justified by this batch.
+The current UI-to-runtime map contains three owners (six imports):
+`FontLibraryRuntimeCoordinator`, `QuickConfigRuntimeHost`, and
+`QuickConfigProcessActionHost`. These are focused workflow adapters for font
+library configuration/synchronization, Quick Config runtime snapshot/property
+updates, and optional HyperOS restart preparation. The former direct edges from
+startup, settings, Quick Config editor/diagnostic sessions, and font sessions
+now delegate through callbacks or feature-owned coordinators instead of having
+screen owners import runtime APIs directly.
 
-The second batch is the 10 feature-UI owners (22 imports). Most of these remain
-page-composition and workflow-host edges across onboarding, quick config,
-settings, templates, updates, diagnostics, backup, fonts, and quirks.
-`FontDebugComposeSheet` and `.show` remain valid settings-to-fonts edges. The
-installed-app catalog is no longer a UI-owned coordinator: catalog loading,
-package-source selection, caching, label resolution, and app-list projection
-now live under `applist`, while UI sessions and template presentation consume
-that core boundary. The final batch is the 2 runtime-UI owners (3 imports).
+The current feature-UI map contains ten owners (20 imports). These are retained
+as composition and host boundaries: app-list/template/Quick Config editor
+surfaces compose feature-owned editors and pickers; onboarding reuses settings
+sections and backup UI; Quick Config diagnostic and process hosts delegate to
+the corresponding feature UI; System Settings uses backup and font-debug UI;
+and MainUpdate uses onboarding presentation. `FontDebugComposeSheet` and
+`.show` remain valid settings-to-fonts edges. `MainUpdateSession` now requests
+installed-app access through callbacks rather than importing the app-list
+session. The installed-app catalog remains owned by `applist`, while the
+appconfig-to-quirks help dependency stays removed through Main host injection.
+
+The runtime-UI-to-feature-UI map has one remaining edge (1 file, 1 import): the
+reload notice coordinator imports its dialog from `tools.ui`. A separate source
+and test move will place that dialog under `runtime.ui` and remove the edge.
 
 ## How a change should land
 

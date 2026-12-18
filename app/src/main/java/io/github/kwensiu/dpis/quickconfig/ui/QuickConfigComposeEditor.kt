@@ -28,8 +28,6 @@ import io.github.kwensiu.dpis.quickconfig.QuickConfigActivity
 import io.github.kwensiu.dpis.quickconfig.QuickConfigEditorSession
 import io.github.kwensiu.dpis.quickconfig.QuickConfigSaveFeedbackState
 import io.github.kwensiu.dpis.quirks.WechatDpiEditor
-import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
-import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
 import io.github.kwensiu.dpis.templates.GlobalPrefillStore
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 
@@ -40,6 +38,7 @@ internal class QuickConfigComposeEditor(
     private val activity: QuickConfigActivity,
     saveHandler: AppConfigSaveHandler,
     private val scopeCoordinator: SystemScopeCoordinator,
+    private val runtimeHost: QuickConfigRuntimeHost,
     private val onProcessAction: (AppListItem, AppConfigProcessAction) -> Unit,
     private val onStartDiagnostic: (AppListItem, EditorDraft) -> Unit,
 ) {
@@ -189,7 +188,7 @@ internal class QuickConfigComposeEditor(
             }
 
             override fun setDpisEnabled(enabled: Boolean): Boolean =
-                setDpisEnabled(currentItem.packageName, enabled)
+                runtimeHost.setDpisEnabled(currentItem.packageName, enabled)
 
             override fun executeProcessAction(action: AppConfigProcessAction) {
                 onProcessAction(currentItem, action)
@@ -250,7 +249,7 @@ internal class QuickConfigComposeEditor(
             savedDraft = saved.persistedBaseline
             this@QuickConfigComposeEditor.draft = saved.draft
             val saveGeneration = saveFeedback.onSaved()
-            activity.publishAfterSave(item.packageName, onRuntimeSyncComplete)
+            runtimeHost.publishAfterSave(item.packageName, onRuntimeSyncComplete)
             requestScopeAfterSave(item)
             refresh()
             activity.window.decorView.postDelayed({
@@ -295,33 +294,6 @@ internal class QuickConfigComposeEditor(
             savedDraft = editorSession!!.persistedBaseline
         }
         refresh()
-    }
-
-    private fun setDpisEnabled(packageName: String?, enabled: Boolean): Boolean {
-        if (!DpisApplication.isXposedConfigReady()) {
-            activity.showToast(R.string.system_settings_save_failed)
-            return false
-        }
-        val targetPackageName = packageName ?: return false
-        val store = activity.hookConfigStore
-        if (store == null || !store.setTargetDpisEnabled(targetPackageName, enabled)) {
-            activity.showToast(R.string.system_settings_save_failed)
-            return false
-        }
-        PackageRuntimeProperties.shared.syncAfterSaveAsync(targetPackageName, store) { synced ->
-            if (!synced) activity.runOnUiThread {
-                activity.showToast(R.string.runtime_property_sync_incomplete)
-            }
-        }
-        activity.showToast(
-            if (enabled) {
-                R.string.dialog_dpis_enabled_status
-            } else {
-                R.string.dialog_dpis_disabled_status
-            },
-        )
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-        return true
     }
 
     private fun readPersistedWechatDpi(packageName: String?): Int? {

@@ -11,7 +11,6 @@ import io.github.kwensiu.dpis.diagnostics.ExportBuilder.DiagnosticPackage
 import io.github.kwensiu.dpis.diagnostics.PackageActions
 import io.github.kwensiu.dpis.diagnostics.device.TargetAppLauncher
 import io.github.kwensiu.dpis.diagnostics.device.PerfettoTrace
-import io.github.kwensiu.dpis.diagnostics.ui.LogGate
 import io.github.kwensiu.dpis.diagnostics.ui.PackagingDialog
 import io.github.kwensiu.dpis.diagnostics.ui.ResultSheet
 import io.github.kwensiu.dpis.quickconfig.QuickConfigActivity
@@ -27,6 +26,8 @@ internal class QuickConfigDiagnosticSession(
     private val activity: QuickConfigActivity,
     private val persistCurrentConfig: (AppListItem) -> AppListItem?,
     private val syncRuntimeForLaunch: (String?) -> Unit,
+    private val areLogsEnabled: () -> Boolean,
+    private val enableLogs: () -> Boolean,
 ) {
     private val launcher = TargetAppLauncher(activity)
     private val exportBuilder = ExportBuilder(activity)
@@ -71,13 +72,13 @@ internal class QuickConfigDiagnosticSession(
     }
 
     fun start(item: AppListItem, draft: EditorDraft?) {
-        if (LogGate.isEnabled(activity)) {
+        if (areLogsEnabled()) {
             showStartConfirmation(item, draft)
             return
         }
         activity.presentation?.show(
             QuickConfigDialog.EnableLogs {
-                if (LogGate.enable(activity)) {
+                if (enableLogs()) {
                     showStartConfirmation(item, draft)
                 } else {
                     activity.showToast(R.string.system_settings_save_failed)

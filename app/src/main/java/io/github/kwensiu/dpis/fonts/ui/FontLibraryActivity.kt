@@ -3,7 +3,6 @@ package io.github.kwensiu.dpis.fonts.ui
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
-
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 
 class FontLibraryActivity : LocalizedActivity() {
@@ -20,7 +19,12 @@ class FontLibraryActivity : LocalizedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        session = FontLibrarySession(this, ::launchActivityForResult, ::openFontDetails)
+        session = FontLibrarySession(
+            this,
+            ::launchActivityForResult,
+            ::openFontDetails,
+            FontLibraryRuntimeCoordinator(this),
+        )
         session.start()
         installFontLibrary(
             session.presentation,

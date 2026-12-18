@@ -10,29 +10,17 @@ import org.junit.jupiter.api.Test
 
 class ArchitectureRulesTest {
     private val knownUiRuntimeDependencies = mapOf(
-        "main/java/io/github/kwensiu/dpis/ui/MainStartupSession.kt" to setOf(
-            "io.github.kwensiu.dpis.runtime.ui.ModuleRuntimeReloadNoticeCoordinator",
-        ),
-        "main/java/io/github/kwensiu/dpis/settings/ui/SystemServerSettingsPageController.kt" to setOf(
-            "io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery",
-            "io.github.kwensiu.dpis.runtime.delivery.RuntimeDebugPropertySyncer",
-        ),
-        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigComposeEditor.kt" to setOf(
-            "io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties",
-            "io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery",
-        ),
-        "main/java/io/github/kwensiu/dpis/fonts/ui/FontDetailSession.kt" to setOf(
+        "main/java/io/github/kwensiu/dpis/fonts/ui/FontLibraryRuntimeCoordinator.kt" to setOf(
             "io.github.kwensiu.dpis.runtime.ConfigStoreFactory",
             "io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties",
             "io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery",
         ),
-        "main/java/io/github/kwensiu/dpis/fonts/ui/FontLibrarySession.kt" to setOf(
-            "io.github.kwensiu.dpis.runtime.ConfigStoreFactory",
-            "io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery",
+        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigProcessActionHost.kt" to setOf(
+            "io.github.kwensiu.dpis.runtime.hyperos.HyperOsNativeProxyFacade",
         ),
-        "main/java/io/github/kwensiu/dpis/diagnostics/ui/LogGate.kt" to setOf(
+        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigRuntimeHost.kt" to setOf(
+            "io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties",
             "io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery",
-            "io.github.kwensiu.dpis.runtime.delivery.RuntimeDebugPropertySyncer",
         ),
     )
 
@@ -61,10 +49,15 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent",
             "io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage",
         ),
-        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigDiagnosticSession.kt" to setOf(
+        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigDiagnosticHost.kt" to setOf(
             "io.github.kwensiu.dpis.diagnostics.ui.LogGate",
+        ),
+        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigDiagnosticSession.kt" to setOf(
             "io.github.kwensiu.dpis.diagnostics.ui.PackagingDialog",
             "io.github.kwensiu.dpis.diagnostics.ui.ResultSheet",
+        ),
+        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigProcessActionHost.kt" to setOf(
+            "io.github.kwensiu.dpis.process.ui.ProcessActionHandler",
         ),
         "main/java/io/github/kwensiu/dpis/settings/ui/SystemServerSettingsPageController.kt" to setOf(
             "io.github.kwensiu.dpis.backup.ui.ConfigBackupHost",
@@ -76,7 +69,6 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.fonts.ui.HookChainEditorPage",
         ),
         "main/java/io/github/kwensiu/dpis/updates/ui/MainUpdateSession.kt" to setOf(
-            "io.github.kwensiu.dpis.applist.ui.InstalledAppsLoadSession",
             "io.github.kwensiu.dpis.onboarding.ui.OnboardingConfigurationPresenter",
             "io.github.kwensiu.dpis.onboarding.ui.OnboardingGate",
         ),
@@ -85,10 +77,6 @@ class ArchitectureRulesTest {
     private val knownRuntimeUiDependencies = mapOf(
         "main/java/io/github/kwensiu/dpis/runtime/ui/ModuleRuntimeReloadNoticeCoordinator.kt" to setOf(
             "io.github.kwensiu.dpis.tools.ui.ModuleRuntimeReloadComposeDialog",
-        ),
-        "main/java/io/github/kwensiu/dpis/runtime/ui/RuntimeLaunchSession.kt" to setOf(
-            "io.github.kwensiu.dpis.process.ui.ProcessActionConfirm",
-            "io.github.kwensiu.dpis.process.ui.ProcessActionHandler",
         ),
     )
 

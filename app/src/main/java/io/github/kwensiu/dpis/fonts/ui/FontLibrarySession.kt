@@ -17,8 +17,6 @@ import io.github.kwensiu.dpis.fonts.library.store.LibraryStore
 import io.github.kwensiu.dpis.fonts.library.store.LibraryStoreFactory
 import io.github.kwensiu.dpis.fonts.library.file.TypefaceLoader
 import io.github.kwensiu.dpis.fonts.library.store.TypefaceCatalogCache
-import io.github.kwensiu.dpis.runtime.ConfigStoreFactory
-import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import java.io.File
 import java.io.FileOutputStream
@@ -28,10 +26,11 @@ import java.io.IOException
  * Owns font-library catalog, import/export, and SAF results.
  * The Activity forwards lifecycle and hosts [FontLibraryContent].
  */
-class FontLibrarySession(
+internal class FontLibrarySession(
     private val activity: LocalizedActivity,
     private val launchActivityForResult: (Intent, Int) -> Unit,
     private val onOpenFontDetails: (String) -> Unit,
+    private val runtimeActions: FontLibraryRuntimeActions,
 ) {
     private lateinit var fontLibraryStore: LibraryStore
     private lateinit var configStore: LibraryConfigStore
@@ -42,9 +41,7 @@ class FontLibrarySession(
     fun start() {
         fontLibraryStore = LibraryStoreFactory.createLocalFontLibraryStore(activity)
         fontLibraryStore.purgeOrphanedFiles()
-        configStore = LibraryStoreFactory.createFontLibraryConfigStore(
-            ConfigStoreFactory.createLocalModuleConfigStore(activity),
-        )
+        configStore = runtimeActions.createLibraryConfigStore()
         archiveWorkflow = FontLibraryArchiveWorkflow(
             activity,
             fontLibraryStore,
@@ -118,7 +115,7 @@ class FontLibrarySession(
             if (!result.catalogUpdated || result.recoveredEntryCount == 0) {
                 return@Thread
             }
-            RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+            runtimeActions.publishFontLibraryChanges()
             activity.runOnUiThread {
                 TypefaceCatalogCache.invalidate(activity)
                 refreshFontList()
@@ -228,7 +225,7 @@ class FontLibrarySession(
             showToast(R.string.font_library_archive_import_failed)
             return
         }
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        runtimeActions.publishFontLibraryChanges()
         TypefaceCatalogCache.invalidate(activity)
         refreshFontList()
         if (result.failureCount > 0) {
@@ -342,7 +339,7 @@ class FontLibrarySession(
                 } else {
                     showToast(R.string.font_library_import_success, finalImportedEntry!!.displayName)
                 }
-                RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+                runtimeActions.publishFontLibraryChanges()
                 TypefaceCatalogCache.invalidate(activity)
                 refreshFontList()
             }

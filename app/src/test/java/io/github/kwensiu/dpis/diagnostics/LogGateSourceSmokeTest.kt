@@ -8,14 +8,18 @@ import org.junit.Test
 /** Protects the diagnostic store ownership and production resolver wiring. */
 class LogGateSourceSmokeTest {
     @Test
-    fun factoryDoesNotDependOnApplicationAndEnableUsesTestedResolverSeam() {
+    fun logGateDelegatesRuntimePublishingToDiagnosticsUseCase() {
         val factory = read("src/main/java/io/github/kwensiu/dpis/runtime/ConfigStoreFactory.kt")
         val gate = read("src/main/java/io/github/kwensiu/dpis/diagnostics/ui/LogGate.kt")
+        val enablement = read("src/main/java/io/github/kwensiu/dpis/diagnostics/DiagnosticLogEnablement.kt")
 
         assertFalse(factory.contains("DpisApplication"))
-        val enable = gate.substringAfter("fun enable").substringBefore("internal fun enableWithStoreResolver")
-        assertTrue(Regex("""enableWithStoreResolver\s*\(""").containsMatchIn(enable))
+        assertTrue(gate.contains("DiagnosticLogEnablement.enable("))
+        assertFalse(gate.contains("RuntimeDebugPropertySyncer"))
+        assertFalse(gate.contains("RuntimeConfigDelivery"))
         assertTrue(gate.contains("resolveStore = { DpisApplication.getActiveHookConfigStore(activity) }"))
+        assertTrue(enablement.contains("RuntimeDebugPropertySyncer.publishAsync(true, overlayEnabled)"))
+        assertTrue(enablement.contains("RuntimeConfigDelivery::publishLocalSnapshotAfterSave"))
     }
 
     private fun read(relativePath: String): String = SourceSmokeTestPaths.read(relativePath)

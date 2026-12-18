@@ -5,7 +5,7 @@ import android.content.ContextWrapper
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.config.DpisConfigStore
-import io.github.kwensiu.dpis.diagnostics.ui.LogGate
+import io.github.kwensiu.dpis.diagnostics.DiagnosticLogEnablement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,7 +47,7 @@ class LogGateBehaviorTest {
         val events = mutableListOf<String>()
         var overlayPublished = false
 
-        val enabled = LogGate.enableWithStoreResolver(
+        val enabled = DiagnosticLogEnablement.enable(
             resolveStore = {
                 resolutionCount++
                 if (resolutionCount == 1) selectedStore else otherStore
@@ -73,7 +73,7 @@ class LogGateBehaviorTest {
         val store = DpisConfigStore(FakePrefs().apply { setCommitResult(false) })
         val events = mutableListOf<String>()
 
-        val enabled = LogGate.enableWithStoreResolver(
+        val enabled = DiagnosticLogEnablement.enable(
             resolveStore = { store },
             enableLogging = { events.add("logging") },
             publishDebugProperty = { events.add("debug-property") },

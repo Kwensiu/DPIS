@@ -187,6 +187,22 @@ class InstalledAppsLoadSession(
         )
     }
 
+    internal fun hasXiaomiInstalledAppsAccess(): Boolean {
+        if (!isXiaomiPermissionDeclared()) return true
+        return activity.checkPermission(
+            XIAOMI_GET_INSTALLED_APPS_PERMISSION,
+            Process.myPid(),
+            Process.myUid(),
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    internal fun requestXiaomiInstalledAppsAccessIfNeeded() {
+        if (hasXiaomiInstalledAppsAccess() || permissionRequestInFlight) return
+        permissionRequestInFlight = true
+        DpisLog.i("installed apps permission request started")
+        activity.requestXiaomiInstalledAppsPermission()
+    }
+
     private fun ensurePermissionBeforeLoad(): Boolean {
         val xiaomiPermissionDeclared = isXiaomiPermissionDeclared()
         DpisLog.i(

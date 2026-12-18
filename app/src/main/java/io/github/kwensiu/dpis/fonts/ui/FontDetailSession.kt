@@ -3,7 +3,6 @@ package io.github.kwensiu.dpis.fonts.ui
 import android.content.pm.PackageManager
 import android.widget.Toast
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.fonts.library.store.LibraryConfigStore
 import io.github.kwensiu.dpis.fonts.library.model.LibraryEntry
@@ -12,29 +11,25 @@ import io.github.kwensiu.dpis.fonts.library.store.LibraryStoreFactory
 import io.github.kwensiu.dpis.fonts.library.model.PublicationStatus
 import io.github.kwensiu.dpis.fonts.library.file.TypefaceLoader
 import io.github.kwensiu.dpis.fonts.library.store.TypefaceCatalogCache
-import io.github.kwensiu.dpis.runtime.ConfigStoreFactory
-import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
-import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 
 /**
  * Owns a single font collection's detail, rename, delete, and reference restore.
  * The Activity hosts [FontDetailContent].
  */
-class FontDetailSession(
+internal class FontDetailSession(
     private val activity: LocalizedActivity,
     private val fontId: String,
     private val onClose: () -> Unit,
+    private val runtimeActions: FontLibraryRuntimeActions,
 ) {
     private lateinit var fontLibraryStore: LibraryStore
-    private lateinit var moduleConfigStore: DpisConfigStore
     private lateinit var configStore: LibraryConfigStore
     val presentation = FontDetailPresentation()
 
     fun start(): Boolean {
         fontLibraryStore = LibraryStoreFactory.createLocalFontLibraryStore(activity)
-        moduleConfigStore = ConfigStoreFactory.createLocalModuleConfigStore(activity)
-        configStore = LibraryStoreFactory.createFontLibraryConfigStore(moduleConfigStore)
+        configStore = runtimeActions.createLibraryConfigStore()
         return refreshDetails()
     }
 
@@ -117,7 +112,7 @@ class FontDetailSession(
             )
             return false
         }
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        runtimeActions.publishFontLibraryChanges()
         TypefaceCatalogCache.invalidate(activity)
         refreshDetails()
         return true
@@ -141,7 +136,7 @@ class FontDetailSession(
 
     private fun handleDeleteResult(result: LibraryStore.DeleteResult) {
         if (result == LibraryStore.DeleteResult.DELETED) {
-            RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+            runtimeActions.publishFontLibraryChanges()
             TypefaceCatalogCache.invalidate(activity)
             onClose()
         } else {
@@ -173,12 +168,12 @@ class FontDetailSession(
             showToast(R.string.font_library_restore_app_font_failed)
             return
         }
-        PackageRuntimeProperties.shared.syncTypefaceAsync(dialog.packageName, moduleConfigStore) { synced ->
+        runtimeActions.synchronizeTypeface(dialog.packageName) { synced ->
             if (!synced) activity.runOnUiThread {
                 showToast(R.string.runtime_property_sync_incomplete)
             }
         }
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        runtimeActions.publishFontLibraryChanges()
         refreshDetails()
     }
 
@@ -228,7 +223,7 @@ class FontDetailSession(
     }
 
     private fun publishTypefaceReferences(packages: List<String>) {
-        PackageRuntimeProperties.shared.syncTypefacesAsync(packages, moduleConfigStore) { failures ->
+        runtimeActions.synchronizeTypefaces(packages) { failures ->
             if (failures > 0) {
                 activity.runOnUiThread { showToast(R.string.runtime_property_sync_incomplete) }
             }

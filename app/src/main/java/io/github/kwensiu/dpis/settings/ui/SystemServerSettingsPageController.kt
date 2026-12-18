@@ -28,14 +28,13 @@ import io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet
 import io.github.kwensiu.dpis.fonts.ui.FontDebugComposeSheet.show
 import io.github.kwensiu.dpis.hooks.SystemFrameworkScope
 import io.github.kwensiu.dpis.hooks.SystemHookState
-import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
-import io.github.kwensiu.dpis.runtime.delivery.RuntimeDebugPropertySyncer
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.InterfaceScaleStore
 import io.github.kwensiu.dpis.settings.LauncherIconVisibilityStore
 import io.github.kwensiu.dpis.settings.PageSettingsStore
 import io.github.kwensiu.dpis.settings.SafeCacheCleaner
 import io.github.kwensiu.dpis.settings.SettingsPresentationController
+import io.github.kwensiu.dpis.settings.SettingsRuntimeCoordinator
 import io.github.kwensiu.dpis.settings.SettingsUiState
 import io.github.kwensiu.dpis.settings.SystemHooksToggleController
 import io.github.kwensiu.dpis.settings.SystemHooksToggleController.ScopeGateway
@@ -68,6 +67,7 @@ class SystemServerSettingsPageController(
     private var fontDebugDialog: FontDebugComposeSheet.Handle? = null
     private var hooksToggleController: SystemHooksToggleController? = null
     private var composePresentationListener: SettingsPresentationController.Listener? = null
+    private val settingsRuntimeCoordinator = SettingsRuntimeCoordinator()
     private val backupHost = ConfigBackupFactory.createHost(
         activity,
         object : ConfigBackupHost.Port {
@@ -582,7 +582,7 @@ class SystemServerSettingsPageController(
             publishPresentationState()
             return
         }
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        settingsRuntimeCoordinator.onSafeModePersisted()
         publishPresentationState()
     }
 
@@ -601,15 +601,24 @@ class SystemServerSettingsPageController(
             return
         }
         DpisLog.setLoggingEnabled(isChecked)
-        publishRuntimeDebugSettings(isChecked, store!!.isFontDebugOverlayEnabled)
-        RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
+        settingsRuntimeCoordinator.onGlobalLogPersisted(
+            isChecked,
+            store!!.isFontDebugOverlayEnabled,
+            ::onRuntimeDebugSyncCompleted,
+        )
         publishPresentationState()
     }
 
     private fun publishRuntimeDebugSettings(loggingEnabled: Boolean, overlayEnabled: Boolean) {
-        RuntimeDebugPropertySyncer.publishAsync(loggingEnabled, overlayEnabled) { synced ->
-            if (!synced) activity.runOnUiThread { showToast(R.string.runtime_property_sync_incomplete) }
-        }
+        settingsRuntimeCoordinator.onFontDebugOverlayPersisted(
+            loggingEnabled,
+            overlayEnabled,
+            ::onRuntimeDebugSyncCompleted,
+        )
+    }
+
+    private fun onRuntimeDebugSyncCompleted(synced: Boolean) {
+        if (!synced) activity.runOnUiThread { showToast(R.string.runtime_property_sync_incomplete) }
     }
 
     private fun canDrawOverlays(): Boolean {
