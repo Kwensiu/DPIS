@@ -89,11 +89,13 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 | --- | --- | --- |
 | 包名与目录统一 | 源码迁移完成 | App、baselineprofile、架构测试和 JNI 同步到 `io.github.kwensiu.dpis`；旧 Tile 兼容类已删除。Modern、Legacy Debug 构建通过，Release 收缩与设备加载仍待验证 |
 | Konsist 首批门禁 | 已接入 | 包路径、生产命名空间、source set 隔离和精确依赖基线共 8 项架构测试通过 |
+| InstalledAppCatalog 所有权迁移 | 本地提交完成，发布数据待刷新 | 核心与数据来源位于 `applist`；UI session 和模板调用方已迁移，旧 coordinator 测试已清理。相关架构测试、双 flavor 全量单测和 Debug 构建通过。四个跟踪的 Release baseline profile 仍含旧描述符，刷新阻塞项见下表。 |
 | Settings、引导、备份与批量配置所有权 | 本批职责迁移完成 | 恢复发布、排队 readiness、回滚和批量操作由对应 coordinator 持有；相关行为测试随双 flavor 单测通过 |
 | 编译器警告清理与回归覆盖 | 本地验证通过，待评审及提交 | 双 flavor 单测全部通过；修复严格编译暴露的问题，并恢复 `VirtualDisplayOverrideTest` 中三处 scaled-density 断言。YukiHook 生成源码仍产生已记录的冗余可见性 warning |
 | Android Debug Lint 存量治理 | 已接入 CI，当前门禁未通过 | 2026-12-17 本地 Modern Debug 有 423 errors、72 hints，Legacy Debug 有 426 errors、72 hints；两 flavor 均含旧 Kotlin/Compose 用法、资源建议、反射私有 API、同步偏好写入，以及 AndroidX lifecycle 自定义 lint 与当前 Kotlin API 不兼容提示。不得新增宽泛 suppress 或 baseline 来掩盖 |
 | 剩余架构依赖治理 | 继续按切片推进 | 以依赖基线和 `architecture-ownership.md` 为入口，每次迁移同步减少对应基线 |
 | `runtime-install-policy` 删除 | 等待迁移条件成立 | 先确认 `app/displaytool` 完整承接，再清理当前分支调用、Gradle 依赖和模块 |
+| InstalledAppCatalog 重构后 baseline profile 刷新 | 阻塞：需合规 API 33+ 设备 | Modern、Legacy 的 `baseline-prof.txt` 与 `startup-prof.txt` 均为跟踪的 Release 输入，仍包含旧 `InstalledAppCatalogCoordinator` 描述符。按 `CONTRIBUTING.md` 的 Generate Baseline Profile 流程在授权设备重新采集四份文件，再验证 Release；禁止手改生成文件。当前可用设备不在项目允许的授权 `192.168.5.*` 范围内，尚未执行采集。 |
 
 2026-12-17 当前工作树验证：Legacy Debug 2,522 项单测、Modern Debug 2,531 项单测全部通过；8 项架构测试及两个 flavor 的 `ConfigBackupCodecSourceSmokeTest` 通过；双 flavor 的 `VirtualDisplayOverrideTest` 定向测试通过。Modern Debug Lint 失败（423 errors、72 hints），Legacy Debug Lint 失败（426 errors、72 hints）；两者均包括 AndroidX lifecycle 自定义 lint API 不兼容问题及存量源码/资源问题。新增的 `DpisLogParserTest` 9 项定向测试通过，解析器保留 ASCII 控制字符清理语义。Release 签名构建、安装升级、框架入口加载和 native 回调的设备验证仍未完成。
 
