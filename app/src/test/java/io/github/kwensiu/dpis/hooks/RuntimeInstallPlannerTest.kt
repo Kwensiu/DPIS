@@ -53,19 +53,44 @@ class RuntimeInstallPlannerTest {
     }
 
     @Test
-    fun keepsViewportRouteForPrimaryAndPackagePrefixedProcesses() {
+    fun onlySuppressesViewportForNamedSecondaryProcessesWithEffectiveRoute() {
         val store = viewportStore()
         val packagePlan = packagePlan(store, "com.example.app")
         val snapshot = ConfigSnapshotLoader.fromStore(store)
+        val effectiveViewportEnabled = buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)).viewportEnabled
         val primary = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, packagePlan, 0, "com.example.app", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)).viewportEnabled,
+            snapshot, packagePlan, 0, "com.example.app", effectiveViewportEnabled,
         )
         val packageProcess = RuntimeInstallPlanner.appProcessPlan(
-            snapshot, packagePlan, 0, "com.example.app:worker", buildPlan(packagePlan, HookRuntimePolicy.fromStore(store)).viewportEnabled,
+            snapshot, packagePlan, 0, "com.example.app:worker", effectiveViewportEnabled,
+        )
+        val ineffectiveRoute = RuntimeInstallPlanner.appProcessPlan(
+            snapshot, packagePlan, 0, "com.example.app.worker", false,
         )
 
         assertFalse(primary.secondaryViewportSuppressed)
         assertFalse(packageProcess.secondaryViewportSuppressed)
+        assertFalse(ineffectiveRoute.secondaryViewportSuppressed)
+        assertEquals(null, ineffectiveRoute.suppressedViewportMode)
+
+        listOf(null, "", " \t").forEach { processName ->
+            val plan = RuntimeInstallPlanner.appProcessPlan(
+                snapshot, packagePlan, 0, processName, effectiveViewportEnabled,
+            )
+            assertFalse(plan.secondaryViewportSuppressed)
+            assertEquals(null, plan.suppressedViewportMode)
+        }
+        listOf(null, "", " \t").forEach { packageName ->
+            val plan = RuntimeInstallPlanner.appProcessPlan(
+                snapshot,
+                ModulePackagePlan.resolve(snapshot, packageName),
+                0,
+                "com.example.app.worker",
+                effectiveViewportEnabled,
+            )
+            assertFalse(plan.secondaryViewportSuppressed)
+            assertEquals(RuntimeInstallPlanner.SkipReason.UNCONFIGURED, plan.skipReason)
+        }
     }
 
     @Test
@@ -83,6 +108,7 @@ class RuntimeInstallPlannerTest {
 
         assertEquals(null, plan.skipReason)
         assertTrue(plan.secondaryViewportSuppressed)
+        assertEquals(packagePlan.targetViewportMode, plan.suppressedViewportMode)
         assertFalse(finalExecutionPlan.viewportEnabled)
         assertTrue(finalExecutionPlan.resolvedFontMode != "off")
     }

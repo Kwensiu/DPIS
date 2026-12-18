@@ -11,8 +11,8 @@ Use `CONTEXT.md` and the active route documents for behavior semantics.
   aggregate `DpisConfigStore` and package snapshot. `viewport` owns target and
   route policy; `fonts` owns font modes, domains, and the local font library.
 - `hooks` owns shared install eligibility and execution plans;
-  `runtime/installation` executes them. The existing `runtime-install-policy`
-  project remains; this rewrite adds no Gradle module.
+  `runtime/installation` executes them. The app-process policy is kept in the
+  measurable `RuntimeInstallPlanner` and covered by the app's JVM tests.
 - Modern runtime coordination and its hook backend live under the Modern flavor's
   `runtime/modern`; Legacy Xposed82 coordination and native registration live
   under Legacy's `runtime/legacy`. The framework `ModernHookEntry` and
