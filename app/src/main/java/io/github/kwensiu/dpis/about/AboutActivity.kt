@@ -91,11 +91,11 @@ class AboutActivity : LocalizedActivity() {
             onShowDebugUpdate = { checkForUpdates(true) },
             onOpenSource = { openUrl(getString(R.string.about_source_url)) },
             onOpenFeedback = { openUrl(getString(R.string.about_issues_url)) },
-            onOpenLicenses = { startActivity(Intent(this, OpenSourceLicenseActivity::class.java)) },
+            onOpenLicenses = { startActivity(Intent().setClass(this, OpenSourceLicenseActivity::class.java)) },
             showDebugViewportConfigEntry = BuildConfig.DEBUG,
             onOpenDebugViewportConfig = {
                 if (BuildConfig.DEBUG) {
-                    startActivity(Intent(this, DiagnosticViewportConfigActivity::class.java))
+                    startActivity(Intent().setClass(this, DiagnosticViewportConfigActivity::class.java))
                 }
             },
         )
