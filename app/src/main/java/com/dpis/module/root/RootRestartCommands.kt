@@ -24,6 +24,7 @@ internal class RootRestartCommands(private val context: Context) {
             return Result("", reason(e))
         }
         val output = ByteArrayOutputStream()
+        val outputLock = Any()
         var readFailed = false
         val reader = thread(isDaemon = true, name = "dpis-restart-output") {
             try {
@@ -32,9 +33,11 @@ internal class RootRestartCommands(private val context: Context) {
                     while (true) {
                         val count = stream.read(buffer)
                         if (count < 0) break
-                        val remaining = MAX_OUTPUT_BYTES - output.size()
-                        if (count > remaining) readFailed = true
-                        if (remaining > 0) output.write(buffer, 0, minOf(count, remaining))
+                        synchronized(outputLock) {
+                            val remaining = MAX_OUTPUT_BYTES - output.size()
+                            if (count > remaining) readFailed = true
+                            if (remaining > 0) output.write(buffer, 0, minOf(count, remaining))
+                        }
                     }
                 }
             } catch (_: IOException) {
@@ -43,7 +46,12 @@ internal class RootRestartCommands(private val context: Context) {
         }
         return try {
             if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-                return Result("", context.getString(R.string.restart_command_timeout))
+                process.destroyForcibly()
+                reader.join(1000)
+                val text = synchronized(outputLock) {
+                    output.toString(Charsets.UTF_8.name()).trim()
+                }
+                return Result(text, context.getString(R.string.restart_command_timeout))
             }
             reader.join(1000)
             val complete = !reader.isAlive && !readFailed

@@ -7,11 +7,7 @@ import org.junit.Test
 
 class ScopeStopEligibilityTest {
     private val modulePackageName = "com.dpis.module.debug"
-    private val confirmed = ScopeStop.Target(
-        "com.example",
-        10123,
-        ScopeStop.Installation("/data/app/old/base.apk", "/data/app/old/lib/arm64", 1L),
-    )
+    private val confirmedPackageName = "com.example"
 
     // Only well-formed service package names may become stop candidates.
     @Test
@@ -46,39 +42,69 @@ class ScopeStopEligibilityTest {
     @Test
     fun skipsFrameworkAndModuleAndProcessesSystemUiLast() {
         val selection = ScopeStop.ScopeSelection(
-            setOf("com.android.systemui", confirmed.packageName, modulePackageName, "com.android.settings", "android"),
+            setOf("com.android.systemui", confirmedPackageName, modulePackageName, "com.android.settings", "android"),
         )
 
         assertEquals(
-            listOf(confirmed.packageName, "com.android.settings", "com.android.systemui"),
+            listOf(confirmedPackageName, "com.android.settings", "com.android.systemui"),
             selection.candidates(modulePackageName).toList(),
         )
     }
 
     @Test
-    fun forceStopRequiresSameTargetUid() {
-        assertTrue(ScopeStop.targetStillEligible(confirmed, confirmed.copy()))
-        assertFalse(
-            ScopeStop.targetStillEligible(
-                confirmed,
-                confirmed.copy(uid = 10124),
-            ),
+    fun batchedStatusesKeepEachTargetOutcome() {
+        val statuses = ScopeStop.parseBatchStatuses(
+            """
+            DPIS_SCOPE_STOP_RESULT 0 1
+            DPIS_SCOPE_STOP_RESULT 1 0
+            DPIS_SCOPE_STOP_RESULT 2 timeout
+            """.trimIndent(),
         )
-        assertFalse(ScopeStop.targetStillEligible(confirmed, null))
+
+        assertEquals(mapOf(0 to "1", 1 to "0", 2 to "timeout"), statuses)
     }
 
     @Test
-    fun skipsReplacedInstallationEvenWhenPackageAndUidAreUnchanged() {
-        val installation = confirmed.installation
-        val replacements = listOf(
-            installation.copy(apkPath = "/data/app/new/base.apk"),
-            installation.copy(nativeLibraryDir = "/data/app/new/lib/arm64"),
-            installation.copy(lastUpdateTime = 2L),
+    fun batchedAggregationContinuesAfterFailure() {
+        val result = ScopeStop.aggregateBatchResult(
+            total = 4,
+            preFailed = setOf(3),
+            statuses = mapOf(0 to "timeout", 1 to "0", 2 to "0"),
+            requiresRoot = false,
         )
 
-        for (replacement in replacements) {
-            val current = confirmed.copy(installation = replacement)
-            assertFalse(ScopeStop.targetStillEligible(confirmed, current))
-        }
+        assertEquals(4, result.total)
+        assertEquals(2, result.stopped)
+        assertEquals(2, result.failed)
+        assertFalse(result.requiresRoot)
+    }
+
+    @Test
+    fun missingBatchStatusesAreFailuresAndRootRequirementIsPreserved() {
+        val result = ScopeStop.aggregateBatchResult(
+            total = 3,
+            preFailed = emptySet(),
+            statuses = mapOf(0 to "0"),
+            requiresRoot = true,
+        )
+
+        assertEquals(1, result.stopped)
+        assertEquals(2, result.failed)
+        assertTrue(result.requiresRoot)
+    }
+
+    @Test
+    fun completedStatusesSurviveOuterTimeoutError() {
+        val result = ScopeStop.aggregateBatchResult(
+            total = 3,
+            preFailed = emptySet(),
+            statuses = mapOf(0 to "0", 1 to "1"),
+            requiresRoot = false,
+            error = "command timed out",
+        )
+
+        assertEquals(1, result.stopped)
+        assertEquals(2, result.failed)
+        assertEquals("command timed out", result.error)
     }
 }

@@ -1,11 +1,21 @@
 package com.dpis.module.process
 
 import com.dpis.module.SourceSmokeTestPaths
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProcessActionLaunchWiringTest {
+    @Test
+    fun scopeStopUsesOneRootCommandForAllTargets() {
+        val scopeStop = SourceSmokeTestPaths.read(
+            "src/main/java/com/dpis/module/process/ScopeStop.kt",
+        )
+
+        assertEquals(1, scopeStop.split("root.run(").size - 1)
+    }
+
     @Test
     fun scopedStopKeepsTerminalNotificationAndHookReloadProgressNotification() {
         val scopeStop = SourceSmokeTestPaths.read(
@@ -56,7 +66,6 @@ class ProcessActionLaunchWiringTest {
         val scopeStop = SourceSmokeTestPaths.read(
             "src/main/java/com/dpis/module/process/ScopeStop.kt",
         )
-        assertTrue(scopeStop.contains("stopOne(target)"))
         assertTrue(scopeStop.contains("RootAppProcessLauncher.buildForceStopCommand"))
     }
 }

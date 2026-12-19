@@ -7,6 +7,12 @@ import android.os.Process
 import com.dpis.module.R
 
 internal class SystemUiRestart(private val context: Context) {
+    internal data class ScopeStopPreparation(
+        val uid: Int?,
+        val script: String?,
+        val error: String?,
+    )
+
     private val root = RootRestartCommands(context)
 
     fun checkAvailability(): String? {
@@ -24,12 +30,15 @@ internal class SystemUiRestart(private val context: Context) {
         }
     }
 
-    fun stopForScope(): RootRestartCommands.Result {
-        val info = systemUiInfo() ?: return RootRestartCommands.Result(
-            "",
-            context.getString(R.string.restart_system_ui_process_unsupported),
+    internal fun prepareScopeStop(): ScopeStopPreparation {
+        val info = systemUiInfo() ?: return ScopeStopPreparation(
+            uid = null,
+            script = null,
+            error = context.getString(R.string.restart_system_ui_process_unsupported),
         )
-        return execute(info.uid, "signal")
+        val script = context.resources.openRawResource(R.raw.restart_system_ui)
+            .bufferedReader().use { it.readText() }
+        return ScopeStopPreparation(info.uid, script, null)
     }
 
     @Suppress("DEPRECATION")
