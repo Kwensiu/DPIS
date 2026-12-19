@@ -14,9 +14,11 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 
 - Kotlin 包声明必须与源码目录一致。
 - App Kotlin 生产代码必须位于 `io.github.kwensiu.dpis` 命名空间。
-- shared UI（`ui/design`、`dialog`、`dialogs`、`editor`、`interop`、`workspace`）禁止导入 feature UI。Wear 的跨页面装配与 root UI 的宿主职责单独审查。
-- 其余三类依赖按文件路径与完整 import 集合精确比对。新增、删除和替换都会触发检查。消除依赖时同步删除对应基线项。
-- `main`、`debug`、`modern`、`legacy` 四个物理源码集必须非空；main/debug 不得导入 flavor-only runtime 适配器，modern/legacy 不得导入对方的 flavor-only runtime 包或入口类。
+- shared UI（`ui/appicon`、`design`、`dialog`、`editor`、`interop`、`workspace`）禁止导入 feature UI。Wear 的跨页面装配与 root UI 的宿主职责单独审查。
+- feature UI → 其他 feature UI、UI → runtime 按文件路径与完整 import 集合精确比对。新增、删除和替换都会触发检查。消除依赖时同步删除对应基线项；当前 runtime UI → feature UI 仅保留 RuntimeLaunchSession 的进程操作装配基线。
+- `main`、`debug`、`modern`、`legacy` 四个物理源码集必须非空；main/debug 不得导入或声明 flavor-only runtime 适配器，modern/legacy 不得导入或声明对方的 flavor-only runtime 包或入口类。
+- root `ui` 只能包含 shell 和已登记的共享 UI 直接子包（`appicon`、`design`、`dialog`、`editor`、`interop`、`wear`、`workspace`）；feature screen 必须位于所属 feature 的 `ui` 包。
+- 非 `runtime.ui` 的 runtime Kotlin 代码不得导入 UI；`runtime.ui` → feature UI 依赖必须按精确文件/import 基线登记并接受审查。
 
 测试分别从四个物理源码根目录扫描 Kotlin 文件：`app/src/main/java`、`app/src/debug/java`、`app/src/modern/java`、`app/src/legacy/java`。这已覆盖三个 Android source set 与共享的 Debug build-type source set，不依赖合并变体或 Konsist 默认 scope。Flavor 规则按 source root 判断，避免 modern/legacy 中相同包名造成误判。两个 flavor 的编译仍由现有构建 job 覆盖。Konsist 只分析 Kotlin，因此 Java flavor 入口、反射/JNI 契约、资源和实际 hook 效果继续由编译、行为测试及设备证据检查。
 
@@ -25,9 +27,9 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 | 边界 | 初始文件数 / import 数 | 当前文件数 / import 数 | 剩余职责 |
 | --- | --- | --- | --- |
 | shared UI → feature UI | 3 / 3 | 0 / 0 | 已删除临时基线，直接禁止反向依赖 |
-| UI → runtime | 10 / 16 | 3 / 6 | 仅保留字体库与 Quick Config 的 runtime store、属性同步、快照发布及可选重启准备入口，由专属 workflow host 持有 |
+| UI → runtime | 10 / 16 | 5 / 8 | 仅保留字体库、Quick Config、进程通知与主启动会话的 runtime 入口，由专属 workflow host 持有 |
 | feature UI → 其他 feature UI | 17 / 35 | 10 / 20 | 剩余为页面组合与宿主装配：app list、模板、onboarding、Quick Config、设置与更新；`WechatDpiHelp` 仍由 Main host 注入，不保留 appconfig UI → quirks UI |
-| runtime UI → feature UI | 2 / 3 | 0 / 0 | runtime reload notice 留在 `runtime.ui`，shell 注入显示回调；不再有 runtime UI → feature UI import |
+| runtime UI → feature UI | 2 / 3 | 1 / 2 | `RuntimeLaunchSession` 仍负责进程操作装配；该跨边界依赖按精确文件/import 基线锁定，runtime reload notice 留在 `runtime.ui`，shell 注入显示回调 |
 
 - 备份恢复由 `ConfigBackupFactory` 为 Settings 与 Onboarding 组装。提交成功后清理同一用户已删除的包属性，恢复失败或回滚时禁止发布快照。Settings 继续处理待授权 scope，安全模式和日志调试的同步独立治理。
 - 批量配置由 `AppListBatchConfigOperations` 负责存储、属性同步与快照发布。`AppListBatchActionCoordinator` 负责选择状态与结果展示，宿主只负责装配。
@@ -57,7 +59,7 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 
 ### 维护 flavor 和 CI 门禁
 
-Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执行，禁止 main/debug 依赖 flavor-only runtime 适配器，并禁止 modern/legacy 依赖对方的 flavor-only runtime 包或入口类。新增 flavor 适配器时，应先判断它是否真的属于对应 source set；不要为了通过规则把公共契约复制到两个 flavor。
+Flavor 规则按 main、debug、modern、legacy 四个 source root 独立执行，同时约束声明归属和 import 方向：禁止 main/debug 声明或依赖 flavor-only runtime 适配器，并禁止 modern/legacy 声明或依赖对方的 flavor-only runtime 包或入口类。声明归属按源码包和入口声明判断，不依赖工作区绝对路径或入口文件名。新增 flavor 适配器时，应先判断它是否真的属于对应 source set；不要为了通过规则把公共契约复制到两个 flavor。
 
 `.github/workflows/ci.yml` 的单测 job 已独立运行 `:architecture-tests:test`，使基线比较成为 CI 阻断项。保留现有 Modern/Legacy 单测调用；`testAllDebugUnitTests` 仍是本地聚合入口，不是 CI 依赖前提。
 
@@ -68,8 +70,10 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 1. Kotlin 包路径与物理目录一致。
 2. Kotlin 生产代码位于 `io.github.kwensiu.dpis` namespace。
 3. 四个生产 Kotlin source root（main、debug、modern、legacy）非空。
-4. flavor-only runtime 适配器只在所属 source set 被引用。
-5. 禁止 shared UI 导入 feature UI，其余三类依赖按精确基线检查。
+4. flavor-only runtime 适配器只在所属 source set 声明和引用。
+5. 禁止 shared UI、runtime UI 导入 feature UI；feature UI → 其他 feature UI 和 UI → runtime 按精确基线检查。
+6. root `ui` 直接子包仅承载已登记的共享职责；允许其内部嵌套包和 root shell，不允许借新增 feature 子包绕过所有权规则。
+7. 非 UI 的 runtime 代码禁止导入 root UI 或 feature UI；`runtime.ui` 可以使用共享 UI。
 
 ### 先重构、后强制
 
@@ -88,7 +92,7 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 | 切片 | 当前状态 | 验收与剩余事项 |
 | --- | --- | --- |
 | 包名与目录统一 | 源码迁移完成 | App、baselineprofile、架构测试和 JNI 同步到 `io.github.kwensiu.dpis`；旧 Tile 兼容类已删除。Modern、Legacy Debug 构建通过；Release 收缩构建因缺少 `DPIS_RELEASE_STORE_FILE`、`DPIS_RELEASE_STORE_PASSWORD`、`DPIS_RELEASE_KEY_ALIAS`、`DPIS_RELEASE_KEY_PASSWORD` 未能执行，设备加载仍待验证 |
-| Konsist 首批门禁 | 已接入 | 包路径、生产命名空间、source set 隔离和精确依赖基线共 8 项架构测试通过 |
+| Konsist 架构门禁 | 已接入 | 包路径、生产命名空间、source set 导入与声明隔离、root UI 所有权、runtime/UI 方向和精确依赖基线；正反例回归测试验证规则的拦截边界 |
 | InstalledAppCatalog 所有权迁移 | 本地提交完成，发布数据待刷新 | 核心与数据来源位于 `applist`；UI session 和模板调用方已迁移，旧 coordinator 测试已清理。相关架构测试、双 flavor 全量单测和 Debug 构建通过。四个跟踪的 Release baseline profile 仍含旧描述符，刷新阻塞项见下表。 |
 | AppConfig 对 WeChat DPI help 的依赖反转 | 本地提交完成 | Gateway 改为接收 host action，去除 appconfig UI 到 quirks UI 的直接依赖；Konsist feature-UI 基线同步减少 1 个文件 / 1 条 import。Modern 与 Legacy 定向测试、架构测试及双 flavor 完整单测通过。 |
 | Settings、引导、备份与批量配置所有权 | 本批职责迁移完成 | 恢复发布、排队 readiness、回滚和批量操作由对应 coordinator 持有；相关行为测试随双 flavor 单测通过 |
