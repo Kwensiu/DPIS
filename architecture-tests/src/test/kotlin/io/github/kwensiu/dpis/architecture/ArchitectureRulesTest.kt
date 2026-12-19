@@ -60,17 +60,9 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties",
             "io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery",
         ),
-        "main/java/io/github/kwensiu/dpis/ui/MainStartupSession.kt" to setOf(
-            "io.github.kwensiu.dpis.runtime.ui.ModuleRuntimeReloadNoticeCoordinator",
-        ),
     )
 
-    private val knownRuntimeUiFeatureDependencies = mapOf(
-        "main/java/io/github/kwensiu/dpis/runtime/ui/RuntimeLaunchSession.kt" to setOf(
-            "io.github.kwensiu.dpis.process.ui.ProcessActionConfirm",
-            "io.github.kwensiu.dpis.process.ui.ProcessActionHandler",
-        ),
-    )
+    private val knownRuntimeUiFeatureDependencies = emptyMap<String, Set<String>>()
 
     private val sourceRoots = linkedMapOf(
         "main" to "app/src/main/java",
@@ -80,10 +72,6 @@ class ArchitectureRulesTest {
     )
 
     private val knownFeatureUiDependencies = mapOf(
-        "main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorContent.kt" to setOf(
-            "io.github.kwensiu.dpis.applist.ui.StatusFormatter",
-            "io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon",
-        ),
         "main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt" to setOf(
             "io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent",
             "io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage",
@@ -91,8 +79,6 @@ class ArchitectureRulesTest {
         ),
         "main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceSession.kt" to setOf(
             "io.github.kwensiu.dpis.process.ui.RestartActionDialogs",
-            "io.github.kwensiu.dpis.settings.ui.isHomeActivationDetectionEnabled",
-            "io.github.kwensiu.dpis.settings.ui.isHomeEditButtonVisible",
         ),
         "main/java/io/github/kwensiu/dpis/onboarding/ui/OnboardingConfigurationContent.kt" to setOf(
             "io.github.kwensiu.dpis.settings.ui.ThemeAppearanceSettingsSection",

@@ -33,9 +33,10 @@ import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
 
 class QuickConfigActivity : LocalizedActivity() {
     private val appConfigSaveHandler = AppConfigSaveHandler()
+    private val runtimeHost = io.github.kwensiu.dpis.quickconfig.ui.QuickConfigRuntimeHost(this)
     private val processActionHandler = ProcessActionHandler(
         this,
-        ProcessActionHandler.BeforeTargetLaunch { packageName ->
+        { packageName ->
             syncRuntimePropertiesForTargetLaunch(packageName)
         },
         { actionLabel, appLabel, onConfirm, onCancel ->
@@ -77,10 +78,12 @@ class QuickConfigActivity : LocalizedActivity() {
             this,
             appConfigSaveHandler,
             systemScopeCoordinator,
+            runtimeHost,
             onProcessAction = { item, action -> executeDialogProcessAction(item, action) },
             onStartDiagnostic = { item, draft -> diagnostics.start(item, draft) },
         )
 
+        @Suppress("DEPRECATION")
         val retainedState = lastCustomNonConfigurationInstance as? QuickConfigEditorSession
         if (retainedState != null) {
             editor.restore(retainedState)
@@ -110,6 +113,7 @@ class QuickConfigActivity : LocalizedActivity() {
         editor.open(item)
     }
 
+    @Deprecated("Use a ViewModel to retain state across configuration changes.")
     override fun onRetainCustomNonConfigurationInstance(): Any? = editor.retain()
 
     private fun openUsageAccessSettings() {
@@ -145,7 +149,8 @@ class QuickConfigActivity : LocalizedActivity() {
         super.onDestroy()
     }
 
-    @Suppress("deprecation")
+    @Deprecated("Use Activity Result APIs for type-safe result handling.")
+    @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         diagnostics.handleActivityResult(requestCode, resultCode, data)

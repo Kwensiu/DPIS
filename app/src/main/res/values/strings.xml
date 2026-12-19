@@ -899,4 +899,96 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="app_status_viewport_width">Interface</string>
     <string name="app_status_font_prefix">Font</string>
     <string name="app_status_wechat_dpi">WeChat DPI</string>
+    <plurals name="app_list_batch_disable_result">
+        <item quantity="one">Disabled %1$d app; %2$d app could not be updated</item>
+        <item quantity="other">Disabled %1$d apps; %2$d apps could not be updated</item>
+    </plurals>
+    <plurals name="app_list_batch_enable_result">
+        <item quantity="one">Enabled %1$d app; %2$d app could not be updated</item>
+        <item quantity="other">Enabled %1$d apps; %2$d apps could not be updated</item>
+    </plurals>
+    <plurals name="app_list_batch_remove_scope_message">
+        <item quantity="one">Remove this %1$d app from the LSPosed scope?</item>
+        <item quantity="other">Remove these %1$d apps from the LSPosed scope?</item>
+    </plurals>
+    <plurals name="app_list_batch_reset_message">
+        <item quantity="one">Reset the configuration for this %1$d app?</item>
+        <item quantity="other">Reset configurations for these %1$d apps?</item>
+    </plurals>
+    <plurals name="app_list_batch_reset_result">
+        <item quantity="one">Reset %1$d app; %2$d apps were skipped</item>
+        <item quantity="other">Reset %1$d apps; %2$d apps were skipped</item>
+    </plurals>
+    <plurals name="app_list_batch_scope_result">
+        <item quantity="one">Updated scope for %1$d app; %2$d apps were skipped</item>
+        <item quantity="other">Updated scope for %1$d apps; %2$d apps were skipped</item>
+    </plurals>
+    <plurals name="app_list_selection_count">
+        <item quantity="one">%1$d app selected</item>
+        <item quantity="other">%1$d apps selected</item>
+    </plurals>
+    <plurals name="feedback_diagnostic_result_entry_meta">
+        <item quantity="one">%1$d line · %2$s</item>
+        <item quantity="other">%1$d lines · %2$s</item>
+    </plurals>
+    <plurals name="font_library_archive_export_partial">
+        <item quantity="one">Exported %1$d font collection; %2$d could not be exported</item>
+        <item quantity="other">Exported %1$d font collections; %2$d could not be exported</item>
+    </plurals>
+    <plurals name="font_library_archive_import_partial">
+        <item quantity="one">Imported %1$d font collection; %2$d could not be imported</item>
+        <item quantity="other">Imported %1$d font collections; %2$d could not be imported</item>
+    </plurals>
+    <plurals name="font_library_archive_import_success">
+        <item quantity="one">Imported %1$d font collection</item>
+        <item quantity="other">Imported %1$d font collections</item>
+    </plurals>
+    <plurals name="font_library_collection_label">
+        <item quantity="one">%1$s (%2$d font face)</item>
+        <item quantity="other">%1$s (%2$d font faces)</item>
+    </plurals>
+    <plurals name="font_library_delete_in_use_message">
+        <item quantity="one">“%1$s” is used by %2$d app.\nDeleting it will restore that app to the system default font.</item>
+        <item quantity="other">“%1$s” is used by %2$d apps.\nDeleting it will restore those apps to the system default font.</item>
+    </plurals>
+    <plurals name="font_library_import_count_success">
+        <item quantity="one">Imported %1$d font face</item>
+        <item quantity="other">Imported %1$d font faces</item>
+    </plurals>
+    <plurals name="font_library_publication_repair_message">
+        <item quantity="one">Retry publishing the missing font face?</item>
+        <item quantity="other">Retry publishing %1$d missing font faces?</item>
+    </plurals>
+    <plurals name="help_tutorial_font_hooks_badge">
+        <item quantity="one">%1$d route</item>
+        <item quantity="other">%1$d routes</item>
+    </plurals>
+    <plurals name="quick_template_apply_confirm_message">
+        <item quantity="one">Apply this template to %1$d app?</item>
+        <item quantity="other">Apply this template to %1$d apps?</item>
+    </plurals>
+    <plurals name="quick_template_apply_confirm_message_overwrite">
+        <item quantity="one">Apply this template to %1$d app? %2$d existing configurations will be overwritten.</item>
+        <item quantity="other">Apply this template to %1$d apps? %2$d existing configurations will be overwritten.</item>
+    </plurals>
+    <plurals name="quick_template_apply_result_partial">
+        <item quantity="one">Applied template to %1$d app; %2$d failed</item>
+        <item quantity="other">Applied template to %1$d apps; %2$d failed</item>
+    </plurals>
+    <plurals name="quick_template_apply_result_success">
+        <item quantity="one">Applied template to %1$d app</item>
+        <item quantity="other">Applied template to %1$d apps</item>
+    </plurals>
+    <plurals name="quick_template_scope_request_approved">
+        <item quantity="one">LSPosed approved %1$d app. Updating the actual scope state.</item>
+        <item quantity="other">LSPosed approved %1$d apps. Updating the actual scope state.</item>
+    </plurals>
+    <plurals name="quick_template_scope_request_started">
+        <item quantity="one">Requested LSPosed scope for %1$d app. Approve it in LSPosed.</item>
+        <item quantity="other">Requested LSPosed scope for %1$d apps. Approve them in LSPosed.</item>
+    </plurals>
+    <plurals name="quick_template_targets_selected_count">
+        <item quantity="one">%1$d app selected</item>
+        <item quantity="other">%1$d apps selected</item>
+    </plurals>
 </resources>

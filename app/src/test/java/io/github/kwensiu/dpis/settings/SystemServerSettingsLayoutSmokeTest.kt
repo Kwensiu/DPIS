@@ -53,18 +53,18 @@ class SystemServerSettingsLayoutSmokeTest {
 
     @Test
     fun notificationSettingsAreReachableFromPhoneAndWearSettings() {
-        val settings = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
-        val wearSettings = read("src/main/java/com/dpis/module/ui/wear/WearWorkspaceContent.kt")
-        val session = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceSession.kt")
-        val navigator = read("src/main/java/com/dpis/module/ui/SecondaryActivityNavigator.kt")
-        val activity = read("src/main/java/com/dpis/module/settings/NotificationSettingsActivity.kt")
-        val notificationContent = read("src/main/java/com/dpis/module/settings/ui/NotificationSettingsContent.kt")
-        val diagnosticService = read("src/main/java/com/dpis/module/diagnostics/device/DiagnosticForegroundService.kt")
-        val switchRow = read("src/main/java/com/dpis/module/settings/ui/SettingsWorkspaceContent.kt")
-        val actions = read("src/main/java/com/dpis/module/process/ui/RestartActionDialogs.kt")
+        val settings = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsWorkspaceContent.kt")
+        val wearSettings = read("src/main/java/io/github/kwensiu/dpis/ui/wear/WearWorkspaceContent.kt")
+        val session = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsWorkspaceSession.kt")
+        val navigator = read("src/main/java/io/github/kwensiu/dpis/ui/SecondaryActivityNavigator.kt")
+        val activity = read("src/main/java/io/github/kwensiu/dpis/settings/NotificationSettingsActivity.kt")
+        val notificationContent = read("src/main/java/io/github/kwensiu/dpis/settings/ui/NotificationSettingsContent.kt")
+        val diagnosticService = read("src/main/java/io/github/kwensiu/dpis/diagnostics/device/DiagnosticForegroundService.kt")
+        val switchRow = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsWorkspaceContent.kt")
+        val actions = read("src/main/java/io/github/kwensiu/dpis/process/ui/RestartActionDialogs.kt")
         val reloadHook = actions.substringAfter("fun reloadHook()").substringBefore("fun stopScope(")
         val stopScope = actions.substringAfter("fun stopScope(").substringBefore("fun restartSystemUi(")
-        val presentation = read("src/main/java/com/dpis/module/ui/MainWorkspacePresentationCoordinator.kt")
+        val presentation = read("src/main/java/io/github/kwensiu/dpis/ui/MainWorkspacePresentationCoordinator.kt")
         val wearPresentation = presentation.substringAfter("fun renderWear(").substringBefore("fun refreshApps()")
 
         assertTrue(reloadHook.contains("notifications.postHookReloadBusy"))

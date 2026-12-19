@@ -8,7 +8,7 @@ import io.github.kwensiu.dpis.ui.MainComposeShellHost
 /** Owns process action UI and adapts editor actions to the process handler. */
 class ProcessActionHost(
     activity: MainActivity,
-    beforeTargetLaunch: (String) -> Unit,
+    beforeTargetLaunch: (String) -> String?,
     composeShell: () -> MainComposeShellHost?,
 ) {
     private val processActionHandler = ProcessActionHandler(

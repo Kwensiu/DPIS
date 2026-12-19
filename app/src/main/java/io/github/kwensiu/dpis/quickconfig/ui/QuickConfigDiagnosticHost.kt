@@ -16,8 +16,6 @@ internal class QuickConfigDiagnosticHost(
         activity,
         persistCurrentConfig = persistCurrentConfig,
         syncRuntimeForLaunch = runtimeHost::syncRuntimePropertiesForTargetLaunch,
-        areLogsEnabled = { LogGate.isEnabled(activity) },
-        enableLogs = { LogGate.enable(activity) },
     )
 
     fun onResume() = session.onResume()
@@ -26,8 +24,8 @@ internal class QuickConfigDiagnosticHost(
 
     fun onDestroy() = session.onDestroy()
 
-    fun handleSaveFeedbackDiagnosticResult(resultCode: Int, data: Intent?) =
-        session.handleSaveFeedbackDiagnosticResult(resultCode, data)
+    fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) =
+        session.handleActivityResult(requestCode, resultCode, data)
 
     fun start(item: AppListItem, draft: EditorDraft) = session.start(item, draft)
 }

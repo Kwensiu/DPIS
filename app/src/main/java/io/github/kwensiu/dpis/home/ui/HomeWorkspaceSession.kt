@@ -16,8 +16,8 @@ import io.github.kwensiu.dpis.home.HomeWorkspaceState
 import io.github.kwensiu.dpis.process.ui.RestartActionDialogs
 import io.github.kwensiu.dpis.root.RootAccessProbe
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.ui.isHomeActivationDetectionEnabled
-import io.github.kwensiu.dpis.settings.ui.isHomeEditButtonVisible
+import io.github.kwensiu.dpis.settings.isHomeActivationDetectionEnabled
+import io.github.kwensiu.dpis.settings.isHomeEditButtonVisible
 import io.github.kwensiu.dpis.ui.MainUiAction
 import io.github.kwensiu.dpis.ui.MainUiState
 import io.github.kwensiu.dpis.ui.SecondaryDestination

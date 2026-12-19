@@ -11,9 +11,8 @@ import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.diagnostics.ui.FeedbackDiagnosticActivitySession
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
-import io.github.kwensiu.dpis.runtime.ui.ModuleRuntimeReloadNoticeCoordinator
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.ui.getDefaultStartupPage
+import io.github.kwensiu.dpis.settings.getDefaultStartupPage
 import io.github.kwensiu.dpis.templates.ui.TemplateWorkspaceActivitySession
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 import io.github.kwensiu.dpis.ui.MainUiAction
@@ -32,6 +31,7 @@ class MainStartupSession(
     private val updateSession: MainUpdateSession,
     private val hostWiringSession: MainHostWiringSession,
     private val mainWorkspaceSession: MainWorkspaceSession,
+    private val showModuleRuntimeReloadAdvice: (Runnable?) -> Boolean,
 ) {
     var filterStore: AppListFilterStateStore? = null
         private set
@@ -130,8 +130,7 @@ class MainStartupSession(
     }
 
     fun maybeShowModuleRuntimeReloadAdvice(): Boolean {
-        return ModuleRuntimeReloadNoticeCoordinator(activity)
-            .maybeShow { continueStartupDialogs() }
+        return showModuleRuntimeReloadAdvice(Runnable { continueStartupDialogs() })
     }
 
     fun continueStartupDialogs() {

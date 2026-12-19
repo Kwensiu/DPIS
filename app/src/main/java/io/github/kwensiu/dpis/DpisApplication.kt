@@ -181,6 +181,7 @@ class DpisApplication : Application(), OnServiceListener {
             return configStore!!
         }
 
+        @JvmStatic
         fun markXposedSelfLoaded() {
             xposedSelfLoaded = true
             notifyServiceStateChanged()

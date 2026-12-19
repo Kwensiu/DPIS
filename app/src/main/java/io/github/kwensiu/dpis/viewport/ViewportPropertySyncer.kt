@@ -1,13 +1,13 @@
 package io.github.kwensiu.dpis.viewport
 
-import com.dpis.module.config.DpisConfigStore
-import com.dpis.module.runtime.transport.ProcessUser.currentUserId
-import com.dpis.module.runtime.transport.RootCommandRunner
+import io.github.kwensiu.dpis.config.DpisConfigStore
+import io.github.kwensiu.dpis.runtime.transport.ProcessUser.currentUserId
+import io.github.kwensiu.dpis.runtime.transport.RootCommandRunner
 
 object ViewportPropertySyncer {
     @JvmStatic
     fun publishTargetAsync(packageName: String, widthDp: Int) =
-        publishTargetAsync(packageName, widthDp, ViewportApplyMode.SYSTEM_EMULATION)
+        publishTargetAsync(packageName, widthDp, ViewportApplyMode.SYSTEM)
 
     @JvmStatic
     fun publishTargetAsync(packageName: String, widthDp: Int, mode: String) =

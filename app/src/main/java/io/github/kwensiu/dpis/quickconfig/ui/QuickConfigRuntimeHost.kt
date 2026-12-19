@@ -46,8 +46,27 @@ internal class QuickConfigRuntimeHost(
         return true
     }
 
-    fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
+    fun syncRuntimePropertiesForTargetLaunch(packageName: String?): String? {
+        if (packageName.isNullOrBlank()) return null
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-        PackageRuntimeProperties.shared.sync(packageName, activity.hookConfigStore)
+        val store = activity.hookConfigStore
+            ?: return activity.getString(R.string.process_action_sync_failed)
+        val deadline = System.nanoTime() + PRE_LAUNCH_SYNC_TIMEOUT_NANOS
+        val result = PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)
+        return if (result.success) {
+            null
+        } else {
+            activity.getString(
+                if (result.timedOut) {
+                    R.string.process_action_sync_timeout
+                } else {
+                    R.string.process_action_sync_failed
+                },
+            )
+        }
+    }
+
+    companion object {
+        private const val PRE_LAUNCH_SYNC_TIMEOUT_NANOS = 12_000_000_000L
     }
 }

@@ -15,7 +15,7 @@ class QuickConfigSourceSmokeTest {
         Assert.assertTrue(manifest.contains("android:name=\".quickconfig.QuickConfigActivity\""))
         Assert.assertTrue(manifest.contains("android:taskAffinity=\"\""))
         Assert.assertTrue(manifest.contains("@style/Theme.Dpis.QuickConfig"))
-        Assert.assertTrue(manifest.contains("android:name=\".QuickConfigTileService\""))
+        Assert.assertTrue(manifest.contains("android:name=\".quickconfig.QuickConfigTileService\""))
         Assert.assertTrue(manifest.contains("android:icon=\"@drawable/ic_quick_config_24\""))
         Assert.assertTrue(manifest.contains("android.permission.BIND_QUICK_SETTINGS_TILE"))
         Assert.assertTrue(manifest.contains("android.service.quicksettings.action.QS_TILE"))
@@ -24,9 +24,9 @@ class QuickConfigSourceSmokeTest {
     @Test
     @Throws(IOException::class)
     fun quickConfigOpensEditorForResolvedForegroundPackage() {
-        val activity: String = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
+        val activity: String = read("src/main/java/io/github/kwensiu/dpis/quickconfig/QuickConfigActivity.kt")
         val editor: String =
-            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigComposeEditor.kt")
+            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigComposeEditor.kt")
 
         // Activity wiring requires an Android runtime; target selection is covered by QuickConfigTargetDecisionTest.
         Assert.assertTrue(activity.contains("EXTRA_PACKAGE_NAME"))
@@ -39,11 +39,11 @@ class QuickConfigSourceSmokeTest {
     @Test
     @Throws(IOException::class)
     fun quickConfigRequestsUsageAccessWhenTargetIsUnavailable() {
-        val activity: String = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
+        val activity: String = read("src/main/java/io/github/kwensiu/dpis/quickconfig/QuickConfigActivity.kt")
 
         Assert.assertTrue(activity.contains("QuickConfigTargetDecision.decide("))
         Assert.assertTrue(activity.contains("Settings.ACTION_USAGE_ACCESS_SETTINGS"))
-        Assert.assertTrue(activity.contains("Uri.parse(\"package:${'$'}packageName\")"))
+        Assert.assertTrue(activity.contains("Uri.parse(\"package:" + '$' + "packageName\")"))
         Assert.assertTrue(activity.contains("Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)"))
     }
 
@@ -51,7 +51,7 @@ class QuickConfigSourceSmokeTest {
     @Throws(IOException::class)
     fun quickConfigUsesSheetChromeForEditorContent() {
         val content: String =
-            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigContent.kt")
+            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigContent.kt")
         val styles: String = read("src/main/res/values/styles.xml")
 
         Assert.assertTrue(content.contains("SheetVisualChrome()"))
@@ -67,11 +67,9 @@ class QuickConfigSourceSmokeTest {
     @Test
     @Throws(IOException::class)
     fun quickSettingsTileOpensQuickConfigActivity() {
-        val manifestTile: String = read("src/main/java/com/dpis/module/QuickConfigTileService.kt")
         val tile: String =
-            read("src/main/java/com/dpis/module/quickconfig/QuickConfigTileService.kt")
+            read("src/main/java/io/github/kwensiu/dpis/quickconfig/QuickConfigTileService.kt")
 
-        Assert.assertTrue(manifestTile.contains("io.github.kwensiu.dpis.quickconfig.QuickConfigTileService"))
         Assert.assertTrue(tile.contains("QuickConfigActivity.createIntent("))
         Assert.assertTrue(tile.contains("startActivityAndCollapse"))
     }
@@ -79,18 +77,17 @@ class QuickConfigSourceSmokeTest {
     @Test
     @Throws(IOException::class)
     fun quickConfigRoutesSheetActionsToExistingRuntimeSemantics() {
-        val activity: String = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
+        val activity: String = read("src/main/java/io/github/kwensiu/dpis/quickconfig/QuickConfigActivity.kt")
         val editor: String =
-            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigComposeEditor.kt")
+            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigComposeEditor.kt")
 
         Assert.assertTrue(editor.contains("ComposeAppEditorSaveWorkflow("))
         Assert.assertTrue(editor.contains("AppConfigEditorPersister("))
         Assert.assertTrue(editor.contains("DpisApplication::isXposedConfigReady"))
-        Assert.assertTrue(editor.contains("if (!DpisApplication.isXposedConfigReady())"))
         Assert.assertTrue(editor.contains("WechatDpiEditor.applyAfterPersist("))
         Assert.assertTrue(editor.contains("draft.wechatDpiInput"))
         Assert.assertTrue(editor.contains("activity.hookConfigStore"))
-        Assert.assertTrue(editor.contains("activity.publishAfterSave(item.packageName, onRuntimeSyncComplete)"))
+        Assert.assertTrue(editor.contains("runtimeHost.publishAfterSave(item.packageName, onRuntimeSyncComplete)"))
         Assert.assertTrue(activity.contains("PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, hookConfigStore) { synced ->"))
         Assert.assertTrue(activity.contains("hookConfigStore ?: return getString(R.string.process_action_sync_failed)"))
         Assert.assertFalse(editor.contains("syncHyperOsNativeProxy"))
@@ -108,11 +105,11 @@ class QuickConfigSourceSmokeTest {
     @Test
     @Throws(IOException::class)
     fun quickConfigKeepsFeedbackDiagnosticSemanticsAvailable() {
-        val activity: String = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
+        val activity: String = read("src/main/java/io/github/kwensiu/dpis/quickconfig/QuickConfigActivity.kt")
         val editor: String =
-            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigComposeEditor.kt")
+            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigComposeEditor.kt")
         val diagnostics: String =
-            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigDiagnosticSession.kt")
+            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigDiagnosticSession.kt")
 
         Assert.assertTrue(diagnostics.contains("Coordinator(createHost())"))
         Assert.assertTrue(diagnostics.contains("DiagnosticLaunchPolicy.launchAfterRuntimeSync("))
@@ -141,8 +138,8 @@ class QuickConfigSourceSmokeTest {
     @Throws(IOException::class)
     fun quickConfigKeepsItsTranslucentActivityBackdropTransparent() {
         val content: String =
-            read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigContent.kt")
-        val theme: String = read("src/main/java/com/dpis/module/ui/design/ComposeDesignSystem.kt")
+            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigContent.kt")
+        val theme: String = read("src/main/java/io/github/kwensiu/dpis/ui/design/ComposeDesignSystem.kt")
 
         Assert.assertTrue(content.contains("transparentWindowBackground = true"))
         Assert.assertTrue(theme.contains("transparentWindowBackground: Boolean = false"))

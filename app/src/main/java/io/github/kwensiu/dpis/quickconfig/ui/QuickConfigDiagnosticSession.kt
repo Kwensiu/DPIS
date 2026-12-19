@@ -33,7 +33,10 @@ internal class QuickConfigDiagnosticSession(
     private val launcher = TargetAppLauncher(activity)
     private val exportBuilder = ExportBuilder(activity)
     private val exportExecutor = Executors.newSingleThreadExecutor()
-    private val packageActions = PackageActions(activity, exportExecutor, SAVE_REQUEST)
+    private val packageActions = PackageActions(activity, exportExecutor) { intent ->
+        @Suppress("DEPRECATION")
+        activity.startActivityForResult(intent, SAVE_REQUEST)
+    }
     private val coordinator = Coordinator(createHost())
     private var resumed = false
     private var pendingResult: Coordinator.Result? = null

@@ -56,7 +56,7 @@ class RuntimeConfigDeliverySourceTest {
         assertTrue(runtimeLaunch.contains("fun onRuntimeConfigSaved()"))
         assertTrue(persister.contains("saveHandler.saveResolved("))
         assertTrue(saveEffects.contains("syncHyperOsNativeProxyAfterSave(item)"))
-        val quickConfig = read("src/main/java/com/dpis/module/quickconfig/QuickConfigActivity.kt")
+        val quickConfig = read("src/main/java/io/github/kwensiu/dpis/quickconfig/QuickConfigActivity.kt")
         assertTrue(quickConfig.contains("PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)"))
         assertTrue(quickConfig.contains("hookConfigStore ?: return getString(R.string.process_action_sync_failed)"))
         assertTrue(templateWorkspace.contains("if (result.successCount() > 0)"))

@@ -52,7 +52,7 @@ class FeedbackDiagnosticSourceSmokeTest {
 
     @Test
     fun feedbackDiagnosticRecordsForegroundServiceStartupOutcome() {
-        val coordinator = read("src/main/java/com/dpis/module/diagnostics/Coordinator.kt")
+        val coordinator = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Coordinator.kt")
         assertTrue(coordinator.contains("diagnostic foreground service skipped: disabled by preference"))
         assertTrue(coordinator.contains("diagnostic foreground service start requested"))
         assertTrue(coordinator.contains("diagnostic foreground service start failed:"))
@@ -60,7 +60,7 @@ class FeedbackDiagnosticSourceSmokeTest {
 
     @Test
     fun foregroundServiceLimitsEntryFailureReportingToStartForegroundCall() {
-        val service = read("src/main/java/com/dpis/module/diagnostics/device/DiagnosticForegroundService.kt")
+        val service = read("src/main/java/io/github/kwensiu/dpis/diagnostics/device/DiagnosticForegroundService.kt")
         val entry = service.substringAfter("override fun onStartCommand(").substringBefore("override fun onDestroy()")
         val startForegroundIndex = entry.indexOf("startForeground(")
         val foregroundFailureIndex = entry.indexOf("recordForegroundEntryFailure(throwable)")
@@ -75,7 +75,7 @@ class FeedbackDiagnosticSourceSmokeTest {
 
     @Test
     fun foregroundServiceStopFailureIsRecordedWithoutReturningAnUnusedError() {
-        val service = read("src/main/java/com/dpis/module/diagnostics/device/DiagnosticForegroundService.kt")
+        val service = read("src/main/java/io/github/kwensiu/dpis/diagnostics/device/DiagnosticForegroundService.kt")
         val stop = service.substringAfter("fun stop(context: Context)").substringBefore("fun postFinishedNotification")
         assertTrue(stop.contains("diagnostic foreground service stop failed:"))
         assertTrue(!stop.contains("Throwable?"))
@@ -83,8 +83,8 @@ class FeedbackDiagnosticSourceSmokeTest {
 
     @Test
     fun diagnosticStopsForegroundServiceBeforePackagingAndNotifiesOnlyAfterSuccess() {
-        val coordinator = read("src/main/java/com/dpis/module/diagnostics/Coordinator.kt")
-        val session = read("src/main/java/com/dpis/module/diagnostics/Session.kt")
+        val coordinator = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Coordinator.kt")
+        val session = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Session.kt")
         val finish = coordinator.substringAfter("private fun requestFinish(").substringBefore("private fun failForMissingRoot")
         val buildPackage = session.substringAfter("private fun buildPackage(").substringBefore("private fun appendFinishedNotificationEvent")
         val packageCompletion = buildPackage.substringAfter("mainHandler.post {")

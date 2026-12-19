@@ -87,15 +87,15 @@ private val gitDirty = gitValue("status", "--porcelain").isNotEmpty()
 private val buildVariant = "flavor-specific"
 private val buildTime = Instant.now().toString()
 private val debugVersionName = if (debugBuildNumber > 0) "$appVersionName-debug.r$debugBuildNumber" else resolvedVersionName
-private val DEBUG_VERSION_CODE_MAX = 2_100_000_000
-private val DEBUG_BUILD_NUMBER_MAX = 9_999
+private val debugVersionCodeMax = 2_100_000_000
+private val debugBuildNumberMax = 9_999
 private val debugVersionCode = if (debugBuildNumber > 0) {
-    require(debugBuildNumber <= DEBUG_BUILD_NUMBER_MAX) {
-        "Debug build number must stay in 1..$DEBUG_BUILD_NUMBER_MAX: $debugBuildNumber"
+    require(debugBuildNumber <= debugBuildNumberMax) {
+        "Debug build number must stay in 1..$debugBuildNumberMax: $debugBuildNumber"
     }
     val encoded = resolvedVersionCode.toLong() * 10_000L + debugBuildNumber
-    require(encoded <= DEBUG_VERSION_CODE_MAX) {
-        "Debug versionCode $encoded exceeds Android limit $DEBUG_VERSION_CODE_MAX " +
+    require(encoded <= debugVersionCodeMax) {
+        "Debug versionCode $encoded exceeds Android limit $debugVersionCodeMax " +
             "(base=$resolvedVersionCode, build=$debugBuildNumber)"
     }
     encoded.toInt()
@@ -159,9 +159,9 @@ kotlin {
     compilerOptions {
         allWarningsAsErrors.set(true)
         extraWarnings.set(true)
-        // YukiHook's KotlinPoet output uses explicit public modifiers. Keep
-        // this diagnostic visible until its generator supports extra warnings.
-        freeCompilerArgs.add("-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:warning")
+        // YukiHook's KotlinPoet output uses explicit public modifiers; generated
+        // sources are outside this project's control and are excluded from -Werror.
+        freeCompilerArgs.add("-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:disabled")
     }
 }
 
@@ -349,12 +349,14 @@ androidComponents {
 val renamedReleaseApkName = "DPIS_${resolvedVersionName}.apk"
 val renamedLegacyApkName = "DPIS_${resolvedVersionName}_legacy.apk"
 
-val renameReleaseApk = tasks.register("renameReleaseApk", RenameReleaseApkTask::class) {
+val renameReleaseApk: org.gradle.api.tasks.TaskProvider<RenameReleaseApkTask> =
+    tasks.register("renameReleaseApk", RenameReleaseApkTask::class) {
     sourceApk.set(layout.buildDirectory.file("outputs/apk/modern/release/app-modern-release.apk"))
     targetApk.set(layout.buildDirectory.file("outputs/apk/modern/release/$renamedReleaseApkName"))
 }
 
-val renameLegacyApk = tasks.register("renameLegacyApk", RenameReleaseApkTask::class) {
+val renameLegacyApk: org.gradle.api.tasks.TaskProvider<RenameReleaseApkTask> =
+    tasks.register("renameLegacyApk", RenameReleaseApkTask::class) {
     sourceApk.set(layout.buildDirectory.file("outputs/apk/legacy/release/app-legacy-release.apk"))
     targetApk.set(layout.buildDirectory.file("outputs/apk/legacy/release/$renamedLegacyApkName"))
 }

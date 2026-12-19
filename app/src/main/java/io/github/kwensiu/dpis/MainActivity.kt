@@ -100,13 +100,18 @@ class MainActivity :
     private val processActionHost = ProcessActionHost(
         this,
         beforeTargetLaunch = { packageName ->
-            PackageRuntimeProperties.shared.sync(packageName, hookConfigStore)
+            if (PackageRuntimeProperties.shared.sync(packageName, hookConfigStore)) {
+                null
+            } else {
+                getString(R.string.process_action_sync_failed)
+            }
         },
         composeShell = { mainWorkspaceSession.composeShell() },
     )
     internal val runtimeLaunchSession = RuntimeLaunchSession(
         this,
         requestAppsLoad = { startupSession.requestAppsLoad() },
+        composeShell = { mainWorkspaceSession.composeShell() },
         executeProcessAction = processActionHost::execute,
     )
     internal val homeWorkspaceSession = HomeWorkspaceSession(

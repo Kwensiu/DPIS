@@ -126,24 +126,25 @@ internal class ProcessActionHandler(
         val lease = packageActionGate.tryAcquire(packageName) ?: return null
         val lifecycle = (activity as? LifecycleOwner)?.lifecycle
         val observerRegistered = AtomicBoolean()
-        lateinit var attempt: ActionAttempt
+        var attempt: ActionAttempt? = null
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_DESTROY) attempt.cancelPending()
+            if (event == Lifecycle.Event.ON_DESTROY) attempt?.cancelPending()
         }
-        attempt = ActionAttempt(lease) {
+        val createdAttempt = ActionAttempt(lease) {
             if (observerRegistered.compareAndSet(true, false)) lifecycle?.removeObserver(observer)
         }
+        attempt = createdAttempt
         if (lifecycle != null) {
             try {
                 observerRegistered.set(true)
                 lifecycle.addObserver(observer)
-                if (lifecycle.currentState == Lifecycle.State.DESTROYED) attempt.cancelPending()
+                if (lifecycle.currentState == Lifecycle.State.DESTROYED) createdAttempt.cancelPending()
             } catch (failure: Throwable) {
-                attempt.close()
+                createdAttempt.close()
                 throw failure
             }
         }
-        return attempt
+        return createdAttempt
     }
 
     private fun dispatchToActivity(attempt: ActionAttempt, block: () -> Unit) {

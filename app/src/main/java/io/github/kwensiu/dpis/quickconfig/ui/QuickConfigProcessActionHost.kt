@@ -18,12 +18,21 @@ internal class QuickConfigProcessActionHost(
     )
     private val processActionHandler = ProcessActionHandler(
         activity,
-        { packageName -> runtimeHost.syncRuntimePropertiesForTargetLaunch(packageName) },
-    ) { actionLabel, appLabel, onConfirm ->
-        activity.presentation?.show(
-            QuickConfigDialog.ProcessAction(actionLabel, appLabel) { onConfirm.run() },
-        )
-    }
+        beforeTargetLaunch = { packageName ->
+            runtimeHost.syncRuntimePropertiesForTargetLaunch(packageName)
+            null
+        },
+        confirmSystemApp = { actionLabel, appLabel, onConfirm, onCancel ->
+            activity.presentation?.show(
+                QuickConfigDialog.ProcessAction(
+                    actionLabel,
+                    appLabel,
+                    onConfirm = { onConfirm.run() },
+                    onCancel = { onCancel.run() },
+                ),
+            ) ?: onCancel.run()
+        }
+    )
 
     fun execute(item: AppListItem?, action: AppConfigProcessAction) {
         // Re-prepare before restart because APK updates can stale the bind mount.

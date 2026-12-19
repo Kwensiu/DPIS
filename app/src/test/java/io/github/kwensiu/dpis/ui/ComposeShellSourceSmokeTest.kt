@@ -91,7 +91,7 @@ class ComposeShellSourceSmokeTest {
 
     @Test
     fun homeFeedbackLinksUseTaskSafeLaunchAndIgnoreMissingHandlers() {
-        val home = read("src/main/java/com/dpis/module/home/ui/HomeWorkspaceContent.kt")
+        val home = read("src/main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceContent.kt")
         val feedbackAction = home.substringAfter("private fun HomeFeedbackAction(")
 
         assertTrue(feedbackAction.contains("Intent.FLAG_ACTIVITY_NEW_TASK"))

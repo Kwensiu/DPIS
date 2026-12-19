@@ -10,7 +10,7 @@ class ProcessActionLaunchWiringTest {
     @Test
     fun scopeStopUsesOneRootCommandForAllTargets() {
         val scopeStop = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/process/ScopeStop.kt",
+            "src/main/java/io/github/kwensiu/dpis/process/ScopeStop.kt",
         )
 
         assertEquals(1, scopeStop.split("root.run(").size - 1)
@@ -19,13 +19,13 @@ class ProcessActionLaunchWiringTest {
     @Test
     fun scopedStopKeepsTerminalNotificationAndHookReloadProgressNotification() {
         val scopeStop = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/process/ScopeStop.kt",
+            "src/main/java/io/github/kwensiu/dpis/process/ScopeStop.kt",
         )
         val dialogs = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/process/ui/RestartActionDialogs.kt",
+            "src/main/java/io/github/kwensiu/dpis/process/ui/RestartActionDialogs.kt",
         )
         val notifications = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/process/ui/RestartActionNotifications.kt",
+            "src/main/java/io/github/kwensiu/dpis/process/ui/RestartActionNotifications.kt",
         )
 
         assertFalse(scopeStop.contains("onProgress(stopped, index + 1, targets.size)"))
@@ -33,10 +33,10 @@ class ProcessActionLaunchWiringTest {
         assertTrue(scopeStop.contains("readScope({ service.scope }"))
         assertTrue(dialogs.contains("ScopeStop(activity).stop("))
         val homeSession = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/home/ui/HomeWorkspaceSession.kt",
+            "src/main/java/io/github/kwensiu/dpis/home/ui/HomeWorkspaceSession.kt",
         )
         assertTrue(homeSession.contains("override fun stopScope() = restartDialogs.stopScope()"))
-        val application = SourceSmokeTestPaths.read("src/main/java/com/dpis/module/DpisApplication.kt")
+        val application = SourceSmokeTestPaths.read("src/main/java/io/github/kwensiu/dpis/DpisApplication.kt")
         assertTrue(application.contains("clearStaleScopeStopProgressNotification(this)"))
         assertTrue(dialogs.contains("notifications.finishScopeStop"))
         assertFalse(dialogs.contains("startScopeStopPreparation"))
@@ -56,7 +56,7 @@ class ProcessActionLaunchWiringTest {
     @Test
     fun appLaunchUsesExplicitLauncherIntentAndNeverMonkey() {
         val handler = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/process/ui/ProcessActionHandler.kt",
+            "src/main/java/io/github/kwensiu/dpis/process/ui/ProcessActionHandler.kt",
         )
 
         assertFalse(handler.contains("monkey -p"))
@@ -64,7 +64,7 @@ class ProcessActionLaunchWiringTest {
         assertTrue(handler.contains("activity.startActivity(launchIntent)"))
 
         val scopeStop = SourceSmokeTestPaths.read(
-            "src/main/java/com/dpis/module/process/ScopeStop.kt",
+            "src/main/java/io/github/kwensiu/dpis/process/ScopeStop.kt",
         )
         assertTrue(scopeStop.contains("RootAppProcessLauncher.buildForceStopCommand"))
     }
