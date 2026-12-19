@@ -205,6 +205,8 @@ final class FlutterViewDiscovery {
     }
 
 
+    // ActivityThread.mActivities is hidden; this guarded scan has no public API for attached activity instances.
+    @SuppressWarnings("PrivateApi")
     private static void scanActiveActivities(HookBackend xposed,
                                              String packageName,
                                              float targetFontScale,

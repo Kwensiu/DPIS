@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.runtime.resources.manager
 
+import android.annotation.SuppressLint
 import android.content.res.Configuration
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
@@ -47,8 +48,10 @@ object ResourcesManagerHooker {
         install(xposed, packageName, store, HookRuntimePolicy.fromStore(store), apiCapabilities)
     }
 
+    // Hooking ResourcesManager's private configuration path keeps target resource projections current.
     @Throws(ReflectiveOperationException::class)
     @JvmStatic
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     fun install(
         xposed: HookBackend,
         packageName: String?,

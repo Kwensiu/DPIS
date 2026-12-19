@@ -38,15 +38,17 @@ object Import {
         return ".ttf"
     }
 
-    fun hasSpace(sourceSizeBytes: Long, cacheUsable: Long, filesUsable: Long): Boolean {
-        if (sourceSizeBytes < 0L) {
-            return true
-        }
-        val required = if (sourceSizeBytes > (Long.MAX_VALUE - FREE_SPACE_MARGIN_BYTES) / 3L) {
+    internal fun requiredSpaceBytes(sourceSizeBytes: Long): Long? {
+        if (sourceSizeBytes < 0L) return null
+        return if (sourceSizeBytes > (Long.MAX_VALUE - FREE_SPACE_MARGIN_BYTES) / 3L) {
             Long.MAX_VALUE
         } else {
             sourceSizeBytes * 3L + FREE_SPACE_MARGIN_BYTES
         }
+    }
+
+    fun hasSpace(sourceSizeBytes: Long, cacheUsable: Long, filesUsable: Long): Boolean {
+        val required = requiredSpaceBytes(sourceSizeBytes) ?: return true
         return cacheUsable >= required && filesUsable >= required
     }
 }

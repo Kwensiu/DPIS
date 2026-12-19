@@ -2,6 +2,41 @@
 <lint>
     <!-- Japanese and Russian intentionally fall back to English for new strings. -->
     <issue id="MissingTranslation" severity="ignore" />
+
+    <!--
+        BetterAndroid lint checks arrive transitively with YukiHook, but their
+        extension runtime is not an app dependency. Keep the existing platform
+        and AndroidX calls instead of introducing an unrelated runtime library.
+    -->
+    <issue id="ReplaceWithActivityExtension" severity="ignore" />
+    <issue id="ReplaceWithAndroidVersion" severity="ignore" />
+    <issue id="ReplaceWithApplicationExtension" severity="ignore" />
+    <issue id="ReplaceWithClipboardExtension" severity="ignore" />
+    <issue id="ReplaceWithCoroutinesExtension" severity="ignore" />
+    <issue id="ReplaceWithIntentExtension" severity="ignore" />
+    <issue id="ReplaceWithLifecycleExtension" severity="ignore" />
+    <issue id="ReplaceWithTextViewExtension" severity="ignore" />
+    <issue id="ReplaceWithToastExtension" severity="ignore" />
+    <issue id="ReplaceWithViewExtension" severity="ignore" />
+
+    <!-- DPIS owns the libxposed service-helper lifecycle instead of YukiHook's generated ModuleApplication lifecycle. -->
+    <issue id="UseModuleApplication" severity="ignore" />
+
+    <!-- Version and target-SDK upgrades are reviewed against the release matrix. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+
+    <!-- AAPT requires adaptive icon mipmaps to retain their v26 qualifier, even when minSdk is 26. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
+    <!-- Raster launcher mipmaps are also consumed directly by notification APIs. -->
+    <issue id="IconXmlAndPng">
+        <ignore path="src/main/res/mipmap-xxxhdpi/ic_launcher.webp" />
+        <ignore path="src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp" />
+    </issue>
+
     <issue id="Instantiatable">
         <ignore path="src/main/AndroidManifest.xml" />
         <ignore path="src/main/res/layout" />

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.net.toUri
 import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R

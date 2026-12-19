@@ -26,6 +26,8 @@ object DebugPackageOverride {
         return normalized == "*" || packageName == normalized
     }
 
+    // Read the Android property channel specifically; the public Java property map is not equivalent.
+    @Suppress("PrivateApi")
     private fun readSystemProperty(key: String?): String? {
         return try {
             val systemProperties = Class.forName("android.os.SystemProperties")

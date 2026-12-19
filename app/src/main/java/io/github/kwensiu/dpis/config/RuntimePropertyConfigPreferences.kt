@@ -151,6 +151,8 @@ class RuntimePropertyConfigPreferences @JvmOverloads constructor(
     companion object {
         private const val SNAPSHOT_TTL_MILLIS = 2_000L
 
+        // Target processes read this hidden property because DPIS preferences are process-local.
+        @Suppress("PrivateApi", "DiscouragedPrivateApi")
         private fun readSystemProperty(key: String): String = try {
             Class.forName("android.os.SystemProperties")
                 .getDeclaredMethod("get", String::class.java, String::class.java)

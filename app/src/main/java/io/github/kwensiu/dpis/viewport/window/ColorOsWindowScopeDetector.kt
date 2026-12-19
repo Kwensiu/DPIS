@@ -25,6 +25,7 @@ object ColorOsWindowScopeDetector : WindowScopeDetector {
         return null
     }
 
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun isFlexibleFloatingWindow(taskInfo: Any): Boolean {
         val taskUtils = runCatching {
             Class.forName(

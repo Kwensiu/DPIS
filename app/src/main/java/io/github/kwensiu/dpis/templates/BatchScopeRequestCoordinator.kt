@@ -19,6 +19,9 @@ class BatchScopeRequestCoordinator internal constructor(
     interface Host {
         fun showToast(messageResId: Int, vararg formatArgs: Any?)
 
+        fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) =
+            showToast(messageResId, quantity, *formatArgs)
+
         fun requestAppsLoad()
 
         fun runOnUiThread(runnable: Runnable)
@@ -72,8 +75,9 @@ class BatchScopeRequestCoordinator internal constructor(
                     request.finish("approved")
                     val requestHost = host ?: return
                     requestHost.runOnUiThread(Runnable {
-                        requestHost.showToast(
-                            R.string.quick_template_scope_request_approved,
+                        requestHost.showPluralToast(
+                            R.plurals.quick_template_scope_request_approved,
+                            approved.size,
                             approved.size,
                         )
                         requestHost.onScopeRequestFinished(true, approved.size)
@@ -91,7 +95,11 @@ class BatchScopeRequestCoordinator internal constructor(
                     })
                 }
             })
-            host?.showToast(R.string.quick_template_scope_request_started, requestPackages.size)
+            host?.showPluralToast(
+                R.plurals.quick_template_scope_request_started,
+                requestPackages.size,
+                requestPackages.size,
+            )
             Result.requestStarted(requestPackages)
         } catch (_: RuntimeException) {
             request.finish("exception")

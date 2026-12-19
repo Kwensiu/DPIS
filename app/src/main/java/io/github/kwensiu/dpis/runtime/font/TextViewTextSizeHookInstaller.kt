@@ -38,7 +38,7 @@ internal object TextViewTextSizeHookInstaller {
                 Int::class.javaPrimitiveType,
                 Float::class.javaPrimitiveType
             )
-            apiCapabilities.applyStableHookId<HookBuilder>(
+        apiCapabilities.applyStableHookId<HookBuilder>(
                 xposed.hook(setTextSizeMethod)
                     .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 HOOK_ID_TEXTVIEW_SET_TEXT_SIZE_WITH_UNIT

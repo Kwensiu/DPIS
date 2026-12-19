@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.viewport.platform.display
 
+import android.annotation.SuppressLint
 import android.os.Trace
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
@@ -14,6 +15,8 @@ internal object DisplayHookDiagnostics {
     private const val PERFETTO_ROUTE_WARMUP_SAMPLES = 8
     private val LAST_MESSAGES = ConcurrentHashMap<String, String>()
     private val HOTPATH_SAMPLER = RuntimeHotPathEvidenceSampler()
+    // DisplayViewportProjection closes this sampled section in its projection finally block.
+    @SuppressLint("UnclosedTrace")
     fun beginPerfettoRouteSection(): Boolean {
         if (!RuntimeTransport.isCaptureAdvertised()) {
             return false

@@ -90,10 +90,10 @@ internal fun SecondaryPageScaffold(
 internal fun PageScaffold(
     @StringRes titleRes: Int,
     pageBar: PageBarBehavior,
+    modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     startCollapsed: Boolean = false,
     showTopBarDivider: Boolean = true,
-    modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
@@ -133,10 +133,10 @@ internal fun PageScaffold(
 @Composable
 internal fun PageScaffold(
     pageBar: PageBarBehavior,
+    modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     startCollapsed: Boolean = false,
     showTopBarDivider: Boolean = true,
-    modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
@@ -240,9 +240,9 @@ internal fun PageScaffold(
 @Composable
 internal fun PageScaffold(
     pageBar: PageBarBehavior,
+    modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     showTopBarDivider: Boolean = true,
-    modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
@@ -287,9 +287,9 @@ internal fun PageScaffold(
 internal fun PageScaffold(
     @StringRes titleRes: Int,
     pageBar: PageBarBehavior,
+    modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     showTopBarDivider: Boolean = true,
-    modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},

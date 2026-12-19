@@ -37,6 +37,8 @@ internal object SystemServerHooks {
     private val RUST_PROCESS_INSTALLED = AtomicBoolean(false)
     private val LAST_MESSAGES = ConcurrentHashMap<String, String>()
 
+    // LaunchActivityItem is an internal system-server transaction hook target; this remains guarded for compatibility.
+    @Suppress("PrivateApi")
     fun install(registration: Xposed82HookRegistration) {
         val source = PerAppDisplayConfigSource.withLegacyRuntimePropertyFallback(
             PerAppDisplayConfigSource.RefreshingSnapshotProvider(

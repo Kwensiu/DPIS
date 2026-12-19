@@ -36,6 +36,8 @@ object WindowManagerProbeHookInstaller {
     }
 
     @Throws(ReflectiveOperationException::class)
+    // WindowManagerImpl is an internal implementation hook target; the surrounding lookup is guarded.
+    @Suppress("PrivateApi")
     private fun resolveWindowManagerClasses(classLoader: ClassLoader): Set<Class<*>> = linkedSetOf(
         Class.forName("android.view.WindowManagerImpl", false, classLoader),
         Class.forName("android.view.WindowManager", false, classLoader)

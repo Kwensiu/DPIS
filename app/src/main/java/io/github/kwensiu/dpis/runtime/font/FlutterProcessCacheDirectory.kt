@@ -45,6 +45,8 @@ internal object FlutterProcessCacheDirectory {
 
     fun current(): File? = capturedDirectory ?: applicationCacheDirectory()
 
+    // ActivityThread has no public static application lookup; this is a best-effort guarded fallback.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     fun applicationCacheDirectory(): File? {
         val result =
             runCatching {
@@ -105,7 +107,8 @@ internal object FlutterProcessCacheDirectory {
         }
     }
 
-    @Suppress("TooGenericExceptionCaught")
+    // Application.attach is hooked only as a guarded fallback to capture the app's cache directory.
+    @Suppress("TooGenericExceptionCaught", "DiscouragedPrivateApi")
     private fun installAttachHook(
         backend: HookBackend,
         packageName: String,

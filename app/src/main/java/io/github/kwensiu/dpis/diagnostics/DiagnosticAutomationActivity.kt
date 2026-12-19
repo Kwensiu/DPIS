@@ -63,7 +63,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
             finish()
             return
         }
-        acquireScreenWakeLock()
+        acquireScreenWakeLock(admission.durationSeconds)
         store = DpisApplication.getActiveHookConfigStore(this)
         hookPlanDiagnosticsCache = resolveHookPlanDiagnostics(
             store,
@@ -151,7 +151,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
      * awake for this debug-only capture so SurfaceFlinger can emit real frame timeline rows for
      * the injected workload; normal diagnostic sessions do not use this lock.
      */
-    private fun acquireScreenWakeLock() {
+    private fun acquireScreenWakeLock(durationSeconds: Int) {
         runCatching {
             val manager = getSystemService(PowerManager::class.java)
             @Suppress("DEPRECATION") // Required to wake the display for this debug-only capture.
@@ -161,7 +161,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
                 "dpis:diagnostic-automation-screen",
             ).apply {
                 setReferenceCounted(false)
-                acquire()
+                acquire(durationSeconds * 1_000L + SCREEN_WAKE_LOCK_GRACE_MS)
             }
         }.onFailure {
             writeStatus("screen_wake_lock_failed", mapOf("reason" to (it.message ?: it::class.java.simpleName)))
@@ -385,6 +385,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
         private const val DEFAULT_DURATION_MS = 30_000
         private const val MIN_DURATION_SECONDS = 5
         private const val MAX_DURATION_SECONDS = 300
+        private const val SCREEN_WAKE_LOCK_GRACE_MS = 60_000L
         private const val STATUS_FILE_NAME = "diagnostic-automation-status.txt"
 
         private fun sha256Of(file: File): String = runCatching {

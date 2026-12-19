@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.widget.Toast
 import io.github.kwensiu.dpis.R
@@ -89,8 +90,9 @@ internal class FontLibrarySession(
             FontLibraryUiItem(
                 entry.id.orEmpty(),
                 if (faces.size > 1) {
-                    activity.getString(
-                        R.string.font_library_collection_label,
+                    activity.resources.getQuantityString(
+                        R.plurals.font_library_collection_label,
+                        faces.size,
                         entry.collectionDisplayName.orEmpty(),
                         faces.size,
                     )
@@ -211,8 +213,9 @@ internal class FontLibrarySession(
     private fun onArchiveExported(result: LibraryArchiveCodec.ExportResult?) {
         when {
             result == null -> showToast(R.string.font_library_archive_export_failed)
-            result.skippedCollectionCount > 0 -> showToast(
-                R.string.font_library_archive_export_partial,
+            result.skippedCollectionCount > 0 -> showPluralToast(
+                R.plurals.font_library_archive_export_partial,
+                result.collectionCount,
                 result.collectionCount,
                 result.skippedCollectionCount,
             )
@@ -229,9 +232,18 @@ internal class FontLibrarySession(
         TypefaceCatalogCache.invalidate(activity)
         refreshFontList()
         if (result.failureCount > 0) {
-            showToast(R.string.font_library_archive_import_partial, result.collectionCount, result.failureCount)
+            showPluralToast(
+                R.plurals.font_library_archive_import_partial,
+                result.collectionCount,
+                result.collectionCount,
+                result.failureCount,
+            )
         } else {
-            showToast(R.string.font_library_archive_import_success, result.collectionCount)
+            showPluralToast(
+                R.plurals.font_library_archive_import_success,
+                result.collectionCount,
+                result.collectionCount,
+            )
         }
     }
 
@@ -242,7 +254,7 @@ internal class FontLibrarySession(
         displayName: String,
     ) {
         val sizeBytes = resolveDocumentSize(uri)
-        if (!Import.hasSpace(sizeBytes, activity.cacheDir.usableSpace, activity.filesDir.usableSpace)) {
+        if (!hasImportSpace(sizeBytes)) {
             showToast(R.string.font_library_import_insufficient_space)
             return
         }
@@ -260,6 +272,36 @@ internal class FontLibrarySession(
         val dialog = presentation.dialog as? FontLibraryDialog.Large ?: return
         presentation.dismiss()
         importFont(dialog.uri, dialog.sourceName, dialog.mimeType, dialog.displayName)
+    }
+
+    private fun hasImportSpace(sizeBytes: Long): Boolean {
+        if (Import.requiredSpaceBytes(sizeBytes) == null) return true
+        val storageManager = activity.getSystemService(StorageManager::class.java) ?: return false
+        return try {
+            val cacheUuid = storageManager.getUuidForPath(activity.cacheDir)
+            val filesUuid = storageManager.getUuidForPath(activity.filesDir)
+            val cacheBytes = storageManager.getAllocatableBytes(cacheUuid)
+            val filesBytes = if (filesUuid == cacheUuid) cacheBytes else storageManager.getAllocatableBytes(filesUuid)
+            Import.hasSpace(sizeBytes, cacheBytes, filesBytes)
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+    private fun allocateImportSpace(sizeBytes: Long) {
+        val requiredBytes = Import.requiredSpaceBytes(sizeBytes) ?: return
+        val storageManager = activity.getSystemService(StorageManager::class.java)
+            ?: throw IOException("Storage manager unavailable")
+        val uuids = setOf(
+            storageManager.getUuidForPath(activity.cacheDir),
+            storageManager.getUuidForPath(activity.filesDir),
+        )
+        for (uuid in uuids) {
+            if (storageManager.getAllocatableBytes(uuid) < requiredBytes) {
+                throw IOException("Not enough temporary storage for font import")
+            }
+            storageManager.allocateBytes(uuid, requiredBytes)
+        }
     }
 
     private fun resolveDocumentSize(uri: Uri): Long {
@@ -282,6 +324,7 @@ internal class FontLibrarySession(
             var importedEntry: LibraryEntry? = null
             var importedFaceCount = 0
             try {
+                allocateImportSpace(resolveDocumentSize(uri))
                 val created = File.createTempFile(
                     "dpis-font-import-",
                     Import.tempExtension(sourceName, mimeType),
@@ -335,7 +378,11 @@ internal class FontLibrarySession(
                     return@runOnUiThread
                 }
                 if (finalImportedFaceCount > 0) {
-                    showToast(R.string.font_library_import_count_success, finalImportedFaceCount)
+                    showPluralToast(
+                        R.plurals.font_library_import_count_success,
+                        finalImportedFaceCount,
+                        finalImportedFaceCount,
+                    )
                 } else {
                     showToast(R.string.font_library_import_success, finalImportedEntry!!.displayName)
                 }
@@ -447,6 +494,14 @@ internal class FontLibrarySession(
 
     private fun showToast(messageResId: Int, vararg args: Any?) {
         Toast.makeText(activity, activity.getString(messageResId, *args), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showPluralToast(messageResId: Int, quantity: Int, vararg args: Any?) {
+        Toast.makeText(
+            activity,
+            activity.resources.getQuantityString(messageResId, quantity, *args),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     companion object {

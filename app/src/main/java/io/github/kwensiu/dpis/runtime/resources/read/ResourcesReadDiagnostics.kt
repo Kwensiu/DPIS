@@ -117,7 +117,6 @@ internal object ResourcesReadDiagnostics {
         if (sample % PERFETTO_ROUTE_SAMPLE_STRIDE != 0) {
             return false
         }
-        Trace.beginSection("DPIS.ResourcesRead.slow")
         return true
     }
 

@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.View
+import androidx.core.graphics.scale
 import io.github.kwensiu.dpis.appconfig.WechatDpiConfig
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
@@ -188,7 +189,7 @@ object WechatDpiModernBottomTabHookInstaller {
                 val bitmap = field.get(view) as Bitmap?
                 originalBitmaps += bitmap
                 if (bitmap != null && (bitmap.width > edge || bitmap.height > edge)) {
-                    field.set(view, Bitmap.createScaledBitmap(bitmap, edge, edge, true))
+                    field.set(view, bitmap.scale(edge, edge, true))
                     replaced = true
                 }
             }

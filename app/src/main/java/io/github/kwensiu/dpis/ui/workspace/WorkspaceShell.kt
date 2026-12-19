@@ -41,7 +41,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -65,6 +64,7 @@ import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import androidx.wear.compose.material3.Button as WearButton
 import androidx.wear.compose.material3.ButtonDefaults as WearButtonDefaults
 import androidx.wear.compose.material3.CompactButton as WearCompactButton
+import androidx.wear.compose.material3.CompactButtonDefaults as WearCompactButtonDefaults
 import androidx.wear.compose.material3.Icon as WearIcon
 import androidx.wear.compose.material3.MaterialTheme as WearMaterialTheme
 import androidx.wear.compose.material3.Text as WearText
@@ -127,7 +127,6 @@ fun resolveWorkspaceNavigationLayout(
  * each later migration can replace only its workspace content.
  */
 @Composable
-@OptIn(ExperimentalComposeUiApi::class)
 fun WorkspaceShell(
     selectedDestination: WorkspaceDestination,
     onDestinationSelected: (WorkspaceDestination) -> Unit,
@@ -400,7 +399,7 @@ private fun CompactWearWorkspaceNavigation(
                             WearIcon(
                                 painter = painterResource(selectedDestination.iconRes),
                                 contentDescription = stringResource(selectedDestination.labelRes),
-                                modifier = Modifier.size(WearButtonDefaults.ExtraSmallIconSize)
+                                modifier = Modifier.size(WearCompactButtonDefaults.ExtraSmallIconSize)
                             )
                         }
                         )

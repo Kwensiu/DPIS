@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.viewport.platform.display
 
+import android.annotation.SuppressLint
 import android.graphics.Point
 import android.util.DisplayMetrics
 import android.view.Display
@@ -189,6 +190,7 @@ object DisplayHookInstaller {
             })
     }
 
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun hookDisplayInfoMethod(
         xposed: HookBackend,
         displayClass: Class<*>,

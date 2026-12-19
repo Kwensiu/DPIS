@@ -21,7 +21,7 @@ class BatchScopeRequestCoordinatorTest {
         assertTrue(result.requestStarted)
         assertEquals(listOf("com.example.missing.one", "com.example.missing.two"), requester.requestedPackages)
         assertEquals(1, requester.requestCallCount)
-        assertEquals(R.string.quick_template_scope_request_started, host.toastIds.first())
+        assertEquals(R.plurals.quick_template_scope_request_started, host.toastIds.first())
         requester.listener!!.onScopeRequestFailed("dismissed")
     }
 
@@ -61,7 +61,7 @@ class BatchScopeRequestCoordinatorTest {
         requester.listener!!.onScopeRequestApproved(mutableListOf("com.example.one"))
 
         assertEquals(1, host.requestAppsLoadCount)
-        assertEquals(R.string.quick_template_scope_request_approved, host.toastIds.last())
+        assertEquals(R.plurals.quick_template_scope_request_approved, host.toastIds.last())
     }
 
     @Test

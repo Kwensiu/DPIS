@@ -118,7 +118,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                 label = "workspace-page-transition",
             ) { targetMode ->
                 stateHolder.SaveableStateProvider(targetMode.name) {
-                    renderWorkspace(targetMode, padding, pageScrollPositions)
+                    RenderWorkspace(targetMode, padding, pageScrollPositions)
                 }
             }
         }

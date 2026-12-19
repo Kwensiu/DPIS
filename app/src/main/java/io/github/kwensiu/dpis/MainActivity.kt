@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.edit
 import io.github.kwensiu.dpis.appconfig.AppConfigSaveHandler
 import io.github.kwensiu.dpis.backup.ui.ConfigBackupHost
 import io.github.kwensiu.dpis.applist.ui.AppListScrollStateStore
@@ -197,6 +198,10 @@ class MainActivity :
 
     fun showToast(messageResId: Int, vararg formatArgs: Any?) {
         showToast(getString(messageResId, *formatArgs))
+    }
+
+    fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) {
+        showToast(resources.getQuantityString(messageResId, quantity, *formatArgs))
     }
 
     internal fun requestDiagnosticNotificationPermissionIfNeeded() {

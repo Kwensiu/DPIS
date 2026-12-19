@@ -3,6 +3,7 @@ package io.github.kwensiu.dpis.fonts.diagnostics
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Environment
+import androidx.core.content.edit
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException

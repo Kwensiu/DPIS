@@ -1,5 +1,5 @@
 package io.github.kwensiu.dpis.config
-
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
 
 /**
@@ -122,6 +122,7 @@ internal class ConfigSnapshotRepository(
         return managedRestored && identityRestored && mirrorRestored
     }
 
+    @SuppressLint("UseKtx")
     private fun replaceBackupEntries(entries: Map<String, Any?>): Boolean {
         val preserved = LinkedHashMap<String, Any?>()
         for ((key, value) in preferences.all) {

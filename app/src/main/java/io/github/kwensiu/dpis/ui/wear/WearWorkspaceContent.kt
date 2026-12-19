@@ -848,13 +848,13 @@ internal class WearListScope(
                         .padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    wearModeChoiceButton(
+                    WearModeChoiceButton(
                         label = startLabel,
                         selected = startSelected,
                         modifier = Modifier.weight(1f),
                         onClick = onStartSelected
                     )
-                    wearModeChoiceButton(
+                    WearModeChoiceButton(
                         label = endLabel,
                         selected = !startSelected,
                         modifier = Modifier.weight(1f),
@@ -875,14 +875,14 @@ internal class WearListScope(
         if (selected) {
             Button(
                 onClick = rememberClickAction(onClick),
-                label = { wearCenteredButtonLabel(label) },
+                label = { WearCenteredButtonLabel(label) },
                 icon = {},
                 modifier = modifier
             )
         } else {
             OutlinedButton(
                 onClick = rememberClickAction(onClick),
-                label = { wearCenteredButtonLabel(label) },
+                label = { WearCenteredButtonLabel(label) },
                 icon = {},
                 modifier = modifier
             )
@@ -1043,14 +1043,14 @@ internal class WearListScope(
                     if (safeSelectedPage == AppListPage.ALL_APPS) {
                         Button(
                             onClick = rememberClickAction { onSelect(AppListPage.ALL_APPS) },
-                            label = { wearCenteredButtonLabel(allLabel) },
+                            label = { WearCenteredButtonLabel(allLabel) },
                             icon = {},
                             modifier = Modifier.weight(1f)
                         )
                     } else {
                         OutlinedButton(
                             onClick = rememberClickAction { onSelect(AppListPage.ALL_APPS) },
-                            label = { wearCenteredButtonLabel(allLabel) },
+                            label = { WearCenteredButtonLabel(allLabel) },
                             icon = {},
                             modifier = Modifier.weight(1f)
                         )
@@ -1058,14 +1058,14 @@ internal class WearListScope(
                     if (safeSelectedPage == AppListPage.CONFIGURED_APPS) {
                         Button(
                             onClick = rememberClickAction { onSelect(AppListPage.CONFIGURED_APPS) },
-                            label = { wearCenteredButtonLabel(configuredLabel) },
+                            label = { WearCenteredButtonLabel(configuredLabel) },
                             icon = {},
                             modifier = Modifier.weight(1f)
                         )
                     } else {
                         OutlinedButton(
                             onClick = rememberClickAction { onSelect(AppListPage.CONFIGURED_APPS) },
-                            label = { wearCenteredButtonLabel(configuredLabel) },
+                            label = { WearCenteredButtonLabel(configuredLabel) },
                             icon = {},
                             modifier = Modifier.weight(1f)
                         )
@@ -1093,7 +1093,7 @@ internal class WearListScope(
                 if (startSelected) {
                     Button(
                         onClick = rememberClickAction(onStartSelected),
-                        label = { wearCenteredButtonLabel(startLabel) },
+                        label = { WearCenteredButtonLabel(startLabel) },
                         icon = {},
                         modifier = Modifier.weight(1f),
                         transformation = SurfaceTransformation(transformationSpec)
@@ -1101,7 +1101,7 @@ internal class WearListScope(
                 } else {
                     OutlinedButton(
                         onClick = rememberClickAction(onStartSelected),
-                        label = { wearCenteredButtonLabel(startLabel) },
+                        label = { WearCenteredButtonLabel(startLabel) },
                         icon = {},
                         modifier = Modifier.weight(1f),
                         transformation = SurfaceTransformation(transformationSpec)
@@ -1110,7 +1110,7 @@ internal class WearListScope(
                 if (!startSelected) {
                     Button(
                         onClick = rememberClickAction(onEndSelected),
-                        label = { wearCenteredButtonLabel(endLabel) },
+                        label = { WearCenteredButtonLabel(endLabel) },
                         icon = {},
                         modifier = Modifier.weight(1f),
                         transformation = SurfaceTransformation(transformationSpec)
@@ -1118,7 +1118,7 @@ internal class WearListScope(
                 } else {
                     OutlinedButton(
                         onClick = rememberClickAction(onEndSelected),
-                        label = { wearCenteredButtonLabel(endLabel) },
+                        label = { WearCenteredButtonLabel(endLabel) },
                         icon = {},
                         modifier = Modifier.weight(1f),
                         transformation = SurfaceTransformation(transformationSpec)
@@ -1181,19 +1181,19 @@ internal class WearListScope(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    wearIconActionButton(
+                    WearIconActionButton(
                         description = startLabel,
                         icon = R.drawable.ic_wear_play_arrow_24,
                         modifier = Modifier.weight(1f),
                         onClick = onStart
                     )
-                    wearIconActionButton(
+                    WearIconActionButton(
                         description = stopLabel,
                         icon = R.drawable.ic_wear_stop_24,
                         modifier = Modifier.weight(1f),
                         onClick = onStop
                     )
-                    wearIconActionButton(
+                    WearIconActionButton(
                         description = restartLabel,
                         icon = R.drawable.ic_wear_restart_alt_24,
                         modifier = Modifier.weight(1f),
@@ -1215,7 +1215,7 @@ internal class WearListScope(
         Button(
             onClick = rememberClickAction(onClick),
             enabled = enabled,
-            label = { wearCenteredButtonLabel(label) },
+            label = { WearCenteredButtonLabel(label) },
             secondaryLabel = secondaryLabel?.let { value ->
                 { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             },

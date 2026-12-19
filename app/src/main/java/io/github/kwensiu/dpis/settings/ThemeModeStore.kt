@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.settings
 
 import android.content.Context
+import androidx.core.content.edit
 
 /** Stores the user-selected application appearance independently from system night mode. */
 object ThemeModeStore {

@@ -51,6 +51,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,11 +73,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -414,9 +417,10 @@ fun AppListContent(
         AppListBatchConfirmation.REMOVE_SCOPE -> {
             AppListBatchConfirmationDialog(
                 title = stringResource(R.string.app_list_batch_remove_scope_title),
-                message = stringResource(
-                    R.string.app_list_batch_remove_scope_message,
-                    selectedItems.size
+                message = pluralStringResource(
+                    R.plurals.app_list_batch_remove_scope_message,
+                    selectedItems.size,
+                    selectedItems.size,
                 ),
                 confirm = stringResource(R.string.scope_remove_button),
                 onConfirm = {
@@ -433,7 +437,11 @@ fun AppListContent(
         AppListBatchConfirmation.RESET_CONFIGS -> {
             AppListBatchConfirmationDialog(
                 title = stringResource(R.string.app_list_batch_reset_title),
-                message = stringResource(R.string.app_list_batch_reset_message, selectedItems.size),
+                message = pluralStringResource(
+                    R.plurals.app_list_batch_reset_message,
+                    selectedItems.size,
+                    selectedItems.size,
+                ),
                 confirm = stringResource(R.string.dialog_disable_button),
                 onConfirm = {
                     pendingBatchConfirmation = null
@@ -486,7 +494,11 @@ private fun AppListSelectionToolbar(
                 )
             }
             Text(
-                text = stringResource(R.string.app_list_selection_count, selectedCount),
+                text = pluralStringResource(
+                    R.plurals.app_list_selection_count,
+                    selectedCount,
+                    selectedCount,
+                ),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
@@ -914,33 +926,35 @@ private fun AppListScrollbar(
         }
         // Rows grow with the user's font scale. Use the measured visible rows for the
         // scrollbar estimate instead of assuming the compact 72.dp height everywhere.
-        val rowHeightPx = listState.layoutInfo.visibleItemsInfo
-            .map { it.size }
-            .average()
-            .toFloat()
-            .coerceAtLeast(with(density) { AppListRowMinHeight.toPx() })
-        val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
-        val totalContentHeightPx = itemCount * rowHeightPx +
-            listState.layoutInfo.beforeContentPadding +
-            listState.layoutInfo.afterContentPadding
-        val maximumScrollOffsetPx = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
+        val rowHeightPx by remember(listState, density) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                val rows = listState.layoutInfo.visibleItemsInfo
+                val minimumHeightPx = with(density) { AppListRowMinHeight.toPx() }
+                if (rows.isEmpty()) minimumHeightPx
+                else (rows.sumOf { it.size }.toFloat() / rows.size).coerceAtLeast(minimumHeightPx)
+            }
+        }
+        val maximumScrollOffsetPx by remember(listState, itemCount, density) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                val layout = listState.layoutInfo
+                val totalHeight = itemCount * rowHeightPx +
+                    layout.beforeContentPadding + layout.afterContentPadding
+                (totalHeight - layout.viewportSize.height).coerceAtLeast(1f)
+            }
+        }
         // Match the legacy fast scroller: the thumb is a fixed physical control.
         // List length changes its position mapping, never its visual length.
         val thumbHeightPx = with(density) { AppListScrollbarThumbHeight.toPx() }
             .coerceAtMost(trackHeightPx.toFloat())
         val scrollableThumbRangePx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
         if (scrollableThumbRangePx <= 0f) return@Box
-        val currentScrollOffsetPx = (
-            listState.firstVisibleItemIndex * rowHeightPx +
+        // Read the scroll position in layout or at drag start, not in composition.
+        // Keep the current calculation available without restarting the active gesture handler.
+        val currentThumbTopPx by rememberUpdatedState {
+            val scrollOffset = listState.firstVisibleItemIndex * rowHeightPx +
                 listState.firstVisibleItemScrollOffset
-            )
-        val scrollFraction = currentScrollOffsetPx / maximumScrollOffsetPx
-        val thumbTopPx = scrollableThumbRangePx * scrollFraction.coerceIn(0f, 1f)
-        // pointerInput intentionally survives ordinary list scrolling. Keep its drag-start
-        // position current without restarting the active gesture handler on every scroll frame.
-        val currentThumbTopPx = rememberUpdatedState(thumbTopPx)
-        val displayedThumbTopPx = if (pressed) requestedThumbTopPx else thumbTopPx
-        val visualThumbTopPx = displayedThumbTopPx.coerceIn(0f, trackHeightPx - thumbHeightPx)
+            scrollableThumbRangePx * (scrollOffset / maximumScrollOffsetPx).coerceIn(0f, 1f)
+        }
         LaunchedEffect(pressed, scrollableThumbRangePx, maximumScrollOffsetPx) {
             if (!pressed) return@LaunchedEffect
             while (pressed) {
@@ -968,7 +982,7 @@ private fun AppListScrollbar(
                     detectVerticalDragGestures(
                         onDragStart = {
                             pressed = true
-                            requestedThumbTopPx = currentThumbTopPx.value
+                            requestedThumbTopPx = currentThumbTopPx()
                         },
                         onDragEnd = {
                             pressed = false
@@ -987,7 +1001,10 @@ private fun AppListScrollbar(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset { IntOffset(0, visualThumbTopPx.roundToInt()) }
+                    .offset {
+                        val top = if (pressed) requestedThumbTopPx else currentThumbTopPx()
+                        IntOffset(0, top.coerceIn(0f, scrollableThumbRangePx).roundToInt())
+                    }
                     .width(thumbWidth)
                     .height(AppListScrollbarThumbHeight)
                     .clip(RoundedCornerShape(3.dp))
@@ -1007,8 +1024,7 @@ private fun AppRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val resources = context.resources
+    val resources = LocalResources.current
     // Visible rows load a display-sized bitmap. That keeps PackageManager I/O off the list
     // snapshot, and Compose Image avoids creating an ImageView on every bind.
     val icon = rememberInstalledAppIconBitmap(item.packageName, item.icon, iconSizePx)

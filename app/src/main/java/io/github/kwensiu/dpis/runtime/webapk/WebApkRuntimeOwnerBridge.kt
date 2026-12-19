@@ -222,6 +222,8 @@ class WebApkRuntimeOwnerBridge private constructor() {
             if (observed) syncActivityResources(activity, sourceTag)
         }
 
+    // ActivityThread launch callbacks are internal targets needed to track WebAPK ownership before lifecycle callbacks.
+    @Suppress("PrivateApi")
         private fun installActivityThreadLaunchHooks(
             xposed: HookBackend,
             apiCapabilities: HookCapabilities,
@@ -331,6 +333,8 @@ class WebApkRuntimeOwnerBridge private constructor() {
         private fun isStopped(record: Any?): Boolean =
             readField(record, "stopped") as? Boolean ?: false
 
+    // The internal ActivityThread singleton has no public lookup; failures leave the WebAPK bridge inactive.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
         private fun currentActivityThread(): Any? = try {
             var method = currentActivityThreadMethod
             if (method == null) {

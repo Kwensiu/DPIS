@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.edit
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.applist.InstalledAppCatalog

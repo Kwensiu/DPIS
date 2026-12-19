@@ -103,8 +103,10 @@ class PackageActions(
 
     fun feedbackDiagnosticSharedCachePath(
         diagnosticPackage: ExportBuilder.DiagnosticPackage,
-    ): String = "/data/data/${activity.packageName}/cache/" +
-        "$SHARED_DIRECTORY_NAME/${diagnosticPackage.fileName}"
+    ): String = File(
+        activity.cacheDir,
+        "$SHARED_DIRECTORY_NAME/${diagnosticPackage.fileName}",
+    ).absolutePath
 
     fun copyFeedbackDiagnosticPath(path: String?) {
         if (path.isNullOrBlank()) {

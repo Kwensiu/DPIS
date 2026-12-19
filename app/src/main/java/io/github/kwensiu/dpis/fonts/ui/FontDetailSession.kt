@@ -82,8 +82,9 @@ internal class FontDetailSession(
         val message = if (references.isEmpty()) {
             activity.getString(R.string.font_library_delete_message, entry.collectionDisplayName)
         } else {
-            activity.getString(
-                R.string.font_library_delete_in_use_message,
+            activity.resources.getQuantityString(
+                R.plurals.font_library_delete_in_use_message,
+                references.size,
                 entry.collectionDisplayName,
                 references.size,
             )

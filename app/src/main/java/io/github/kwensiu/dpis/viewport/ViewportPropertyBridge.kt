@@ -1,10 +1,13 @@
 package io.github.kwensiu.dpis.viewport
 
+import android.annotation.SuppressLint
 import android.os.Process
 import java.lang.reflect.Method
 import java.util.Locale
 
 object ViewportPropertyBridge {
+    // Runtime hooks read per-package viewport values across process boundaries via SystemProperties.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private val SYSTEM_PROPERTY_GET_METHOD: Method? by lazy {
         runCatching {
             Class.forName("android.os.SystemProperties")

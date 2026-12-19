@@ -21,6 +21,7 @@ object FlutterFontManifestTransformer {
      * Flutter font manifest array and must be left untouched.
      */
     @JvmStatic
+    @Suppress("TrimLambda")
     fun addDefaultFamilyIfMissing(manifest: String?): String? {
         if (manifest == null) {
             return null
@@ -52,6 +53,7 @@ object FlutterFontManifestTransformer {
         }
     }
 
+    @Suppress("TrimLambda")
     private fun addDefaultFamilyWithValidatedArraySyntax(manifest: String): String? {
         val trimmed = manifest.trim { it <= ' ' }
         if (!isTopLevelArray(trimmed)) {

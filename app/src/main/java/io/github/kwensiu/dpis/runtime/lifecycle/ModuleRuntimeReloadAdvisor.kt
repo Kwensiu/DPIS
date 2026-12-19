@@ -1,5 +1,5 @@
 package io.github.kwensiu.dpis.runtime.lifecycle
-
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -20,6 +20,7 @@ object ModuleRuntimeReloadAdvisor {
     }
 
     @JvmStatic
+    @SuppressLint("UseKtx")
     fun markReloadAdviceShown(context: Context?): Boolean {
         val lastUpdateTime = getLastUpdateTime(context)
         if (lastUpdateTime <= 0L) {

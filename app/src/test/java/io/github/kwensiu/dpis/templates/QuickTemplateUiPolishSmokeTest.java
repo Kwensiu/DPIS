@@ -33,17 +33,6 @@ public class QuickTemplateUiPolishSmokeTest {
     }
 
     @Test
-    public void sharedModeToggleLayoutsKeepThumbBehindLabels() throws IOException {
-        String strings = read("src/main/res/values/strings.xml");
-        String zhStrings = read("src/main/res/values-zh-rCN/strings.xml");
-
-        assertTrue(strings.contains("dialog_viewport_mode_toggle_description"));
-        assertTrue(strings.contains("dialog_font_mode_toggle_description"));
-        assertTrue(zhStrings.contains("dialog_viewport_mode_toggle_description"));
-        assertTrue(zhStrings.contains("dialog_font_mode_toggle_description"));
-    }
-
-    @Test
     public void quickTemplateApplyCopyAvoidsFailureZeroMessage() throws IOException {
         String workspace = read("src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceCoordinator.kt");
 

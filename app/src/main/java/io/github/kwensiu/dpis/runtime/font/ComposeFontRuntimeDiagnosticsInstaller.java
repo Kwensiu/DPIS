@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.runtime.font;
 
 import android.app.Activity;
+import android.annotation.SuppressLint;
 import android.app.Application;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -316,6 +317,8 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         return window == null ? null : window.getDecorView();
     }
 
+    // There is no public static current-Application API in an injected process; this diagnostic lookup fails closed.
+    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
     private static Application currentApplication() {
         try {
             Class<?> activityThread = Class.forName("android.app.ActivityThread");
@@ -334,6 +337,8 @@ public final class ComposeFontRuntimeDiagnosticsInstaller {
         return resolveTargetFactor(store.getTargetFontScalePercent(packageName));
     }
 
+    // Application.attach is the lifecycle hook point needed before app callbacks exist; no public hook target is equivalent.
+    @SuppressWarnings("DiscouragedPrivateApi")
     private static void installApplicationRetryHook(HookBackend xposed,
                                                     String packageName,
                                                     DpisConfigStore store,

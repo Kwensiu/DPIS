@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.diagnostics
 
+import android.annotation.SuppressLint
 import android.os.Process
 import android.os.Trace
 import io.github.kwensiu.dpis.diagnostics.DensityWriteTrace.reportGate
@@ -32,6 +33,8 @@ object DensityWriteTrace {
      * early return happens before the section opens, so a `false` result can never leave an
      * unbalanced section behind.
      */
+    // This API intentionally returns an open slice; callers own closing it around their work.
+    @SuppressLint("UnclosedTrace")
     @JvmStatic
     fun begin(writer: String, densityDpi: Int, detail: String? = null): Boolean {
         val captureActive = RuntimeTransport.isCaptureActive
@@ -61,7 +64,10 @@ object DensityWriteTrace {
     /** Convenience for the "open, record one value, close" shape. */
     @JvmStatic
     fun instant(writer: String, densityDpi: Int, detail: String? = null) {
-        if (begin(writer, densityDpi, detail)) {
+        if (!begin(writer, densityDpi, detail)) return
+        try {
+            // Instant markers have no route work between their trace edges.
+        } finally {
             end()
         }
     }

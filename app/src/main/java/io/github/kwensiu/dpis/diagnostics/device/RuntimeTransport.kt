@@ -720,6 +720,8 @@ object RuntimeTransport {
         }
     }
 
+    // The target process uses this property fallback when SELinux hides its capture-marker file.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun readSystemProperty(name: String?): String {
         try {
             val systemProperties = Class.forName("android.os.SystemProperties")

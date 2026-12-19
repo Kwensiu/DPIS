@@ -211,10 +211,7 @@ class InstalledAppsLoadSession(
                 + ", requestInFlight=" + permissionRequestInFlight
                 + ", xiaomiPermissionDeclared=" + xiaomiPermissionDeclared,
         )
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-            || permissionRequestCompleted
-            || !xiaomiPermissionDeclared
-        ) {
+        if (permissionRequestCompleted || !xiaomiPermissionDeclared) {
             return true
         }
         return try {

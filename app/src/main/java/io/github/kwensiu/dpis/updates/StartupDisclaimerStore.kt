@@ -1,5 +1,5 @@
 package io.github.kwensiu.dpis.updates
-
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import io.github.kwensiu.dpis.settings.LegacyUiPreferenceKeys
 
@@ -19,6 +19,7 @@ class StartupDisclaimerStore(
                 )
         }
 
+    @SuppressLint("UseKtx")
     fun setAccepted(accepted: Boolean): Boolean = preferences.edit()
         .putBoolean(KEY_ACCEPTED, accepted)
         .commit()

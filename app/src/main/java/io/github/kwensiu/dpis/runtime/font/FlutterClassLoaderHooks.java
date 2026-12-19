@@ -127,6 +127,8 @@ final class FlutterClassLoaderHooks {
         }
     }
 
+    // Application.attach is the guarded lifecycle hook point needed before Flutter class-loader setup.
+    @SuppressWarnings("DiscouragedPrivateApi")
     static void installApplicationAttachClassLoaderHook(HookBackend xposed,
                                                         String packageName,
                                                         float targetFontScale,
@@ -282,6 +284,8 @@ final class FlutterClassLoaderHooks {
         }
     }
 
+    // LoadedApk.getClassLoader has no public equivalent for intercepting Flutter's loader creation.
+    @SuppressWarnings({"PrivateApi", "DiscouragedPrivateApi"})
     static void installLoadedApkClassLoaderHook(HookBackend xposed,
                                                 String packageName,
                                                 float targetFontScale,

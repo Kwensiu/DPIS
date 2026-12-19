@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -559,8 +560,9 @@ internal fun FontLibraryDialogHost(
         is FontLibraryDialog.Repair -> ConfirmAlertDialog(
             onDismissRequest = presentation::dismiss,
             title = stringResource(R.string.font_library_publication_repair_title),
-            message = stringResource(
-                R.string.font_library_publication_repair_message,
+            message = pluralStringResource(
+                R.plurals.font_library_publication_repair_message,
+                dialog.missingCount,
                 dialog.missingCount,
             ),
             cancelLabel = stringResource(R.string.dialog_process_action_confirm_negative),

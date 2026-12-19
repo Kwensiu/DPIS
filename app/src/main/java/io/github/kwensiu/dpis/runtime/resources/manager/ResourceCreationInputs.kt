@@ -22,6 +22,8 @@ internal object ResourceCreationInputs {
         )
     }
 
+    // CompatibilityInfo is an internal type required to hook this platform method signature.
+    @Suppress("PrivateApi")
     fun applyConfigurationMethod(managerClass: Class<*>, loader: ClassLoader): Method =
         managerClass.getDeclaredMethod(
             "applyConfigurationToResources",

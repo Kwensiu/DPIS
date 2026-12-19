@@ -50,9 +50,9 @@ fun AboutContent(
     onOpenSource: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenLicenses: () -> Unit,
+    modifier: Modifier = Modifier,
     showDebugViewportConfigEntry: Boolean = false,
     onOpenDebugViewportConfig: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     SecondaryPageScaffold(
         modifier = modifier.fillMaxSize(),

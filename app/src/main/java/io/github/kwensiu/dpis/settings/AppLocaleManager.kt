@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.settings
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -53,6 +54,8 @@ object AppLocaleManager {
     fun getLanguageTag(context: Context): String =
         preferences(context).getString(KEY_LANGUAGE_TAG, TAG_FOLLOW_SYSTEM) ?: TAG_FOLLOW_SYSTEM
 
+    // KTX edit { } returns Unit; callers consume the synchronous commit result.
+    @SuppressLint("UseKtx")
     @JvmStatic
     fun setLanguageTag(context: Context, languageTag: String): Boolean =
         preferences(context).edit().putString(KEY_LANGUAGE_TAG, sanitizeLanguageTag(languageTag)).commit()

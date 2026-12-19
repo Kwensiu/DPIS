@@ -5,6 +5,7 @@ import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode;
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode;
 import io.github.kwensiu.dpis.viewport.ViewportTargetType;
 
+import java.util.Locale;
 import java.util.Objects;
 
 public final class TemplateConfigValue {
@@ -222,7 +223,7 @@ public final class TemplateConfigValue {
         if (fractional == 0) {
             return String.valueOf(wholePercent);
         }
-        String fraction = String.format("%03d", fractional);
+        String fraction = String.format(Locale.ROOT, "%03d", fractional);
         int end = fraction.length();
         while (end > 0 && fraction.charAt(end - 1) == '0') {
             end--;

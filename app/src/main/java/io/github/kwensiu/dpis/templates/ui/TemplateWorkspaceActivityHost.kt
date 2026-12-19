@@ -20,6 +20,9 @@ internal class TemplateWorkspaceActivityHost(
     override fun showToast(messageResId: Int, vararg formatArgs: Any?) =
         activity.showToast(messageResId, *formatArgs)
 
+    override fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) =
+        activity.showPluralToast(messageResId, quantity, *formatArgs)
+
     override fun hookConfigStore(): DpisConfigStore = checkNotNull(activity.hookConfigStore)
 
     override fun isInstalledTemplateTargetPackage(packageName: String): Boolean {

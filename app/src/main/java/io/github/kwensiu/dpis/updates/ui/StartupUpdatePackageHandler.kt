@@ -4,17 +4,15 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.net.toUri
 import io.github.kwensiu.dpis.R
 import java.io.File
 
 class StartupUpdatePackageHandler(private val activity: Activity) {
     fun launchPackageInstaller(apkFile: File) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !activity.packageManager.canRequestPackageInstalls()
-        ) {
+        if (!activity.packageManager.canRequestPackageInstalls()) {
             activity.startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,

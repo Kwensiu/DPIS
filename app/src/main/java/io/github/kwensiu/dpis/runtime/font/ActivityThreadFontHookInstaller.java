@@ -30,6 +30,8 @@ public final class ActivityThreadFontHookInstaller {
         installedPid = -1;
     }
 
+    // ActivityThread is an internal hook target with no public equivalent at this installation boundary.
+    @SuppressWarnings("PrivateApi")
     public static void install(HookBackend xposed,
                         String packageName,
                         DpisConfigStore store,

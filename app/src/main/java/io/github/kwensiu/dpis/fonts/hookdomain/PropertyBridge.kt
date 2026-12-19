@@ -128,6 +128,7 @@ object PropertyBridge {
         return if (value.isNotBlank()) value else reader(persistentKey)
     }
 
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun readSystemProperty(key: String): String {
         // SystemProperties is hidden from regular app classpaths, so keep this boundary reflective.
         return try {

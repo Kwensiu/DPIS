@@ -22,7 +22,8 @@
         </activity>
         <receiver
             android:name=".diagnostics.DiagnosticAutomationMarkerReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="io.github.kwensiu.dpis.action.AUTOMATION_WORKLOAD_START" />
                 <action android:name="io.github.kwensiu.dpis.action.AUTOMATION_WORKLOAD_END" />
@@ -43,7 +44,8 @@
         <receiver
             android:name=".DebugConfigBroadcastReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="io.github.kwensiu.dpis.DEBUG_SET_PACKAGE_CONFIG" />
             </intent-filter>

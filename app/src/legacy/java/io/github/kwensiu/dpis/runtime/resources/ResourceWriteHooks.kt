@@ -19,6 +19,8 @@ internal class ResourceWriteHooks(private val registration: Xposed82HookRegistra
         private const val VIEWPORT_GATE_REJECTED_EXTRA = "dpis.resourcesImpl.viewportGateRejected"
     }
 
+    // ResourcesImpl and CompatibilityInfo are hidden framework hook targets with no public equivalent.
+    @Suppress("PrivateApi")
     fun installResourcesImplHook(
         packageName: String?,
         store: DpisConfigStore?,
@@ -101,6 +103,8 @@ internal class ResourceWriteHooks(private val registration: Xposed82HookRegistra
         }
     }
 
+    // ResourcesManager and CompatibilityInfo are hidden framework hook targets with no public equivalent.
+    @Suppress("PrivateApi")
     fun installResourcesManagerHook(
         packageName: String?,
         store: DpisConfigStore?,

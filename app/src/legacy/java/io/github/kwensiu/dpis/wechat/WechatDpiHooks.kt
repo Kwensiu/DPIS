@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.wechat
 
+import android.annotation.SuppressLint
 import android.app.AndroidAppHelper
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -197,6 +198,9 @@ internal object WechatDpiHooks {
         }
     }
 
+    // ActivityThread system-context accessors are guarded legacy fallbacks with no public system-context lookup.
+    // Legacy version fallback when package metadata is unavailable; the reflective lookup is optional.
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun resolveSystemContext(): Context? = try {
         val activityThread = Class.forName("android.app.ActivityThread")
         val current =

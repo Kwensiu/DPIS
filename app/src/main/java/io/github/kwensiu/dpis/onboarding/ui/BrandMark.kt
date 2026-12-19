@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -198,7 +200,7 @@ private fun createBrandParticles(
     height: Int,
     spacing: Float,
 ): List<BrandParticle> {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
@@ -218,10 +220,10 @@ private fun createBrandParticles(
         var column = 0
         var x = spacing / 2f
         while (x < width) {
-            val pixel = bitmap.getPixel(
+            val pixel = bitmap[
                 x.toInt().coerceIn(0, width - 1),
                 y.toInt().coerceIn(0, height - 1),
-            )
+            ]
             val textParticle = android.graphics.Color.alpha(pixel) > 64
             gridCells += GridCell(
                 row = row,

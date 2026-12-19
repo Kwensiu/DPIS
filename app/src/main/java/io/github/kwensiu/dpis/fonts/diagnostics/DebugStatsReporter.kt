@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.fonts.diagnostics
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
@@ -59,6 +60,8 @@ object DebugStatsReporter {
         return resolved
     }
 
+    // Runtime hooks may lack a Context; currentApplication supplies their process context for diagnostics.
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun resolveContextUncached(): Context? = try {
         val activityThread = Class.forName("android.app.ActivityThread")
         val currentApplication: Method = activityThread.getDeclaredMethod("currentApplication")

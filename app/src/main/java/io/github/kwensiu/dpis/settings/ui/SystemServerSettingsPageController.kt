@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.net.toUri
+import androidx.core.os.HandlerCompat
 import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.MainActivity
@@ -45,14 +47,13 @@ import io.github.kwensiu.dpis.settings.ui.SettingsComposeDialogs.showBackupActio
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.function.Consumer
 import kotlin.concurrent.Volatile
 
 /** Java-facing settings workflow controller used by the Compose presentation. */
 class SystemServerSettingsPageController(
     private val activity: MainActivity,
 ) : DpisApplication.ServiceStateListener {
-    private val launcherIconVisibilityStore: LauncherIconVisibilityStore
+    private val launcherIconVisibilityStore = LauncherIconVisibilityStore(activity)
     private val interfaceScaleStore: InterfaceScaleStore
     private val presentationController: SettingsPresentationController
     private var store: DpisConfigStore? = null
@@ -96,12 +97,11 @@ class SystemServerSettingsPageController(
     private val statsRefreshRunnable: Runnable = object : Runnable {
         override fun run() {
             refreshStatsPanel()
-            statsHandler.postDelayed(this, STATS_REFRESH_INTERVAL_MS)
+            HandlerCompat.postDelayed(statsHandler, this, null, STATS_REFRESH_INTERVAL_MS)
         }
     }
 
     init {
-        this.launcherIconVisibilityStore = LauncherIconVisibilityStore(activity)
         this.interfaceScaleStore = interfaceScaleStore(activity)
         this.presentationController = SettingsPresentationController(
             object : SettingsPresentationController.Port {
@@ -300,7 +300,7 @@ class SystemServerSettingsPageController(
             activity,
             options,
             AppLocaleManager.getLanguageTag(activity),
-            Consumer { selectedTag: String? -> this.applyLanguageSelection(selectedTag!!) })
+        ) { selectedTag: String? -> applyLanguageSelection(selectedTag!!) }
     }
 
     private fun applyLanguageSelection(selectedTag: String) {
@@ -454,7 +454,7 @@ class SystemServerSettingsPageController(
                 if (requestedEnabled) {
                     startFontDebugOverlayService()
                 } else {
-                    stopService(Intent(activity, FontDebugOverlayService::class.java))
+                    stopService(Intent().setClass(activity, FontDebugOverlayService::class.java))
                 }
                 updateDialogButtons()
                 publishPresentationState()
@@ -635,7 +635,7 @@ class SystemServerSettingsPageController(
     }
 
     private fun startFontDebugOverlayService() {
-        val serviceIntent = Intent(activity, FontDebugOverlayService::class.java)
+        val serviceIntent = Intent().setClass(activity, FontDebugOverlayService::class.java)
         startService(serviceIntent)
     }
 

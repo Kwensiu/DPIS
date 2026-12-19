@@ -147,6 +147,8 @@ final class FlutterTypefaceOverlay {
                 + packageName + ", assetRoot=" + assetRoot);
     }
 
+    // AssetManager.addAssetPath is required to add the temporary overlay on supported legacy releases.
+    @SuppressWarnings("DiscouragedPrivateApi")
     private static void installTypefaceDefaultFamilyOverlay(
             String packageName,
             AssetManager assetManager,

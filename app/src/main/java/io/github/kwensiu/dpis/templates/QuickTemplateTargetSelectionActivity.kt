@@ -3,7 +3,7 @@ package io.github.kwensiu.dpis.templates
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import androidx.activity.OnBackPressedCallback
+import androidx.activity.addCallback
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.templates.ui.QuickTemplateTargetActivityContent
 import io.github.kwensiu.dpis.templates.ui.QuickTemplateTargetsPresentationController
@@ -20,11 +20,9 @@ class QuickTemplateTargetSelectionActivity : LocalizedActivity() {
         val templateId = intent?.getStringExtra(QuickTemplateTargetSelectionContract.EXTRA_TEMPLATE_ID)
         val controller = QuickTemplateTargetsPresentationController(this)
         targetsController = controller
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                finishWithReason(QuickTemplateTargetSelectionContract.CLOSE_REASON_USER_BACK)
-            }
-        })
+        onBackPressedDispatcher.addCallback(this) {
+            finishWithReason(QuickTemplateTargetSelectionContract.CLOSE_REASON_USER_BACK)
+        }
         QuickTemplateTargetActivityContent.install(
             this,
             controller,

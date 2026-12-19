@@ -15,6 +15,8 @@ object HyperOsNativeProxyAssetExporter {
     }
 
     @JvmStatic
+    // Injected target processes must read the exported compatibility library when loadLibrary cannot resolve it.
+    @Suppress("SetWorldReadable")
     fun exportBundledNativeProxyLibrary(context: Context?, logger: Logger?) {
         if (context == null) return
         val assetPath = resolveNativeProxyAssetPath(

@@ -1,6 +1,8 @@
 package io.github.kwensiu.dpis.fonts.library.store
 
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import io.github.kwensiu.dpis.diagnostics.DpisLog.i
 import io.github.kwensiu.dpis.fonts.library.store.CatalogCodec.decode
 import io.github.kwensiu.dpis.fonts.library.store.CatalogCodec.encode
@@ -45,6 +47,8 @@ class LibraryStore @JvmOverloads constructor(
         migrateLegacyTtcFaceLabelsIfNecessary()
     }
 
+    // KTX edit { } returns Unit; preserve commit success before removing the legacy key.
+    @SuppressLint("UseKtx")
     private fun migrateLegacyCatalogIfNecessary() {
         if (preferences.contains(KEY_ENTRIES)
             || legacyCatalogPreferences == null || legacyCatalogPreferences === preferences
@@ -339,7 +343,6 @@ class LibraryStore @JvmOverloads constructor(
             Files.copy(tempFile.toPath(), stagingFile.toPath())
             tempFile.delete()
         }
-        stagingFile.setReadable(true, false)
         val publicationStatus = publishFontFile(stagingFile)
 
         val displayName: String = makeUniqueDisplayName(entries, requestedDisplayName, null)
@@ -426,7 +429,6 @@ class LibraryStore @JvmOverloads constructor(
                 Files.copy(tempFile.toPath(), stagingFile.toPath())
                 tempFile.delete()
             }
-            stagingFile.setReadable(true, false)
             targetFile = stagingFile
             publicationStatus = publishFontFile(stagingFile)
         } else {
@@ -492,6 +494,7 @@ class LibraryStore @JvmOverloads constructor(
         for (entry in entries) {
             if (selected.collectionId != entry.collectionId && displayName.equals(
                     entry.collectionDisplayName!!.trim { it <= ' ' },
+                   entry.collectionDisplayName!!.trim { it in '\u0000'..' ' },
                     ignoreCase = true
                 )
             ) {
@@ -969,7 +972,7 @@ class LibraryStore @JvmOverloads constructor(
             if (value == null) {
                 return null
             }
-            val trimmed = value.trim { it <= ' ' }
+            val trimmed = value.trim { it in '\u0000'..' ' }
             return if (trimmed.isEmpty()) null else value
         }
 
@@ -1021,7 +1024,7 @@ class LibraryStore @JvmOverloads constructor(
                 if (entry.id == excludingId) {
                     continue
                 }
-                if (displayName.equals(entry.displayName!!.trim { it <= ' ' }, ignoreCase = true)) {
+                if (displayName.equals(entry.displayName!!.trim { it in '\u0000'..' ' }, ignoreCase = true)) {
                     return true
                 }
             }
@@ -1038,7 +1041,7 @@ class LibraryStore @JvmOverloads constructor(
                     continue
                 }
                 if (displayName.equals(
-                        entry.collectionDisplayName!!.trim { it <= ' ' },
+                        entry.collectionDisplayName!!.trim { it in '\u0000'..' ' },
                         ignoreCase = true
                     )
                 ) {
@@ -1080,12 +1083,12 @@ class LibraryStore @JvmOverloads constructor(
                 builder.append(character)
                 previousWhitespace = false
             }
-            val sanitized = builder.toString().trim { it <= ' ' }
+            val sanitized = builder.toString().trim { it in '\u0000'..' ' }
             if (sanitized.isEmpty()) {
                 return null
             }
             return if (sanitized.length <= 80) sanitized else sanitized.substring(0, 80)
-                .trim { it <= ' ' }
+                .trim { it in '\u0000'..' ' }
         }
 
         private fun resolveFontExtension(sourceFileName: String?): String {

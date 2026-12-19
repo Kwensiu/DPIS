@@ -1,7 +1,9 @@
 package io.github.kwensiu.dpis.templates
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.backup.TemplateBackup
 import java.util.Collections
@@ -65,6 +67,8 @@ class QuickTemplateStore {
     }
 
     /** Replaces the complete template catalog, including when the backup is empty. */
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun restoreExactFromBackup(entries: MutableMap<String, Any?>?): Boolean {
         if (entries == null) return false
         val editor = preferences.edit()
@@ -161,13 +165,13 @@ class QuickTemplateStore {
         }
         val prefix: String = prefixFor(normalizedId)
         val name = getString(prefix + "name", null)
-        if (name == null || name.trim { it <= ' ' }.isEmpty()) {
+        if (name == null || name.trim { it in '\u0000'..' ' }.isEmpty()) {
             return null
         }
         val updatedAt = getLong(prefix + "updated_at", 0L)
         return QuickTemplate(
             normalizedId,
-            name.trim { it <= ' ' },
+            name.trim { it in '\u0000'..' ' },
             updatedAt,
             LinkedHashSet<String?>(getSelectedPackages(normalizedId)),
             TemplateCustomSemantics.customValue(
@@ -194,9 +198,11 @@ class QuickTemplateStore {
         return false
     }
 
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun save(template: QuickTemplate?): Boolean {
         val normalizedId: String? = if (template != null) normalizeId(template.id) else null
-        if (template == null || normalizedId == null || template.name == null || template.name.trim { it <= ' ' }
+        if (template == null || normalizedId == null || template.name == null || template.name.trim { it in '\u0000'..' ' }
                 .isEmpty()) {
             return false
         }
@@ -206,7 +212,7 @@ class QuickTemplateStore {
         val prefix: String = prefixFor(normalizedId)
         val editor = preferences.edit()
             .putStringSet(KEY_TEMPLATE_IDS, ids)
-            .putString(prefix + "name", template.name.trim { it <= ' ' })
+            .putString(prefix + "name", template.name.trim { it in '\u0000'..' ' })
             .putLong(prefix + "updated_at", template.updatedAt)
             .putStringSet(
                 prefix + "selected_packages",
@@ -220,6 +226,8 @@ class QuickTemplateStore {
         return editor.commit()
     }
 
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun reorder(orderedIds: List<String>?): Boolean {
         val currentIds = this.templateIds
         if (currentIds.isEmpty()) {
@@ -247,6 +255,8 @@ class QuickTemplateStore {
             .commit()
     }
 
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun setSelectedPackages(id: String?, packageNames: MutableSet<String?>?): Boolean {
         val normalizedId: String? = normalizeId(id)
         if (normalizedId == null || !this.templateIds.contains(normalizedId)) {
@@ -260,6 +270,8 @@ class QuickTemplateStore {
             .commit()
     }
 
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun delete(id: String?): Boolean {
         val normalizedId: String? = normalizeId(id)
         if (normalizedId == null) {
@@ -468,7 +480,7 @@ class QuickTemplateStore {
             if (id == null) {
                 return null
             }
-            val trimmed = id.trim { it <= ' ' }
+            val trimmed = id.trim { it in '\u0000'..' ' }
             return if (trimmed.isEmpty() || trimmed.contains(".")) null else trimmed
         }
 
@@ -476,7 +488,7 @@ class QuickTemplateStore {
             if (name == null) {
                 return null
             }
-            val trimmed = name.trim { it <= ' ' }
+            val trimmed = name.trim { it in '\u0000'..' ' }
             return if (trimmed.isEmpty()) null else trimmed.lowercase()
         }
 
@@ -489,7 +501,7 @@ class QuickTemplateStore {
                 if (value == null) {
                     continue
                 }
-                val trimmed = value.trim { it <= ' ' }
+                val trimmed = value.trim { it in '\u0000'..' ' }
                 if (!trimmed.isEmpty()) {
                     sanitized.add(trimmed)
                 }

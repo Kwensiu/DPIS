@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.templates
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /** Persistent filter selection for the template target picker. */
 class QuickTemplateTargetFilterState private constructor(

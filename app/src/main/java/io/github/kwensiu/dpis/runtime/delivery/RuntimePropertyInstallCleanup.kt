@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.runtime.delivery
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.runtime.transport.RootCommandRunner
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode

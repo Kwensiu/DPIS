@@ -140,7 +140,7 @@ private fun QuickTemplateSortRow(
                 painter = painterResource(R.drawable.ic_drag_indicator_24),
                 contentDescription = stringResource(R.string.quick_template_sort_drag_handle),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = dragHandleModifier
+                modifier = modifier
             )
             Text(
                 text = item.name,

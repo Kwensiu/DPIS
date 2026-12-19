@@ -39,7 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -194,8 +195,8 @@ internal fun LanguageDialogContent(
     onDone: () -> Unit,
     onSelected: (String) -> Unit,
 ) {
-    val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.45f)
-        .coerceAtMost(320f).dp
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val maxListHeight = (windowHeight * 0.45f).coerceAtMost(320.dp)
     DialogColumn(
         title = { DialogTitle(stringResource(R.string.settings_language_dialog_title)) },
         actions = {

@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigSaveHandler
@@ -210,7 +211,7 @@ class QuickConfigActivity : LocalizedActivity() {
 
         @JvmStatic
         fun createIntent(context: Context?, packageName: String?): Intent {
-            val intent = Intent(context, QuickConfigActivity::class.java)
+            val intent = Intent().setClass(context!!, QuickConfigActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (!packageName.isNullOrBlank()) {
                 intent.putExtra(EXTRA_PACKAGE_NAME, packageName)

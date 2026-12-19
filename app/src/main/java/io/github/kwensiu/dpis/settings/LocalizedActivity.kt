@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.AppUiScaleManager
@@ -26,15 +27,7 @@ abstract class LocalizedActivity : ComponentActivity() {
         paletteStyle = ThemeModeStore.STYLE_TONAL_SPOT,
         colorSpecification = ThemeModeStore.SPEC_2025,
     )
-    private val legacySystemBack = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() {
-            if (isTaskRoot) {
-                onUnhandledTaskRootBack()
-            } else {
-                finish()
-            }
-        }
-    }
+    private var legacySystemBack: OnBackPressedCallback? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(wrapInterfaceScaleContext(AppLocaleManager.wrap(newBase)))
@@ -57,7 +50,13 @@ abstract class LocalizedActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        onBackPressedDispatcher.addCallback(this, legacySystemBack)
+        legacySystemBack = onBackPressedDispatcher.addCallback(this, enabled = false) {
+            if (isTaskRoot) {
+                onUnhandledTaskRootBack()
+            } else {
+                finish()
+            }
+        }
         applyPredictiveBackPreference()
     }
 
@@ -131,11 +130,11 @@ abstract class LocalizedActivity : ComponentActivity() {
     private fun applyPredictiveBackPreference() {
         activePredictiveBackEnabled = PageSettingsStore.isPredictiveBackEnabled(this)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            legacySystemBack.isEnabled = false
+            legacySystemBack?.isEnabled = false
             return
         }
         // When predictive back is off, consume the unhandled system back so the platform
         // does not play back-to-home / cross-activity previews.
-        legacySystemBack.isEnabled = !activePredictiveBackEnabled
+        legacySystemBack?.isEnabled = !activePredictiveBackEnabled
     }
 }

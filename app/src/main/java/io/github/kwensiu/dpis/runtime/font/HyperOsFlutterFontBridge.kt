@@ -198,6 +198,8 @@ object HyperOsFlutterFontBridge {
         setSystemProperty(rustBinaryPropertyNameForPackage(packageName, userId), binaryPath)
     }
 
+    // SystemProperties.set has no public equivalent for cross-process Android property delivery.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun setSystemProperty(key: String, value: String) {
         try {
             val systemProperties = Class.forName("android.os.SystemProperties")
@@ -209,6 +211,8 @@ object HyperOsFlutterFontBridge {
         }
     }
 
+    // System.getProperty reads Java properties, not the Android property channel consumed by target processes.
+    @Suppress("PrivateApi")
     private fun readSystemProperty(key: String): String = try {
         val systemProperties = Class.forName("android.os.SystemProperties")
         val getMethod = systemProperties.getDeclaredMethod(

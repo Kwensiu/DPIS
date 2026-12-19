@@ -36,6 +36,8 @@ object ResourcesImplHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
+    // ResourcesImpl and CompatibilityInfo are hidden framework hook targets with no public method equivalent.
+    @Suppress("PrivateApi")
     fun install(
         xposed: HookBackend,
         packageName: String?,

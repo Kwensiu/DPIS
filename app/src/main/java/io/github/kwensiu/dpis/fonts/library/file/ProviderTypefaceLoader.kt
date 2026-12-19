@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.fonts.library.file
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
 import io.github.kwensiu.dpis.fonts.provider.FontFileProvider
@@ -22,6 +23,9 @@ object ProviderTypefaceLoader {
         }
     }
 
+    // Package-load hooks run before callers receive a target Context. This guarded,
+    // UID-authorized provider bootstrap fails closed so the regular loader fallbacks run.
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun resolveCurrentApplication(): Context? {
         return try {
             val activityThread = Class.forName(

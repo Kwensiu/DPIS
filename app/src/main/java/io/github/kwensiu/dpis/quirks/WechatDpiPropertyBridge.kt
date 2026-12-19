@@ -70,6 +70,8 @@ object WechatDpiPropertyBridge {
         return ""
     }
 
+    // The WeChat hook reads its per-package DPI override without requiring an app Context.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun readSystemProperty(propertyName: String): String = try {
         if (propertyName.isBlank()) return ""
         val systemProperties = Class.forName("android.os.SystemProperties")

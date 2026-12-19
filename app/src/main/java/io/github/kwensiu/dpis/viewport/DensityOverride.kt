@@ -4,6 +4,8 @@ import android.util.DisplayMetrics
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 
+// Bitmap's hidden setter aligns process-wide bitmap density with the resolved viewport.
+@Suppress("PrivateApi", "DiscouragedPrivateApi")
 private val SET_DEFAULT_DENSITY: Method? by lazy {
     runCatching {
         Class.forName("android.graphics.Bitmap")

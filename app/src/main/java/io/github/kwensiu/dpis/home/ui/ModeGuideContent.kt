@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.kwensiu.dpis.R
@@ -186,7 +187,11 @@ private fun FontHooksGuideCard() {
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                stringResource(R.string.help_tutorial_font_hooks_badge, routes.size),
+                pluralStringResource(
+                    R.plurals.help_tutorial_font_hooks_badge,
+                    routes.size,
+                    routes.size,
+                ),
                 Modifier.clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .padding(horizontal = 8.dp, vertical = 4.dp),

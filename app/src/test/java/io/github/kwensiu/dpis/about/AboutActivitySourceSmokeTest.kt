@@ -17,7 +17,7 @@ class AboutActivitySourceSmokeTest {
 
         source.assertContainsAll(
             "installAbout(",
-            "Intent(this, OpenSourceLicenseActivity::class.java)",
+            "Intent().setClass(this, OpenSourceLicenseActivity::class.java)",
         )
         content.assertContainsAll(
             "R.string.open_source_license",

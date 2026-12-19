@@ -12,7 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,9 +41,8 @@ internal fun DialogColumn(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val spacing = LocalSpacing.current
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.9f)
-        .coerceAtLeast(240f)
-        .dp
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val maxHeight = (windowHeight * 0.9f).coerceAtLeast(240.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()

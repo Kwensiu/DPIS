@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.updates
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 class UpdateStateStore {
     companion object {

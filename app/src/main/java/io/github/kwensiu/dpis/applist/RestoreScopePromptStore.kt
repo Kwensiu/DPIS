@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.applist
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /** One-shot prompt after a successful configuration restore. Survives process relaunch. */
 class RestoreScopePromptStore(private val preferences: SharedPreferences) {

@@ -46,7 +46,7 @@ class SystemServerSettingsLayoutSmokeTest {
             assertNotContainsAll("setFlutterFontHookEnabled", "setFlutterSettingsFontHookEnabled", "setHyperOsFlutterFontHookEnabled")
         }
         val strings = read("src/main/res/values/strings.xml")
-        strings.assertContainsAll("settings_section_other", "settings_section_about", "settings_experimental_title", "settings_debug_agent_adapter_label", "settings_mcp_agent_adapter_label", "settings_about_label", "settings_donate_label", "settings_config_backup_label", "config_backup_confirm_import_action", "settings_hide_launcher_icon_label", "about_source_url", "about_releases_url", "about_issues_url", "open_source_license", "open_source_license_settings_description")
+        strings.assertContainsAll("settings_section_other", "settings_section_about", "settings_experimental_title", "settings_debug_agent_adapter_label", "settings_mcp_agent_adapter_label", "settings_about_label", "settings_donate_label", "settings_config_backup_label", "settings_hide_launcher_icon_label", "about_source_url", "about_releases_url", "about_issues_url", "open_source_license", "open_source_license_settings_description")
         read("src/main/res/values-zh-rCN/strings.xml").assertContainsAll("settings_debug_agent_adapter_label", "settings_mcp_agent_adapter_label")
         read("src/main/AndroidManifest.xml").assertContainsAll(".settings.ExperimentalSettingsActivity")
     }

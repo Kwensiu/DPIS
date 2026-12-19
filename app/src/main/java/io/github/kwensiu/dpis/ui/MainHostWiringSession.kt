@@ -95,6 +95,10 @@ class MainHostWiringSession(
                     activity.showToast(messageResId, *formatArgs)
                 }
 
+                override fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) {
+                    activity.showPluralToast(messageResId, quantity, *formatArgs)
+                }
+
                 override fun refreshApps() {
                     activity.startupSession.requestAppsLoad()
                     activity.mainWorkspaceSession.refreshApps()
@@ -215,6 +219,10 @@ class MainHostWiringSession(
                     object : BatchScopeRequestCoordinator.Host {
                         override fun showToast(messageResId: Int, vararg formatArgs: Any?) {
                             activity.showToast(messageResId, *formatArgs)
+                        }
+
+                        override fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) {
+                            activity.showPluralToast(messageResId, quantity, *formatArgs)
                         }
 
                         override fun requestAppsLoad() {

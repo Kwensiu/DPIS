@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -43,13 +45,15 @@ internal fun HorizontalScrollWithEdgeFade(
     content: @Composable RowScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    val canScrollBackward by remember(scrollState) { derivedStateOf { scrollState.value > 0 } }
+    val canScrollForward by remember(scrollState) { derivedStateOf { scrollState.value < scrollState.maxValue } }
     val startFadeVisibility by animateFloatAsState(
-        targetValue = if (scrollState.value > 0) 1f else 0f,
+        targetValue = if (canScrollBackward) 1f else 0f,
         animationSpec = tween(HorizontalEdgeFadeTokens.VisibilityAnimationDurationMillis),
         label = "horizontal-edge-fade-start",
     )
     val endFadeVisibility by animateFloatAsState(
-        targetValue = if (scrollState.value < scrollState.maxValue) 1f else 0f,
+        targetValue = if (canScrollForward) 1f else 0f,
         animationSpec = tween(HorizontalEdgeFadeTokens.VisibilityAnimationDurationMillis),
         label = "horizontal-edge-fade-end",
     )

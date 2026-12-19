@@ -71,7 +71,7 @@ class StringResourceParityTest {
         val fontLibrary = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontLibraryActivity.kt")
         val fontDetail = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontDetailActivity.kt")
         val manifest = read("src/main/AndroidManifest.xml")
-        localized.assertContainsAll(": ComponentActivity()", "attachBaseContext(", "override fun onResume()", "AppLocaleManager.getLanguageTag(this)", "recreate()", "ThemeModeStore.getAppearance(this)", "PageSettingsStore.isPredictiveBackEnabled(this)", "legacySystemBack.isEnabled = !activePredictiveBackEnabled", "onUnhandledTaskRootBack()", "finish()")
+        localized.assertContainsAll(": ComponentActivity()", "attachBaseContext(", "override fun onResume()", "AppLocaleManager.getLanguageTag(this)", "recreate()", "ThemeModeStore.getAppearance(this)", "PageSettingsStore.isPredictiveBackEnabled(this)", "legacySystemBack?.isEnabled = !activePredictiveBackEnabled", "onUnhandledTaskRootBack()", "finish()")
         localized.assertNotContainsAll("moveTaskToBack(")
         localeManager.assertContainsAll("fun wrap(context: Context): Context", "createConfigurationContext(configuration)", "Context.MODE_PRIVATE", "Resources.getSystem().configuration.locales")
         main.assertContainsAll("LocalizedActivity()", "override fun onUnhandledTaskRootBack()", "moveTaskToBack(true)")
@@ -101,12 +101,17 @@ class StringResourceParityTest {
     private fun readStringNames(relativePath: String, translatable: Boolean? = null): Set<String> {
         val factory = DocumentBuilderFactory.newInstance().apply { isIgnoringComments = true }
         SourceSmokeTestPaths.open(relativePath).use { input: InputStream ->
-            val strings = factory.newDocumentBuilder().parse(input).getElementsByTagName("string")
+            val document = factory.newDocumentBuilder().parse(input)
             return LinkedHashSet<String>().apply {
-                repeat(strings.length) { index ->
-                    val element = strings.item(index) as Element
-                    val isTranslatable = element.getAttribute("translatable") != "false"
-                    if (translatable == null || translatable == isTranslatable) add(element.getAttribute("name"))
+                listOf("string", "plurals").forEach { tag ->
+                    val resources = document.getElementsByTagName(tag)
+                    repeat(resources.length) { index ->
+                        val element = resources.item(index) as Element
+                        val isTranslatable = element.getAttribute("translatable") != "false"
+                        if (translatable == null || translatable == isTranslatable) {
+                            add(element.getAttribute("name"))
+                        }
+                    }
                 }
             }
         }

@@ -77,6 +77,8 @@ class PackageUidResolver(
         }
 
         @Throws(ReflectiveOperationException::class)
+    // AppGlobals is hidden; retain this best-effort fallback when the public PackageManager path is unavailable.
+    @Suppress("PrivateApi")
         private fun resolvePackageManager(): Any? {
             val local = packageManager
             if (local != null) {
@@ -101,6 +103,8 @@ class PackageUidResolver(
             return resolved
         }
 
+    // ActivityThread system context is a guarded fallback for system-server package identity resolution.
+    @Suppress("PrivateApi")
         private fun resolveFromSystemContext(packageName: String?): Int? {
             try {
                 val activityThread = Class.forName("android.app.ActivityThread")

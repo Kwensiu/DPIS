@@ -1,6 +1,8 @@
 package io.github.kwensiu.dpis.onboarding
 
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 class OnboardingStore(
     private val preferences: SharedPreferences,
@@ -34,13 +36,21 @@ class OnboardingStore(
             .commit()
     }
 
-
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun acceptTerms(): Boolean = preferences.edit()
         .putInt(KEY_TERMS_VERSION, requiredTermsVersion)
         .putBoolean(KEY_TERMS_ACCEPTED, true)
         .putBoolean(KEY_COMPLETED, false)
         .commit()
 
+    fun acceptTerms(): Boolean = preferences.edit()
+        .putInt(KEY_TERMS_VERSION, requiredTermsVersion)
+        .putBoolean(KEY_TERMS_ACCEPTED, true)
+        .putBoolean(KEY_COMPLETED, false)
+        .commit()
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun markCompleted(): Boolean {
         if (!termsAcceptedForCurrentVersion()) return false
         return preferences.edit()

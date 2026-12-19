@@ -65,6 +65,8 @@ object ViewRootProbeHookInstaller {
 
     @JvmStatic
     @Throws(ReflectiveOperationException::class)
+    // ViewRootImpl methods are internal hook targets with no public equivalent at this interception boundary.
+    @Suppress("PrivateApi")
     fun install(xposed: HookBackend, packageName: String?) {
         if (ProcessScopedInstallGate.isInstalledForCurrentProcess(installedPid)) {
             return

@@ -174,8 +174,9 @@ class FeedbackDiagnosticActivitySession(
                 FeedbackDiagnosticPreparationPresentation.OutputEntry(
                     entry.name,
                     if (entry.hasLineCount) {
-                        activity.getString(
-                            R.string.feedback_diagnostic_result_entry_meta,
+                        activity.resources.getQuantityString(
+                            R.plurals.feedback_diagnostic_result_entry_meta,
+                            entry.lineCount,
                             entry.lineCount,
                             Formatter.formatFileSize(activity, entry.byteCount.toLong()),
                         )

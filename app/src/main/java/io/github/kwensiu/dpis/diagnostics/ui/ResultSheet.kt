@@ -73,8 +73,9 @@ class ResultSheet(
                         DiagnosticEntryUi(
                             it.name,
                             if (it.hasLineCount) {
-                                activity.getString(
-                                    R.string.feedback_diagnostic_result_entry_meta,
+                                activity.resources.getQuantityString(
+                                    R.plurals.feedback_diagnostic_result_entry_meta,
+                                    it.lineCount,
                                     it.lineCount,
                                     Formatter.formatFileSize(activity, it.byteCount.toLong())
                                 )

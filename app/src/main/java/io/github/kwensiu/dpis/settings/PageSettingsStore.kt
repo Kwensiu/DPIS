@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.settings
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /** Persists page navigation and home presentation preferences independently of theme settings. */
 object PageSettingsStore {

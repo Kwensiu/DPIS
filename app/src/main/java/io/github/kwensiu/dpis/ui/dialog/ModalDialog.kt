@@ -16,7 +16,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import io.github.kwensiu.dpis.ui.editor.TextInputFocusBoundary
@@ -54,7 +55,7 @@ internal fun ModalDialog(
 @Composable
 private fun DialogSurface(content: @Composable () -> Unit) {
     Surface(
-        modifier = dialogSurfaceModifier(),
+        modifier = Modifier.dialogSurfaceModifier(),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -80,7 +81,7 @@ internal fun StructuredModalDialog(
         properties = properties,
     ) {
         Surface(
-            modifier = dialogSurfaceModifier(),
+            modifier = Modifier.dialogSurfaceModifier(),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -103,11 +104,9 @@ internal fun StructuredModalDialog(
 
 @Composable
 private fun dialogSurfaceModifier(): Modifier {
-    val configuration = LocalConfiguration.current
-    val screenHeight = configuration.screenHeightDp.dp
-    val maxHeight = (screenHeight * 0.88f).coerceAtLeast(240.dp)
-    return Modifier
-        .fillMaxWidth()
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val maxHeight = (windowHeight * 0.88f).coerceAtLeast(240.dp)
+    return fillMaxWidth()
         .widthIn(max = 560.dp)
         // Leave visible context around the dialog and reserve space for the system UI.
         .heightIn(max = maxHeight)

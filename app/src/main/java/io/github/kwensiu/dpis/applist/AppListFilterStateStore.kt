@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.applist
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 
@@ -82,6 +83,8 @@ class AppListFilterStateStore {
         )
     }
 
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun save(state: AppListFilterState?): Boolean {
         val normalized = state ?: AppListFilterState.defaultState()
         return preferences.edit()

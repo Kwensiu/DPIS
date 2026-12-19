@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.settings
 
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
 
 class InterfaceScaleStore(
@@ -33,6 +34,8 @@ class InterfaceScaleStore(
                     legacyPreferences.contains(LegacyUiPreferenceKeys.KEY_INTERFACE_SCALE_PERCENT)
                 )
 
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
     fun setPercent(percent: Int): Boolean =
         preferences.edit()
             .putInt(KEY_PERCENT, AppUiScaleManager.normalizeScalePercent(percent))

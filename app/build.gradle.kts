@@ -171,7 +171,7 @@ android {
     // a single-module app. If more Android modules appear, move these shared
     // defaults into a small convention plugin instead of duplicating them.
     namespace = "io.github.kwensiu.dpis"
-    // Compose Material3 1.5 alpha is built against API 37; runtime targeting remains API 36.
+    // Current AndroidX libraries require API 37 to compile; runtime targeting remains API 36.
     compileSdk = 37
     buildToolsVersion = "36.1.0"
     ndkVersion = resolvedNdkVersion
@@ -208,6 +208,14 @@ android {
                     arguments += "-DCMAKE_MAKE_PROGRAM=$cmakeMakeProgram"
                 }
             }
+        }
+    }
+
+    // AppLocaleManager changes the app's resource configuration at runtime, so
+    // retain all translations in the base APK instead of language config APKs.
+    bundle {
+        language {
+            enableSplit = false
         }
     }
 
@@ -430,6 +438,7 @@ if (releaseTasksRequested && !hasReleaseSigningConfig) {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime)
     baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.profileinstaller)
     platform(libs.yukihook.bom).apply {
@@ -462,11 +471,17 @@ dependencies {
     implementation(libs.wear.compose.material3)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
+    constraints {
+        // AGP aligns AndroidTest runtime with the tested app. Match Espresso's
+        // requirements for these existing transitives without adding dependencies to the APK.
+        addProvider("debugRuntimeOnly", libs.errorprone.annotations)
+        addProvider("debugRuntimeOnly", libs.androidx.concurrent.futures)
+    }
     testImplementation(libs.junit4)
     testImplementation(libs.kotest.property)
     // Local JVM tests otherwise resolve Android's org.json stubs, which throw
     // for normal JSONObject mutations used by the backup codec.
-    testImplementation("org.json:json:20250517")
+    testImplementation(libs.json)
     testRuntimeOnly(libs.legacy.xposed.api)
     "testModernCompileOnly"(libs.libxposed.api)
     "testModernRuntimeOnly"(libs.libxposed.api)

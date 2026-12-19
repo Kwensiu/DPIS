@@ -9,6 +9,8 @@ internal object ResourceHost {
     private val CURRENT_PACKAGE_METHOD = AtomicReference<Method?>()
     private val LEGACY_HOST_STORE_CACHE = ConcurrentHashMap<String, DpisConfigStore>()
 
+    // ActivityThread.currentPackageName is a guarded legacy fallback; no public API reports that hook host identity.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     fun resolvePackageName(fallbackPackageName: String?): String? {
         try {
             var cached: Method? =

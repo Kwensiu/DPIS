@@ -1,6 +1,5 @@
 package io.github.kwensiu.dpis.onboarding.ui
 
-import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
@@ -19,6 +18,8 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -39,8 +40,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -76,10 +78,11 @@ private fun WelcomeFontRoutingArtwork(
     progress: State<Float>,
 ) {
     val textColor = MaterialTheme.colorScheme.onTertiaryContainer
-    val context = LocalContext.current
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
     val density = LocalDensity.current
-    val asciiArt = remember(context) {
-        context.resources.openRawResource(R.raw.font_routing_ascii).bufferedReader().use {
+    val asciiArt = remember(resources, configuration) {
+        resources.openRawResource(R.raw.font_routing_ascii).bufferedReader().use {
             it.readText().trim('\n')
         }
     }

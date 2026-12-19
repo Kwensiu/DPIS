@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.core.net.toUri
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.about.ui.installOpenSourceLicenses
 import io.github.kwensiu.dpis.settings.LocalizedActivity

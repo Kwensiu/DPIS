@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.diagnostics.viewport
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
@@ -46,6 +47,8 @@ object ViewportDebugReporter {
         }
     }
 
+    // Injected runtime hooks lack a caller Context, so this diagnostic resolves the app process directly.
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun resolveContext(): Context? = try {
         val activityThread = Class.forName("android.app.ActivityThread")
         val currentApplication: Method = activityThread.getDeclaredMethod("currentApplication")

@@ -185,6 +185,8 @@ internal object DisplayViewportFallback {
     }
 
     /** Explicit compat, and auto with the system hook off, leave Display unchanged. */
+    // ActivityThread provides the executing target package; this hook has no public equivalent.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     fun resolveCurrentPackageName(): String? {
         try {
             var method = currentPackageNameMethod

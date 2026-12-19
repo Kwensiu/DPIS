@@ -12,6 +12,10 @@
 
 Font ownership, font-only Resources projection, transport, and font/viewport separation.
 
+## Imported typeface file visibility
+
+Staged `filesDir/fonts` files are owner-only. Target processes read imported faces through the UID-authorized provider, then the root-published `/data/local/tmp` copy. If both provider and publication fail, direct private-path access is unavailable and the original Typeface remains in use.
+
 ### 2026-11-09 Ownerless font observation is not scheduled
 
 `FontScaleOverride.resolveForResources()` still resolves the configured font result for

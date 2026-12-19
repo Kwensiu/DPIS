@@ -65,10 +65,10 @@ internal fun CollapsingPageTopBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PinnedPageTopBar(
+    modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     includeHorizontalSafeInsets: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
-    modifier: Modifier = Modifier,
     showDivider: Boolean = true,
     title: @Composable () -> Unit
 ) {
@@ -99,10 +99,10 @@ internal fun PinnedPageTopBar(
  */
 @Composable
 internal fun SplitPaneHeader(
+    modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     showDivider: Boolean = true,
-    modifier: Modifier = Modifier,
     title: @Composable () -> Unit = {},
 ) {
     val ruleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)

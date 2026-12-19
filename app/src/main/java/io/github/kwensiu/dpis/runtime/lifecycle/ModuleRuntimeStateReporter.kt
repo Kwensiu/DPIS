@@ -16,6 +16,8 @@ object ModuleRuntimeStateReporter {
         return value.toLongOrNull() ?: 0L
     }
 
+    // This publishes runtime state through Android system properties; Java System properties are not equivalent.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun setSystemProperty(key: String, value: String) {
         try {
             val systemProperties = Class.forName("android.os.SystemProperties")
@@ -27,6 +29,8 @@ object ModuleRuntimeStateReporter {
         }
     }
 
+    // Android has no public system-property getter for this cross-process runtime state.
+    @Suppress("PrivateApi")
     private fun getSystemProperty(key: String, fallback: String): String = try {
         val systemProperties = Class.forName("android.os.SystemProperties")
         val get = systemProperties.getDeclaredMethod("get", String::class.java, String::class.java)

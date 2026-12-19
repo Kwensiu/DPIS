@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.runtime.resources.read
 
+import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Trace
@@ -452,6 +453,7 @@ object ResourcesReadHooker {
         )
     }
 
+    @SuppressLint("UnclosedTrace") // Android Lint does not model this begin/end pair guarded by finally.
     internal fun applyMetricsOverride(
         resourceScope: Any?,
         metrics: DisplayMetrics?,
@@ -465,7 +467,12 @@ object ResourcesReadHooker {
         viewportScope: String? = null,
     ) {
         val perfettoSection = ResourcesReadDiagnostics.beginPerfettoRouteSection()
+        var sectionStarted = false
         try {
+            if (perfettoSection) {
+                Trace.beginSection("DPIS.ResourcesRead.slow")
+                sectionStarted = true
+            }
             ResourcesReadFallback.apply(
                 resourceScope,
                 metrics,
@@ -479,7 +486,7 @@ object ResourcesReadHooker {
                 viewportScope,
             )
         } finally {
-            if (perfettoSection) {
+            if (sectionStarted) {
                 Trace.endSection()
             }
         }

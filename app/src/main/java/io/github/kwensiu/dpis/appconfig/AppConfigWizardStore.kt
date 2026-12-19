@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.appconfig
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /** First-open education state shared by the View and Compose app configuration sheets. */
 object AppConfigWizardStore {

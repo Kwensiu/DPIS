@@ -246,6 +246,8 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             installAssetManagerProbe(xposed, packageName)
         }
 
+        // AssetManager's internal probe is intentionally hooked for OEM compatibility; no public hook point exposes it.
+        @Suppress("DiscouragedPrivateApi")
         private fun installAssetManagerProbe(
             xposed: HookBackend?,
             packageName: String,
@@ -335,7 +337,9 @@ class HyperOsFlutterFontHookInstaller private constructor() {
             }
         }
 
+        // ViewRootImpl is an internal framework traversal hook target; no public method has the same dispatch boundary.
         @SuppressLint("SoonBlockedPrivateApi")
+        @Suppress("PrivateApi")
         private fun installViewRootTraversalProbe(
             xposed: HookBackend?,
             packageName: String,

@@ -68,6 +68,8 @@ object WindowSessionProbeHookInstaller {
     }
 
     @Throws(ReflectiveOperationException::class)
+    // IWindowSession proxies are internal Binder hook targets and have no public equivalent.
+    @Suppress("PrivateApi")
     private fun resolveSessionClasses(classLoader: ClassLoader): Set<Class<*>> {
         val classes = LinkedHashSet<Class<*>>()
         classes.add(Class.forName("android.view.IWindowSession\$Stub\$Proxy", false, classLoader))

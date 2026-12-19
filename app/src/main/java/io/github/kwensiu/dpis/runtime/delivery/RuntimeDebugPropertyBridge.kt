@@ -59,6 +59,8 @@ object RuntimeDebugPropertyBridge {
         return normalizedValue == "1" || normalizedValue.equals("true", ignoreCase = true)
     }
 
+    // Android has no public system-property getter; retain the guarded platform lookup for hook compatibility.
+    @Suppress("PrivateApi")
     private fun readSystemProperty(key: String): String {
         return try {
             val systemProperties = Class.forName("android.os.SystemProperties")

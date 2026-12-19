@@ -23,6 +23,9 @@ class AppListBatchActionCoordinator internal constructor(
 
         fun showToast(messageResId: Int, vararg formatArgs: Any?)
 
+        fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) =
+            showToast(messageResId, quantity, *formatArgs)
+
         fun refreshApps()
 
         fun publishSelection()
@@ -60,7 +63,7 @@ class AppListBatchActionCoordinator internal constructor(
             .map { it.packageName }
             .toCollection(LinkedHashSet())
         if (resettable.isEmpty()) {
-            complete(R.string.app_list_batch_reset_result, 0, 0)
+            completePlural(R.plurals.app_list_batch_reset_result, 0, 0)
             return
         }
         host.runInBackground(Runnable {
@@ -82,8 +85,8 @@ class AppListBatchActionCoordinator internal constructor(
                 return@Runnable
             }
             host.runOnUiThread(Runnable {
-                complete(
-                    R.string.app_list_batch_reset_result,
+                completePlural(
+                    R.plurals.app_list_batch_reset_result,
                     resettable.size,
                     packages.size - resettable.size,
                 )
@@ -110,8 +113,8 @@ class AppListBatchActionCoordinator internal constructor(
             .map { it.packageName }
             .toCollection(LinkedHashSet())
         if (eligible.isEmpty()) {
-            complete(
-                if (enabled) R.string.app_list_batch_enable_result else R.string.app_list_batch_disable_result,
+            completePlural(
+                if (enabled) R.plurals.app_list_batch_enable_result else R.plurals.app_list_batch_disable_result,
                 0,
                 0,
             )
@@ -134,9 +137,9 @@ class AppListBatchActionCoordinator internal constructor(
             }
             host.runOnUiThread(Runnable {
                 host.publishDpisEnabled(updatedPackages, enabled)
-                complete(
-                    if (enabled) R.string.app_list_batch_enable_result
-                    else R.string.app_list_batch_disable_result,
+                completePlural(
+                    if (enabled) R.plurals.app_list_batch_enable_result
+                    else R.plurals.app_list_batch_disable_result,
                     updatedPackages.size,
                     eligible.size - updatedPackages.size,
                 )
@@ -161,7 +164,7 @@ class AppListBatchActionCoordinator internal constructor(
         }
         val requested = packages.filterNot(currentScope::contains)
         if (requested.isEmpty()) {
-            complete(R.string.app_list_batch_scope_result, 0, packages.size)
+            completePlural(R.plurals.app_list_batch_scope_result, 0, packages.size)
             return
         }
         val request = ScopeRequestGate.shared().tryStart("app-list-batch-add", requested)
@@ -175,8 +178,8 @@ class AppListBatchActionCoordinator internal constructor(
                     request.finish("approved")
                     host.runOnUiThread(Runnable {
                         val result = scopeResult(packages, currentScope, approved)
-                        complete(
-                            R.string.app_list_batch_scope_result,
+                        completePlural(
+                            R.plurals.app_list_batch_scope_result,
                             result.updatedCount,
                             result.skippedCount,
                         )
@@ -190,7 +193,7 @@ class AppListBatchActionCoordinator internal constructor(
                     })
                 }
             })
-            host.showToast(R.string.quick_template_scope_request_started, requested.size)
+            host.showPluralToast(R.plurals.quick_template_scope_request_started, requested.size, requested.size)
         } catch (_: RuntimeException) {
             request.finish("exception")
             complete(R.string.app_list_batch_scope_failed)
@@ -208,7 +211,7 @@ class AppListBatchActionCoordinator internal constructor(
         }
         val removable = packages.filter { selectedByPackage[it]?.inScope == true }
         if (removable.isEmpty()) {
-            complete(R.string.app_list_batch_scope_result, 0, packages.size)
+            completePlural(R.plurals.app_list_batch_scope_result, 0, packages.size)
             return
         }
         val request = ScopeRequestGate.shared().tryStart("app-list-batch-remove", removable)
@@ -219,8 +222,8 @@ class AppListBatchActionCoordinator internal constructor(
         try {
             service.removeScope(removable)
             request.finish("removed")
-            complete(
-                R.string.app_list_batch_scope_result,
+            completePlural(
+                R.plurals.app_list_batch_scope_result,
                 removable.size,
                 packages.size - removable.size
             )
@@ -233,6 +236,12 @@ class AppListBatchActionCoordinator internal constructor(
     private fun complete(messageResId: Int, vararg formatArgs: Any?) {
         selection.finishBatch()
         host.showToast(messageResId, *formatArgs)
+        host.refreshApps()
+    }
+
+    private fun completePlural(messageResId: Int, quantity: Int, vararg formatArgs: Any?) {
+        selection.finishBatch()
+        host.showPluralToast(messageResId, quantity, *formatArgs)
         host.refreshApps()
     }
 

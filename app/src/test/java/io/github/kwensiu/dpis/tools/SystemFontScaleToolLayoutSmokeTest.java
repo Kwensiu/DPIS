@@ -41,10 +41,8 @@ public class SystemFontScaleToolLayoutSmokeTest {
 
         assertTrue(defaultStrings.contains("system_font_scale_title"));
         assertTrue(defaultStrings.contains("system_font_scale_badge_out_of_range"));
-        assertTrue(defaultStrings.contains("system_font_scale_write_failed"));
         assertTrue(chineseStrings.contains("system_font_scale_title"));
         assertTrue(chineseStrings.contains("system_font_scale_badge_out_of_range"));
-        assertTrue(chineseStrings.contains("system_font_scale_write_failed"));
     }
 
     private static String read(String relativePath) throws IOException {

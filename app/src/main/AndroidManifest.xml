@@ -37,6 +37,7 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.Dpis"
         android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33"
         tools:ignore="MissingApplicationIcon">
         <activity
             android:name=".fonts.ui.FontLibraryActivity"
@@ -151,17 +152,21 @@
                 android:value="false" />
         </service>
 
+        <!-- Exported for configured target apps; the provider validates Binder UID and package. -->
         <provider
             android:name=".fonts.diagnostics.FontDebugStatsProvider"
             android:authorities="${applicationId}.fontdebugstats"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
 
+        <!-- Exported for configured target apps; openFile validates the calling UID and face. -->
         <provider
             android:name=".fonts.provider.FontFileProvider"
             android:authorities="${applicationId}.fonts"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

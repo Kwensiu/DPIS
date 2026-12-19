@@ -119,6 +119,8 @@ object WechatDpiRouteCoordinator {
         }
     }
 
+    // Application.attach is the guarded lifecycle hook point needed before app callbacks are available.
+    @Suppress("DiscouragedPrivateApi")
     private fun installApplicationAttachHook(xposed: HookBackend) {
         if (!applicationAttachHookInstalled.compareAndSet(false, true)) return
         try {

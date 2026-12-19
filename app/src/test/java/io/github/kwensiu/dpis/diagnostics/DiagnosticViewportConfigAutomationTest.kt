@@ -197,7 +197,7 @@ class DiagnosticViewportConfigAutomationTest {
         assertFalse(activity.contains("getIntent()"))
         assertFalse(activity.contains("onNewIntent("))
         assertTrue(aboutActivity.contains("BuildConfig.DEBUG"))
-        assertTrue(aboutActivity.contains("Intent(this, DiagnosticViewportConfigActivity::class.java)"))
+        assertTrue(aboutActivity.contains("Intent().setClass(this, DiagnosticViewportConfigActivity::class.java)"))
         assertTrue(aboutActivity.contains("showDebugViewportConfigEntry = BuildConfig.DEBUG"))
         assertTrue(aboutContent.contains("if (showDebugViewportConfigEntry)"))
         assertTrue(screenContent.contains("result = onGet(packageName)"))

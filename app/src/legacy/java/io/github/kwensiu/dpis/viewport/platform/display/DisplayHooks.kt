@@ -101,6 +101,8 @@ internal class DisplayHooks(private val registration: Xposed82HookRegistration) 
         )
     }
 
+    // DisplayInfo is an internal parameter type for the exact framework method hooked on legacy releases.
+    @Suppress("PrivateApi")
     private fun hookDisplayInfoMethod(displayClass: Class<*>, bootClassLoader: ClassLoader?) {
         try {
             val displayInfoClass: Class<*>? =

@@ -11,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -64,7 +65,7 @@ object LibraryArchiveCodec {
     fun restoreArchive(
         input: InputStream?,
         store: LibraryStore?,
-        temporaryDirectory: File?
+        temporaryDirectory: File?,
     ): RestoreResult =
         restoreArchive(input, store, temporaryDirectory) { file, index ->
             TypefaceLoader.load(
@@ -79,7 +80,7 @@ object LibraryArchiveCodec {
         input: InputStream?,
         store: LibraryStore?,
         temporaryDirectory: File?,
-        facePreflight: FacePreflight?
+        facePreflight: FacePreflight?,
     ): RestoreResult {
         if (input == null || store == null || temporaryDirectory == null || facePreflight == null) {
             throw IOException("Font archive input, store, temporary directory, and preflight are required")
@@ -116,7 +117,6 @@ object LibraryArchiveCodec {
                                 zip,
                                 output,
                                 extractedBytes,
-                                temporaryDirectory
                             )
                         }
                     } catch (error: IOException) {
@@ -232,15 +232,16 @@ object LibraryArchiveCodec {
         input: InputStream,
         output: OutputStream,
         copied: Long,
-        directory: File
     ): Long {
         val buffer = ByteArray(8192)
         var total = copied
         while (true) {
             val read = input.read(buffer)
             if (read == -1) break
-            if (total > MAX_ARCHIVE_UNCOMPRESSED_BYTES - read) throw IOException("Font archive is too large when extracted")
-            if (directory.usableSpace < read) throw IOException("Not enough temporary storage for font archive")
+            if (total > MAX_ARCHIVE_UNCOMPRESSED_BYTES - read) {
+                throw IOException("Font archive is too large when extracted")
+            }
+            // The write detects exhausted storage without a racy filesystem query per chunk.
             output.write(buffer, 0, read)
             total += read
         }
@@ -253,7 +254,8 @@ object LibraryArchiveCodec {
             if (extractedBytes > (Long.MAX_VALUE - RESTORE_FREE_SPACE_MARGIN_BYTES) / 2L) {
                 Long.MAX_VALUE
             } else extractedBytes * 2L + RESTORE_FREE_SPACE_MARGIN_BYTES
-        return directory.usableSpace >= required
+        // This platform-neutral codec checks current filesystem headroom, without evicting caches.
+        return Files.getFileStore(directory.toPath()).usableSpace >= required
     }
 
     private fun encode(value: String?): String = Base64.getUrlEncoder().withoutPadding()

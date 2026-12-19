@@ -31,6 +31,8 @@ internal object FlutterNativeLibrary {
         }
     }
 
+    // System.loadLibrary is attempted first; this guarded absolute-path fallback supports exported OEM ABI assets.
+    @Suppress("UnsafeDynamicallyLoadedCode")
     private fun load(
         stage: String,
         callerClass: Class<*>,

@@ -377,6 +377,8 @@ internal object WechatDpiModernHookInstaller {
         0L
     }
 
+    // ActivityThread.currentApplication is a guarded fallback; injected processes have no public static app-context lookup.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun resolveApplicationContext(): Context? = try {
         val activityThread = Class.forName("android.app.ActivityThread")
         activityThread.getDeclaredMethod("currentApplication").invoke(null) as? Context
@@ -384,6 +386,8 @@ internal object WechatDpiModernHookInstaller {
         null
     }
 
+    // ActivityThread's system-context accessors are hidden and used only as a guarded compatibility fallback.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private fun resolveSystemContext(): Context? = try {
         val activityThread = Class.forName("android.app.ActivityThread")
         val thread =

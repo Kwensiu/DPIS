@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -60,7 +59,6 @@ import io.github.kwensiu.dpis.ui.design.ChoiceMenu
 import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WelcomeStep() {
     val spacing = LocalSpacing.current
@@ -103,7 +101,7 @@ internal fun WelcomeStep() {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(300.dp),
-            maxItemWidth = 300.dp,
+            preferredItemWidth = 300.dp,
             itemSpacing = spacing.sm,
             contentPadding = PaddingValues(horizontal = spacing.lg),
         ) { index ->
@@ -369,7 +367,6 @@ internal fun WelcomeLanguageOverlay(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WelcomeCommunityLinks() {
     val context = LocalContext.current

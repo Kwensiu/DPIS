@@ -20,9 +20,9 @@ import io.github.kwensiu.dpis.ui.workspace.WorkspaceDestination
 internal fun MainComposeWorkspaceShell(
     state: MainUiState,
     isCompactUi: Boolean,
-    showCompactNavigation: Boolean = true,
     dispatch: (MainUiAction) -> Unit,
     modifier: Modifier = Modifier,
+    showCompactNavigation: Boolean = true,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val context = LocalContext.current

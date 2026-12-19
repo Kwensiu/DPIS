@@ -146,6 +146,8 @@ class TemplateWorkspaceCoordinator @JvmOverloads constructor(
     interface Host {
         fun refreshTemplateWorkspace()
         fun showToast(messageResId: Int, vararg formatArgs: Any?)
+        fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) =
+            showToast(messageResId, quantity, *formatArgs)
         fun hookConfigStore(): DpisConfigStore
         fun isInstalledTemplateTargetPackage(packageName: String): Boolean
         fun onTemplateRuntimeConfigSaved()
@@ -400,16 +402,19 @@ class TemplateWorkspaceCoordinator @JvmOverloads constructor(
             plan.targetCount,
             plan.overwriteCount,
             object : QuickTemplateApplyConfirmationMessage.Strings {
-                override fun plain(targetCount: Int) = activity.getString(
-                    R.string.quick_template_apply_confirm_message,
+                override fun plain(targetCount: Int) = activity.resources.getQuantityString(
+                    R.plurals.quick_template_apply_confirm_message,
+                    targetCount,
                     targetCount,
                 )
 
-                override fun overwrite(targetCount: Int, overwriteCount: Int) = activity.getString(
-                    R.string.quick_template_apply_confirm_message_overwrite,
-                    targetCount,
-                    overwriteCount,
-                )
+                override fun overwrite(targetCount: Int, overwriteCount: Int) =
+                    activity.resources.getQuantityString(
+                        R.plurals.quick_template_apply_confirm_message_overwrite,
+                        targetCount,
+                        targetCount,
+                        overwriteCount,
+                    )
 
                 override fun scopeNote() = activity.getString(R.string.quick_template_apply_scope_note)
             },
@@ -451,13 +456,18 @@ class TemplateWorkspaceCoordinator @JvmOverloads constructor(
             return
         }
         if (result.failureCount() > 0) {
-            host.showToast(
-                R.string.quick_template_apply_result_partial,
+            host.showPluralToast(
+                R.plurals.quick_template_apply_result_partial,
+                result.successCount(),
                 result.successCount(),
                 result.failureCount(),
             )
         } else {
-            host.showToast(R.string.quick_template_apply_result_success, result.successCount())
+            host.showPluralToast(
+                R.plurals.quick_template_apply_result_success,
+                result.successCount(),
+                result.successCount(),
+            )
         }
         if (result.successCount() > 0) {
             host.onTemplateRuntimeConfigSaved()
@@ -465,6 +475,10 @@ class TemplateWorkspaceCoordinator @JvmOverloads constructor(
         BatchScopeRequestCoordinator(object : BatchScopeRequestCoordinator.Host {
             override fun showToast(messageResId: Int, vararg formatArgs: Any?) {
                 host.showToast(messageResId, *formatArgs)
+            }
+
+            override fun showPluralToast(messageResId: Int, quantity: Int, vararg formatArgs: Any?) {
+                host.showPluralToast(messageResId, quantity, *formatArgs)
             }
 
             override fun requestAppsLoad() = host.requestAppsLoad()

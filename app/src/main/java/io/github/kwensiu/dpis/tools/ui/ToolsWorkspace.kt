@@ -3,6 +3,7 @@ package io.github.kwensiu.dpis.tools.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.net.toUri
 import io.github.kwensiu.dpis.settings.LocalizedActivity
 import io.github.kwensiu.dpis.tools.SystemFontScaleToolPresenter
 import io.github.kwensiu.dpis.tools.SystemFontScaleToolState
