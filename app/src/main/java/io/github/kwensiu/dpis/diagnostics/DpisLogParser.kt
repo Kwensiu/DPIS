@@ -152,7 +152,9 @@ object DpisLogParser {
                 .toTypedArray()
         val modulePackage = metadata.getOrNull(0).orEmpty()
         val tag = metadata.getOrNull(1).orEmpty()
-        val message = line.substring(metadataEnd + 1).trim()
+        // Preserve ASCII log trimming, including non-whitespace control characters.
+        @Suppress("TrimLambda")
+        val message = line.substring(metadataEnd + 1).trim { it.code <= 0x20 }
         return ParsedLine("", level, process, modulePackage, tag, message, line)
     }
 
