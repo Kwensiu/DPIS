@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.quirks
 
+import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.os.Build
@@ -35,6 +36,8 @@ object WechatDpiMethodLocator {
         return if (dexKitResult.methods.isNotEmpty() || dexKitResult.failure != null) dexKitResult else routeResult
     }
 
+    // Each APK scan owns and closes its bridge; retaining it across hook retries pins APK resources.
+    @SuppressLint("DuplicateCreateDexKit") // Scoped bridge is required across APK/class-loader lifetimes; see DexKit README lifecycle guidance.
     private fun locateByDexKit(
         classLoader: ClassLoader?,
         applicationInfo: ApplicationInfo?
@@ -137,6 +140,8 @@ object WechatDpiMethodLocator {
         )
     }
 
+    // The fallback loads DexKit from its extracted APK path when name-based lookup fails.
+    @SuppressLint("UnsafeDynamicallyLoadedCode")
     private fun loadDexKitLibrary() {
         try {
             System.loadLibrary("dexkit")

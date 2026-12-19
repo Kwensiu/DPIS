@@ -93,7 +93,7 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 | AppConfig 对 WeChat DPI help 的依赖反转 | 本地提交完成 | Gateway 改为接收 host action，去除 appconfig UI 到 quirks UI 的直接依赖；Konsist feature-UI 基线同步减少 1 个文件 / 1 条 import。Modern 与 Legacy 定向测试、架构测试及双 flavor 完整单测通过。 |
 | Settings、引导、备份与批量配置所有权 | 本批职责迁移完成 | 恢复发布、排队 readiness、回滚和批量操作由对应 coordinator 持有；相关行为测试随双 flavor 单测通过 |
 | 编译器警告清理与回归覆盖 | 本地验证通过，待评审及提交 | 双 flavor 单测全部通过；修复严格编译暴露的问题，并恢复 `VirtualDisplayOverrideTest` 中三处 scaled-density 断言。YukiHook 生成源码仍产生已记录的冗余可见性 warning |
-| Android Debug Lint 存量治理 | 已接入 CI，当前门禁未通过 | 2026-12-18 本地 Modern Debug 有 424 errors、72 hints，Legacy Debug 有 426 errors、72 hints；Modern lint 还报告 AndroidX lifecycle 自定义 lint API 与当前 Kotlin API 不兼容。其余问题包含存量 Kotlin/Compose、资源、反射和同步偏好诊断。不得新增宽泛 suppress 或 baseline 来掩盖 |
+| Android Debug Lint 存量治理 | 本地门禁已通过 | 2026-12-19 最终双 flavor 检查中，Modern 与 Legacy Debug Lint 均为 0 issues；此前发现的资源、存储、runtime、Compose/API 问题已按边界修复。不得新增宽泛 suppress 或 baseline 来掩盖 |
 | Konsist UI 架构依赖治理 | 本轮 owner 迁移完成并通过验收 | 同步了启动通知、设置同步、Quick Config 运行时/进程动作、字体库与更新权限流程的归属；当前精确基线为 shared UI → feature UI 0/0、UI → runtime 3/6、feature UI → feature UI 10/20、runtime UI → feature UI 0/0。`architecture-tests:test`、`:app:testAllDebugUnitTests`、`:app:assembleModernDebug` 与 `:app:assembleLegacyDebug` 均通过。验收备注：复用 Gradle daemon 的首轮 KSP 编译报 `lookups.tab is already registered`；单独 KSP task 与最终全量检查在单次 daemon 模式通过，根因未确认，未增加生产代码抑制或缓存绕过 |
 | `runtime-install-policy` 删除 | 已完成：策略并入 `RuntimeInstallPlanner` | 独立模块仅有 app 一个消费者；策略和行为测试已归入 app，删除了 settings include、Gradle 依赖和子模块。`app/displaytool` 不承载该策略，未将其误作替代实现。 |
 | `runtime-probe` 合并 | 由 `app/displaytool` 承载 | 使用 Companion Display Tool 现有的 Runtime probe 面板；主工程不再构建独立探针 APK。测试目标改为 `io.github.kwensiu.dpis.displaytool`，迁移步骤见 [Runtime Probe](runtime-probe-apk.md)。 |
@@ -101,6 +101,8 @@ Flavor 规则已按 main、debug、modern、legacy 四个 source root 独立执�
 | InstalledAppCatalog 重构后 baseline profile 刷新 | 阻塞：需合规 API 33+ AOSP/Google APIs 模拟器 | Modern、Legacy 的 `baseline-prof.txt` 与 `startup-prof.txt` 均为跟踪的 Release 输入，仍包含旧 `InstalledAppCatalogCoordinator` 描述符。使用 dedicated API 33+ AOSP/Google APIs emulator（normal non-root shell/adbd）执行 `:app:generateModernReleaseBaselineProfile` 与 `:app:generateLegacyReleaseBaselineProfile`，再验证 Release；禁止手改生成文件。当前唯一 ADB 设备为 API 37 的 PJZ110（`100.73.133.83:5555`），既不是要求的专用模拟器，也不在授权 `192.168.5.*` 网段；上述两个命令均未执行，四个跟踪 profile 文件未改。 |
 
 2026-12-17 当前工作树验证：Legacy Debug 2,522 项单测、Modern Debug 2,531 项单测全部通过；8 项架构测试及两个 flavor 的 `ConfigBackupCodecSourceSmokeTest` 通过；双 flavor 的 `VirtualDisplayOverrideTest` 定向测试通过。Modern Debug Lint 失败（423 errors、72 hints），Legacy Debug Lint 失败（426 errors、72 hints）；两者均包括 AndroidX lifecycle 自定义 lint API 不兼容问题及存量源码/资源问题。新增的 `DpisLogParserTest` 9 项定向测试通过，解析器保留 ASCII 控制字符清理语义。Release 签名构建、安装升级、框架入口加载和 native 回调的设备验证仍未完成。
+
+2026-12-19 进度快照：`compileModernDebugKotlin` 与 `compileLegacyDebugKotlin` 通过；`StringResourceParityTest`、`BatchScopeRequestCoordinatorTest`、`QuickConfigSourceSmokeTest` 在两个 flavor 的定向测试通过。最终双 flavor 检查中，Legacy Debug 2,527 项、Modern Debug 2,536 项单测全部通过，Modern 与 Legacy Debug Lint 均为 0 issues。
 
 ## 质量工具的职责与接入顺序
 

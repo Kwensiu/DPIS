@@ -88,6 +88,21 @@ class ViewportRuntimeMarkerBridgeTest {
     }
 
     @Test
+    fun parseAcceptsAsciiControlPaddingAroundMarker() {
+        val record = marker(TEST_PACKAGE_NAME, 1_000L)
+        val encoded = ViewportRuntimeMarkerBridge.encode(record)
+
+        val result = ViewportRuntimeMarkerBridge.parse(
+            TEST_PACKAGE_NAME,
+            record.targetFingerprint,
+            "\u0001$encoded\u0001",
+            1_500L,
+        )
+
+        assertTrue(result.hit)
+    }
+
+    @Test
     fun parseAcceptsLegacyMarkerWithoutCompleteResult() {
         val record = marker(TEST_PACKAGE_NAME, 1_000L)
         val encoded = ViewportRuntimeMarkerBridge.encode(record)

@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.viewport
 
+import android.annotation.SuppressLint
 import android.os.Process
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
@@ -14,12 +15,16 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 object ViewportRuntimeMarkerBridge {
+    // SystemProperties carries capture markers across app and system-server process boundaries.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private val SYSTEM_PROPERTY_GET_METHOD: Method? by lazy {
         runCatching {
             Class.forName("android.os.SystemProperties")
                 .getDeclaredMethod("get", String::class.java, String::class.java)
         }.getOrNull()
     }
+    // SystemProperties publishes markers across app and system-server process boundaries.
+    @Suppress("PrivateApi", "DiscouragedPrivateApi")
     private val SYSTEM_PROPERTY_SET_METHOD: Method? by lazy {
         runCatching {
             Class.forName("android.os.SystemProperties")
@@ -179,6 +184,8 @@ object ViewportRuntimeMarkerBridge {
         return parse(packageName, expectedTargetFingerprint, raw, nowElapsedRealtimeMillis, true)
     }
 
+    // System property payloads may be padded with ASCII controls; preserve the previous parser contract.
+    @SuppressLint("TrimLambda")
     private fun parse(
         packageName: String?,
         expectedTargetFingerprint: String?,
