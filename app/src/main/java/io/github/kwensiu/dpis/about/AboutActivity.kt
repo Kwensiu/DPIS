@@ -253,7 +253,7 @@ class AboutActivity : LocalizedActivity() {
             return
         }
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (_: android.content.ActivityNotFoundException) {
             showToast(R.string.about_link_open_failed)
         }

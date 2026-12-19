@@ -15,10 +15,10 @@ class QuickTemplateTargetFilterState private constructor(
     fun update(showSystemApps: Boolean, hideConfiguredApps: Boolean) {
         this.showSystemApps = showSystemApps
         this.hideConfiguredApps = hideConfiguredApps
-        preferences.edit()
-            .putBoolean(KEY_SHOW_SYSTEM_APPS, showSystemApps)
-            .putBoolean(KEY_HIDE_CONFIGURED_APPS, hideConfiguredApps)
-            .apply()
+        preferences.edit {
+            putBoolean(KEY_SHOW_SYSTEM_APPS, showSystemApps)
+            putBoolean(KEY_HIDE_CONFIGURED_APPS, hideConfiguredApps)
+        }
     }
 
     companion object {

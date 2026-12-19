@@ -126,7 +126,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
     }
 
     @Composable
-    private fun renderWorkspace(
+    private fun RenderWorkspace(
         mode: MainUiState.WorkspaceMode,
         padding: PaddingValues,
         pageScrollPositions: PageScrollPositionStore,

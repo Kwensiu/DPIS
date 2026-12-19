@@ -21,14 +21,14 @@ object ReleaseNotesMarkdownLite {
         val normalized = if (markdown != null) markdown.replace("\r\n", "\n") else ""
         val lines: Array<String?> = normalized.split("\n".toRegex()).toTypedArray()
         var start = 0
-        while (start < lines.size && lines[start]!!.trim { it <= ' ' }.isEmpty()) {
+        while (start < lines.size && lines[start]!!.trim().isEmpty()) {
             start++
         }
-        if (start < lines.size && VERSION_HEADING_PATTERN.matcher(lines[start]!!.trim { it <= ' ' })
+        if (start < lines.size && VERSION_HEADING_PATTERN.matcher(lines[start]!!.trim())
                 .matches()
         ) {
             start++
-            while (start < lines.size && lines[start]!!.trim { it <= ' ' }.isEmpty()) {
+            while (start < lines.size && lines[start]!!.trim().isEmpty()) {
                 start++
             }
         }
@@ -40,20 +40,20 @@ object ReleaseNotesMarkdownLite {
                 body.append('\n')
             }
         }
-        val content = removeGeneratedReleaseMetadata(body.toString()).trim { it <= ' ' }
+        val content = removeGeneratedReleaseMetadata(body.toString()).trim()
         val sectionSplit = splitByDividerLine(content)
         if (sectionSplit == null) {
-            return content.trim { it <= ' ' }
+            return content.trim()
         }
 
-        val chinesePart = sectionSplit[0]!!.trim { it <= ' ' }
-        val englishPart = sectionSplit[1]!!.trim { it <= ' ' }
+        val chinesePart = sectionSplit[0]!!.trim()
+        val englishPart = sectionSplit[1]!!.trim()
         val isChinese = locale != null && locale.language.startsWith("zh")
         val preferred = if (isChinese) chinesePart else englishPart
         if (!preferred.isEmpty()) {
             return preferred
         }
-        return (englishPart + "\n" + chinesePart).trim { it <= ' ' }
+        return (englishPart + "\n" + chinesePart).trim()
     }
 
     /** Removes GitHub-generated publication metadata while retaining release-note prose.  */
@@ -63,7 +63,7 @@ object ReleaseNotesMarkdownLite {
         var skippingGeneratedSection = false
         for (raw in lines) {
             val line = if (raw != null) raw else ""
-            val trimmed = line.trim { it <= ' ' }
+            val trimmed = line.trim()
             if (GENERATED_SECTION_PATTERN.matcher(trimmed).matches()) {
                 skippingGeneratedSection = true
                 continue
@@ -85,7 +85,7 @@ object ReleaseNotesMarkdownLite {
         val bottom = StringBuilder()
         var foundDivider = false
         for (raw in lines) {
-            val line = if (raw == null) "" else raw.trim { it <= ' ' }
+            val line = if (raw == null) "" else raw.trim()
             if (!foundDivider && line.matches("-{3,}".toRegex())) {
                 foundDivider = true
                 continue

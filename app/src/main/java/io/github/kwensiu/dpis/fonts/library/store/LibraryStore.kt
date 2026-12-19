@@ -60,7 +60,9 @@ class LibraryStore @JvmOverloads constructor(
             return
         }
         if (preferences.edit().putString(KEY_ENTRIES, legacyCatalog).commit()) {
-            legacyCatalogPreferences.edit().remove(KEY_ENTRIES).commit()
+            legacyCatalogPreferences.edit(commit = true) {
+                remove(KEY_ENTRIES)
+            }
         }
     }
 
@@ -493,7 +495,6 @@ class LibraryStore @JvmOverloads constructor(
         }
         for (entry in entries) {
             if (selected.collectionId != entry.collectionId && displayName.equals(
-                    entry.collectionDisplayName!!.trim { it <= ' ' },
                    entry.collectionDisplayName!!.trim { it in '\u0000'..' ' },
                     ignoreCase = true
                 )
@@ -741,11 +742,11 @@ class LibraryStore @JvmOverloads constructor(
         return entries
     }
 
-    private fun writeEntries(entries: MutableList<LibraryEntry>): Boolean {
-        return preferences.edit()
-            .putString(KEY_ENTRIES, encode(entries))
-            .commit()
-    }
+    // KTX edit { } returns Unit; preserve the synchronous commit result.
+    @SuppressLint("UseKtx")
+    private fun writeEntries(entries: MutableList<LibraryEntry>): Boolean = preferences.edit()
+        .putString(KEY_ENTRIES, encode(entries))
+        .commit()
 
     enum class DeleteResult {
         DELETED,

@@ -178,7 +178,7 @@ fun Activity.applyComposeWindowBackground() {
         backgroundAttrs.recycle()
         fallback
     }
-    window.setBackgroundDrawable(ColorDrawable(color))
+    window.setBackgroundDrawable(color.toDrawable())
 }
 
 /** Shared Activity shell for standalone Compose pages. Feature screens own their content. */

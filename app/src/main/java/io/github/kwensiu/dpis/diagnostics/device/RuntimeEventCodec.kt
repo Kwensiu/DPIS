@@ -78,11 +78,11 @@ internal object RuntimeEventCodec {
 
     internal fun sanitize(value: String?): String {
         return if (value == null) "" else value.replace('\n', ' ').replace('\r', ' ')
-            .trim { it <= ' ' }
+            .trim()
     }
 
     internal fun valueOrDefault(value: String?, fallback: String): String {
-        val normalized = if (value != null) value.trim { it <= ' ' } else ""
+        val normalized = if (value != null) value.trim() else ""
         return if (normalized.isEmpty()) fallback else normalized
     }
 

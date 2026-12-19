@@ -253,7 +253,7 @@ object RootAccessProbe {
         expectedValue: String?
     ): Boolean {
         val expected = if (expectedValue != null)
-            expectedValue.trim { it <= ' ' }.lowercase()
+            expectedValue.trim().lowercase()
         else
             ""
         for (line in output.split("\\R".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()) {
@@ -261,7 +261,7 @@ object RootAccessProbe {
                 continue
             }
             val value = line.substring(prefix.length)
-                .trim { it <= ' ' }
+                .trim()
                 .lowercase()
             return value == expected
         }
@@ -273,14 +273,14 @@ object RootAccessProbe {
             if (!line.startsWith(prefix)) {
                 continue
             }
-            val value = line.substring(prefix.length).trim { it <= ' ' }
+            val value = line.substring(prefix.length).trim()
             return !value.isEmpty()
         }
         return false
     }
 
     private fun normalizeProvider(provider: String?): String {
-        val normalized = if (provider != null) provider.trim { it <= ' ' } else ""
+        val normalized = if (provider != null) provider.trim() else ""
         return if (normalized.isEmpty()) "su" else normalized
     }
 

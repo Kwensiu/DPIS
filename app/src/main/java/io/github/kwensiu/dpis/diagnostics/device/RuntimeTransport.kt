@@ -710,7 +710,7 @@ object RuntimeTransport {
             val eventPath = String(
                 Files.readAllBytes(marker.toPath()),
                 StandardCharsets.UTF_8
-            ).trim { it <= ' ' }
+            ).trim()
             return if (eventPath.startsWith(DIRECTORY + "/")) eventPath else ""
         } catch (ignored: IOException) {
             // The property fallback remains available when the marker is hidden.
@@ -736,7 +736,7 @@ object RuntimeTransport {
                 // relaxed by this process.
             }
             val value = get.invoke(null, name, "")
-            return if (value != null) value.toString().trim { it <= ' ' } else ""
+            return if (value != null) value.toString().trim() else ""
         } catch (ignored: Throwable) {
             // A target process may be blocked from reading shell_data_file
             // markers by SELinux. The debug property is therefore the durable

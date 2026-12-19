@@ -152,7 +152,7 @@ class QuickTemplateApplyCoordinator<T>(
                 if (packageName == null) {
                     continue
                 }
-                val trimmed = packageName.trim { it <= ' ' }
+                val trimmed = packageName.trim()
                 if (!trimmed.isEmpty()) {
                     sanitized.add(trimmed)
                 }

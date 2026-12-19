@@ -39,11 +39,11 @@ class QuickTemplateStore {
             }
         }
         if (found && editor.commit()) {
-            val cleanup = legacy.edit()
-            for (key in legacy.all.keys) {
-                if (key.startsWith("template.")) cleanup.remove(key)
+            legacy.edit(commit = true) {
+                for (key in legacy.all.keys) {
+                    if (key.startsWith("template.")) remove(key)
+                }
             }
-            cleanup.commit()
         }
     }
 
@@ -72,7 +72,9 @@ class QuickTemplateStore {
     fun restoreExactFromBackup(entries: MutableMap<String, Any?>?): Boolean {
         if (entries == null) return false
         val editor = preferences.edit()
-        for (key in preferences.all.keys) if (key.startsWith("template.")) editor.remove(key)
+        for (key in preferences.all.keys) {
+            if (key.startsWith("template.")) editor.remove(key)
+        }
         for (entry in entries.entries) {
             if (entry.key.startsWith("template.")) putTypedValue(editor, entry.key, entry.value)
         }
@@ -231,9 +233,7 @@ class QuickTemplateStore {
     fun reorder(orderedIds: List<String>?): Boolean {
         val currentIds = this.templateIds
         if (currentIds.isEmpty()) {
-            return preferences.edit()
-                .remove(KEY_TEMPLATE_ORDER)
-                .commit()
+            return preferences.edit().remove(KEY_TEMPLATE_ORDER).commit()
         }
         val sanitized = java.util.LinkedHashSet<String>()
         if (orderedIds != null) {

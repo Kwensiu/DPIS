@@ -142,14 +142,14 @@ class QuickTemplateTargetsPresentationController(private val context: Context) {
         showConfiguredApps = showConfigured
         this.sortMode = sortMode
         this.reverseOrder = reverseOrder
-        filters.edit()
-            .putBoolean(KEY_SHOW_SYSTEM_APPS, showSystem)
-            .putBoolean(KEY_SHOW_USER_APPS, showUser)
-            .putBoolean(KEY_SHOW_ALL_APPS, showAll)
-            .putBoolean(KEY_SHOW_CONFIGURED_APPS, showConfigured)
-            .putInt(KEY_SORT_MODE, sortMode)
-            .putBoolean(KEY_REVERSE_ORDER, reverseOrder)
-            .apply()
+        filters.edit {
+            putBoolean(KEY_SHOW_SYSTEM_APPS, showSystem)
+            putBoolean(KEY_SHOW_USER_APPS, showUser)
+            putBoolean(KEY_SHOW_ALL_APPS, showAll)
+            putBoolean(KEY_SHOW_CONFIGURED_APPS, showConfigured)
+            putInt(KEY_SORT_MODE, sortMode)
+            putBoolean(KEY_REVERSE_ORDER, reverseOrder)
+        }
         publish()
     }
 

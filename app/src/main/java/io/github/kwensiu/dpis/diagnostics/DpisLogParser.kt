@@ -99,7 +99,7 @@ object DpisLogParser {
         if (line == null) {
             return null
         }
-        val trimmed = line.trim { it <= ' ' }
+        val trimmed = line.trim()
         if (trimmed.isEmpty()) {
             return null
         }
@@ -152,7 +152,7 @@ object DpisLogParser {
                 .toTypedArray()
         val modulePackage = metadata.getOrNull(0).orEmpty()
         val tag = metadata.getOrNull(1).orEmpty()
-        val message = line.substring(metadataEnd + 1).trim { it <= ' ' }
+        val message = line.substring(metadataEnd + 1).trim()
         return ParsedLine("", level, process, modulePackage, tag, message, line)
     }
 
@@ -186,7 +186,7 @@ object DpisLogParser {
         value =
             value.replaceFirst("^\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\s+".toRegex(), "")
         value = value.replaceFirst("^\\[[^]]+]\\s*".toRegex(), "")
-        return value.trim { it <= ' ' }
+        return value.trim()
     }
 
     private fun extractTime(line: String): String? {
@@ -228,7 +228,7 @@ object DpisLogParser {
     private fun extractFallbackTag(body: String): String {
         val colon = body.indexOf(':')
         if (colon > 0) {
-            val candidate = body.substring(0, colon).trim { it <= ' ' }
+            val candidate = body.substring(0, colon).trim()
             if (!candidate.isEmpty() && candidate.length <= 48) {
                 return candidate
             }

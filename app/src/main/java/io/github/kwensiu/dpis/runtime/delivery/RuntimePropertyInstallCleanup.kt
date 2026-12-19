@@ -66,7 +66,9 @@ object RuntimePropertyInstallCleanup {
         runCommand: (String) -> Boolean,
     ) {
         if (!preferences.getBoolean(INITIALIZED, false) && runCommand(buildCleanupCommand(ownerUserId))) {
-            preferences.edit().putBoolean(INITIALIZED, true).apply()
+            preferences.edit {
+                putBoolean(INITIALIZED, true)
+            }
         }
     }
 

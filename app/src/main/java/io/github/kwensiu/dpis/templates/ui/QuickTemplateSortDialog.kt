@@ -118,7 +118,7 @@ internal fun QuickTemplateSortContent(
 private fun QuickTemplateSortRow(
     item: QuickTemplateSortItem,
     isDragging: Boolean,
-    dragHandleModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     ReorderableDragFeedback(isDragging)
     Surface(

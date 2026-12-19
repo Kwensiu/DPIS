@@ -27,9 +27,9 @@ object DebugStatsFileBridge {
         val incoming = DebugStatsSchema.propertyUpdatedAt(properties)
         val current = preferences.getLong(DebugStatsStore.KEY_UPDATED_AT, 0L)
         if (incoming <= 0L || incoming <= current) return
-        val editor = preferences.edit()
-        DebugStatsSchema.copyPropertiesToPreferences(properties, editor)
-        editor.apply()
+        preferences.edit {
+            DebugStatsSchema.copyPropertiesToPreferences(properties, this)
+        }
     }
 
     @JvmStatic

@@ -47,15 +47,17 @@ class ReleaseNotesCacheStore {
         if (key.isEmpty() || body == null) {
             return
         }
-        prefs.edit()
-            .putString(KEY_BODY_PREFIX + key, body.trim { it <= ' ' })
-            .putLong(KEY_TIMESTAMP_PREFIX + key, nowMs)
-            .putBoolean(KEY_PRESENT_PREFIX + key, true)
-            .apply()
+        prefs.edit {
+            putString(KEY_BODY_PREFIX + key, body.trim { it in '\u0000'..' ' })
+            putLong(KEY_TIMESTAMP_PREFIX + key, nowMs)
+            putBoolean(KEY_PRESENT_PREFIX + key, true)
+        }
     }
 
     fun clear() {
-        prefs.edit().clear().commit()
+        prefs.edit(commit = true) {
+            clear()
+        }
     }
 
     fun estimateCacheBytes(): Long {
@@ -86,9 +88,9 @@ class ReleaseNotesCacheStore {
             if (versionName == null) {
                 return ""
             }
-            var normalized = versionName.trim { it <= ' ' }
+            var normalized = versionName.trim { it in '\u0000'..' ' }
             if (normalized.startsWith("v") || normalized.startsWith("V")) {
-                normalized = normalized.substring(1).trim { it <= ' ' }
+                normalized = normalized.substring(1).trim { it in '\u0000'..' ' }
             }
             return normalized
         }

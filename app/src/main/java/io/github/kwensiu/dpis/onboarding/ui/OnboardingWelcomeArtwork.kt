@@ -165,7 +165,7 @@ private fun createAsciiParticles(
 ): List<Offset> {
     val width = with(density) { 48.dp.roundToPx() }
     val height = with(density) { 64.dp.roundToPx() }
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height)
     val canvas = AndroidCanvas(bitmap)
     val cellWidth = width / 29f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -196,10 +196,10 @@ private fun createAsciiParticles(
         while (y < height) {
             var x = sampleSpacing / 2f
             while (x < width) {
-                val pixel = bitmap.getPixel(
+                val pixel = bitmap[
                     x.roundToInt().coerceIn(0, width - 1),
-                    y.roundToInt().coerceIn(0, height - 1),
-                )
+                    y.roundToInt().coerceIn(0, height - 1)
+                ]
                 if (android.graphics.Color.alpha(pixel) > 40) add(Offset(x, y))
                 x += sampleSpacing
             }

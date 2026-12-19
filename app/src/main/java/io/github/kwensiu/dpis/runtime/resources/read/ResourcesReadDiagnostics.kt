@@ -106,7 +106,7 @@ internal object ResourcesReadDiagnostics {
      * diagnostic evidence only; it does not write transport records or alter
      * the metrics decision.
      */
-    fun beginPerfettoRouteSection(): Boolean {
+    fun shouldBeginPerfettoRouteSection(): Boolean {
         if (!RuntimeTransport.isCaptureAdvertised()) {
             return false
         }

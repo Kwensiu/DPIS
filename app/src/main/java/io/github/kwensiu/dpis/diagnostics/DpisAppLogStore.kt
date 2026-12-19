@@ -206,7 +206,7 @@ class DpisAppLogStore {
             return if (value == null)
                 ""
             else
-                value.replace('\n', ' ').replace('\r', ' ').trim { it <= ' ' }
+                value.replace('\n', ' ').replace('\r', ' ').trim()
         }
 
         private fun formatTime(timestampMillis: Long): String {

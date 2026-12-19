@@ -98,7 +98,7 @@ class QuickConfigActivity : LocalizedActivity() {
     private fun openUsageAccessSettings() {
         val packageSettings = Intent(
             Settings.ACTION_USAGE_ACCESS_SETTINGS,
-            Uri.parse("package:$packageName"),
+            "package:$packageName".toUri(),
         )
         try {
             startActivity(packageSettings)

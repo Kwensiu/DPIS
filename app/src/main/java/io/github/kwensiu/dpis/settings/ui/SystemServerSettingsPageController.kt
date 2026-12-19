@@ -487,7 +487,7 @@ class SystemServerSettingsPageController(
         val eventTotal = statsPreferences!!.getInt(DebugStatsStore.KEY_EVENT_TOTAL, 0)
 
         val contentText: String?
-        if (statsText == null || statsText.trim { it <= ' ' }.isEmpty()) {
+        if (statsText == null || statsText.trim().isEmpty()) {
             val reason = DebugDataDiagnostics.resolveNoDataReason(
                 store,
                 statsPreferences
@@ -628,7 +628,7 @@ class SystemServerSettingsPageController(
     private fun requestOverlayPermission() {
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:" + this.packageName)
+            ("package:" + this.packageName).toUri()
         )
         startActivity(intent)
         publishPresentationState()

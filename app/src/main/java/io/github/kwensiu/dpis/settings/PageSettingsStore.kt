@@ -19,7 +19,9 @@ object PageSettingsStore {
         prefs.getBoolean(SHOW_EDIT, true)
 
     fun setHomeEditButtonVisible(prefs: SharedPreferences, value: Boolean) {
-        prefs.edit().putBoolean(SHOW_EDIT, value).apply()
+        prefs.edit {
+            putBoolean(SHOW_EDIT, value)
+        }
     }
 
     fun getDefaultStartupPage(prefs: SharedPreferences): String = prefs
@@ -30,14 +32,18 @@ object PageSettingsStore {
 
     fun setDefaultStartupPage(prefs: SharedPreferences, value: String) {
         require(value in validPages)
-        prefs.edit().putString(START_PAGE, value).apply()
+        prefs.edit {
+            putString(START_PAGE, value)
+        }
     }
 
     fun isPredictiveBackEnabled(prefs: SharedPreferences): Boolean =
         resolvePredictiveBackEnabled(storedFlag(prefs, PREDICTIVE_BACK))
 
     fun setPredictiveBackEnabled(prefs: SharedPreferences, value: Boolean) {
-        prefs.edit().putBoolean(PREDICTIVE_BACK, value).commit()
+        prefs.edit(commit = true) {
+            putBoolean(PREDICTIVE_BACK, value)
+        }
     }
 
     @JvmStatic
@@ -47,7 +53,9 @@ object PageSettingsStore {
         resolveHomeActivationDetectionEnabled(storedFlag(prefs, HOME_ACTIVATION_DETECTION))
 
     fun setHomeActivationDetectionEnabled(prefs: SharedPreferences, value: Boolean) {
-        prefs.edit().putBoolean(HOME_ACTIVATION_DETECTION, value).apply()
+        prefs.edit {
+            putBoolean(HOME_ACTIVATION_DETECTION, value)
+        }
     }
 
     @JvmStatic
@@ -61,9 +69,9 @@ object PageSettingsStore {
         .let { stored -> (stored + listOf("APP", "TEMPLATE", HOME, "TOOLS", "SETTINGS")).distinct() }
 
     fun setWorkspaceOrder(prefs: SharedPreferences, order: List<String>) {
-        prefs.edit()
-            .putString(ORDER, order.filter(validPages::contains).distinct().joinToString(","))
-            .apply()
+        prefs.edit {
+            putString(ORDER, order.filter(validPages::contains).distinct().joinToString(","))
+        }
     }
 
     fun getHiddenWorkspaces(prefs: SharedPreferences): Set<String> = prefs
@@ -76,7 +84,9 @@ object PageSettingsStore {
         if (page == "SETTINGS") return
         val hidden = getHiddenWorkspaces(prefs).toMutableSet()
         if (visible) hidden.remove(page) else hidden.add(page)
-        prefs.edit().putStringSet(HIDDEN, hidden).apply()
+        prefs.edit {
+            putStringSet(HIDDEN, hidden)
+        }
     }
 
     private fun storedFlag(prefs: SharedPreferences, key: String): Boolean? =

@@ -43,7 +43,7 @@ class ToolsWorkspace(
 
     fun requestPermission() {
         activity.startActivity(
-            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${activity.packageName}"))
+            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${activity.packageName}".toUri())
         )
     }
 

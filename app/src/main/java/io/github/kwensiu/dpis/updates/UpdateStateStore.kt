@@ -28,15 +28,21 @@ class UpdateStateStore {
     fun getLastPromptedUpdateVersionCode(): Int = prefs.getInt(KEY_LAST_PROMPTED_UPDATE_VERSION_CODE, 0)
 
     fun setLastUpdateCheckTimestamp(timestamp: Long) {
-        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_TIMESTAMP, timestamp).apply()
+        prefs.edit {
+            putLong(KEY_LAST_UPDATE_CHECK_TIMESTAMP, timestamp)
+        }
     }
 
     fun setLastUpdateCheckFailed(failed: Boolean) {
-        prefs.edit().putBoolean(KEY_LAST_UPDATE_CHECK_FAILED, failed).apply()
+        prefs.edit {
+            putBoolean(KEY_LAST_UPDATE_CHECK_FAILED, failed)
+        }
     }
 
     fun setLastPromptedUpdateVersionCode(versionCode: Int) {
-        prefs.edit().putInt(KEY_LAST_PROMPTED_UPDATE_VERSION_CODE, versionCode).apply()
+        prefs.edit {
+            putInt(KEY_LAST_PROMPTED_UPDATE_VERSION_CODE, versionCode)
+        }
     }
 
     fun buildCoordinatorState(

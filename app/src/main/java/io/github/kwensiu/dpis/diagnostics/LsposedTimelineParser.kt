@@ -199,12 +199,12 @@ internal object LsposedTimelineParser {
 
 
     private fun selectedPlanMessage(message: String?): String? {
-        var normalized = message?.trim { it <= ' ' } ?: return null
+        var normalized = message?.trim() ?: return null
         if (normalized.startsWith("DPIS ")) {
-            normalized = normalized.substring("DPIS ".length).trim { it <= ' ' }
+            normalized = normalized.substring("DPIS ".length).trim()
         }
         return if (normalized.startsWith("DPIS_DIAG_PLAN ")) {
-            normalized.substring("DPIS_DIAG_PLAN ".length).trim { it <= ' ' }
+            normalized.substring("DPIS_DIAG_PLAN ".length).trim()
         } else null
     }
 
@@ -387,7 +387,7 @@ internal object LsposedTimelineParser {
             return null
         }
         val history =
-            message.substring(prefix + WECHAT_DPI_HISTORY_PREFIX.length).trim { it <= ' ' }
+            message.substring(prefix + WECHAT_DPI_HISTORY_PREFIX.length).trim()
         val stage = fieldValue(history, "stage", "event")
         val packageName = fieldValue(history, "package", input.packageName)
         return (formatTime(timestampMillis)
@@ -494,7 +494,7 @@ internal object LsposedTimelineParser {
 
     @JvmStatic
     fun resolveTimestampMillis(timestamp: String?, anchorMillis: Long): Long {
-        val normalized = if (timestamp != null) timestamp.trim { it <= ' ' } else ""
+        val normalized = if (timestamp != null) timestamp.trim() else ""
         if (normalized.isEmpty()) {
             return -1L
         }
@@ -526,13 +526,13 @@ internal object LsposedTimelineParser {
     }
 
     private fun valueOrDefault(value: String?, fallback: String?): String? {
-        val normalized = if (value != null) value.trim { it <= ' ' } else ""
+        val normalized = if (value != null) value.trim() else ""
         return if (normalized.isEmpty()) fallback else normalized
     }
 
     private fun sanitize(value: String?): String {
         return if (value == null) "" else value.replace('\n', ' ').replace('\r', ' ')
-            .trim { it <= ' ' }
+            .trim()
     }
 
     private fun nonBlankLineCount(raw: String): Int {
@@ -584,9 +584,9 @@ internal object LsposedTimelineParser {
         if (message == null) {
             return null
         }
-        var normalized = message.trim { it <= ' ' }
+        var normalized = message.trim()
         if (normalized.startsWith("DPIS ")) {
-            normalized = normalized.substring("DPIS ".length).trim { it <= ' ' }
+            normalized = normalized.substring("DPIS ".length).trim()
         }
         return if (normalized.startsWith("DPIS_DIAG_HOTPATH ")) normalized else null
     }
@@ -595,12 +595,12 @@ internal object LsposedTimelineParser {
         if (message == null) {
             return null
         }
-        var normalized = message.trim { it <= ' ' }
+        var normalized = message.trim()
         if (normalized.startsWith("DPIS ")) {
-            normalized = normalized.substring("DPIS ".length).trim { it <= ' ' }
+            normalized = normalized.substring("DPIS ".length).trim()
         }
         return if (normalized.startsWith("DPIS_DIAG_PERF "))
-            normalized.substring("DPIS_DIAG_PERF ".length).trim { it <= ' ' }
+            normalized.substring("DPIS_DIAG_PERF ".length).trim()
         else
             null
     }
@@ -609,12 +609,12 @@ internal object LsposedTimelineParser {
         if (message == null) {
             return null
         }
-        var normalized = message.trim { it <= ' ' }
+        var normalized = message.trim()
         if (normalized.startsWith("DPIS ")) {
-            normalized = normalized.substring("DPIS ".length).trim { it <= ' ' }
+            normalized = normalized.substring("DPIS ".length).trim()
         }
         return if (normalized.startsWith("DPIS_DIAG_SESSION "))
-            normalized.substring("DPIS_DIAG_SESSION ".length).trim { it <= ' ' }
+            normalized.substring("DPIS_DIAG_SESSION ".length).trim()
         else
             null
     }

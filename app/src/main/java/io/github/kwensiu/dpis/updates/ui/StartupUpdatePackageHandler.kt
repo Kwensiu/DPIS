@@ -16,7 +16,7 @@ class StartupUpdatePackageHandler(private val activity: Activity) {
             activity.startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${activity.packageName}"),
+                    "package:${activity.packageName}".toUri(),
                 ),
             )
             showToast(R.string.about_update_install_permission_required)

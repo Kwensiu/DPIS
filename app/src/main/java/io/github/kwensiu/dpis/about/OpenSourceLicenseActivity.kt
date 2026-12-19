@@ -18,7 +18,7 @@ class OpenSourceLicenseActivity : LocalizedActivity() {
 
     private fun openUrl(url: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (_: ActivityNotFoundException) {
             if (isFinishing || isDestroyed) {
                 return

@@ -484,23 +484,23 @@ class FontDebugOverlayService : Service() {
             if (!DebugStatsSchema.isViewportSignal(viewportSummary)) {
                 return "暂无"
             }
-            val normalized = viewportSummary!!.trim { it <= ' ' }
+            val normalized = viewportSummary!!.trim()
             if (!normalized.startsWith("视口 ")) {
                 return normalized
             }
             val parts: Array<String?> =
                 normalized.split("\\|".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
             if (parts.size < 3) {
-                return normalized.substring(3).trim { it <= ' ' }
+                return normalized.substring(3).trim()
             }
-            val pkg = parts[0]!!.replaceFirst("^视口\\s+".toRegex(), "").trim { it <= ' ' }
-            val dpMode = parts[1]!!.trim { it <= ' ' }
+            val pkg = parts[0]!!.replaceFirst("^视口\\s+".toRegex(), "").trim()
+            val dpMode = parts[1]!!.trim()
             val lines = StringBuilder()
             lines.append("包名: ").append(pkg)
                 .append('\n')
                 .append("DP模式: ").append(dpMode)
             for (i in 2..<parts.size) {
-                val part = parts[i]!!.trim { it <= ' ' }
+                val part = parts[i]!!.trim()
                 if (part.isEmpty()) {
                     continue
                 }
@@ -514,12 +514,12 @@ class FontDebugOverlayService : Service() {
                 return null
             }
             val matcher: Matcher =
-                VIEWPORT_PACKAGE_PATTERN.matcher(viewportSummary.trim { it <= ' ' })
+                VIEWPORT_PACKAGE_PATTERN.matcher(viewportSummary.trim())
             if (!matcher.matches()) {
                 return null
             }
             val pkg = matcher.group(1)
-            return if (pkg == null || pkg.isBlank()) null else pkg.trim { it <= ' ' }
+            return if (pkg == null || pkg.isBlank()) null else pkg.trim()
         }
 
         private fun reasonTitle(reason: NoDataReason): String {

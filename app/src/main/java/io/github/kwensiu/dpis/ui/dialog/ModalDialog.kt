@@ -103,7 +103,7 @@ internal fun StructuredModalDialog(
 }
 
 @Composable
-private fun dialogSurfaceModifier(): Modifier {
+private fun Modifier.dialogSurfaceModifier(): Modifier {
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val maxHeight = (windowHeight * 0.88f).coerceAtLeast(240.dp)
     return fillMaxWidth()

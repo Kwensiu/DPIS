@@ -444,7 +444,7 @@ fun normalizeNonEmptyString(value: String?): String? {
     if (value == null) {
         return null
     }
-    val normalizedValue = value.trim { it <= ' ' }
+    val normalizedValue = value.trim()
     if (normalizedValue.isEmpty()) {
         return null
     }

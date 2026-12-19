@@ -866,7 +866,7 @@ internal class WearListScope(
     }
 
     @Composable
-    fun wearModeChoiceButton(
+    fun WearModeChoiceButton(
         label: String,
         selected: Boolean,
         modifier: Modifier,
@@ -1205,7 +1205,7 @@ internal class WearListScope(
     }
 
     @Composable
-    fun wearSmallActionButton(
+    fun WearSmallActionButton(
         label: String,
         modifier: Modifier,
         enabled: Boolean = true,
@@ -1225,7 +1225,7 @@ internal class WearListScope(
     }
 
     @Composable
-    fun wearIconActionButton(
+    fun WearIconActionButton(
         description: String,
         @DrawableRes icon: Int,
         modifier: Modifier,
@@ -1250,7 +1250,7 @@ internal class WearListScope(
     }
 
     @Composable
-    fun wearCenteredButtonLabel(label: String) {
+    fun WearCenteredButtonLabel(label: String) {
         Text(
             label,
             modifier = Modifier.fillMaxWidth(),

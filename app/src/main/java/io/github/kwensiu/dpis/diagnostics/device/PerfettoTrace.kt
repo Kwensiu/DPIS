@@ -81,14 +81,14 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
                 "Perfetto trace stop failed: " + compact(result.output())
             )
         }
-        val output = result.output().trim { it <= ' ' }
+        val output = result.output().trim()
         if (!output.startsWith("available:size=")) {
             return StopResult.unavailable("Perfetto trace unavailable: " + compact(output))
         }
         val sizeText = output.substring("available:size=".length).split(",".toRegex(), limit = 2)
             .toTypedArray()[0]
         try {
-            val size = sizeText.trim { it <= ' ' }.toLong()
+            val size = sizeText.trim().toLong()
             val truncated = output.contains("truncated=true")
             return StopResult.ready(
                 size, truncated,
@@ -450,7 +450,7 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
         }
 
         private fun compact(value: String?): String {
-            return if (value == null || value.isBlank()) "unknown" else value.trim { it <= ' ' }
+            return if (value == null || value.isBlank()) "unknown" else value.trim()
         }
     }
 }

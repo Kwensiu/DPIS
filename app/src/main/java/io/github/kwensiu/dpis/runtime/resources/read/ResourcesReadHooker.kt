@@ -466,7 +466,7 @@ object ResourcesReadHooker {
         policy: HookRuntimePolicy? = null,
         viewportScope: String? = null,
     ) {
-        val perfettoSection = ResourcesReadDiagnostics.beginPerfettoRouteSection()
+        val perfettoSection = ResourcesReadDiagnostics.shouldBeginPerfettoRouteSection()
         var sectionStarted = false
         try {
             if (perfettoSection) {

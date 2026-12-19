@@ -26,14 +26,16 @@ class OnboardingStore(
     )
 
     fun setCurrentStep(step: OnboardingStep) {
-        preferences.edit().putString(KEY_CURRENT_STEP, step.name).apply()
+        preferences.edit {
+            putString(KEY_CURRENT_STEP, step.name)
+        }
     }
 
     fun restart() {
-        preferences.edit()
-            .putBoolean(KEY_COMPLETED, false)
-            .putString(KEY_CURRENT_STEP, OnboardingStep.WELCOME.name)
-            .commit()
+        preferences.edit(commit = true) {
+            putBoolean(KEY_COMPLETED, false)
+            putString(KEY_CURRENT_STEP, OnboardingStep.WELCOME.name)
+        }
     }
 
     // KTX edit { } returns Unit; preserve the synchronous commit result.
@@ -44,11 +46,6 @@ class OnboardingStore(
         .putBoolean(KEY_COMPLETED, false)
         .commit()
 
-    fun acceptTerms(): Boolean = preferences.edit()
-        .putInt(KEY_TERMS_VERSION, requiredTermsVersion)
-        .putBoolean(KEY_TERMS_ACCEPTED, true)
-        .putBoolean(KEY_COMPLETED, false)
-        .commit()
     // KTX edit { } returns Unit; preserve the synchronous commit result.
     @SuppressLint("UseKtx")
     fun markCompleted(): Boolean {

@@ -250,7 +250,7 @@ class MainUpdateSession(
             return
         }
         try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (_: ActivityNotFoundException) {
             showToast(R.string.about_link_open_failed)
         }

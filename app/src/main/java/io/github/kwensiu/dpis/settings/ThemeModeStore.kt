@@ -66,9 +66,9 @@ object ThemeModeStore {
             "Unsupported theme mode: $mode"
         }
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_MODE, mode)
-            .commit()
+            .edit(commit = true) {
+                putString(KEY_MODE, mode)
+            }
     }
 
     /** Dynamic color remains the default until the user explicitly chooses the DPIS palette. */
@@ -89,9 +89,9 @@ object ThemeModeStore {
     @JvmStatic
     fun setDynamicColorEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_DYNAMIC_COLOR_ENABLED, enabled)
-            .commit()
+            .edit(commit = true) {
+                putBoolean(KEY_DYNAMIC_COLOR_ENABLED, enabled)
+            }
     }
 
     @JvmStatic
@@ -102,8 +102,9 @@ object ThemeModeStore {
 
     @JvmStatic
     fun setThemeColor(context: Context, color: String) {
-        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE).edit()
-            .putString(KEY_THEME_COLOR, color).commit()
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE).edit(commit = true) {
+            putString(KEY_THEME_COLOR, color)
+        }
     }
 
     @JvmStatic
@@ -114,8 +115,9 @@ object ThemeModeStore {
 
     @JvmStatic
     fun setPaletteStyle(context: Context, style: String) {
-        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE).edit()
-            .putString(KEY_PALETTE_STYLE, style).commit()
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE).edit(commit = true) {
+            putString(KEY_PALETTE_STYLE, style)
+        }
     }
 
     @JvmStatic
@@ -127,8 +129,9 @@ object ThemeModeStore {
 
     @JvmStatic
     fun setColorSpecification(context: Context, specification: String) {
-        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE).edit()
-            .putString(KEY_COLOR_SPECIFICATION, specification).commit()
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE).edit(commit = true) {
+            putString(KEY_COLOR_SPECIFICATION, specification)
+        }
     }
 
     @JvmStatic

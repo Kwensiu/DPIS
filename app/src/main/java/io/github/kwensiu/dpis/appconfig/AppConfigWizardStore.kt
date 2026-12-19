@@ -15,9 +15,9 @@ object AppConfigWizardStore {
 
     @JvmStatic
     fun markAdvancedHintDismissed(context: Context) {
-        preferences(context).edit()
-            .putBoolean(KEY_ADVANCED_HINT_DISMISSED, true)
-            .apply()
+        preferences(context).edit {
+            putBoolean(KEY_ADVANCED_HINT_DISMISSED, true)
+        }
     }
 
     private fun preferences(context: Context): SharedPreferences =
