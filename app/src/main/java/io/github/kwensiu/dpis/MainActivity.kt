@@ -211,9 +211,9 @@ class MainActivity :
         ) {
             return
         }
-        diagnosticPermissionPreferences.edit()
-            .putBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, true)
-            .apply()
+        diagnosticPermissionPreferences.edit {
+            putBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, true)
+        }
         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
