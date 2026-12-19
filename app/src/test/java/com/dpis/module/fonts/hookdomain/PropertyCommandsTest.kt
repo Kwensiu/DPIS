@@ -8,7 +8,7 @@ class PropertyCommandsTest {
     fun publishWritesRuntimeAndPersistentMask() {
         assertEquals(
             "setprop 'debug.dpis.hookdomains.0.0b666619' 'v2:a44631ddc484:25'; " +
-                    "setprop 'persist.debug.dpis.hookdomains.0.0b666619' 'v2:a44631ddc484:25'",
+                    "setprop 'persist.debug.dpis.hookdomains.0.0b666619' 'v2:a44631ddc484:25' || true",
             PropertyCommands.buildPublish(
                 TEST_PACKAGE_NAME,
                 setOf(
@@ -24,7 +24,7 @@ class PropertyCommandsTest {
     fun emptyCustomPathPublishesDistinctNonAutomaticValue() {
         assertEquals(
             "setprop 'debug.dpis.hookdomains.0.0b666619' 'v2:a44631ddc484:1'; " +
-                    "setprop 'persist.debug.dpis.hookdomains.0.0b666619' 'v2:a44631ddc484:1'",
+                    "setprop 'persist.debug.dpis.hookdomains.0.0b666619' 'v2:a44631ddc484:1' || true",
             PropertyCommands.buildPublish(TEST_PACKAGE_NAME, emptySet(), 0),
         )
     }
@@ -33,7 +33,7 @@ class PropertyCommandsTest {
     fun clearWritesAutomaticMarker() {
         assertEquals(
             "setprop 'debug.dpis.hookdomains.0.0b666619' '0'; " +
-                    "setprop 'persist.debug.dpis.hookdomains.0.0b666619' '0'",
+                    "setprop 'persist.debug.dpis.hookdomains.0.0b666619' '0' || true",
             PropertyCommands.buildClear(TEST_PACKAGE_NAME, 0),
         )
     }

@@ -48,6 +48,7 @@ class MainStartupSession(
     var isSystemHookEnabledFromStore = false
         private set
 
+
     class Restore(
         @JvmField val query: String,
         @JvmField val templateQuery: String,
@@ -315,7 +316,7 @@ class MainStartupSession(
         activity.installedAppsLoadSession.onRequestPermissionsResult(requestCode)
     }
 
-    fun retainNonConfigurationInstance(): MainRetainedState {
+    internal fun retainNonConfigurationInstance(): MainRetainedState {
         return retain(
             requireUiState(),
             currentAppListPage.position(),
@@ -328,7 +329,7 @@ class MainStartupSession(
         )
     }
 
-    fun restore(
+    internal fun restore(
         savedInstanceState: Bundle?,
         retained: MainRetainedState?,
         defaultFilterState: AppListFilterState,
@@ -421,7 +422,7 @@ class MainStartupSession(
         )
     }
 
-    fun restoreCurrentPage(
+    internal fun restoreCurrentPage(
         savedInstanceState: Bundle?,
         retained: MainRetainedState?,
     ): AppListPage? {
@@ -436,7 +437,7 @@ class MainStartupSession(
         return null
     }
 
-    fun restoreEditingSession(
+    internal fun restoreEditingSession(
         viewModel: MainViewModel,
         retained: MainRetainedState?,
     ): Boolean {
@@ -454,7 +455,7 @@ class MainStartupSession(
         return true
     }
 
-    fun retain(
+    internal fun retain(
         state: MainUiState,
         currentPage: Int,
         scrollPositions: IntArray,

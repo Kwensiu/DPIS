@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,9 +31,23 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dpis.module.R
 import com.dpis.module.ui.design.rememberClickAction
+
+@Composable
+internal fun ContentAlignedPageActions(
+    contentEndPadding: Dp,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    // Material3 reserves 4.dp at the end of both workspace app bar action slots.
+    Row(
+        modifier = Modifier.padding(end = (contentEndPadding - 4.dp).coerceAtLeast(0.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+        content = actions,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

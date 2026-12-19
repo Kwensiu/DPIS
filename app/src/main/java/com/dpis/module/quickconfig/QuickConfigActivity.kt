@@ -35,11 +35,23 @@ class QuickConfigActivity : LocalizedActivity() {
     private val appConfigSaveHandler = AppConfigSaveHandler()
     private val processActionHandler = ProcessActionHandler(
         this,
-        { packageName -> syncRuntimePropertiesForTargetLaunch(packageName) },
-        { actionLabel, appLabel, onConfirm ->
-            presentation?.show(
-                QuickConfigDialog.ProcessAction(actionLabel, appLabel) { onConfirm.run() },
-            )
+        ProcessActionHandler.BeforeTargetLaunch { packageName ->
+            syncRuntimePropertiesForTargetLaunch(packageName)
+        },
+        { actionLabel, appLabel, onConfirm, onCancel ->
+            val currentPresentation = presentation
+            if (currentPresentation == null) {
+                onCancel.run()
+            } else {
+                currentPresentation.show(
+                    QuickConfigDialog.ProcessAction(
+                        actionLabel,
+                        appLabel,
+                        onConfirm = { onConfirm.run() },
+                        onCancel = { onCancel.run() },
+                    ),
+                )
+            }
         },
     )
     private val systemScopeCoordinator = SystemScopeCoordinator(createSystemScopeHost())
@@ -69,9 +81,9 @@ class QuickConfigActivity : LocalizedActivity() {
             onStartDiagnostic = { item, draft -> diagnostics.start(item, draft) },
         )
 
-        val retainedSession = lastCustomNonConfigurationInstance as QuickConfigEditorSession?
-        if (retainedSession != null) {
-            editor.restore(retainedSession)
+        val retainedState = lastCustomNonConfigurationInstance as? QuickConfigEditorSession
+        if (retainedState != null) {
+            editor.restore(retainedState)
             return
         }
 
@@ -203,9 +215,20 @@ class QuickConfigActivity : LocalizedActivity() {
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
     }
 
-    private fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
+    private fun syncRuntimePropertiesForTargetLaunch(packageName: String?): String? {
+        if (packageName.isNullOrBlank()) return null
         RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
-        PackageRuntimeProperties.shared.sync(packageName, hookConfigStore)
+        val store = hookConfigStore ?: return getString(R.string.process_action_sync_failed)
+        val deadline = System.nanoTime() + PRE_LAUNCH_SYNC_TIMEOUT_NANOS
+        val result = PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)
+        return if (result.success) {
+            null
+        } else {
+            getString(
+                if (result.timedOut) R.string.process_action_sync_timeout
+                else R.string.process_action_sync_failed,
+            )
+        }
     }
 
     internal fun resolvePackageVersionName(packageName: String?): String? {
@@ -252,8 +275,13 @@ class QuickConfigActivity : LocalizedActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    internal fun showToastMessage(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
     companion object {
         private const val EXTRA_PACKAGE_NAME = "com.dpis.module.extra.QUICK_CONFIG_PACKAGE"
+        private const val PRE_LAUNCH_SYNC_TIMEOUT_NANOS = 12_000_000_000L
 
         @JvmStatic
         fun createIntent(context: Context?, packageName: String?): Intent {

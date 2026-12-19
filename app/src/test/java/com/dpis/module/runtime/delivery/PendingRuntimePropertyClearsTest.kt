@@ -164,7 +164,7 @@ class PendingRuntimePropertyClearsTest {
     @Test
     fun middleSetpropFailureReportsFailedSyncEvenThoughTheLastSetpropWouldSucceed() {
         val store = DpisConfigStore(FakePrefs(), owner)
-        val failingKey = PropertyKeys.name(other, owner, "vp", persistent = true)
+        val failingKey = PropertyKeys.name(other, owner, "vpcfg")
         val lastKey = PropertyKeys.name(other, owner, "hookdomains", persistent = true)
         val results = CompletableFuture<Boolean>()
         val attempts = mutableListOf<String>()
@@ -186,11 +186,34 @@ class PendingRuntimePropertyClearsTest {
     }
 
     @Test
+    fun persistentFallbackFailureStillPublishesLivePropertiesAndReportsSuccess() {
+        val store = DpisConfigStore(FakePrefs(), owner)
+        val failingKey = PropertyKeys.name(other, owner, "vp", persistent = true)
+        val lastKey = PropertyKeys.name(other, owner, "hookdomains", persistent = true)
+        val results = CompletableFuture<Boolean>()
+        val attempts = mutableListOf<String>()
+        val writer = PackageRuntimeProperties { command ->
+            val (exitStatus, writes) = runShell(command, failingKey)
+            attempts.addAll(writes)
+            exitStatus == 0
+        }
+        assertTrue(store.setTargetTypefaceId(other, "serif"))
+
+        writer.syncAfterSaveAsync(other, store, results::complete)
+
+        assertTrue(results.get(5, TimeUnit.SECONDS))
+        assertTrue("$failingKey=0" in attempts)
+        assertEquals(lastKey, attempts.last().substringBefore('='))
+        assertEquals(expectedWrites(other, typefaceId = "serif").toSet(), attempts.toSet())
+        assertEquals("serif", store.getTargetTypefaceId(other))
+    }
+
+    @Test
     fun batchReportsOnlyFailedSyncsAndKeepsBothSavedConfigs() {
         val store = DpisConfigStore(FakePrefs(), owner)
         val result = CompletableFuture<Int>()
         val recoveries = mutableListOf<Unit>()
-        val failingKey = PropertyKeys.name(other, owner, "vp", persistent = true)
+        val failingKey = PropertyKeys.name(other, owner, "vp")
         val writer = PackageRuntimeProperties(
             { command -> runShell(command, failingKey).first == 0 },
             { null },
@@ -279,11 +302,14 @@ class PendingRuntimePropertyClearsTest {
         assertEquals(1, writes.size)
     }
 
-    private fun expectedWrites(packageName: String) = buildList {
+    private fun expectedWrites(packageName: String, typefaceId: String = "0") = buildList {
         val zeroFields = listOf("vp", "vpscale", "vpcfg", "forcefont", "compatfont", "typeface", "hookdomains")
         val offFields = listOf("vptype", "vpmode", "fontmode")
         for (persistent in listOf(false, true)) {
-            for (field in zeroFields) add("${PropertyKeys.name(packageName, owner, field, persistent)}=0")
+            for (field in zeroFields) {
+                val value = if (field == "typeface") typefaceId else "0"
+                add("${PropertyKeys.name(packageName, owner, field, persistent)}=$value")
+            }
             for (field in offFields) add("${PropertyKeys.name(packageName, owner, field, persistent)}=off")
         }
         for (field in listOf("font", "rustbin")) add("${PropertyKeys.name(packageName, owner, field)}=0")

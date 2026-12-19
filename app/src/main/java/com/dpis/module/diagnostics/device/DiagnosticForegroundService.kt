@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import com.dpis.module.MainActivity
+import com.dpis.module.diagnostics.Coordinator.Host.ForegroundServiceStartResult
+import com.dpis.module.diagnostics.DiagnosticForegroundPolicy
+import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.R
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,20 +32,44 @@ class DiagnosticForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = buildCollectingNotification(intent)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+        val notification = try {
+            buildCollectingNotification(intent)
+        } catch (throwable: Throwable) {
+            recordLifecycleEvent(
+                "diagnostic foreground service notification creation failed: " +
+                    (throwable.message ?: throwable::class.java.simpleName),
             )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (throwable: Throwable) {
+            recordForegroundEntryFailure(throwable)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        recordLifecycleEvent("diagnostic foreground service entered foreground")
         acquireWakeLock()
-        recordLifecycleEvent("diagnostic foreground service onStartCommand")
         return START_NOT_STICKY
     }
+
+    private fun recordForegroundEntryFailure(throwable: Throwable) {
+        recordLifecycleEvent(
+            "diagnostic foreground service foreground entry failed: " +
+                (throwable.message ?: throwable::class.java.simpleName),
+        )
+    }
+
+
 
     override fun onDestroy() {
         releaseWakeLock()
@@ -115,8 +142,12 @@ class DiagnosticForegroundService : Service() {
         private const val WAKE_LOCK_TIMEOUT_MS = PerfettoTrace.MAX_CAPTURE_DURATION_MS + 60_000L
         private val lifecycleEvents = ConcurrentLinkedQueue<String>()
 
-        fun start(context: Context, durationMs: Long): Throwable? {
+        internal fun start(context: Context, durationMs: Long): ForegroundServiceStartResult {
             return try {
+                val configStore = ConfigStoreFactory.createLocalModuleConfigStore(context)
+                if (!DiagnosticForegroundPolicy.shouldStart(configStore.diagnosticForegroundNotificationEnabled)) {
+                    return ForegroundServiceStartResult.DisabledByPreference
+                }
                 val intent = Intent(context, DiagnosticForegroundService::class.java)
                     .putExtra(EXTRA_DURATION_MS, durationMs)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -124,23 +155,30 @@ class DiagnosticForegroundService : Service() {
                 } else {
                     context.startService(intent)
                 }
-                null
+                ForegroundServiceStartResult.Requested
             } catch (throwable: Throwable) {
-                throwable
+                ForegroundServiceStartResult.Failed(throwable)
+
             }
         }
 
-        fun stop(context: Context): Throwable? {
-            return try {
+        fun stop(context: Context) {
+            try {
                 context.stopService(Intent(context, DiagnosticForegroundService::class.java))
-                null
             } catch (throwable: Throwable) {
-                throwable
+                recordLifecycleEvent(
+                    "diagnostic foreground service stop failed: " +
+                        (throwable.message ?: throwable::class.java.simpleName),
+                )
             }
         }
 
         fun postFinishedNotification(context: Context): Throwable? {
             return try {
+                val configStore = ConfigStoreFactory.createLocalModuleConfigStore(context)
+                if (!configStore.notificationsEnabled) {
+                    return null
+                }
                 ensureNotificationChannel(context)
                 val launchIntent = Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

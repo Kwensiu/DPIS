@@ -92,6 +92,7 @@ class QuickConfigSourceSmokeTest {
         Assert.assertTrue(editor.contains("activity.hookConfigStore"))
         Assert.assertTrue(editor.contains("activity.publishAfterSave(item.packageName, onRuntimeSyncComplete)"))
         Assert.assertTrue(activity.contains("PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, hookConfigStore) { synced ->"))
+        Assert.assertTrue(activity.contains("hookConfigStore ?: return getString(R.string.process_action_sync_failed)"))
         Assert.assertFalse(editor.contains("syncHyperOsNativeProxy"))
         Assert.assertTrue(editor.contains("scopeCoordinator.requestScope("))
         Assert.assertTrue(editor.contains("requestScopeAfterSave(item)"))
@@ -114,6 +115,7 @@ class QuickConfigSourceSmokeTest {
             read("src/main/java/com/dpis/module/quickconfig/ui/QuickConfigDiagnosticSession.kt")
 
         Assert.assertTrue(diagnostics.contains("Coordinator(createHost())"))
+        Assert.assertTrue(diagnostics.contains("DiagnosticLaunchPolicy.launchAfterRuntimeSync("))
         Assert.assertTrue(editor.contains("onStartDiagnostic(currentItem, draft)"))
         Assert.assertTrue(diagnostics.contains("Coordinator.Request.fromPersisted("))
         Assert.assertTrue(diagnostics.contains("QuickConfigDialog.FeedbackStart("))

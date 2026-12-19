@@ -94,6 +94,50 @@ internal class PackageRuntimeProperties(
         return synced
     }
 
+    fun syncForLaunch(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+    ): RootCommandRunner.TimedResult = syncForLaunch(
+        packageName,
+        store,
+        deadlineNanos,
+        RootCommandRunner::runWithTimeout,
+    )
+
+    internal fun syncForLaunch(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+        runCommandWithTimeout: (String, Long) -> RootCommandRunner.TimedResult,
+    ): RootCommandRunner.TimedResult {
+        val owner = store.packageConfigOwnerUserId()
+        val result = withPackageLock(
+            owner,
+            packageName,
+            deadlineNanos,
+            onTimeout = {
+                RootCommandRunner.TimedResult(success = false, timedOut = true)
+            },
+            onInterrupted = {
+                RootCommandRunner.TimedResult(success = false, timedOut = false)
+            },
+        ) {
+            val remainingMillis = java.util.concurrent.TimeUnit.NANOSECONDS
+                .toMillis(deadlineNanos - System.nanoTime())
+            if (remainingMillis <= 0) {
+                RootCommandRunner.TimedResult(success = false, timedOut = true)
+            } else {
+                runCommandWithTimeout(
+                    "set -e\n${packageCommand(packageName, store, owner, clearMissingFontScale = true)}",
+                    remainingMillis,
+                )
+            }
+        }
+        if (!result.success) requestRecovery()
+        return result
+    }
+
     private fun syncRecordedAsync(
         packageName: String?,
         store: DpisConfigStore?,
@@ -145,6 +189,47 @@ internal class PackageRuntimeProperties(
         return locks.installCleanup.read {
             // Keep the lock instance stable even if another request already holds its reference.
             locks.packages.computeIfAbsent(packageName) { ReentrantLock() }.withLock(action)
+        }
+    }
+
+    fun <T> withPackageLock(
+        ownerUserId: Int,
+        packageName: String,
+        deadlineNanos: Long,
+        onTimeout: () -> T,
+        onInterrupted: () -> T,
+        action: () -> T,
+    ): T {
+        val locks = owners.computeIfAbsent(ownerUserId) { OwnerLocks() }
+        val remainingForRead = deadlineNanos - System.nanoTime()
+        if (remainingForRead <= 0) return onTimeout()
+        try {
+            if (!locks.installCleanup.readLock().tryLock(remainingForRead, java.util.concurrent.TimeUnit.NANOSECONDS)) {
+                return onTimeout()
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return onInterrupted()
+        }
+        try {
+            val remainingForPackage = deadlineNanos - System.nanoTime()
+            if (remainingForPackage <= 0) return onTimeout()
+            val packageLock = locks.packages.computeIfAbsent(packageName) { ReentrantLock() }
+            try {
+                if (!packageLock.tryLock(remainingForPackage, java.util.concurrent.TimeUnit.NANOSECONDS)) {
+                    return onTimeout()
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return onInterrupted()
+            }
+            try {
+                return action()
+            } finally {
+                packageLock.unlock()
+            }
+        } finally {
+            locks.installCleanup.readLock().unlock()
         }
     }
 

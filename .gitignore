@@ -54,7 +54,21 @@ refs/
 .run/
 
 # User wiki sources and its build caches (not published from this branch yet)
-/site/
+/site/*
+!/site/src/
+/site/src/*
+!/site/src/content/
+/site/src/content/*
+!/site/src/content/docs/
+/site/src/content/docs/*
+!/site/src/content/docs/en/
+/site/src/content/docs/en/*
+!/site/src/content/docs/en/more/
+/site/src/content/docs/en/more/*
+!/site/src/content/docs/en/more/process-action-notifications.md
+!/site/src/content/docs/more/
+/site/src/content/docs/more/*
+!/site/src/content/docs/more/process-action-notifications.md
 /.agents/skills/dpis-user-wiki/
 
 # Site tooling caches that resolve against the repository root

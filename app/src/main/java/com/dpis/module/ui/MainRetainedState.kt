@@ -11,7 +11,7 @@ import com.dpis.module.updates.UpdatePromptRequest
 import java.util.Objects
 
 /** Non-configuration snapshot for MainActivity rotation and process-preserving recreation. */
-class MainRetainedState(
+internal class MainRetainedState(
     appsSnapshot: List<AppListItem>?,
     query: String?,
     templateQuery: String?,

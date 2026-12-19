@@ -5,6 +5,9 @@ import com.dpis.module.config.DpisConfigStore
 import com.dpis.module.fonts.hookdomain.PropertyBridge
 import com.dpis.module.fonts.runtime.PropertyKeys
 import com.dpis.module.hooks.HookDomainOverrideStore
+import com.dpis.module.appconfig.WechatDpiConfig
+import com.dpis.module.quirks.WechatDpiPropertyBridge
+import com.dpis.module.runtime.transport.RootCommandRunner
 import com.dpis.module.viewport.ViewportApplyMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -47,6 +51,152 @@ class PackageRuntimePropertiesTest {
         } finally {
             root.releaseFirstCommand.countDown()
         }
+    }
+
+    @Test
+    fun launchSyncPublishesHookDomainsAndWechatDpiWithThePackageConfig() {
+        val wechatPackage = WechatDpiConfig.PACKAGE_NAME
+        val wechatStore = DpisConfigStore(FakePrefs(), owner)
+        assertTrue(wechatStore.setTargetDpisEnabled(wechatPackage, true))
+        assertTrue(wechatStore.setTargetViewportWidthDp(wechatPackage, 460))
+        assertTrue(wechatStore.setTargetViewportApplyMode(wechatPackage, ViewportApplyMode.SYSTEM))
+        assertTrue(wechatStore.setTargetFontScalePercent(wechatPackage, 130))
+        assertTrue(wechatStore.setTargetTypefaceId(wechatPackage, "serif"))
+        assertTrue(wechatStore.setWechatDpi(wechatPackage, 400))
+        val domains = setOf("resources_font")
+        assertTrue(HookDomainOverrideStore(wechatStore).save(wechatPackage, domains, emptySet()))
+        val root = ControlledRoot()
+        root.releaseFirstCommand.countDown()
+        val writer = PackageRuntimeProperties(root::run)
+
+        val result = writer.syncForLaunch(
+            wechatPackage,
+            wechatStore,
+            System.nanoTime() + SECONDS.toNanos(5),
+        ) { command, _ ->
+            RootCommandRunner.TimedResult(
+                success = root.run(command),
+                timedOut = false,
+            )
+        }
+
+        assertTrue(result.success)
+        assertEquals("400", root.values[WechatDpiPropertyBridge.propertyNameForPackage(wechatPackage, owner)])
+        assertEquals(
+            "400",
+            root.values[WechatDpiPropertyBridge.persistentPropertyNameForPackage(wechatPackage, owner)],
+        )
+        assertEquals(
+            PropertyBridge.encodeOverrideValue(wechatPackage, domains),
+            root.values[PropertyBridge.propertyNameForPackage(wechatPackage, owner)],
+        )
+        assertMirror(root, "vp", "460", wechatPackage)
+    }
+
+    @Test
+    fun launchSyncDoesNotRunWriterWhenPackageLockTimesOut() {
+        val root = ControlledRoot()
+        val recoveryRequests = AtomicInteger()
+        val writer = PackageRuntimeProperties(root::run, { null }, recoveryRequests::incrementAndGet)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = start {
+            writer.withPackageLock(owner, packageName) {
+                entered.countDown()
+                await(release)
+            }
+        }
+        assertTrue(entered.await(5, SECONDS))
+
+        val result = writer.syncForLaunch(
+            packageName,
+            store,
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50),
+        ) { _, _ -> error("writer must not run") }
+        release.countDown()
+        holder.result()
+
+        assertFalse(result.success)
+        assertTrue(result.timedOut)
+        assertTrue(root.commands.isEmpty())
+        assertEquals(1, recoveryRequests.get())
+    }
+
+    @Test
+    fun failedLaunchSyncRequestsRecoveryWhileSuccessfulSyncDoesNot() {
+        val recoveryRequests = AtomicInteger()
+        val writer = PackageRuntimeProperties({ true }, { null }, recoveryRequests::incrementAndGet)
+        val deadline = System.nanoTime() + SECONDS.toNanos(5)
+
+        val success = writer.syncForLaunch(packageName, store, deadline) { _, _ ->
+            RootCommandRunner.TimedResult(success = true, timedOut = false)
+        }
+        assertTrue(success.success)
+        assertEquals(0, recoveryRequests.get())
+
+        val failure = writer.syncForLaunch(packageName, store, deadline) { _, _ ->
+            RootCommandRunner.TimedResult(success = false, timedOut = false)
+        }
+        assertFalse(failure.success)
+        assertEquals(1, recoveryRequests.get())
+    }
+
+    @Test
+    fun boundedPackageLockTimesOutWithoutRunningWriter() {
+        val writer = PackageRuntimeProperties { true }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = start {
+            writer.withPackageLock(owner, packageName) {
+                entered.countDown()
+                await(release)
+            }
+        }
+        assertTrue(entered.await(5, SECONDS))
+        var wrote = false
+        val result = writer.withPackageLock(
+            owner,
+            packageName,
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50),
+            onTimeout = { "timeout" },
+            onInterrupted = { "interrupted" },
+        ) {
+            wrote = true
+            "written"
+        }
+        release.countDown()
+        holder.result()
+        assertEquals("timeout", result)
+        assertFalse(wrote)
+    }
+
+    @Test
+    fun boundedPackageLockTimesOutBehindOwnerCleanup() {
+        val writer = PackageRuntimeProperties { true }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = start {
+            writer.withOwnerCleanupLock(owner) {
+                entered.countDown()
+                await(release)
+            }
+        }
+        assertTrue(entered.await(5, SECONDS))
+        var wrote = false
+        val result = writer.withPackageLock(
+            owner,
+            packageName,
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50),
+            onTimeout = { "timeout" },
+            onInterrupted = { "interrupted" },
+        ) {
+            wrote = true
+            "written"
+        }
+        release.countDown()
+        holder.result()
+        assertEquals("timeout", result)
+        assertFalse(wrote)
     }
 
     @Test
@@ -209,9 +359,12 @@ class PackageRuntimePropertiesTest {
         assertTrue(store.setTargetTypefaceId(packageName, "serif"))
     }
 
-    private fun assertMirror(root: ControlledRoot, field: String, value: String) {
-        assertEquals(value, root.values[key(field)])
-        assertEquals(value, root.values[key(field, persistent = true)])
+    private fun assertMirror(root: ControlledRoot, field: String, value: String) =
+        assertMirror(root, field, value, packageName)
+
+    private fun assertMirror(root: ControlledRoot, field: String, value: String, packageName: String) {
+        assertEquals(value, PropertyKeys.name(packageName, owner, field).let(root.values::get))
+        assertEquals(value, PropertyKeys.name(packageName, owner, field, persistent = true).let(root.values::get))
     }
 
     private fun key(field: String, persistent: Boolean = false) =
