@@ -145,14 +145,15 @@ class Session(context: Context) {
             return failure
         }
 
-        override fun startFeedbackDiagnosticForegroundService(durationMs: Long): Throwable? =
+        override fun startFeedbackDiagnosticForegroundService(
+            durationMs: Long,
+        ): Coordinator.Host.ForegroundServiceStartResult =
+
             DiagnosticForegroundService.start(applicationContext, durationMs)
 
-        override fun stopFeedbackDiagnosticForegroundService(): Throwable? =
+        override fun stopFeedbackDiagnosticForegroundService() =
             DiagnosticForegroundService.stop(applicationContext)
 
-        override fun postFeedbackDiagnosticFinishedNotification(): Throwable? =
-            DiagnosticForegroundService.postFinishedNotification(applicationContext)
         })
     }
 
@@ -243,7 +244,7 @@ class Session(context: Context) {
         } catch (error: Throwable) {
             mainHandler.post {
                 if (generation == sessionGeneration) {
-                    runCatching { DiagnosticForegroundService.stop(applicationContext) }
+                    DiagnosticForegroundService.stop(applicationContext)
                 }
             }
             throw error
@@ -258,24 +259,29 @@ class Session(context: Context) {
                 built?.deleteZipFile()
                 return@post
             }
-            try {
-                if (built == null) {
-                    currentPhase = DiagnosticPhase.FAILED
-                    appendPhaseEvent(result, "PACKAGING -> FAILED")
-                    host?.onPackagingFailed()
-                } else {
-                    completedPackage = built
-                    currentPhase = DiagnosticPhase.READY
-                    appendPhaseEvent(result, "PACKAGING -> READY (size=${built.zipSizeBytes})")
-                    host?.onPackageReady(built)
-                }
-            } finally {
-                // Publish completion while foreground retention still protects this process.
-                // A host callback can start a new session before returning.
-                if (generation == sessionGeneration) {
-                    runCatching { DiagnosticForegroundService.stop(applicationContext) }
-                }
+            if (built == null) {
+                currentPhase = DiagnosticPhase.FAILED
+                appendPhaseEvent(result, "PACKAGING -> FAILED")
+                host?.onPackagingFailed()
+            } else {
+                completedPackage = built
+                currentPhase = DiagnosticPhase.READY
+                appendPhaseEvent(result, "PACKAGING -> READY (size=${built.zipSizeBytes})")
+                appendFinishedNotificationEvent(result)
+                host?.onPackageReady(built)
             }
+        }
+    }
+
+    private fun appendFinishedNotificationEvent(result: Coordinator.Result) {
+        val failure = DiagnosticForegroundService.postFinishedNotification(applicationContext)
+        if (failure == null) {
+            appendPhaseEvent(result, "finished notification posted")
+        } else {
+            appendPhaseEvent(
+                result,
+                "finished notification failed: ${failure.message ?: failure::class.java.simpleName}",
+            )
         }
     }
 

@@ -72,6 +72,10 @@ class SettingsWorkspaceSession(
         secondaryNavigation.open(SecondaryDestination.Logs)
     }
 
+    override fun openNotifications() {
+        secondaryNavigation.open(SecondaryDestination.Notifications)
+    }
+
     override fun setLauncherHidden(hidden: Boolean) {
         ensureComposeController().setLauncherHiddenFromPresentation(hidden)
     }

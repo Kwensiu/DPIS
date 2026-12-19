@@ -11,6 +11,7 @@ import io.github.kwensiu.dpis.home.DonateActivity
 import io.github.kwensiu.dpis.home.ModeGuideActivity
 import io.github.kwensiu.dpis.home.ModeHelpActivity
 import io.github.kwensiu.dpis.settings.ExperimentalSettingsActivity
+import io.github.kwensiu.dpis.settings.NotificationSettingsActivity
 import io.github.kwensiu.dpis.settings.ThemeSettingsActivity
 
 /** App-shell adapter that resolves secondary destinations to concrete Activities. */
@@ -34,5 +35,6 @@ class SecondaryActivityNavigator(
         SecondaryDestination.Logs -> Intent(activity, LogActivity::class.java)
         SecondaryDestination.ModeHelp -> Intent(activity, ModeHelpActivity::class.java)
         SecondaryDestination.ModeGuide -> Intent(activity, ModeGuideActivity::class.java)
+        SecondaryDestination.Notifications -> Intent(activity, NotificationSettingsActivity::class.java)
     }
 }

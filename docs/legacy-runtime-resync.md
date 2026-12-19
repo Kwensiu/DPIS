@@ -47,7 +47,10 @@ Re-enabling an app from the app list, a batch action, or Quick Config queues
 an immediate full sync for each successfully saved package. DPIS Start and
 Restart run synchronous package publication before launching the target. A
 launcher outside DPIS can still start the app before the asynchronous sync
-finishes, especially when the root command is delayed or fails.
+finishes, especially when the root command is delayed or fails. HyperOS native-proxy
+preparation is required before restarting a configured candidate app. A metadata
+query failure is reported and cancels the restart; a confirmed non-candidate or an
+app without active stored configuration does not require preparation.
 
 ### Imported Typeface File Fallback
 
@@ -79,6 +82,39 @@ required loadSystem retries. Native callback protection also preserves outcome
 recovery and other modules' callback order without invoking the original
 through a private chain. Native API use is confined to this flavor registration
 boundary, preference transport, and framework logging.
+
+Home Hook hot reload requires the Modern service lifecycle. The Legacy build reports that
+requirement directly. Reboot and SystemUI actions use the same root/Android paths in both flavors.
+Restart scope reads the active app scope from `XposedService.scope` in Modern. Legacy has no scope
+service, so the action reports the scope as unavailable and does not stop apps. Scope changes made
+while a Modern operation runs take effect on the next operation. The operation skips both the
+`android` system framework, which
+requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
+then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
+result. A preparation notification appears while DPIS reads the scope; once targets are known,
+count-only progress reports processed and stopped totals and is replaced with a success or failure
+notification. Notification permission does not gate process actions; when posting is unavailable
+DPIS continues and gives a one-time permission hint. The dedicated SystemUI action waits for the
+replacement process.
+Feedback diagnostics abort before restarting a target if pending runtime properties fail to sync.
+Restart scope revalidates each target against its captured installation identity before attempting to
+stop it. Pending runtime property synchronization is not a prerequisite, so a sync failure does not
+prevent stopping. The notification reports counts but no per-app reason. The ordinary Start action
+can still use the Android launcher intent after a sync failure.
+The main editor and target launch serialize pending viewport and font writes for the same package
+under one 12-second deadline, including time spent waiting for a write in progress. Template and
+enable/disable publication paths register the target in the same pending tracker before asynchronous
+writes. The launch path force-registers a target when no editor pending exists and performs the
+bounded startup sync under the same owner/package lock. Persistent
+`persist.debug.dpis.*` fallback writes are best-effort; a failure does not stop synchronization,
+while a live property write failure or timeout still aborts before force-stop. QuickConfig
+writes properties outside `PendingRuntimePropertySync`, so an in-flight viewport command with older
+settings can overwrite its newer value.
+Before issuing force-stop, `ScopeStop` checks eligibility and
+compares the UID, base APK path, native library directory, and last update time with the values
+captured after confirmation. It skips a target if it detects an installation change.
+An installation replaced after revalidation and before `ScopeStop` starts the root command
+can still be force-stopped because the command targets the package name for the selected user.
 
 Status: source implementation and static review are complete. The 2026-11-26 baseline dual-flavor
 suite had 2,275 Legacy tests with zero failures/skips, and the APK metadata audit passed. A clean post-reboot Legacy install matched the

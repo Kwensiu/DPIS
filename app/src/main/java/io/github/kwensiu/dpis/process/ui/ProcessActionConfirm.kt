@@ -11,10 +11,10 @@ class ProcessActionConfirm(
     private val activity: Activity,
     private val shell: Supplier<MainComposeShellHost?>,
 ) : ProcessActionHandler.ConfirmSystemApp {
-    override fun confirm(actionLabel: String, appLabel: String, onConfirm: Runnable) {
+    override fun confirm(actionLabel: String, appLabel: String, onConfirm: Runnable, onCancel: Runnable) {
         val host = shell.get()
         if (host != null) {
-            host.showProcessActionConfirm(actionLabel, appLabel, onConfirm)
+            host.showProcessActionConfirm(actionLabel, appLabel, onConfirm, onCancel)
             return
         }
         ConfirmDialog.show(
@@ -26,7 +26,7 @@ class ProcessActionConfirm(
                 appLabel,
             ),
             onConfirm,
-            Runnable {},
+            onCancel,
         )
     }
 }

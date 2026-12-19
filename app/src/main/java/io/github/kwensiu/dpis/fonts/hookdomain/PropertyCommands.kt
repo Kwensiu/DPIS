@@ -10,7 +10,7 @@ internal object PropertyCommands {
             PropertyBridge.propertyNameForPackage(packageName, userId),
             value
         ) +
-                "; " + buildSetCommand(
+                "; " + buildBestEffortSetCommand(
             PropertyBridge.persistentPropertyNameForPackage(
                 packageName, userId
             ), value
@@ -23,7 +23,7 @@ internal object PropertyCommands {
             PropertyBridge.propertyNameForPackage(packageName, userId),
             "0"
         ) +
-                "; " + buildSetCommand(
+                "; " + buildBestEffortSetCommand(
             PropertyBridge.persistentPropertyNameForPackage(
                 packageName, userId
             ), "0"
@@ -31,6 +31,9 @@ internal object PropertyCommands {
 
     private fun buildSetCommand(property: String, value: String) =
         "setprop ${shellQuote(property)} ${shellQuote(value)}"
+
+    private fun buildBestEffortSetCommand(property: String, value: String) =
+        "${buildSetCommand(property, value)} || true"
 
     private fun shellQuote(value: String): String =
         if (value.isEmpty()) "''" else "'${value.replace("'", "'\\''")}'"

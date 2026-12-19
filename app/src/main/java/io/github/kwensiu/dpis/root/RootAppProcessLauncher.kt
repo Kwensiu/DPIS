@@ -3,9 +3,7 @@ package io.github.kwensiu.dpis.root
 import android.content.ComponentName
 import android.content.Context
 import io.github.kwensiu.dpis.runtime.transport.SecureProcessLauncher
-import java.io.BufferedReader
 import java.io.IOException
-import java.io.InputStreamReader
 import java.util.regex.Pattern
 
 class RootAppProcessLauncher(private val context: Context) {
@@ -45,38 +43,14 @@ class RootAppProcessLauncher(private val context: Context) {
         return if (launchIntent != null) launchIntent.component else null
     }
 
-    private fun runSuCommand(command: String?): ShellResult {
-        var process: Process? = null
+    private fun runSuCommand(command: String?): ShellResult =
         try {
-            process = SecureProcessLauncher.start("su", "-c", command)
-            val output = StringBuilder()
-            BufferedReader(
-                InputStreamReader(process.inputStream)
-            ).use { reader ->
-                BufferedReader(
-                    InputStreamReader(process.errorStream)
-                ).use { errReader ->
-                    var line: String?
-                    while ((reader.readLine().also { line = it }) != null) {
-                        appendLine(output, line)
-                    }
-                    while ((errReader.readLine().also { line = it }) != null) {
-                        appendLine(output, line)
-                    }
-                }
-            }
-            return ShellResult(process.waitFor(), output.toString())
+            RootAppCommandRunner.run(
+                SecureProcessLauncher.startMerged("su", "-c", command),
+            )
         } catch (exception: IOException) {
-            return ShellResult(-1, exceptionMessage(exception))
-        } catch (exception: InterruptedException) {
-            Thread.currentThread().interrupt()
-            return ShellResult(-1, exceptionMessage(exception))
-        } finally {
-            if (process != null) {
-                process.destroy()
-            }
+            ShellResult(-1, exceptionMessage(exception))
         }
-    }
 
     class ShellResult(private val code: Int, output: String?) {
         private val output: String
@@ -118,13 +92,6 @@ class RootAppProcessLauncher(private val context: Context) {
 
         private fun shellQuote(value: String): String {
             return "'" + value.replace("'", "'\\''") + "'"
-        }
-
-        private fun appendLine(output: StringBuilder, line: String?) {
-            if (output.length > 0) {
-                output.append('\n')
-            }
-            output.append(line)
         }
 
         private fun exceptionMessage(exception: Exception): String? {

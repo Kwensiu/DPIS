@@ -195,6 +195,24 @@ open class PackageConfigStore internal constructor(
         return globalConfigStore.setGlobalLogEnabled(enabled)
     }
 
+    val notificationsEnabled: Boolean
+        get() = globalConfigStore.notificationsEnabled()
+    val scopeStopNotificationsEnabled: Boolean
+        get() = globalConfigStore.scopeStopNotificationsEnabled()
+    val hookReloadNotificationsEnabled: Boolean
+        get() = globalConfigStore.hookReloadNotificationsEnabled()
+    val diagnosticForegroundNotificationEnabled: Boolean
+        get() = globalConfigStore.diagnosticForegroundNotificationEnabled()
+
+    fun setNotificationsEnabled(enabled: Boolean): Boolean =
+        globalConfigStore.setNotificationsEnabled(enabled)
+    fun setScopeStopNotificationsEnabled(enabled: Boolean): Boolean =
+        globalConfigStore.setScopeStopNotificationsEnabled(enabled)
+    fun setHookReloadNotificationsEnabled(enabled: Boolean): Boolean =
+        globalConfigStore.setHookReloadNotificationsEnabled(enabled)
+    fun setDiagnosticForegroundNotificationEnabled(enabled: Boolean): Boolean =
+        globalConfigStore.setDiagnosticForegroundNotificationEnabled(enabled)
+
     val isDebugAgentAdapterEnabled: Boolean
         get() = globalConfigStore.debugAgentAdapterEnabled()
 

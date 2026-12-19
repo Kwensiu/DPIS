@@ -1,5 +1,7 @@
 package io.github.kwensiu.dpis.appconfig.ui
 
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.widget.ImageView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
@@ -38,22 +40,26 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import io.github.kwensiu.dpis.R
+import io.github.kwensiu.dpis.appconfig.AppConfigInput
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorChip
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
-import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIcon
-
+import io.github.kwensiu.dpis.applist.ui.StatusFormatter
+import io.github.kwensiu.dpis.applist.ui.rememberInstalledAppIcon
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
+import io.github.kwensiu.dpis.root.SystemUiRestart
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
-import io.github.kwensiu.dpis.ui.editor.EditorUiTokens
 import io.github.kwensiu.dpis.ui.editor.AppIdentityMarqueeText
 import io.github.kwensiu.dpis.ui.editor.CompactEditorTextField
 import io.github.kwensiu.dpis.ui.editor.EditorClearButton
@@ -78,7 +84,7 @@ import io.github.kwensiu.dpis.viewport.ViewportTargetType
 @Composable
 fun AppConfigEditorContent(
     state: EditorPresentation.State,
-    contentPadding: PaddingValues = EditorUiTokens.ContentPadding,
+    contentPadding: PaddingValues = AppConfigSheetUiTokens.ContentPadding,
     onAdvancedAnchorMeasured: ((androidx.compose.ui.unit.Dp) -> Unit)? = null,
     showInlineUnsavedBadge: Boolean = true,
     extraTopPadding: androidx.compose.ui.unit.Dp = 0.dp
@@ -89,6 +95,68 @@ fun AppConfigEditorContent(
     val inputFocusBoundary = LocalTextInputFocusBoundary.current ?: rememberTextInputFocusBoundary()
     val density = LocalDensity.current
     val completeInput = { focusManager.clearFocus(force = true) }
+    val viewportTargetSpec = AppConfigInput.parseViewportTargetSpec(
+        draft.viewportInputFor(draft.viewportMode),
+        draft.viewportMode
+    )
+    val fontScalePercent = AppConfigInput.parseFontScalePercentOrNull(draft.fontInput)
+    val effectiveViewportApplyMode = if (viewportTargetSpec.isEnabled()) {
+        draft.viewportApplyMode
+    } else {
+        ViewportApplyMode.OFF
+    }
+    val effectiveFontMode = if (fontScalePercent != null) draft.fontMode else FontApplyMode.OFF
+    val appSpecificConfigActive = viewportTargetSpec.isEnabled()
+        || fontScalePercent != null
+        || !draft.selectedTypefaceId.isNullOrEmpty()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = context.resources
+    val statusLabel = StatusFormatter.formatCompact(
+        resources,
+        StatusFormatter.StatusInput(
+            state.item.inScope,
+            state.item.scopeKnown,
+            state.item.installed,
+            viewportTargetSpec,
+            effectiveViewportApplyMode,
+            fontScalePercent,
+            effectiveFontMode,
+            draft.selectedTypefaceId,
+            draft.dpisEnabled,
+            appSpecificConfigActive,
+            null
+        )
+    )
+    val warnViewport = state.item.scopeKnown && StatusFormatter.shouldWarnViewportEmulation(
+        viewportTargetSpec,
+        effectiveViewportApplyMode,
+        state.systemHooksEnabled,
+        draft.dpisEnabled
+    )
+    val warnFont = state.item.scopeKnown && StatusFormatter.shouldWarnFontEmulation(
+        fontScalePercent,
+        effectiveFontMode,
+        state.systemHooksEnabled,
+        draft.dpisEnabled
+    )
+    val styledStatus = StatusFormatter.applyConfigSegmentsWarnStyle(
+        statusLabel,
+        MaterialTheme.colorScheme.error.toArgb(),
+        warnViewport,
+        warnFont
+    )
+    val statusText = buildAnnotatedString {
+        append(styledStatus)
+        if (styledStatus is Spanned) {
+            styledStatus.getSpans(0, styledStatus.length, ForegroundColorSpan::class.java).forEach { span ->
+                addStyle(
+                    SpanStyle(color = Color(span.foregroundColor)),
+                    styledStatus.getSpanStart(span),
+                    styledStatus.getSpanEnd(span)
+                )
+            }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -104,8 +172,8 @@ fun AppConfigEditorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(EditorUiTokens.AppIconSize)
-                        .clip(EditorUiTokens.AppIconShape)
+                        .size(AppConfigSheetUiTokens.AppIconSize)
+                        .clip(AppConfigSheetUiTokens.AppIconShape)
                         // The rounded surface is only needed while the real app icon is absent.
                         .then(
                             if (appIcon == null) {
@@ -128,7 +196,7 @@ fun AppConfigEditorContent(
                 }
                 Column(
                     modifier = Modifier.weight(1f)
-                        .padding(start = EditorUiTokens.AppIconGap),
+                        .padding(start = AppConfigSheetUiTokens.AppIconGap),
                     verticalArrangement = Arrangement.Center
                 ) {
                     AppIdentityMarqueeText(state.item.label,
@@ -170,7 +238,7 @@ fun AppConfigEditorContent(
                 }
             }
         }
-        Spacer(Modifier.height(EditorUiTokens.HeaderToFirstInputGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.HeaderToFirstInputGap))
         EditorValueModeRow(
             input = { modifier, onFocusChanged ->
                 CompactEditorTextField(
@@ -206,7 +274,7 @@ fun AppConfigEditorContent(
             },
             labelStyle = MaterialTheme.typography.labelSmall,
         )
-        Spacer(Modifier.height(EditorUiTokens.InputRowLayoutGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.InputRowLayoutGap))
         EditorValueModeRow(
             input = { modifier, onFocusChanged ->
                 CompactEditorTextField(
@@ -240,11 +308,11 @@ fun AppConfigEditorContent(
             DisposableEffect(inputFocusBoundary) {
                 onDispose { inputFocusBoundary.removeInput("wechat") }
             }
-            Spacer(Modifier.height(EditorUiTokens.InputRowLayoutGap))
+            Spacer(Modifier.height(AppConfigSheetUiTokens.InputRowLayoutGap))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(EditorUiTokens.FieldTopInset + rememberEditorControlHeight()),
+                    .height(AppConfigSheetUiTokens.FieldTopInset + rememberEditorControlHeight()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 // Keep the app-specific field on the same bottom edge as the standard
                 // value/mode rows. The shared row height reserves the floating-label inset,
@@ -260,16 +328,16 @@ fun AppConfigEditorContent(
                     isError = !state.wechatDpiInputValid,
                     label = stringResource(R.string.dialog_wechat_dpi_hint),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    trailingIcon = if (draft.wechatDpiInput.isNotEmpty()) {
+                    trailingIcon = if (!draft.wechatDpiInput.isNullOrEmpty()) {
                         { EditorClearButton { state.actions.updateWechatDpiInput("") } }
                     } else null
                 )
                 Box(
                     modifier = Modifier
                         .size(rememberEditorControlHeight())
-                        .clip(EditorUiTokens.ActionShape)
+                        .clip(AppConfigSheetUiTokens.ActionShape)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant,
-                            EditorUiTokens.ActionShape)
+                            AppConfigSheetUiTokens.ActionShape)
                         .dpisClickable(role = Role.Button, onClick = {
                             completeInput()
                             state.actions.showWechatDpiHelp()
@@ -285,7 +353,7 @@ fun AppConfigEditorContent(
                 }
             }
         }
-        Spacer(Modifier.height(EditorUiTokens.ControlGroupGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.ControlGroupGap))
         EditorTypefaceHookRow(
             primary = { modifier ->
                 FeedbackOutlinedButton(
@@ -294,7 +362,7 @@ fun AppConfigEditorContent(
                         state.actions.navigate(ConfigEditorDestination.TYPEFACE)
                     },
                     modifier = modifier.height(rememberEditorControlHeight()),
-                    shape = EditorUiTokens.FieldAndActionShape,
+                    shape = AppConfigSheetUiTokens.FieldAndActionShape,
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.primary
                     ),
@@ -317,7 +385,7 @@ fun AppConfigEditorContent(
                         state.actions.navigate(ConfigEditorDestination.HOOK_CHAIN_INTERFACE)
                     },
                     modifier = modifier.height(rememberEditorControlHeight()),
-                    shape = EditorUiTokens.FieldAndActionShape,
+                    shape = AppConfigSheetUiTokens.FieldAndActionShape,
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.primary
                     ),
@@ -334,18 +402,32 @@ fun AppConfigEditorContent(
                 }
             }
         )
-        Spacer(Modifier.height(EditorUiTokens.ControlGroupGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.ControlGroupGap))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(EditorUiTokens.ProcessActionGap)
+            horizontalArrangement = Arrangement.spacedBy(AppConfigSheetUiTokens.ProcessActionGap)
         ) {
+            if (state.item.packageName == SystemUiRestart.PACKAGE_NAME) {
+                FeedbackButton(
+                    onClick = {
+                        completeInput()
+                        state.actions.restartProcess()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(rememberEditorControlHeight()),
+                    shape = AppConfigSheetUiTokens.ActionShape,
+                    colors = warningButtonColors(),
+                ) {
+                    Text(stringResource(R.string.restart_system_ui_title), style = MaterialTheme.typography.labelLarge)
+                }
+                return@Row
+            }
             FeedbackButton(
                 onClick = {
                     completeInput()
                     state.actions.stopProcess()
                 },
                 modifier = Modifier.weight(1f).height(rememberEditorControlHeight()),
-                shape = EditorUiTokens.ActionShape,
+                shape = AppConfigSheetUiTokens.ActionShape,
                 colors = dangerButtonColors(),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
             ) {
@@ -358,7 +440,7 @@ fun AppConfigEditorContent(
                     state.actions.restartProcess()
                 },
                 modifier = Modifier.weight(1f).height(rememberEditorControlHeight()),
-                shape = EditorUiTokens.ActionShape,
+                shape = AppConfigSheetUiTokens.ActionShape,
                 colors = warningButtonColors(),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
             ) {
@@ -371,7 +453,7 @@ fun AppConfigEditorContent(
                     state.actions.startProcess()
                 },
                 modifier = Modifier.weight(1f).height(rememberEditorControlHeight()),
-                shape = EditorUiTokens.ActionShape,
+                shape = AppConfigSheetUiTokens.ActionShape,
                 colors = successButtonColors(),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
             ) {
@@ -379,7 +461,7 @@ fun AppConfigEditorContent(
                     textAlign = TextAlign.Center, maxLines = 1)
             }
         }
-        Spacer(Modifier.height(EditorUiTokens.ControlGroupGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.ControlGroupGap))
         FeedbackButton(
             onClick = {
                 completeInput()
@@ -388,7 +470,7 @@ fun AppConfigEditorContent(
             modifier = Modifier.fillMaxWidth().height(rememberEditorControlHeight()),
             enabled = state.saveEnabled,
             colors = ButtonDefaults.buttonColors(),
-            shape = EditorUiTokens.ActionShape
+            shape = AppConfigSheetUiTokens.ActionShape
         ) {
             Text(stringResource(if (state.saveFeedbackVisible) {
                 R.string.status_save_success_inline
@@ -396,7 +478,7 @@ fun AppConfigEditorContent(
                 R.string.status_save_button
             }), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(EditorUiTokens.SaveToAdvancedDividerGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.SaveToAdvancedDividerGap))
         HorizontalDivider(
             modifier = Modifier.onGloballyPositioned { coordinates ->
                 onAdvancedAnchorMeasured?.invoke(with(density) {
@@ -405,16 +487,16 @@ fun AppConfigEditorContent(
             },
             color = MaterialTheme.colorScheme.outlineVariant
         )
-        Spacer(Modifier.height(EditorUiTokens.AdvancedTitleTopGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.AdvancedTitleTopGap))
         Text(
             stringResource(R.string.dialog_advanced_section_title),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(EditorUiTokens.AdvancedRowTopGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.AdvancedRowTopGap))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(EditorUiTokens.ProcessActionGap)
+            horizontalArrangement = Arrangement.spacedBy(AppConfigSheetUiTokens.ProcessActionGap)
         ) {
             if (state.isScopeSelected) {
                 FeedbackButton(
@@ -424,7 +506,7 @@ fun AppConfigEditorContent(
                     },
                     enabled = state.item.scopeKnown,
                     modifier = Modifier.weight(1f).height(rememberEditorControlHeight()),
-                    shape = EditorUiTokens.ActionShape,
+                    shape = AppConfigSheetUiTokens.ActionShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -438,7 +520,7 @@ fun AppConfigEditorContent(
                     },
                     enabled = state.item.scopeKnown,
                     modifier = Modifier.weight(1f).height(rememberEditorControlHeight()),
-                    shape = EditorUiTokens.ActionShape
+                    shape = AppConfigSheetUiTokens.ActionShape
                 ) { Text(stringResource(R.string.dialog_scope_apply), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (state.isDpisEnabled) {
@@ -448,7 +530,7 @@ fun AppConfigEditorContent(
                         state.actions.toggleDpisEnabled()
                     },
                     modifier = Modifier.weight(1f).height(rememberEditorControlHeight()),
-                    shape = EditorUiTokens.ActionShape,
+                    shape = AppConfigSheetUiTokens.ActionShape,
                 ) {
                     Text(stringResource(R.string.dialog_config_disable), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -459,7 +541,7 @@ fun AppConfigEditorContent(
                         state.actions.toggleDpisEnabled()
                     },
                     modifier = Modifier.weight(1f).height(rememberEditorControlHeight()),
-                    shape = EditorUiTokens.ActionShape,
+                    shape = AppConfigSheetUiTokens.ActionShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -469,14 +551,14 @@ fun AppConfigEditorContent(
                 }
             }
         }
-        Spacer(Modifier.height(EditorUiTokens.DisableActionTopGap))
+        Spacer(Modifier.height(AppConfigSheetUiTokens.DisableActionTopGap))
             FeedbackOutlinedButton(
             onClick = {
                 completeInput()
                 state.actions.reset()
             },
             modifier = Modifier.fillMaxWidth().height(rememberEditorControlHeight()),
-            shape = EditorUiTokens.ActionShape,
+            shape = AppConfigSheetUiTokens.ActionShape,
             contentPadding = PaddingValues(horizontal = LocalSpacing.current.lg, vertical = LocalSpacing.current.none)
         ) {
             Text(stringResource(R.string.dialog_disable_button), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -514,7 +596,7 @@ fun AppConfigEditorSessionChip(
     }
     Surface(
         modifier = modifier.alpha(if (chip == AppConfigEditorChip.NONE) 0f else 1f),
-        shape = EditorUiTokens.UnsavedBadgeShape,
+        shape = AppConfigSheetUiTokens.UnsavedBadgeShape,
         color = container,
         contentColor = content,
         border = BorderStroke(1.dp, outline),

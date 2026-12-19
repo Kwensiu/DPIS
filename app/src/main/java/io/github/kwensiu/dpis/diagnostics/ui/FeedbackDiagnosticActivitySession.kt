@@ -9,6 +9,7 @@ import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.Coordinator
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPhase
+import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.ExportBuilder
 import io.github.kwensiu.dpis.diagnostics.FeedbackDiagnosticDuration
 import io.github.kwensiu.dpis.diagnostics.FeedbackDiagnosticPageRequest
@@ -37,12 +38,7 @@ class FeedbackDiagnosticActivitySession(
     private val exportExecutor = Executors.newSingleThreadExecutor()
     private val session = retained?.session ?: Session(activity.applicationContext)
     private val launcher = TargetAppLauncher(activity)
-    private val packageActions = PackageActions(
-        activity,
-        exportExecutor,
-        { intent -> activity.launchActivityForResult(intent, SAVE_REQUEST) },
-    )
-
+    private val packageActions = PackageActions(activity, exportExecutor, SAVE_REQUEST)
     private val confirm = FeedbackDiagnosticConfirm(
         activity,
         { activity.mainWorkspaceSession.composeShell() },
@@ -174,9 +170,8 @@ class FeedbackDiagnosticActivitySession(
                 FeedbackDiagnosticPreparationPresentation.OutputEntry(
                     entry.name,
                     if (entry.hasLineCount) {
-                        activity.resources.getQuantityString(
-                            R.plurals.feedback_diagnostic_result_entry_meta,
-                            entry.lineCount,
+                        activity.getString(
+                            R.string.feedback_diagnostic_result_entry_meta,
                             entry.lineCount,
                             Formatter.formatFileSize(activity, entry.byteCount.toLong()),
                         )
@@ -190,7 +185,11 @@ class FeedbackDiagnosticActivitySession(
 
     private inner class Host : Session.Host, PageController.Host, ResultSheet.Host {
         override fun restartTargetAppForDiagnostic(packageName: String): Boolean {
-            activity.runtimeLaunchSession.syncRuntimePropertiesForTargetLaunch(packageName)
+            val syncError = activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)
+            if (syncError != null) {
+                DpisLog.w("Feedback diagnostic restart skipped for $packageName: $syncError")
+                return false
+            }
             val launched = launcher.restartForDiagnostic(packageName)
             if (launched) {
                 activity.hostWiringSession.composeAppEditorController?.close()

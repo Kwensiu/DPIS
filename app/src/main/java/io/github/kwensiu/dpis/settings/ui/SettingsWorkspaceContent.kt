@@ -54,6 +54,7 @@ fun SettingsWorkspaceContent(
     onSafeModeChanged: (Boolean) -> Unit,
     onGlobalLogChanged: (Boolean) -> Unit,
     onHomeActivationDetectionChanged: (Boolean) -> Unit,
+    onOpenNotifications: () -> Unit,
     onOpenLogs: () -> Unit,
     onLauncherHiddenChanged: (Boolean) -> Unit,
     onFontDebug: () -> Unit,
@@ -102,10 +103,10 @@ fun SettingsWorkspaceContent(
     )
     val debugSettingsVisible = BuildConfig.DEBUG
     val systemHooksVisible = debugSettingsVisible
-    val generalItemCount = 4 + (if (systemHooksVisible) 1 else 0) +
+    val generalItemCount = 5 + (if (systemHooksVisible) 1 else 0) +
         (if (debugSettingsVisible) 1 else 0) +
         (if (state?.globalLogEnabled == true) 1 else 0)
-    val systemHooksOffset = if (systemHooksVisible) 1 else 0
+    val systemHooksOffset = 1 + (if (systemHooksVisible) 1 else 0)
     val safeModeOffset = if (debugSettingsVisible) 1 else 0
     val listState = rememberRestorableLazyListState("settings", scrollStore)
     PageScaffold(
@@ -120,6 +121,16 @@ fun SettingsWorkspaceContent(
     ) {
             item {
                 SettingsGroup(R.string.system_settings_section_general) {
+                SettingsEntry(
+                    R.drawable.ic_notifications_24,
+                    R.string.settings_notifications_title,
+
+                    R.string.settings_notifications_hint,
+                    enabled = true,
+                    index = 0,
+                    total = generalItemCount,
+                    onOpenNotifications,
+                )
                 if (systemHooksVisible) {
                     SettingsSwitchRow(
                         R.drawable.ic_android_24,
@@ -127,7 +138,7 @@ fun SettingsWorkspaceContent(
                         R.string.system_hooks_enabled_hint,
                         state?.systemHooksEnabled == true,
                         state?.storeAvailable == true,
-                        index = 0, total = generalItemCount,
+                        index = 1, total = generalItemCount,
                         onHooksChanged
                     )
                 }
@@ -311,7 +322,7 @@ fun SettingsWorkspaceContent(
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun SettingsGroup(title: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(title: Int, content: @Composable ColumnScope.() -> Unit) {
     androidx.compose.foundation.layout.Column {
         PageSectionLabel(stringResource(title))
         androidx.compose.foundation.layout.Column(
@@ -324,8 +335,8 @@ private fun SettingsGroup(title: Int, content: @Composable ColumnScope.() -> Uni
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun SettingsSwitchRow(
-    @androidx.annotation.DrawableRes iconRes: Int,
+internal fun SettingsSwitchRow(
+    @androidx.annotation.DrawableRes iconRes: Int?,
     title: Int,
     @androidx.annotation.StringRes summary: Int?,
     checked: Boolean,
@@ -341,7 +352,9 @@ private fun SettingsSwitchRow(
         shapes = dpisSegmentedShapes(index, total),
         colors = segmentedRowColors(),
         verticalAlignment = Alignment.CenterVertically,
-        leadingContent = { Icon(painterResource(iconRes), contentDescription = null) },
+        leadingContent = iconRes?.let { iconResource ->
+            { Icon(painterResource(iconResource), contentDescription = null) }
+        },
         content = { Text(stringResource(title)) },
         supportingContent = summary?.let { summaryRes ->
             { Text(stringResource(summaryRes)) }

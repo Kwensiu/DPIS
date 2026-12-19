@@ -11,9 +11,14 @@ import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.diagnostics.ui.FeedbackDiagnosticActivitySession
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
+import io.github.kwensiu.dpis.runtime.ui.ModuleRuntimeReloadNoticeCoordinator
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.getDefaultStartupPage
+import io.github.kwensiu.dpis.settings.ui.getDefaultStartupPage
 import io.github.kwensiu.dpis.templates.ui.TemplateWorkspaceActivitySession
+import io.github.kwensiu.dpis.ui.ConfigEditorDestination
+import io.github.kwensiu.dpis.ui.MainUiAction
+import io.github.kwensiu.dpis.ui.MainUiState
+import io.github.kwensiu.dpis.ui.MainViewModel
 import io.github.kwensiu.dpis.updates.UpdatePromptRequest
 import io.github.kwensiu.dpis.updates.ui.MainUpdateSession
 import java.util.EnumSet
@@ -27,7 +32,6 @@ class MainStartupSession(
     private val updateSession: MainUpdateSession,
     private val hostWiringSession: MainHostWiringSession,
     private val mainWorkspaceSession: MainWorkspaceSession,
-    private val showModuleRuntimeReloadAdvice: (Runnable?) -> Boolean,
 ) {
     var filterStore: AppListFilterStateStore? = null
         private set
@@ -43,6 +47,7 @@ class MainStartupSession(
         private set
     var isSystemHookEnabledFromStore = false
         private set
+
 
     class Restore(
         @JvmField val query: String,
@@ -125,7 +130,8 @@ class MainStartupSession(
     }
 
     fun maybeShowModuleRuntimeReloadAdvice(): Boolean {
-        return showModuleRuntimeReloadAdvice(Runnable { continueStartupDialogs() })
+        return ModuleRuntimeReloadNoticeCoordinator(activity)
+            .maybeShow { continueStartupDialogs() }
     }
 
     fun continueStartupDialogs() {
@@ -306,7 +312,11 @@ class MainStartupSession(
         ensureWorkspaceSession().saveState(outState)
     }
 
-    fun retainNonConfigurationInstance(): MainRetainedState {
+    fun onRequestPermissionsResult(requestCode: Int) {
+        activity.installedAppsLoadSession.onRequestPermissionsResult(requestCode)
+    }
+
+    internal fun retainNonConfigurationInstance(): MainRetainedState {
         return retain(
             requireUiState(),
             currentAppListPage.position(),
@@ -319,7 +329,7 @@ class MainStartupSession(
         )
     }
 
-    fun restore(
+    internal fun restore(
         savedInstanceState: Bundle?,
         retained: MainRetainedState?,
         defaultFilterState: AppListFilterState,
@@ -412,7 +422,7 @@ class MainStartupSession(
         )
     }
 
-    fun restoreCurrentPage(
+    internal fun restoreCurrentPage(
         savedInstanceState: Bundle?,
         retained: MainRetainedState?,
     ): AppListPage? {
@@ -427,7 +437,7 @@ class MainStartupSession(
         return null
     }
 
-    fun restoreEditingSession(
+    internal fun restoreEditingSession(
         viewModel: MainViewModel,
         retained: MainRetainedState?,
     ): Boolean {
@@ -445,7 +455,7 @@ class MainStartupSession(
         return true
     }
 
-    fun retain(
+    internal fun retain(
         state: MainUiState,
         currentPage: Int,
         scrollPositions: IntArray,

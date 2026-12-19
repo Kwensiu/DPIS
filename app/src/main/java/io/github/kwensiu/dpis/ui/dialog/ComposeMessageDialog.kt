@@ -35,8 +35,17 @@ object ComposeMessageDialog {
         activity: Activity,
         title: CharSequence,
         message: CharSequence,
-        closeLabel: CharSequence
+        closeLabel: CharSequence,
     ): Handle = showInternal(activity, title, message, closeLabel)
+
+    @JvmStatic
+    fun show(
+        activity: Activity,
+        title: CharSequence,
+        message: CharSequence,
+        closeLabel: CharSequence,
+        onDismiss: () -> Unit,
+    ): Handle = showInternal(activity, title, message, closeLabel, onDismiss)
 
     @JvmStatic
     fun showLarge(
@@ -51,15 +60,20 @@ object ComposeMessageDialog {
         title: CharSequence,
         message: CharSequence,
         closeLabel: CharSequence,
+        onDismiss: () -> Unit = {},
     ): Handle {
-        val handle = Handle(message.toComposeAnnotatedString())
+        val handle = Handle(message.toComposeAnnotatedString(), onDismiss)
         handle.overlay = ComposeOverlay.show(activity) { dismiss ->
-            ModalDialog(onDismissRequest = dismiss) {
+            val close = {
+                dismiss()
+                handle.acknowledge()
+            }
+            ModalDialog(onDismissRequest = close) {
                 MessageDialogContent(
                     title = title.toString(),
                     message = handle.message,
                     closeLabel = closeLabel.toString(),
-                    onClose = dismiss,
+                    onClose = close,
                 )
             }
         }
@@ -67,10 +81,12 @@ object ComposeMessageDialog {
     }
 
     class Handle internal constructor(
-        initialMessage: AnnotatedString
+        initialMessage: AnnotatedString,
+        private val onDismiss: () -> Unit,
     ) {
         internal var message by mutableStateOf(initialMessage)
         internal lateinit var overlay: ComposeOverlay
+        private val dismissed = java.util.concurrent.atomic.AtomicBoolean(false)
 
         fun setMessage(value: CharSequence?) {
             message = (value ?: "").toComposeAnnotatedString()
@@ -78,6 +94,10 @@ object ComposeMessageDialog {
 
         fun isShowing(): Boolean = overlay.isShowing()
         fun dismiss() = overlay.dismiss()
+
+        internal fun acknowledge() {
+            if (dismissed.compareAndSet(false, true)) onDismiss()
+        }
     }
 }
 

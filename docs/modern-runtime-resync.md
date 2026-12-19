@@ -35,7 +35,10 @@ Re-enabling an app from the app list, a batch action, or Quick Config queues
 an immediate full sync for each successfully saved package. DPIS Start and
 Restart run synchronous package publication before launching the target. A
 launcher outside DPIS can still start the app before the asynchronous sync
-finishes, especially when the root command is delayed or fails.
+finishes, especially when the root command is delayed or fails. HyperOS native-proxy
+preparation is required before restarting a configured candidate app. A metadata
+query failure is reported and cancels the restart; a confirmed non-candidate or an
+app without active stored configuration does not require preparation.
 
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 
@@ -74,6 +77,54 @@ method; they do not prove the library was absent or that class-loader associatio
 Flutter JNI diagnostics now record the call stage, caller/JNI-owner classes and loader identities,
 and retain full throwables. Repeat on-device to distinguish runtime-load notification from generic
 status callbacks before changing library-loading strategy or declaring Flutter face/render success.
+The Home Hook reload action uses the libxposed service 102 running-target query, then submits a
+hot reload to each returned target. The service exposes no separate framework hot-reload bit.
+Its query and per-target callback provide capability and completion evidence. After attempting
+submission, DPIS posts a count-only ongoing notification and waits once for up to 30 seconds. The
+notification reports each target response and is replaced with a result notification; inactive or
+unsupported states are also reported there. The terminal result includes a representative failure
+category (refused, unsupported, already in progress, process exited, submission failed, or
+unconfirmed) without naming target packages. Android 16 promoted ongoing display is requested when
+available, but system eligibility and user settings control promotion. Without notification access,
+DPIS continues the operation and shows a one-time permission hint. The
+`ModernHookEntry` and `ModernReloadSession` lifecycle own the runtime handoff.
+
+After the user confirms Restart scope, Modern reads the enabled module's current app scope once
+through `XposedService.scope`. Scope changes made while it runs take effect on the next operation.
+The public LSPosed scope response omits `user_id`; the API contract alone does not establish how the
+framework isolates scope by Android user.
+Legacy has no scope service and reports the scope as unavailable without stopping apps. The operation
+skips both the `android` system framework, which
+requires a cold or hot reboot, and the running DPIS package. DPIS force-stops selected apps first,
+then sends `TERM` to the verified SystemUI process if selected. The batch uses the signal command's
+result and returns as soon as the command completes. A preparation notification appears while DPIS
+reads the scope; once targets are known, count-only progress reports processed and stopped totals and
+is replaced with a success or failure notification. Notification permission does not gate process
+actions; when posting is unavailable DPIS continues and gives a one-time permission hint. Hook
+reload and process actions use separate single-flight gates: duplicate operations of the same type are
+rejected, but a Hook reload does not block scoped stop and vice versa. Android handles the relaunch.
+Stopping selected processes requires root access. Feedback diagnostics require runtime property sync
+before force-stop. Restart scope revalidates each target against its captured installation identity
+before attempting to stop it; pending runtime property synchronization is not a prerequisite, and a
+sync failure does not prevent stopping. The notification reports counts without per-app reasons. The
+ordinary Start action can still open the app through its Android launcher intent after a sync failure.
+The main editor and target launch serialize pending viewport and font writes for the same package.
+Waiting for another write uses the same 12-second deadline as the property commands. A newer save
+tracked by `PendingRuntimePropertySync` during a write remains pending until it has synced
+successfully. Template and enable/disable asynchronous writes use the same owner/package lock as
+startup synchronization, while the launch path force-registers a target when no editor pending
+exists and performs the bounded startup sync. Persistent `persist.debug.dpis.*` fallback writes are best-effort; a failure does not
+stop synchronization, while a live property write failure or timeout still aborts a target launch or
+restart before its force-stop. QuickConfig writes properties outside this tracker, so an in-flight viewport command
+with older settings can overwrite its newer value.
+Before issuing force-stop, `ScopeStop` checks eligibility and
+compares the UID, base APK path, native library directory, and last update time with the values
+captured after confirmation. It skips a target if it detects an installation change.
+An installation replaced after revalidation and before `ScopeStop` starts the root command
+can still be force-stopped because the command targets the package name for the selected user.
+Both SystemUI entry points check the foreground user, package identity, UID and Linux process start
+time before signaling. The dedicated SystemUI sheet waits for a verified replacement process.
+ROMs with a different SystemUI identity or lifecycle remain unverified.
 
 The synchronous HookBackend contract returns a handle only after framework registration succeeds.
 YukiHook1.5.1 public DSL catches installation failures; onHooked/onHookingFailure are no-ops. Its
@@ -308,13 +359,11 @@ Interpretation:
   prove that Compat works without Chrome app-process injection.
 - A DPIS UI clone is not needed for the system_server viewport route, but the
   current app-process scope API is invoked through the active DPIS installation's
-  XposedService context. On PJZ110, the LSPosed scope database stores rows with
-  `user_id`, and the user-0 and user-999 package scopes differ. The API exposes
-  no explicit target-user argument; its effective scope belongs to the calling
-  DPIS Android user. Compat hooks in a clone therefore require the target
-  package scope to be enabled through that user context (or another explicitly
-  verified framework-supported mechanism). The primary-space instance cannot
-  request user-999 scope through the current API.
+  XposedService context. The API exposes no explicit target-user argument; its
+  effective scope belongs to the calling DPIS Android user. Compat hooks in a
+  clone therefore require the target package scope to be enabled through that
+  user context (or another explicitly verified framework-supported mechanism).
+  The primary-space instance cannot request user-999 scope through the current API.
 
 Next verification: in the MultiApp DPIS instance, inspect/request Chrome scope,
 force-stop and explicitly relaunch user-999 Chrome, then require a DPIS module

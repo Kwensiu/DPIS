@@ -16,7 +16,8 @@ Use this skill before diagnosing or changing behavior involving:
 - LSPosed / Xposed runtime hooks
 - app flicker, flash, relaunch, or configuration churn
 - missing DPI, viewport, smallest-width, or font scaling
-- font hook chains, route domains, or template recommendations
+- font hook chains, route domains, or template recommendations, including
+  Flutter font-scale behavior and font asset replacement callbacks
 - `system_server`, ActivityThread, Resources, Display, WindowMetrics, WebView,
   TextView, Paint, Flutter, or HyperOS font routes
 - shared runtime code under `app/src/main/java/io/github/kwensiu/dpis/`
@@ -70,6 +71,10 @@ Before editing, name the owning layer:
 
 If two layers appear to write the same state, resolve the ownership boundary
 before adding another branch.
+
+For Flutter native font routes, keep font-scale configuration independent from
+typeface asset replacement. A callback that only replaces font assets must not
+rewrite the scale target or enabled state.
 
 ## Probe Order
 

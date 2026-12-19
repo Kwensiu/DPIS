@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,7 +50,16 @@ sealed class QuickConfigDialog {
         val actionLabel: String,
         val appLabel: String,
         val onConfirm: () -> Unit,
-    ) : QuickConfigDialog()
+        private val onCancel: () -> Unit,
+    ) : QuickConfigDialog() {
+        private val settled = java.util.concurrent.atomic.AtomicBoolean()
+
+        internal fun markConfirmed(): Boolean = settled.compareAndSet(false, true)
+
+        internal fun cancel() {
+            if (settled.compareAndSet(false, true)) onCancel()
+        }
+    }
 
     class Message(
         val title: String,
@@ -144,21 +154,31 @@ private fun QuickConfigDialogHost(presentation: QuickConfigPresentation) {
                 dialog.onEnabled()
             },
         )
-        is QuickConfigDialog.ProcessAction -> ConfirmAlertDialog(
-            onDismissRequest = presentation::dismiss,
-            title = stringResource(R.string.dialog_process_action_confirm_title),
-            message = stringResource(
-                R.string.dialog_process_action_confirm_message,
-                dialog.actionLabel,
-                dialog.appLabel,
-            ),
-            cancelLabel = stringResource(R.string.dialog_process_action_confirm_negative),
-            confirmLabel = stringResource(R.string.dialog_process_action_confirm_positive),
-            onConfirm = {
-                presentation.dismiss()
-                dialog.onConfirm()
-            },
-        )
+        is QuickConfigDialog.ProcessAction -> {
+            DisposableEffect(dialog) {
+                onDispose { dialog.cancel() }
+            }
+            ConfirmAlertDialog(
+                onDismissRequest = {
+                    dialog.cancel()
+                    presentation.dismiss()
+                },
+                title = stringResource(R.string.dialog_process_action_confirm_title),
+                message = stringResource(
+                    R.string.dialog_process_action_confirm_message,
+                    dialog.actionLabel,
+                    dialog.appLabel,
+                ),
+                cancelLabel = stringResource(R.string.dialog_process_action_confirm_negative),
+                confirmLabel = stringResource(R.string.dialog_process_action_confirm_positive),
+                onConfirm = {
+                    if (dialog.markConfirmed()) {
+                        presentation.dismiss()
+                        dialog.onConfirm()
+                    }
+                },
+            )
+        }
         is QuickConfigDialog.Message -> MessageAlertDialog(
             onDismissRequest = presentation::dismiss,
             title = dialog.title,

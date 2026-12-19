@@ -78,6 +78,28 @@ class GlobalSnapshotTest {
     }
 
     @Test
+    fun notificationPreferencesDefaultOnPersistIndependentlyAndReload() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+
+        assertTrue(store.notificationsEnabled)
+        assertTrue(store.scopeStopNotificationsEnabled)
+        assertTrue(store.hookReloadNotificationsEnabled)
+        assertTrue(store.diagnosticForegroundNotificationEnabled)
+
+        assertTrue(store.setNotificationsEnabled(false))
+        assertTrue(store.setScopeStopNotificationsEnabled(false))
+        assertTrue(store.setHookReloadNotificationsEnabled(false))
+        assertTrue(store.setDiagnosticForegroundNotificationEnabled(false))
+
+        val reloaded = DpisConfigStore(preferences)
+        assertFalse(reloaded.notificationsEnabled)
+        assertFalse(reloaded.scopeStopNotificationsEnabled)
+        assertFalse(reloaded.hookReloadNotificationsEnabled)
+        assertFalse(reloaded.diagnosticForegroundNotificationEnabled)
+    }
+
+    @Test
     fun startupDisclaimerRequiresExplicitAcceptance() {
         val store = DpisConfigStore(FakePrefs())
 

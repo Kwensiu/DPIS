@@ -14,6 +14,7 @@ import io.github.kwensiu.dpis.fonts.library.store.LibraryStoreFactory
 import io.github.kwensiu.dpis.fonts.library.store.TypefaceCatalogCache.preload
 import io.github.kwensiu.dpis.onboarding.OnboardingCoordinator
 import io.github.kwensiu.dpis.onboarding.OnboardingStore
+import io.github.kwensiu.dpis.process.ui.RestartActionNotifications
 import io.github.kwensiu.dpis.root.RootAccessProbe
 import io.github.kwensiu.dpis.runtime.ConfigStoreFactory
 import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
@@ -46,6 +47,7 @@ class DpisApplication : Application(), OnServiceListener {
 
     override fun onCreate() {
         super.onCreate()
+        RestartActionNotifications.clearStaleScopeStopProgressNotification(this)
         instance = this
         RuntimePropertyRecoveryCoordinator.initialize(this)
         RootAccessProbe.addStateListener(rootStateListener)
@@ -179,8 +181,6 @@ class DpisApplication : Application(), OnServiceListener {
             return configStore!!
         }
 
-        // Both framework entries invoke this on the application class from the target loader.
-        @JvmStatic
         fun markXposedSelfLoaded() {
             xposedSelfLoaded = true
             notifyServiceStateChanged()

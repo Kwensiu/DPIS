@@ -28,6 +28,27 @@ internal class GlobalConfigStore(
     fun globalLogEnabled(): Boolean = getBoolean(ConfigPreferenceKeys.GLOBAL_LOG_ENABLED, false)
     fun hasGlobalLogEnabled(): Boolean = containsPrimary(ConfigPreferenceKeys.GLOBAL_LOG_ENABLED)
 
+    fun notificationsEnabled(): Boolean = getBoolean(ConfigPreferenceKeys.NOTIFICATIONS_ENABLED, true)
+    fun scopeStopNotificationsEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.SCOPE_STOP_NOTIFICATIONS_ENABLED, true)
+    fun hookReloadNotificationsEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.HOOK_RELOAD_NOTIFICATIONS_ENABLED, true)
+    fun diagnosticForegroundNotificationEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_FOREGROUND_NOTIFICATION_ENABLED, true)
+
+    fun setNotificationsEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.NOTIFICATIONS_ENABLED, enabled)
+    }
+    fun setScopeStopNotificationsEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.SCOPE_STOP_NOTIFICATIONS_ENABLED, enabled)
+    }
+    fun setHookReloadNotificationsEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.HOOK_RELOAD_NOTIFICATIONS_ENABLED, enabled)
+    }
+    fun setDiagnosticForegroundNotificationEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DIAGNOSTIC_FOREGROUND_NOTIFICATION_ENABLED, enabled)
+    }
+
     fun setSystemServerHooksEnabled(enabled: Boolean) = commitPrimary {
         putBoolean(ConfigPreferenceKeys.SYSTEM_SERVER_HOOKS_ENABLED, enabled)
     }

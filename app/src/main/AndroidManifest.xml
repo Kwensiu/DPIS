@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -59,6 +60,9 @@
             android:exported="false" />
         <activity
             android:name=".settings.ThemeSettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".settings.NotificationSettingsActivity"
             android:exported="false" />
         <activity
             android:name=".about.AboutActivity"

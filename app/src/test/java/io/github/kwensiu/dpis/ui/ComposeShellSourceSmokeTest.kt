@@ -90,6 +90,15 @@ class ComposeShellSourceSmokeTest {
     }
 
     @Test
+    fun homeFeedbackLinksUseTaskSafeLaunchAndIgnoreMissingHandlers() {
+        val home = read("src/main/java/com/dpis/module/home/ui/HomeWorkspaceContent.kt")
+        val feedbackAction = home.substringAfter("private fun HomeFeedbackAction(")
+
+        assertTrue(feedbackAction.contains("Intent.FLAG_ACTIVITY_NEW_TASK"))
+        assertTrue(feedbackAction.contains("catch (_: ActivityNotFoundException)"))
+    }
+
+    @Test
     fun interfaceScaleSliderShowsOnlyEndpointMarkers() {
         val settings = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsWorkspaceContent.kt")
         val theme = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeSettingsContent.kt")

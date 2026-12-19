@@ -8,6 +8,7 @@ interface SettingsActions {
     fun setGlobalLog(enabled: Boolean)
     fun setHomeActivationDetection(enabled: Boolean)
     fun openLogs()
+    fun openNotifications()
     fun setLauncherHidden(hidden: Boolean)
     fun openFontDebug()
     fun openFontLibrary()

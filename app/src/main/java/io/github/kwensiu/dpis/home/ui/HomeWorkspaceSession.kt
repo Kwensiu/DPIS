@@ -13,10 +13,11 @@ import io.github.kwensiu.dpis.home.HomeWorkspaceActions
 import io.github.kwensiu.dpis.home.HomeWorkspaceLayout
 import io.github.kwensiu.dpis.home.HomeWorkspaceLayoutStore
 import io.github.kwensiu.dpis.home.HomeWorkspaceState
+import io.github.kwensiu.dpis.process.ui.RestartActionDialogs
 import io.github.kwensiu.dpis.root.RootAccessProbe
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.isHomeActivationDetectionEnabled
-import io.github.kwensiu.dpis.settings.isHomeEditButtonVisible
+import io.github.kwensiu.dpis.settings.ui.isHomeActivationDetectionEnabled
+import io.github.kwensiu.dpis.settings.ui.isHomeEditButtonVisible
 import io.github.kwensiu.dpis.ui.MainUiAction
 import io.github.kwensiu.dpis.ui.MainUiState
 import io.github.kwensiu.dpis.ui.SecondaryDestination
@@ -36,6 +37,8 @@ class HomeWorkspaceSession(
     private val bindHomeWorkspace: () -> Unit,
     private val secondaryNavigation: SecondaryNavigation,
 ) {
+    private val restartDialogs = RestartActionDialogs(activity)
+
     fun createState(): HomeWorkspaceState {
         val configStore = activity.hookConfigStore
         val visibleConfiguredAppCount =
@@ -115,6 +118,13 @@ class HomeWorkspaceSession(
                 HomeWorkspaceLayoutStore(activity).save(layout)
                 bindHomeWorkspace()
             }
+
+            override fun rebootDevice() = restartDialogs.rebootDevice()
+
+            override fun reloadHook() = restartDialogs.reloadHook()
+
+            override fun stopScope() = restartDialogs.stopScope()
+
         }
     }
 }

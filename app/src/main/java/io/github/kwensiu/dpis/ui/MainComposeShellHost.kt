@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.ui
 
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -270,8 +271,13 @@ class MainComposeShellHost(
         dialog = MainShellDialog.EnableLogs(onEnabled, onCancelled)
     }
 
-    fun showProcessActionConfirm(actionLabel: String, appLabel: String, onConfirm: Runnable) {
-        dialog = MainShellDialog.ProcessAction(actionLabel, appLabel, onConfirm)
+    fun showProcessActionConfirm(
+        actionLabel: String,
+        appLabel: String,
+        onConfirm: Runnable,
+        onCancel: Runnable,
+    ) {
+        dialog = MainShellDialog.ProcessAction(actionLabel, appLabel, onConfirm, onCancel)
     }
 
     fun showWechatDpiHelp() {
@@ -318,7 +324,15 @@ private sealed class MainShellDialog {
         val actionLabel: String,
         val appLabel: String,
         val onConfirm: Runnable,
-    ) : MainShellDialog()
+        val onCancel: Runnable,
+        private val settled: AtomicBoolean = AtomicBoolean(),
+    ) : MainShellDialog() {
+        fun markConfirmed(): Boolean = settled.compareAndSet(false, true)
+
+        fun cancel() {
+            if (settled.compareAndSet(false, true)) onCancel.run()
+        }
+    }
 
     data object WechatDpiHelp : MainShellDialog()
 
@@ -371,21 +385,31 @@ private fun MainShellDialogHost(
                 dialog.onEnabled.run()
             },
         )
-        is MainShellDialog.ProcessAction -> ConfirmAlertDialog(
-            onDismissRequest = onDismiss,
-            title = stringResource(R.string.dialog_process_action_confirm_title),
-            message = stringResource(
-                R.string.dialog_process_action_confirm_message,
-                dialog.actionLabel,
-                dialog.appLabel,
-            ),
-            cancelLabel = stringResource(R.string.dialog_process_action_confirm_negative),
-            confirmLabel = stringResource(R.string.dialog_process_action_confirm_positive),
-            onConfirm = {
-                onDismiss()
-                dialog.onConfirm.run()
-            },
-        )
+        is MainShellDialog.ProcessAction -> {
+            DisposableEffect(dialog) {
+                onDispose { dialog.cancel() }
+            }
+            ConfirmAlertDialog(
+                onDismissRequest = {
+                    dialog.cancel()
+                    onDismiss()
+                },
+                title = stringResource(R.string.dialog_process_action_confirm_title),
+                message = stringResource(
+                    R.string.dialog_process_action_confirm_message,
+                    dialog.actionLabel,
+                    dialog.appLabel,
+                ),
+                cancelLabel = stringResource(R.string.dialog_process_action_confirm_negative),
+                confirmLabel = stringResource(R.string.dialog_process_action_confirm_positive),
+                onConfirm = {
+                    if (dialog.markConfirmed()) {
+                        onDismiss()
+                        dialog.onConfirm.run()
+                    }
+                },
+            )
+        }
         MainShellDialog.WechatDpiHelp -> MessageAlertDialog(
             onDismissRequest = onDismiss,
             title = stringResource(R.string.dialog_wechat_dpi_help_title),

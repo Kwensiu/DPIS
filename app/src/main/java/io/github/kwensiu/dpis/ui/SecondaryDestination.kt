@@ -12,4 +12,5 @@ sealed interface SecondaryDestination {
     data object Logs : SecondaryDestination
     data object ModeHelp : SecondaryDestination
     data object ModeGuide : SecondaryDestination
+    data object Notifications : SecondaryDestination
 }

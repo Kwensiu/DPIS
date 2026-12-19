@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.home.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
@@ -61,6 +62,8 @@ import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.workspace.PageBarBehavior
 import io.github.kwensiu.dpis.ui.workspace.PageScaffold
 import io.github.kwensiu.dpis.ui.workspace.ToolbarIconButton
+import io.github.kwensiu.dpis.ui.workspace.ToolbarOverflowMenu
+import io.github.kwensiu.dpis.ui.workspace.ToolbarOverflowMenuItem
 import io.github.kwensiu.dpis.ui.workspace.rememberRestorableLazyListState
 
 private data class HomeCountItem(
@@ -119,16 +122,18 @@ fun HomeWorkspaceContent(
         bodyInsets = padding,
         listState = listState,
         extraBottomPadding = LocalSpacing.current.xl,
-        actions = if (state.showEditButton) {
-            {
-            ToolbarIconButton(
-                iconRes = if (editing) R.drawable.ic_save_24 else R.drawable.ic_edit_24,
-                descriptionRes = if (editing) R.string.home_workspace_action_save
-                else R.string.home_workspace_action_edit,
-                onClick = toggleEditing,
-            )
+        alignActionsWithContent = true,
+        actions = {
+            if (state.showEditButton) {
+                ToolbarIconButton(
+                    iconRes = if (editing) R.drawable.ic_save_24 else R.drawable.ic_edit_24,
+                    descriptionRes = if (editing) R.string.home_workspace_action_save
+                    else R.string.home_workspace_action_edit,
+                    onClick = toggleEditing,
+                )
             }
-        } else ({}),
+            HomeRestartMenu(state)
+        },
         titleRes = R.string.app_name,
     ) {
             item { HomePrimaryStatus(state) }
@@ -239,6 +244,28 @@ fun HomeWorkspaceContent(
                     }
                 }
             }
+    }
+}
+
+@Composable
+private fun HomeRestartMenu(state: HomeWorkspaceState) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        ToolbarIconButton(R.drawable.power_settings_new_24, R.string.restart_menu_description) { expanded = true }
+        ToolbarOverflowMenu(expanded = expanded, onDismiss = { expanded = false }) {
+            ToolbarOverflowMenuItem(R.string.restart_device_title) {
+                expanded = false
+                state.actions.rebootDevice()
+            }
+            ToolbarOverflowMenuItem(R.string.restart_hook_title) {
+                expanded = false
+                state.actions.reloadHook()
+            }
+            ToolbarOverflowMenuItem(R.string.stop_scope_menu) {
+                expanded = false
+                state.actions.stopScope()
+            }
+        }
     }
 }
 
@@ -558,7 +585,13 @@ private fun homeEditableColors(pendingHidden: Boolean) = CardDefaults.cardColors
 @Composable
 private fun HomeFeedbackAction(@androidx.annotation.DrawableRes iconRes: Int, @androidx.annotation.StringRes descriptionRes: Int, url: String, context: android.content.Context) {
     val openFeedbackTarget = {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // The optional browser or community app is not installed.
+        }
     }
     Box(
         Modifier

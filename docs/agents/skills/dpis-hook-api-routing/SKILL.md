@@ -20,6 +20,8 @@ Use this skill before work involving:
 - diagnosing why a hook works on one framework/API level but not another
 - reviewing branch changes whose main risk is hook entry, install, callback, or
   framework API compatibility
+- adding or changing hooks on overloads that may forward to other hooked
+  overloads
 
 ## Do Not Use
 
@@ -116,6 +118,10 @@ somewhere to force it in.
 - When a higher API path is optional, make the fallback path readable and test
   worthy. Do not hide it behind reflection-heavy indirection unless the
   framework contract requires it.
+- When a hooked overload can forward into another hooked overload, preserve the
+  reentrancy/depth guard across every pass-through call to the original method.
+  Verify direct and forwarded call paths so nested hooks neither recurse nor
+  suppress the intended outer behavior.
 - When a framework or LSPosed UI exposes only one primary API version, do not
   assume that all runtime capability questions collapse to that label. Prove the
   capability actually used by the hook.

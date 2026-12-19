@@ -7,6 +7,7 @@ import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,6 +61,33 @@ class HyperOsNativeProxyApplyPolicyTest {
 
         assertTrue(store.setTargetDpisEnabled(packageName, true))
         assertTrue(HyperOsNativeProxyApplyPolicy.shouldApply(store, packageName))
+    }
+
+    @Test
+    fun shouldPrepareForRestartPropagatesMetadataFailureOnlyWhenActiveConfigNeedsProbe() {
+        val store = DpisConfigStore(FakePrefs())
+        val packageName = "com.example.app"
+        val candidate = item(candidate = false)
+        var lookupCalls = 0
+        val failingLookup: (String) -> Boolean = {
+            lookupCalls++
+            throw IllegalStateException("PackageManager unavailable")
+        }
+
+        assertFalse(
+            HyperOsNativeProxyApplyPolicy.shouldPrepareForRestart(candidate, store, failingLookup),
+        )
+        assertEquals(0, lookupCalls)
+
+        assertTrue(store.setTargetFontScalePercent(packageName, 140))
+        assertTrue(store.setTargetDpisEnabled(packageName, true))
+        try {
+            HyperOsNativeProxyApplyPolicy.shouldPrepareForRestart(candidate, store, failingLookup)
+            throw AssertionError("Expected metadata lookup failure")
+        } catch (expected: IllegalStateException) {
+            assertEquals("PackageManager unavailable", expected.message)
+        }
+        assertEquals(1, lookupCalls)
     }
 
     @Test
