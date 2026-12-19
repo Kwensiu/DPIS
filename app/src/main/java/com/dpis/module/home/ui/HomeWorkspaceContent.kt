@@ -1,5 +1,6 @@
 package com.dpis.module.home.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
@@ -558,7 +559,13 @@ private fun homeEditableColors(pendingHidden: Boolean) = CardDefaults.cardColors
 @Composable
 private fun HomeFeedbackAction(@androidx.annotation.DrawableRes iconRes: Int, @androidx.annotation.StringRes descriptionRes: Int, url: String, context: android.content.Context) {
     val openFeedbackTarget = {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // The optional browser or community app is not installed.
+        }
     }
     Box(
         Modifier
