@@ -1,6 +1,7 @@
 package com.dpis.module.process.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -196,13 +197,17 @@ internal class RestartActionNotifications(context: Context) {
             ongoing = true,
             Notification.CATEGORY_PROGRESS,
         )
-        if (Build.VERSION.SDK_INT >= ANDROID_16_API && canRequestPromotion()) {
+        if (
+            Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1 &&
+            canRequestPromotion()
+        ) {
             return progressStyleNotification(builder, completed, total)
         }
         return builder.setProgress(total, completed, false).build()
     }
 
     @RequiresApi(ANDROID_16_API)
+    @SuppressLint("NewApi")
     private fun progressStyleNotification(
         builder: Notification.Builder,
         completed: Int,
