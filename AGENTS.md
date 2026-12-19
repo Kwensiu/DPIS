@@ -188,20 +188,9 @@ module paths or optimized code.
 - Test class names end in `Test` and method names describe behavior (e.g.,
   `usesObservedDefaultDensityWhenNoUserValueExists`). Use the matching `.kt`
   or `.java` extension for the implementation language.
-- The required suite, flavor builds, and Sonar checks are in
+- The required suite and flavor builds are in
   `.agents/skills/dpis-precommit-review/SKILL.md`.
 - Prefer behavior tests for parsers, caches, and policy classes. Source smoke tests are acceptable for wiring checks, but should not be the only coverage for business logic.
-- JVM coverage exclusions are a directory contract, decided when the file is
-  created, not after Sonar fails. Put JVM-untestable code under
-  `**/ui/**`, `runtime/**`, `root/**`, or a flavor tree
-  (`legacy/**`, `modern/**`). Put stores, parsers, codecs, and policy next to
-  other measurable domain code and write a behavior test in the same change.
-  Do not append a file to `sonar.coverage.exclusions` to make the gate pass.
-  A per-file exclusion means the file is in the wrong directory: move it or
-  extract the policy. Android framework types (`*Activity`, `*Service`,
-  `*Receiver`, `Application`) may be excluded by those suffixes because the
-  JVM harness cannot construct them. Do not invent extra suffix globs
-  (`*Session`, `*Confirm`, `*Handler`, `*Binder`, `*Shell`) to hide coupling.
 - Tests must pin user-visible behavior, domain invariants, or stable module contracts. Do not add tests that merely repeat a source line, method name, literal value, file path, or implementation detail unless that detail is itself an intentional compatibility contract.
 - Keep source smoke tests sparse. When changing UI structure, resource ids, shared binders,
   navigation, or layout ownership, update the related `*SourceSmokeTest` files, including

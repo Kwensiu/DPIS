@@ -27,11 +27,11 @@ migrates the shell.
 
 JVM-testable rules (filter, sort, restore normalization, prompt decisions,
 byte formatting) stay outside feature `ui/`, root `ui/`, `runtime/`, and flavor
-trees, and ship with a behavior test.
+ trees, and ship with a behavior test.
 
 Feature UI hosts and screen glue belong under the owning feature's `ui/`
 directory, not a generic presentation layer. Hook installers belong to their
-runtime owner. Do not add one-off Sonar file exclusions.
+runtime owner.
 
 Stores, codecs, and coordinators already in this repository are the domain
 layer. Do not introduce a repository or use-case type per action unless the

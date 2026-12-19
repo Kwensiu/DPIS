@@ -29,7 +29,6 @@
 - [diagnostic-performance-architecture.md](./diagnostic-performance-architecture.md)：反馈诊断证据模型。
 - [feedback-diagnostic-perfetto.md](./feedback-diagnostic-perfetto.md)：诊断 ZIP 里 Perfetto trace 的分析用法。
 - [agents/](./agents/)：Agent 协作配置、issue tracker 信息和运行时排查流程。
-- [sonarqube.md](./sonarqube.md)：CI 扫描配置，以及用 SonarQube MCP 读质量门和覆盖率。
 
 ## 计划与历史记录
 

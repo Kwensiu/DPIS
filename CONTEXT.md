@@ -138,11 +138,10 @@ rules and remaining migration slices.
    long I/O. Durable work lives in a coordinator, presenter, store, or
    ViewModel that the screen already uses.
 3. Split policy from host. JVM-testable rules (filter, sort, restore
-   normalization, prompt decisions, byte formatting) stay outside `ui/`,
-   `runtime/`, and flavor trees, and ship with a behavior test. Feature UI
+   normalization, prompt decisions, byte formatting) stay outside
+   `ui/`, `runtime/`, and flavor trees, and ship with a behavior test. Feature UI
    hosts and screen glue belong under the owning feature's `ui/` package;
-   runtime installers stay with their runtime owner. Do not add one-off Sonar
-   file exclusions.
+   runtime installers stay with their runtime owner.
 4. One UI toolkit. New screens, dialogs, sheets, list rows, and controls are
    Compose. Do not add XML View binders. Convert a Java host in the same
    change when this task already materially edits it, unless reflection, JNI,

@@ -1,22 +1,15 @@
 ---
 name: dpis-precommit-review
-description: This skill reviews DPIS changes before commit, merge, or pull request and validates scope, migrations, tests, Android evidence, metadata, documentation, SonarQube results, and Git hygiene.
+description: This skill reviews DPIS changes before commit, merge, or pull request and validates scope, migrations, tests, Android evidence, metadata, documentation, and Git hygiene.
 ---
 
 # DPIS Pre-Commit Review
 
-Use this skill for a DPIS change being prepared for commit, merge, or PR, or when the user requests a pre-commit review. It orchestrates scope, project rules, risk-matched validation, and Git hygiene; `dpis-test-semantics` owns detailed test design and failure diagnosis. Read `AGENTS.md`, `CONTEXT.md`, and applicable runtime/localization playbooks first. The default path is local review only; push, PR, and cloud Sonar actions require an explicit user request.
+Use this skill for a DPIS change being prepared for commit, merge, or PR, or when the user requests a pre-commit review. It orchestrates scope, project rules, risk-matched validation, and Git hygiene; `dpis-test-semantics` owns detailed test design and failure diagnosis. Read `AGENTS.md`, `CONTEXT.md`, and applicable runtime/localization playbooks first.
 
 ## Validation path
 
-Local review is the default and requires no commit-path choice. Complete the applicable review and report any cloud checks not run.
-
-Only when the user requests a PR or Sonar-only validation, use the corresponding path:
-
-- **Pull request**: push the requested branch and create/update a PR only when asked. PR workflows provide authoritative PR checks and Sonar analysis.
-- **Sonar-only**: requires an explicit request to commit/push, then run `gh workflow run sonarqube.yml --ref <current-branch>` and inspect the completed branch analysis through SonarQube MCP.
-
-Neither path grants permission to push `main`, merge, or perform another unrequested GitHub action. Cloud Sonar cannot analyze uncommitted local files; if no cloud path is requested, finish locally and report that cloud Sonar was not run.
+Local review is the default. Complete the applicable review and report any unavailable checks.
 ## Review order
 
 1. Establish the change boundary.
@@ -174,7 +167,6 @@ Neither path grants permission to push `main`, merge, or perform another unreque
 3. Validate at the smallest useful level, then apply gates matching the change and requested path.
    - `dpis-test-semantics` owns test behavior rules, fixture isolation, focused-test execution, XML interpretation, and changed-vs-baseline failure classification. Do not duplicate that procedure here.
    - Run narrow checks while iterating. Before an actual commit, `AGENTS.md` requires `:app:testAllDebugUnitTests`; run it after the final edit and report its result. A local review with no commit request does not require the full suite unless the change risk or user request does.
-   - For coverage/Sonar changes, also run `:app:jacocoModernDebugUnitTestReport`; it creates local XML and does not itself run cloud Sonar.
    - Build both debug flavors for shared runtime, flavor, dependency, R8, or hook changes. For entry/manifest changes inspect generated metadata and final APK.
    - For Compose changes, run relevant UI/source checks and build the Modern debug APK. Install and validate the affected flow on an active authorized device when available. Never use `monkey`; launch explicitly.
    - Device/install/runtime checks are required for claims or changes that depend on them. Record unavailable checks as unverified without blocking an unrelated local static review.
@@ -197,11 +189,6 @@ Neither path grants permission to push `main`, merge, or perform another unreque
 - A device script that exits nonzero, times out, or captures only a partial sample is not a successful runtime result; report what it observed and what remains unknown.
 
 
-4. Cloud Sonar review is conditional on a requested and completed cloud analysis.
-   - Project key: `Kwensiu_DPIS`. MCP reads an uploaded analysis; it does not run the scanner.
-   - On a PR, discover the Sonar PR key and use `pullRequest`. Off a PR, use the branch name with `branch`. Never set both or pass a branch name as `pullRequest`.
-   - Distinguish `sonar.exclusions` from `sonar.coverage.exclusions`. Keep deterministic domain logic measurable; do not add one-off exclusions after a gate failure. Decide coverage ownership before creating a file, following `AGENTS.md`.
-   - Inspect quality gate and new-code issues/measures when analysis is available. If cloud analysis was not requested or has not completed, state that; do not query stale results as current evidence.
 
 5. Finish Git safely.
     - Re-read the final diff after all fixes. For a logic-only change, compare
@@ -230,9 +217,6 @@ Neither path grants permission to push `main`, merge, or perform another unreque
   shell/Python write tricks for source files.
 - Keep raw logs, reports, credentials, scanner state, APKs, Frida artifacts,
   and temporary probes out of the repository unless intentionally promoted.
-- When a check reports only a percentage or a generic failure, inspect the
-  local test/coverage report and the SonarQube MCP result before proposing
-  exclusions or small blind patches.
 - For `git diff --check`, preserve and inspect the complete output and exit
   status. A CRLF conversion warning such as `warning: in the working copy of`
   is not the same as an added-line whitespace error. Treat only actionable
@@ -247,7 +231,6 @@ Summarize only the requested review path and applicable evidence:
 - reviewed diff boundary, included/excluded files, and merge-blocking findings;
 - tests/builds actually run with exit codes; for a real commit, include the required full unit-suite result;
 - Modern/Legacy, metadata/APK, installation, device, or runtime evidence only when applicable, reported separately;
-- Sonar results only for a requested, completed cloud analysis; otherwise state it was not run;
 - requested commit/push/PR state and checks, if any;
 - anything not run, tool failure, and its exact boundary.
 

@@ -242,7 +242,8 @@ DPIS separately for users 0 and 999:
   observed. Scope and saved configuration were not changed by this verification.
 
 Verification: full Modern/Legacy debug unit suites, both Debug APK builds, and
-Modern JaCoCo report passed. The native font property test executable passed on
+The historical Modern JaCoCo report passed. JaCoCo has since been retired from
+current project checks. The native font property test executable passed on
 PJZ110, covering user separation, persistent fallback, explicit zero, unscoped
 key rejection, JNI/env/cmdline priority, and original-binary path priority.
 Legacy device behavior, deployed Gallery/Weather proxy effectiveness, and new

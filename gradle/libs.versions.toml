@@ -30,7 +30,6 @@ errorproneAnnotations = "2.30.0"
 concurrentFutures = "1.2.0"
 baselineProfile = "1.5.0"
 profileinstaller = "1.4.1"
-sonarqube = "7.6.0.18749"
 uiautomator = "2.4.1"
 materialKolor = "5.0.1"
 reorderable = "3.1.0"
@@ -47,7 +46,6 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutLibraries" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineProfile" }
-sonarqube = { id = "org.sonarqube", version.ref = "sonarqube" }
 
 [libraries]
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "xposed-api" }

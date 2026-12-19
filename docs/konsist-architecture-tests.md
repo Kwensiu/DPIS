@@ -112,7 +112,7 @@ Flavor 规则按 main、debug、modern、legacy 四个 source root 独立执行�
 
 工具提供可执行的约束，具体架构仍需由真实调用链、状态所有权和项目契约决定。官方默认配置可作为起点；DPIS 的例外必须有具体理由，不把所有建议都升级成强制规则。
 
-当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。已有独立架构测试、双 flavor 单测和 JaCoCo/Sonar 接入。App 与架构测试模块已启用 `allWarningsAsErrors` 和 `extraWarnings`，App Lint 已配置 `abortOnError` 和 `warningsAsErrors`。CI 同时运行 Modern 与 Legacy Debug Lint；2026-12-17 两者的本地检查均报告存量错误，当前错误数量应以最新任务或 CI 日志为准。Sonar 仍为 advisory。其余门禁按下表逐项推进，并核对实际 task 依赖和 workflow 触发条件。
+当前编译链为 Kotlin 2.4.21、AGP 9.5.3，Konsist 为 1.0.0-beta.1。独立架构测试、双 flavor 单测和 App Lint 仍是当前质量门禁；此前接入的 JaCoCo/Sonar 已退役，不再作为当前任务、CI 或发布验收要求。App 与架构测试模块已启用 `allWarningsAsErrors` 和 `extraWarnings`，App Lint 已配置 `abortOnError` 和 `warningsAsErrors`。CI 同时运行 Modern 与 Legacy Debug Lint；2026-12-17 两者的本地检查均报告存量错误，当前错误数量应以最新任务或 CI 日志为准。其余门禁按下表逐项推进，并核对实际 task 依赖和 workflow 触发条件。
 
 YukiHook 生成的 KotlinPoet 源码带有显式 `public`，会触发 `REDUNDANT_VISIBILITY_MODIFIER`。当前生成器没有对应配置入口，App 模块通过 `-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:warning` 保留该诊断输出。此例外按诊断类型作用于整个 App 模块，也会覆盖手写代码中的同类警告。生成器支持额外警告或停止生成冗余修饰符后，应移除该选项并重新验证双 flavor。现有运行时逻辑对 `DisplayMetrics.scaledDensity` 的必要读写使用局部弃用抑制，并在源码中说明字体比例推导、投影或恢复的用途。
 
@@ -125,11 +125,11 @@ YukiHook 生成的 KotlinPoet 源码带有显式 `public`，会触发 `REDUNDANT
 | detekt | 用官方推荐配置检查复杂度和代码异味，结合 Compose 与 runtime 边界评估规则 | 核对实际版本与 Kotlin/AGP 的兼容矩阵；存量问题分类治理，必要的精确基线只能收敛，不能用全局阈值放宽掩盖复杂度 |
 | Konsist | 继续约束 Kotlin 包、source set 和已定义的依赖边界 | 先完成职责迁移，再清除精确债务基线；规则通过不能单独证明解耦完成 |
 | ABI 校验 | 暂不为整个 Android app 冻结所有 public 符号；若抽出真正对外发布的 JVM 库，优先评估 Kotlin 内建 ABI 校验 | Android Manifest、Xposed 元数据、反射、R8 和 JNI 契约单独验收；`.api` 快照不能取代它们 |
-| 覆盖率 | 先保留现有 JaCoCo/Sonar，按目录契约保护可测领域逻辑；Kover 替换单独评估 | Kover 本身不等于 PR 差异覆盖率方案；需要另行确认改动行映射、报告与 CI 集成，不能直接宣称已有差异门禁 |
+| 覆盖率 | 不设已退役的 JaCoCo/Sonar 接入要求；按目录契约保护可测领域逻辑，后续如需覆盖率方案再单独评估 | 覆盖率工具不等于 PR 差异覆盖率方案；需要另行确认改动行映射、报告与 CI 集成，不能直接宣称已有差异门禁 |
 | PIT | 后续选一个纯 JVM 解析器或策略做小范围变异测试试点 | 人工判断 surviving mutant 的业务意义，再决定阈值；不立即扫描全部 Android/runtime 代码 |
 | ArchUnit 与人工审查 | 混编边界确有 Konsist 覆盖缺口时再评估字节码规则，人工审查继续负责生命周期、所有权和跨进程契约 | 不同时引入两套表达同一架构规则的检查；AI review 不代替构建、行为测试或设备证据 |
 
-落地顺序为编译器警告与双 flavor Lint、格式与静态分析、逐个架构债务切片、最后评估覆盖率替换和变异测试。将耗时可控且稳定的检查接入本地聚合任务，并在 CI 显式调用相同任务。不要假定已有 `:app:check` 会执行所有独立模块测试、所有 flavor 或设备验收。
+落地顺序为编译器警告与双 flavor Lint、格式与静态分析、逐个架构债务切片、覆盖率方案（如重新引入）和变异测试分别评估。将耗时可控且稳定的检查接入本地聚合任务，并在 CI 显式调用相同任务。不要假定已有 `:app:check` 会执行所有独立模块测试、所有 flavor 或设备验收。
 
 官方依据见 [Kotlin 编译选项](https://kotlinlang.org/docs/gradle-compiler-options.html)、[返回值检查](https://kotlinlang.org/docs/unused-return-value-checker.html)、[内建 ABI 校验](https://kotlinlang.org/docs/gradle-binary-compatibility-validation.html)、[ktlint](https://pinterest.github.io/ktlint/latest/)、[detekt](https://detekt.dev/)、[Android Lint](https://developer.android.com/studio/write/lint)、[Kover](https://github.com/Kotlin/kotlinx-kover) 和 [PIT](https://pitest.org/)。接入版本的文档与实际构建结果共同决定配置，不能直接照搬其他版本的示例。
 

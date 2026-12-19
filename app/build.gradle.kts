@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.androidx.baselineprofile)
-    jacoco
 }
 
 private val appVersionName = "2.3.3" // x-release-please-version
@@ -375,49 +374,6 @@ tasks.register("testAllDebugUnitTests") {
 
 tasks.named("check") {
     dependsOn(":architecture-tests:test")
-}
-
-val jacocoModernDebugUnitTestReport = tasks.register<JacocoReport>(
-    "jacocoModernDebugUnitTestReport"
-) {
-    dependsOn("testModernDebugUnitTest")
-    description = "Generates the XML coverage report used by SonarQube for Modern Debug."
-    group = "verification"
-
-    val modernDebugClassDirectories = files(
-        layout.buildDirectory.dir(
-            "intermediates/javac/modernDebug/compileModernDebugJavaWithJavac/classes"
-        ),
-        layout.buildDirectory.dir(
-            "intermediates/built_in_kotlinc/modernDebug/compileModernDebugKotlin/classes"
-        )
-    )
-    classDirectories.setFrom(
-        modernDebugClassDirectories.asFileTree.matching {
-            exclude(
-                "**/R.class",
-                "**/R$*.class",
-                "**/BuildConfig.*",
-                "**/Manifest*.*",
-                "**/*_Factory.class",
-                "**/*_MembersInjector.class"
-            )
-        }
-    )
-    sourceDirectories.setFrom(
-        files(
-            "src/main/java",
-            "src/modern/java"
-        )
-    )
-    executionData.setFrom(
-        layout.buildDirectory.file("jacoco/testModernDebugUnitTest.exec")
-    )
-    reports {
-        xml.required.set(true)
-        html.required.set(false)
-        csv.required.set(false)
-    }
 }
 
 tasks.configureEach {
