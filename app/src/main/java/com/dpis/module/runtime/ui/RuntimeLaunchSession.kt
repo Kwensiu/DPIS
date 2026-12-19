@@ -9,6 +9,7 @@ import com.dpis.module.process.ui.ProcessActionConfirm
 import com.dpis.module.process.ui.ProcessActionHandler
 import com.dpis.module.runtime.delivery.PackageRuntimeProperties
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
+import com.dpis.module.runtime.transport.PendingRuntimePropertySync
 import com.dpis.module.runtime.hyperos.HyperOsNativeProxyFacade
 import com.dpis.module.ui.MainComposeShellHost
 
@@ -41,7 +42,13 @@ class RuntimeLaunchSession(
             activity.showToast(R.string.system_settings_save_failed)
             return false
         }
+        val generation = pendingRuntimePropertySync.markPending(packageName)
         PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, store) { synced ->
+            if (synced) {
+                pendingRuntimePropertySync.clearPending(packageName, generation)
+            } else {
+                pendingRuntimePropertySync.markPending(packageName)
+            }
             if (!synced) activity.runOnUiThread {
                 activity.showToast(R.string.runtime_property_sync_incomplete)
             }
@@ -60,13 +67,21 @@ class RuntimeLaunchSession(
     private val processActionHandler = ProcessActionHandler(
         activity,
         { packageName ->
-            syncRuntimePropertiesForTargetLaunch(packageName)
+            syncPendingRuntimePropertiesForTargetLaunch(packageName)
         },
         ProcessActionConfirm(activity) { composeShell() },
     )
 
     internal fun syncAfterAppConfigSave(packageName: String, onRuntimeSyncComplete: (Boolean) -> Unit) {
-        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, activity.hookConfigStore, onRuntimeSyncComplete)
+        val generation = pendingRuntimePropertySync.markPending(packageName)
+        PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, activity.hookConfigStore) { synced ->
+            if (synced) {
+                pendingRuntimePropertySync.clearPending(packageName, generation)
+            } else {
+                pendingRuntimePropertySync.markPending(packageName)
+            }
+            onRuntimeSyncComplete(synced)
+        }
         onRuntimeConfigSaved()
     }
 
@@ -75,8 +90,12 @@ class RuntimeLaunchSession(
         requestAppsLoad()
     }
 
-    fun syncRuntimePropertiesForTargetLaunch(packageName: String?) {
-        PackageRuntimeProperties.shared.sync(packageName, activity.hookConfigStore)
+    internal fun syncPendingRuntimePropertiesForTargetLaunch(packageName: String?): String? {
+        if (packageName.isNullOrBlank()) return null
+        val deadline = System.nanoTime() + PRE_LAUNCH_SYNC_TIMEOUT_NANOS
+        return pendingRuntimePropertySync.syncForLaunch(packageName, deadline, ::syncFailureMessage) {
+            writeRuntimeProperties(packageName, it)
+        }
     }
 
     fun syncHyperOsNativeProxyAfterSave(item: AppListItem) {
@@ -99,6 +118,21 @@ class RuntimeLaunchSession(
         ) {
             executeDialogProcessActionAfterHyperOsProxyReady(item, action)
         }
+    }
+
+    private fun writeRuntimeProperties(packageName: String, deadline: Long): String? {
+        val store = activity.hookConfigStore ?: return syncFailureMessage(false)
+        val result = PackageRuntimeProperties.shared.syncForLaunch(packageName, store, deadline)
+        return if (result.success) null else syncFailureMessage(result.timedOut)
+    }
+
+    private fun syncFailureMessage(timedOut: Boolean) = activity.getString(
+        if (timedOut) R.string.process_action_sync_timeout else R.string.process_action_sync_failed,
+    )
+
+    companion object {
+        private const val PRE_LAUNCH_SYNC_TIMEOUT_NANOS = 12_000_000_000L
+        private val pendingRuntimePropertySync = PendingRuntimePropertySync()
     }
 
     private fun executeDialogProcessActionAfterHyperOsProxyReady(

@@ -14,6 +14,7 @@ import com.dpis.module.fonts.library.store.LibraryStoreFactory
 import com.dpis.module.fonts.library.store.TypefaceCatalogCache.preload
 import com.dpis.module.onboarding.OnboardingCoordinator
 import com.dpis.module.onboarding.OnboardingStore
+import com.dpis.module.process.ui.RestartActionNotifications
 import com.dpis.module.root.RootAccessProbe
 import com.dpis.module.runtime.ConfigStoreFactory
 import com.dpis.module.runtime.delivery.RuntimeConfigDelivery
@@ -46,6 +47,7 @@ class DpisApplication : Application(), OnServiceListener {
 
     override fun onCreate() {
         super.onCreate()
+        RestartActionNotifications.clearStaleScopeStopProgressNotification(this)
         instance = this
         RuntimePropertyRecoveryCoordinator.initialize(this)
         RootAccessProbe.addStateListener(rootStateListener)

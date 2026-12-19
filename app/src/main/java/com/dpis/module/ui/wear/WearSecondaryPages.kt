@@ -34,6 +34,66 @@ import com.dpis.module.ui.design.ColorSchemeFactory
 import com.dpis.module.ui.workspace.LocalWearWorkspaceContentPadding
 
 @Composable
+internal fun WearNotificationSettingsContent(
+    notificationsEnabled: Boolean,
+    scopeStopEnabled: Boolean,
+    hookReloadEnabled: Boolean,
+    diagnosticForegroundNotificationEnabled: Boolean,
+    onNotificationsChanged: (Boolean) -> Boolean,
+    onScopeStopChanged: (Boolean) -> Boolean,
+    onHookReloadChanged: (Boolean) -> Boolean,
+    onDiagnosticForegroundNotificationChanged: (Boolean) -> Boolean,
+) {
+    var notifications by remember { mutableStateOf(notificationsEnabled) }
+    var scopeStop by remember { mutableStateOf(scopeStopEnabled) }
+    var hookReload by remember { mutableStateOf(hookReloadEnabled) }
+    var diagnosticForegroundNotification by remember { mutableStateOf(diagnosticForegroundNotificationEnabled) }
+    WearWorkspaceList(title = R.string.settings_notifications_title) {
+        wearSwitch(
+            key = "notifications",
+            label = R.string.settings_notifications_enabled,
+            checked = notifications,
+            enabled = true,
+            secondaryLabel = null,
+            onChanged = { enabled ->
+                if (onNotificationsChanged(enabled)) notifications = enabled
+            },
+        )
+        wearSwitch(
+            key = "scope-stop",
+            label = R.string.settings_scope_stop_notifications,
+            checked = scopeStop,
+            enabled = notifications,
+            onChanged = { enabled ->
+                if (onScopeStopChanged(enabled)) scopeStop = enabled
+            },
+        )
+        wearSwitch(
+            key = "hook-reload",
+            label = R.string.settings_hook_reload_notifications,
+            checked = hookReload,
+            enabled = notifications,
+            onChanged = { enabled ->
+                if (onHookReloadChanged(enabled)) hookReload = enabled
+            },
+        )
+        wearSwitch(
+            key = "diagnostic-results",
+            label = R.string.settings_diagnostic_foreground_notification,
+            checked = diagnosticForegroundNotification,
+            secondaryLabel = R.string.settings_diagnostic_foreground_notification_hint,
+
+            enabled = true,
+            onChanged = { enabled ->
+                if (onDiagnosticForegroundNotificationChanged(enabled)) {
+                    diagnosticForegroundNotification = enabled
+                }
+            },
+        )
+    }
+}
+
+@Composable
 internal fun WearThemeSettingsContent(
     mode: String,
     dynamicColorEnabled: Boolean,

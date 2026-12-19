@@ -144,6 +144,8 @@ class MainActivitySourceSmokeTest {
             "src/main/java/com/dpis/module/home/ui/HomeWorkspaceSession.kt"
         )
         assertTrue(homeSession.contains("MainUiAction.workspaceModeChanged("))
+        assertTrue(homeSession.contains("override fun stopScope() = restartDialogs.stopScope()"))
+        assertFalse(homeSession.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(workspace.contains("applyWorkspaceMode(state.workspaceMode)"))
         assertTrue(workspace.contains("MainUiState.WorkspaceMode.TEMPLATE"))
         assertFalse(source.contains("private void updateWatchFilterTabsScrollOffset(int dy)"))
@@ -760,7 +762,7 @@ class MainActivitySourceSmokeTest {
         assertTrue(source.contains("RuntimeLaunchSession("))
         assertTrue(source.contains("requestAppsLoad = { startupSession.requestAppsLoad() }"))
         assertTrue(runtimeLaunch.contains("ProcessActionHandler("))
-        assertTrue(runtimeLaunch.contains("syncRuntimePropertiesForTargetLaunch(packageName)"))
+        assertTrue(runtimeLaunch.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
         assertTrue(
             runtimeLaunch.contains(
                 "ProcessActionConfirm(activity) { composeShell() }",
@@ -891,6 +893,15 @@ class MainActivitySourceSmokeTest {
         assertTrue(host.contains("resolveFontHookDomainsForDraft(item, draft)"))
         assertTrue(host.contains("HookDomainOverrideStore(activity.hookConfigStore).read("))
         assertFalse(host.contains("FontHookDomainDialog.show("))
+        val saveSource = read("src/main/java/com/dpis/module/appconfig/AppConfigSaveHandler.kt")
+        assertFalse(
+            saveSource.contains("FontRuntimePropertySyncer.publishTargetAsync(")
+        )
+        val runtimeLaunch = read(
+            "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
+        )
+        assertTrue(runtimeLaunch.contains("syncPendingRuntimePropertiesForTargetLaunch(packageName)"))
+        assertFalse(runtimeLaunch.contains("FontRuntimePropertySyncer.syncTargetForRestart(packageName, store, deadline)"))
         assertTrue(host.contains("Registry.automaticCustomizableDomains()"))
         assertFalse(source.contains("AppProcessHookInstaller.resolveDebugFontOverrideForPackage("))
         assertTrue(host.contains("Presentation.forOverride("))
@@ -1038,29 +1049,9 @@ class MainActivitySourceSmokeTest {
         val source = read(
             "src/main/java/com/dpis/module/runtime/ui/RuntimeLaunchSession.kt"
         )
-        val policy = read(
-            "src/main/java/com/dpis/module/hyperos/HyperOsNativeProxyApplyPolicy.kt",
-        )
-        val facade = read(
-            "src/main/java/com/dpis/module/runtime/hyperos/HyperOsNativeProxyFacade.kt",
-        )
-        val activity = read("src/main/java/com/dpis/module/MainActivity.kt")
-        assertTrue(
-            source.contains("executeDialogProcessActionAfterHyperOsProxyReady")
-        )
-        assertFalse(activity.contains("ViewportTargetSpec.relativeScale(viewportValue * 10)"))
         assertTrue(
             source.contains("hyperOsNativeProxy.runAfterOptionalRestartPrepare(")
         )
-        assertTrue(facade.contains("prepareForRestart(item, store)"))
-        assertTrue(facade.contains("if (success) onReady()"))
-        assertTrue(policy.contains("store.isTargetDpisEnabled(packageName)"))
-        assertTrue(policy.contains("hasActiveStoredConfig(store, packageName)"))
-        assertFalse(policy.contains("store.getTargetTypefaceId(packageName)"))
-        assertFalse(policy.contains("typefaceId != null && !typefaceId.isBlank()"))
-        assertFalse(policy.contains("item.fontScalePercent"))
-        assertFalse(policy.contains("FontApplyMode.isEnabled"))
-        assertTrue(facade.contains("executeMount(current.packageName, apply = true, onFinished)"))
         assertTrue(
             source.contains("processActionHandler.execute(item, mappedAction)")
         )

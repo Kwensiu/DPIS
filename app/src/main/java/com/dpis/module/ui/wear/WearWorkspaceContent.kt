@@ -663,6 +663,7 @@ internal fun WearSettingsWorkspaceContent(
     onSafeModeChanged: (Boolean) -> Unit,
     onGlobalLogChanged: (Boolean) -> Unit,
     onHomeActivationDetectionChanged: (Boolean) -> Unit,
+    onOpenNotifications: () -> Unit,
     onOpenLogs: () -> Unit,
     onLauncherHiddenChanged: (Boolean) -> Unit,
     onFontLibrary: () -> Unit,
@@ -677,6 +678,14 @@ internal fun WearSettingsWorkspaceContent(
     var hideLauncherVisible by rememberSaveable { mutableStateOf(false) }
     WearWorkspaceList(title = R.string.workspace_settings) {
         wearSectionHeader(R.string.system_settings_section_general)
+        wearButton(
+            "notifications",
+            context.getString(R.string.settings_notifications_title),
+            context.getString(R.string.settings_notifications_hint),
+            R.drawable.ic_notifications_24,
+            onClick = onOpenNotifications,
+
+        )
         if (BuildConfig.DEBUG) {
             wearSwitch("hooks", R.string.system_hooks_enabled_label, state?.systemHooksEnabled == true, state?.storeAvailable == true, onHooksChanged)
             wearSwitch(
@@ -1259,10 +1268,28 @@ internal class WearListScope(
         )
     }
 
-    fun wearSwitch(key: Any, @StringRes label: Int, checked: Boolean, enabled: Boolean, onChanged: (Boolean) -> Unit) = with(scope) {
+    fun wearSwitch(
+        key: Any,
+        @StringRes label: Int,
+        checked: Boolean,
+        enabled: Boolean,
+        onChanged: (Boolean) -> Unit,
+    ) = wearSwitch(key, label, checked, enabled, null, onChanged)
+
+    fun wearSwitch(
+        key: Any,
+        @StringRes label: Int,
+        checked: Boolean,
+        enabled: Boolean,
+        @StringRes secondaryLabel: Int?,
+        onChanged: (Boolean) -> Unit,
+    ) = with(scope) {
         item(key = key) {
             SwitchButton(
                 label = { Text(LocalContext.current.getString(label), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                secondaryLabel = secondaryLabel?.let { textRes ->
+                    { Text(LocalContext.current.getString(textRes), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                },
                 checked = checked,
                 enabled = enabled,
                 onCheckedChange = onChanged,

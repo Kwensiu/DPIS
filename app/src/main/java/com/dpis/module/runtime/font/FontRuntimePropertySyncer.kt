@@ -1,8 +1,94 @@
 package com.dpis.module.runtime.font
 
+import com.dpis.module.config.DpisConfigStore
+import com.dpis.module.fonts.hookdomain.Decision
 import com.dpis.module.fonts.runtime.FontApplyMode
+import com.dpis.module.runtime.transport.RootCommandRunner
 
 object FontRuntimePropertySyncer {
+    @JvmStatic
+    fun publishTargetAsync(
+        packageName: String?,
+        fontScalePercent: Int,
+        mode: String?,
+        hyperOsNativeFontHookEnabled: Boolean,
+        userId: Int,
+    ) {
+        if (packageName.isNullOrBlank() || fontScalePercent <= 0) return
+        Thread(
+            {
+                runRootCommand(
+                    buildTargetCommand(
+                        packageName,
+                        fontScalePercent,
+                        mode,
+                        hyperOsNativeFontHookEnabled,
+                        userId,
+                    ),
+                )
+            },
+            "DPIS-font-runtime-property-publisher",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun publishTypefaceTargetAsync(packageName: String?, typefaceId: String?, userId: Int) {
+        if (packageName.isNullOrBlank()) return
+        Thread(
+            { runRootCommand(buildTypefaceCommand(packageName, typefaceId, userId)) },
+            "DPIS-typeface-runtime-property-publisher",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun clearTargetAsync(packageName: String?, userId: Int) {
+        if (packageName.isNullOrBlank()) return
+        Thread(
+            { runRootCommand(buildClearTargetCommand(packageName, userId)) },
+            "DPIS-font-runtime-property-cleaner",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun clearFontScaleTargetAsync(packageName: String?, userId: Int) {
+        if (packageName.isNullOrBlank()) return
+        Thread(
+            { runRootCommand(buildClearFontScaleCommand(packageName, userId)) },
+            "DPIS-font-scale-runtime-property-cleaner",
+        ).apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun syncConfiguredTargetsAsync(store: DpisConfigStore?) {
+        if (store == null) return
+        Thread({ syncConfiguredTargets(store) }, "DPIS-font-runtime-property-syncer")
+            .apply { isDaemon = true }.start()
+    }
+
+    @JvmStatic
+    fun syncConfiguredTargets(store: DpisConfigStore?) {
+        if (store == null) return
+        buildConfiguredTargetsCommand(store).takeIf { it.isNotEmpty() }?.let(::runRootCommand)
+    }
+
+    @JvmStatic
+    fun syncTarget(packageName: String?, store: DpisConfigStore?) {
+        if (packageName.isNullOrBlank() || store == null) return
+        runRootCommand(buildTargetCommands(packageName, store))
+    }
+
+    @JvmStatic
+    fun syncTargetForRestart(
+        packageName: String,
+        store: DpisConfigStore,
+        deadlineNanos: Long,
+    ): RootCommandRunner.TimedResult {
+        val command = buildTargetCommands(packageName, store)
+        val remainingMillis = java.util.concurrent.TimeUnit.NANOSECONDS
+            .toMillis(deadlineNanos - System.nanoTime())
+        return RootCommandRunner.runWithTimeout("set -e\n$command", remainingMillis)
+    }
+
     @JvmStatic
     fun buildTargetCommandForTest(
         packageName: String,
@@ -53,7 +139,7 @@ object FontRuntimePropertySyncer {
         return buildSetCommand(
             HyperOsFlutterFontBridge.compatFontPropertyNameForPackage(packageName, userId),
             systemEmulationValue,
-        ) + "; " + buildSetCommand(
+        ) + "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentCompatFontPropertyNameForPackage(
                 packageName,
                 userId
@@ -62,7 +148,7 @@ object FontRuntimePropertySyncer {
         ) + "; " + buildSetCommand(
             HyperOsFlutterFontBridge.compatFontModePropertyNameForPackage(packageName, userId),
             compatMode,
-        ) + "; " + buildSetCommand(
+        ) + "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentCompatFontModePropertyNameForPackage(
                 packageName,
                 userId
@@ -71,7 +157,7 @@ object FontRuntimePropertySyncer {
         ) + "; " + buildSetCommand(
             HyperOsFlutterFontBridge.forcePropertyNameForPackage(packageName, userId),
             forceFontValue,
-        ) + "; " + buildSetCommand(
+        ) + "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentForcePropertyNameForPackage(packageName, userId),
             forceFontValue,
         )
@@ -93,6 +179,38 @@ object FontRuntimePropertySyncer {
         ) +
                 "; " + buildTargetCommand(packageName, 0, FontApplyMode.OFF, false, userId)
 
+    private fun buildTargetCommands(packageName: String, store: DpisConfigStore): String {
+        val userId = store.packageConfigOwnerUserId()
+        val enabled = store.isTargetDpisEnabled(packageName)
+        val fontScalePercent = if (enabled) store.getTargetFontScalePercent(packageName) else null
+        val mode = if (fontScalePercent != null) {
+            store.getTargetFontApplyMode(packageName)
+        } else {
+            FontApplyMode.OFF
+        }
+        val fontScale = buildTargetCommand(
+            packageName,
+            fontScalePercent ?: 0,
+            mode,
+            fontScalePercent != null && Decision.isHyperOsNativeFlutterEnabled(store, packageName),
+            userId,
+        )
+        val typeface = buildTypefaceCommand(
+            packageName,
+            if (enabled) store.getTargetTypefaceId(packageName) else null,
+            userId,
+        )
+        return "$fontScale; $typeface"
+    }
+
+    private fun buildConfiguredTargetsCommand(store: DpisConfigStore): String =
+        store.getConfiguredPackages()
+            .filterNotNull()
+            .filter(String::isNotBlank)
+            .joinToString("; ") { buildTargetCommands(it, store) }
+
+    private fun runRootCommand(command: String) = RootCommandRunner.run(command)
+
     internal fun buildTypefaceCommand(
         packageName: String,
         typefaceId: String?,
@@ -103,17 +221,24 @@ object FontRuntimePropertySyncer {
             HyperOsFlutterFontBridge.typefacePropertyNameForPackage(packageName, userId),
             value
         ) +
-                "; " + buildSetCommand(
+                "; " + buildBestEffortSetCommand(
             HyperOsFlutterFontBridge.persistentTypefacePropertyNameForPackage(packageName, userId),
             value,
         )
     }
+
 
     private fun buildSetCommand(property: String, value: Int) =
         buildSetCommand(property, value.toString())
 
     private fun buildSetCommand(property: String, value: String) =
         "setprop ${shellQuote(property)} ${shellQuote(value)}"
+
+    private fun buildBestEffortSetCommand(property: String, value: Int) =
+        "${buildSetCommand(property, value)} || true"
+
+    private fun buildBestEffortSetCommand(property: String, value: String) =
+        "${buildSetCommand(property, value)} || true"
 
     private fun shellQuote(value: String?): String =
         if (value.isNullOrEmpty()) "''" else "'${value.replace("'", "'\\''")}'"

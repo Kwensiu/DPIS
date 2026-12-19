@@ -11,6 +11,7 @@ import com.dpis.module.home.DonateActivity
 import com.dpis.module.home.ModeGuideActivity
 import com.dpis.module.home.ModeHelpActivity
 import com.dpis.module.settings.ExperimentalSettingsActivity
+import com.dpis.module.settings.NotificationSettingsActivity
 import com.dpis.module.settings.ThemeSettingsActivity
 
 /** App-shell adapter that resolves secondary destinations to concrete Activities. */
@@ -34,5 +35,6 @@ class SecondaryActivityNavigator(
         SecondaryDestination.Logs -> Intent(activity, LogActivity::class.java)
         SecondaryDestination.ModeHelp -> Intent(activity, ModeHelpActivity::class.java)
         SecondaryDestination.ModeGuide -> Intent(activity, ModeGuideActivity::class.java)
+        SecondaryDestination.Notifications -> Intent(activity, NotificationSettingsActivity::class.java)
     }
 }

@@ -104,6 +104,7 @@ internal fun PageScaffold(
     extraBottomPadding: Dp = 0.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PageChromeTokens.ItemSpacing),
     contentHorizontalPadding: Dp = PageChromeTokens.ContentInset,
+    alignActionsWithContent: Boolean = false,
     subtitle: @Composable (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
@@ -123,6 +124,7 @@ internal fun PageScaffold(
         extraBottomPadding = extraBottomPadding,
         verticalArrangement = verticalArrangement,
         contentHorizontalPadding = contentHorizontalPadding,
+        alignActionsWithContent = alignActionsWithContent,
         title = { Text(stringResource(titleRes)) },
         subtitle = subtitle,
         content = content,
@@ -147,6 +149,7 @@ internal fun PageScaffold(
     extraBottomPadding: Dp = 0.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PageChromeTokens.ItemSpacing),
     contentHorizontalPadding: Dp = PageChromeTokens.ContentInset,
+    alignActionsWithContent: Boolean = false,
     title: @Composable () -> Unit,
     subtitle: @Composable (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
@@ -180,6 +183,12 @@ internal fun PageScaffold(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
     val layoutDirection = LocalLayoutDirection.current
     val horizontalSafe = pageHorizontalSafePadding(onBack != null)
+    val bodyEndPadding = bodyInsets.calculateEndPadding(layoutDirection)
+    val topBarActions: @Composable RowScope.() -> Unit = if (alignActionsWithContent) {
+        { ContentAlignedPageActions(bodyEndPadding + contentHorizontalPadding, actions) }
+    } else {
+        actions
+    }
     Scaffold(
         modifier = if (collapsing) {
             modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -194,7 +203,7 @@ internal fun PageScaffold(
                 PageBarBehavior.Collapsing -> CollapsingPageTopBar(
                     onBack = onBack,
                     includeHorizontalSafeInsets = onBack != null,
-                    actions = actions,
+                    actions = topBarActions,
                     scrollBehavior = scrollBehavior,
                     title = title,
                     subtitle = subtitle,
@@ -202,7 +211,7 @@ internal fun PageScaffold(
                 PageBarBehavior.Pinned -> PinnedPageTopBar(
                     onBack = onBack,
                     includeHorizontalSafeInsets = onBack != null,
-                    actions = actions,
+                    actions = topBarActions,
                     showDivider = showTopBarDivider,
                     title = title,
                 )
@@ -219,8 +228,7 @@ internal fun PageScaffold(
                 .padding(
                     start = bodyInsets.calculateStartPadding(layoutDirection)
                         + horizontalSafe.calculateStartPadding(layoutDirection),
-                    end = bodyInsets.calculateEndPadding(layoutDirection)
-                        + horizontalSafe.calculateEndPadding(layoutDirection),
+                    end = bodyEndPadding + horizontalSafe.calculateEndPadding(layoutDirection),
                     bottom = bodyInsets.calculateBottomPadding(),
                 ),
             contentPadding = PaddingValues(

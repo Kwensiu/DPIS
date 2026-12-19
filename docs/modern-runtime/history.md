@@ -1285,3 +1285,91 @@ render capture, and the failed temporary-file stage prevented face 1 from
 reaching native configuration; rendered face is therefore unverified. Startup
 and package-ready attempted the same candidate/index and failed at the same
 stage.
+
+### 2026-12-15 PJZ110 post-reboot runtime verification
+
+After a device reboot, PJZ110 (serial `192.168.5.130:5555`, Android 17 / SDK 37,
+LSPosed Manager 2.2.1, KernelSU) reported boot ID
+`d7a2e1d6-f643-4346-9cb2-4fb0cb5619a6`. Modern Debug `2.3.3-debug.r80` was
+installed with `:app:installModernDebug`; the installed APK SHA-256 matched the
+local APK. DPIS restarted as PID 11810. Kazumi 2.4.9 was explicitly launched
+and ran as PID 27130.
+
+The LSPosed module log recorded `DPIS module loaded`, `onPackageLoaded`, and
+`onPackageReady` for `com.predidit.kazumi`. `/proc/27130/maps` did not contain
+`libdpis_native.so`. No Flutter typeface replacement configure/ready or asset-hit
+record appeared in the current boot logs. The app's persisted Kazumi config had
+no font replacement setting, so no content/font refresh capable of exercising
+the native replacement path was available without changing user configuration.
+The Kazumi update prompt was dismissed with its visible Later action; no update
+was started. Consequently, this run confirms module loading only, not native
+font loading, asset replacement, or rendered typeface. The current checkout
+also has no `NativeFontReloadGate` implementation, so no gate-rejection claim
+was tested.
+
+The production `LsposedScopeReader` was first queried during startup and
+returned an empty list; after LSPosed initialization it exited 0 for user 0 and
+returned 16 packages, including Kazumi and System UI. The DPIS scoped-stop
+confirmation was opened and cancelled without executing the stop. It displayed
+the expected text that selected regular apps will be stopped and System UI will
+be rebuilt by Android. No scope database was modified and no scoped process was
+stopped.
+
+A volatile `debug.dpis.timeout_probe` property was used to check the device's
+KernelSU behavior. A normal delayed `setprop` control succeeded. With the
+originating ADB shell kept open, the device's `su` client PID was killed before a
+second delayed `setprop`; the property remained absent. `resetprop -d` removed
+the probe, `getprop` confirmed it was empty, and a subsequent root command
+succeeded. This did not reproduce a late property write on this KernelSU build;
+it does not establish process-tree behavior for Magisk or other `su`
+implementations, nor does it exercise DPIS's internal timeout branch.
+
+### 2026-12-16 PJZ110 Kazumi property-sync and restart retest
+
+On the same PJZ110 boot (`d7a2e1d6-f643-4346-9cb2-4fb0cb5619a6`), Modern Debug
+`2.3.3-debug.r84` was installed at 00:19:54. Kazumi `2.4.9` retained the
+configured `Source Code Pro Bold` typeface (`font_adfc4a93af84b624_ttc_1`).
+Saving that existing configuration displayed `已保存` without the reported
+property-sync error. The live `debug.dpis.typeface.0.42a35ca7` property matched
+the configured typeface; its `persist.debug.dpis.*` mirror remained empty.
+
+The subsequent Kazumi restart emitted `已执行重启：Kazumi`. KernelSU audit
+records show the package property command, including the live typeface write,
+completed its command sequence before `am force-stop --user 0
+com.predidit.kazumi`. Kazumi then returned to its MainActivity as PID 31036.
+Its maps contained the installed `libdpis_native.so` without a `(deleted)`
+entry. The current LSPosed module log records DPIS module loading and
+`DPIS_FONT_STYLE hook ready`; a delayed Flutter maps probe saw `libapp`,
+`libflutter`, and `libdpis_native`. No Flutter typeface asset replacement hit was observed. The user subsequently opened Kazumi content and visually reported that the expected text appeared
+replaced after the restart. This observation does not prove Flutter consumed a
+replacement asset; capture a matching replacement-hit log during a fresh render
+to confirm that route.
+
+### 2026-12-16 PJZ110 fresh-process Flutter and DisplayTool evidence
+
+After the device address changed, the device reconnected as PJZ110 and was
+unlocked. DisplayTool Debug was installed and its `show_scene ime_host_probe`
+probe was opened visibly. The dialog displayed `host=864x717 px` and reported
+visible IME insets; `dumpsys input_method` reported `mInputShown=true` and
+`mImeWindowVis=3`. Tapping Close returned to the gallery and the same service
+reported `mInputShown=false` and `mImeWindowVis=0`.
+
+The DisplayTool `font_render_probe` displayed the multilingual sample on the
+device. A new measured `run_scene` record reported
+`run_id=1797384073734_4`, `font_scale=1.15`, `density_dpi=480`,
+`rendered_scale=0.96`, `line_count=2`, and `suspicious=false`. The available
+paint observation record reported requested and observed Typeface identities
+with `same_instance=false`.
+
+Kazumi was then explicitly brought to the foreground as PID 4931. Its native
+font setup logged `DPIS_FONT_STYLE target typeface loaded through fallback` and
+`Flutter typeface asset replacement configure ... loaded=1` for a 5,565,980-byte
+font file. A normal Kazumi title detail page was opened and fully rendered. No
+`Flutter typeface asset open observed` or `replacement hit` was emitted for
+PID 4931; the native hook status remained open/buffer/length/remaining/read/
+seek/close all zero. `/proc/4931/maps` was inaccessible to the shell with
+`Permission denied`, so this run does not establish a current native library
+mapping. The user confirmed that the configured font file itself was visibly effective
+in the rendered Kazumi content, so configured-font application is verified on
+device. This is a user visual confirmation; the native Flutter asset open and
+replacement-hit route was not independently recorded in this run.
