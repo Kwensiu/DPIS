@@ -882,10 +882,6 @@ Mini Programs are not supported yet.</string>
         <item quantity="one">%1$d app selected</item>
         <item quantity="other">%1$d apps selected</item>
     </plurals>
-    <plurals name="feedback_diagnostic_result_entry_meta">
-        <item quantity="one">%1$d line · %2$s</item>
-        <item quantity="other">%1$d lines · %2$s</item>
-    </plurals>
     <plurals name="font_library_archive_export_partial">
         <item quantity="one">Exported %1$d font collection; %2$d could not be exported</item>
         <item quantity="other">Exported %1$d font collections; %2$d could not be exported</item>
@@ -893,10 +889,6 @@ Mini Programs are not supported yet.</string>
     <plurals name="font_library_archive_import_partial">
         <item quantity="one">Imported %1$d font collection; %2$d could not be imported</item>
         <item quantity="other">Imported %1$d font collections; %2$d could not be imported</item>
-    </plurals>
-    <plurals name="font_library_archive_import_success">
-        <item quantity="one">Imported %1$d font collection</item>
-        <item quantity="other">Imported %1$d font collections</item>
     </plurals>
     <plurals name="font_library_collection_label">
         <item quantity="one">%1$s (%2$d font face)</item>
@@ -913,10 +905,6 @@ Mini Programs are not supported yet.</string>
     <plurals name="font_library_publication_repair_message">
         <item quantity="one">Retry publishing the missing font face?</item>
         <item quantity="other">Retry publishing %1$d missing font faces?</item>
-    </plurals>
-    <plurals name="help_tutorial_font_hooks_badge">
-        <item quantity="one">%1$d route</item>
-        <item quantity="other">%1$d routes</item>
     </plurals>
     <plurals name="quick_template_apply_confirm_message">
         <item quantity="one">Apply this template to %1$d app?</item>
@@ -941,9 +929,5 @@ Mini Programs are not supported yet.</string>
     <plurals name="quick_template_scope_request_started">
         <item quantity="one">Requested LSPosed scope for %1$d app. Approve it in LSPosed.</item>
         <item quantity="other">Requested LSPosed scope for %1$d apps. Approve them in LSPosed.</item>
-    </plurals>
-    <plurals name="quick_template_targets_selected_count">
-        <item quantity="one">%1$d app selected</item>
-        <item quantity="other">%1$d apps selected</item>
     </plurals>
 </resources>
