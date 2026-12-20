@@ -150,11 +150,7 @@ class DiagnosticForegroundService : Service() {
                 }
                 val intent = Intent(context, DiagnosticForegroundService::class.java)
                     .putExtra(EXTRA_DURATION_MS, durationMs)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                context.startForegroundService(intent)
                 ForegroundServiceStartResult.Requested
             } catch (throwable: Throwable) {
                 ForegroundServiceStartResult.Failed(throwable)
@@ -214,7 +210,6 @@ class DiagnosticForegroundService : Service() {
         }
 
         private fun ensureNotificationChannel(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(

@@ -36,7 +36,7 @@ internal class RestartActionNotifications(context: Context) {
             HOOK_RELOAD_NOTIFICATION_ID,
             progressNotification(
                 R.string.restart_hook_notification_progress_title,
-                context.getString(R.string.restart_hook_notification_progress_body, 0, total),
+                context.resources.getQuantityString(R.plurals.restart_hook_notification_progress_body, 0, 0, total),
                 completed = 0,
                 total = total,
             ),
@@ -59,8 +59,9 @@ internal class RestartActionNotifications(context: Context) {
             HOOK_RELOAD_NOTIFICATION_ID,
             progressNotification(
                 R.string.restart_hook_notification_progress_title,
-                context.getString(
-                    R.string.restart_hook_notification_progress_body,
+                context.resources.getQuantityString(
+                    R.plurals.restart_hook_notification_progress_body,
+                    progress.completed,
                     progress.completed,
                     progress.total,
                 ),
@@ -138,9 +139,10 @@ internal class RestartActionNotifications(context: Context) {
             result.requiresRoot -> context.getString(R.string.stop_scope_root_required)
             result.error != null -> context.getString(R.string.stop_scope_notification_operation_failed)
             result.noEligibleTargets -> context.getString(R.string.stop_scope_notification_empty)
-            successful -> context.getString(R.string.stop_scope_notification_success_body, result.stopped)
-            else -> context.getString(
-                R.string.stop_scope_notification_failure_body,
+            successful -> context.resources.getQuantityString(R.plurals.stop_scope_notification_success_body, result.stopped, result.stopped)
+            else -> context.resources.getQuantityString(
+                R.plurals.stop_scope_notification_failure_body,
+                result.stopped,
                 result.stopped,
                 result.total,
                 result.failed,
@@ -302,14 +304,16 @@ internal class RestartActionNotifications(context: Context) {
 
     private fun finishedText(progress: HookReloadProgressSnapshot): Pair<Int, String> =
         if (progress.unsuccessful == 0 && progress.unconfirmed == 0) {
-            R.string.restart_hook_notification_success_title to context.getString(
-                R.string.restart_hook_notification_success_body,
+            R.string.restart_hook_notification_success_title to context.resources.getQuantityString(
+                R.plurals.restart_hook_notification_success_body,
+                progress.total,
                 progress.total,
             )
         } else {
             val reason = progress.representativeFailureReason ?: HookReloadFailure.Reason.UNCONFIRMED
-            R.string.restart_hook_notification_failure_title to context.getString(
-                R.string.restart_hook_notification_failure_body,
+            R.string.restart_hook_notification_failure_title to context.resources.getQuantityString(
+                R.plurals.restart_hook_notification_failure_body,
+                progress.total - progress.unsuccessful - progress.unconfirmed,
                 progress.total - progress.unsuccessful - progress.unconfirmed,
                 progress.total,
                 progress.unsuccessful,

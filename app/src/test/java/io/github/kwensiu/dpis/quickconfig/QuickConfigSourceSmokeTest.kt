@@ -43,7 +43,7 @@ class QuickConfigSourceSmokeTest {
 
         Assert.assertTrue(activity.contains("QuickConfigTargetDecision.decide("))
         Assert.assertTrue(activity.contains("Settings.ACTION_USAGE_ACCESS_SETTINGS"))
-        Assert.assertTrue(activity.contains("Uri.parse(\"package:" + '$' + "packageName\")"))
+        Assert.assertTrue(activity.contains("\"package:" + '$' + "packageName\".toUri()"))
         Assert.assertTrue(activity.contains("Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)"))
     }
 

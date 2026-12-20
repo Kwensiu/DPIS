@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.net.toUri
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
@@ -119,7 +119,7 @@ class QuickConfigActivity : LocalizedActivity() {
     private fun openUsageAccessSettings() {
         val packageSettings = Intent(
             Settings.ACTION_USAGE_ACCESS_SETTINGS,
-            Uri.parse("package:$packageName"),
+            "package:$packageName".toUri(),
         )
         try {
             startActivity(packageSettings)
