@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -378,19 +379,17 @@ private fun WelcomeRuntimeOrbitArtwork(
                     animationSpec = tween(520, easing = FastOutSlowInEasing),
                 )
             }
-            var lastFrameNanos = withFrameNanos { it }
-            val animationStartNanos = lastFrameNanos
-            while (true) {
-                val frameNanos = withFrameNanos { it }
-                val elapsedMillis = (frameNanos - animationStartNanos) / 1_000_000f
-                val deltaMillis = (frameNanos - lastFrameNanos) / 1_000_000f
-                val degreesPerMillis = if (elapsedMillis < 520f) {
-                    360f / 520f
-                } else {
-                    360f / 7200f
+            launch {
+                rotation.animateTo(
+                    targetValue = rotation.value + 360f,
+                    animationSpec = tween(520, easing = LinearEasing),
+                )
+                while (isActive) {
+                    rotation.animateTo(
+                        targetValue = rotation.value + 360f,
+                        animationSpec = tween(7200, easing = LinearEasing),
+                    )
                 }
-                rotation.snapTo(rotation.value + deltaMillis * degreesPerMillis)
-                lastFrameNanos = frameNanos
             }
         } else {
             orbitProgress.animateTo(
