@@ -3,6 +3,14 @@ package io.github.kwensiu.dpis.onboarding.ui
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
@@ -14,14 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -33,10 +37,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.isActive
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import android.graphics.Canvas as AndroidCanvas
 
 private data class BrandParticle(
@@ -78,9 +80,25 @@ internal fun BrandMark(
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var touchTarget by remember { mutableStateOf<Offset?>(null) }
-    var touchRenderPoint by remember { mutableStateOf(Offset.Zero) }
-    var touchStrength by remember { mutableFloatStateOf(0f) }
-    var frameNanos by remember { mutableLongStateOf(0L) }
+    val touchRenderPoint = animateOffsetAsState(
+        targetValue = touchTarget ?: Offset.Zero,
+        animationSpec = spring(),
+        label = "brand-mark-touch-position",
+    )
+    val touchStrength = animateFloatAsState(
+        targetValue = if (touchTarget == null) 0f else 1f,
+        animationSpec = spring(),
+        label = "brand-mark-touch-strength",
+    )
+    val pulseAlpha = rememberInfiniteTransition(label = "brand-mark-pulse")
+        .animateFloat(
+            initialValue = 1f,
+            targetValue = 0.76f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2600, easing = FastOutSlowInEasing),
+            ),
+            label = "brand-mark-pulse-alpha",
+        )
     val densityScale = LocalDensity.current.density
     val particles = remember(canvasSize, densityScale) {
         if (canvasSize == IntSize.Zero) {
@@ -98,22 +116,6 @@ internal fun BrandMark(
     val textPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
     val dustPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
     val glowPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
-
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            withFrameNanos {
-                frameNanos = it
-                touchTarget?.let { target ->
-                    touchRenderPoint = Offset(
-                        x = touchRenderPoint.x + (target.x - touchRenderPoint.x) * 0.22f,
-                        y = touchRenderPoint.y + (target.y - touchRenderPoint.y) * 0.22f,
-                    )
-                }
-                val targetStrength = if (touchTarget == null) 0f else 1f
-                touchStrength += (targetStrength - touchStrength) * 0.18f
-            }
-        }
-    }
 
     val particleColor = MaterialTheme.colorScheme.onSurface
     val glowColor = MaterialTheme.colorScheme.primary
@@ -141,18 +143,18 @@ internal fun BrandMark(
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it },
         ) {
-            val time = frameNanos / 1_000_000_000f
-            val pulseAlpha = 0.88f + sin(time * 1.21f) * 0.12f
+            val currentPulseAlpha = pulseAlpha.value
+            val currentTouchStrength = touchStrength.value
             val textRadius = 0.9.dp.toPx()
             val dustRadius = 0.34.dp.toPx()
             glowPaint.color = glowColor.toArgb()
-            glowPaint.alpha = (pulseAlpha * 12f).roundToInt()
+            glowPaint.alpha = (currentPulseAlpha * 12f).roundToInt()
             glowPaint.strokeWidth = textRadius * 3.8f
             textPaint.color = particleColor.toArgb()
-            textPaint.alpha = (pulseAlpha * 255f).roundToInt()
+            textPaint.alpha = (currentPulseAlpha * 255f).roundToInt()
             textPaint.strokeWidth = textRadius * 2f
             dustPaint.color = particleColor.toArgb()
-            dustPaint.alpha = (pulseAlpha * 65f).roundToInt()
+            dustPaint.alpha = (currentPulseAlpha * 65f).roundToInt()
             dustPaint.strokeWidth = dustRadius * 2f
 
             drawIntoCanvas { canvas ->
@@ -168,11 +170,11 @@ internal fun BrandMark(
                     nativeCanvas.drawPoints(dustPoints, 0, dustPoints.size, dustPaint)
                 }
             }
-            if (touchStrength > 0.01f) {
+            if (currentTouchStrength > 0.01f) {
                 drawCircle(
-                    color = glowColor.copy(alpha = touchStrength * 0.18f),
-                    radius = 68.dp.toPx() * touchStrength,
-                    center = touchRenderPoint,
+                    color = glowColor.copy(alpha = currentTouchStrength * 0.18f),
+                    radius = 68.dp.toPx() * currentTouchStrength,
+                    center = touchRenderPoint.value,
                 )
             }
         }
