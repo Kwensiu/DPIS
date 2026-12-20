@@ -1,22 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="module_description">Разрешение (DPI) &amp; размер текста для каждого приложения</string>
-    <string name="dialog_viewport_hint_scale">Масштаб интерфейса 30-300%</string>
+    <string name="dialog_viewport_hint_scale">Масштаб интерфейса 30–300%</string>
     <string name="dialog_viewport_hint_absolute">Мин ширина в dp</string>
     <string name="dialog_viewport_mode_system">Масштаб</string>
     <string name="dialog_viewport_mode_compat">Мин ширина</string>
-    <string name="dialog_font_scale_hint">Масштаб шрифта 50-300%</string>
+    <string name="dialog_font_scale_hint">Масштаб шрифта 50–300%</string>
     <string name="dialog_font_mode_system">Система</string>
     <string name="dialog_font_mode_compat">Совместимый</string>
-    <string name="dialog_wechat_dpi_hint">WeChat DPI 200-1000</string>
+    <string name="dialog_wechat_dpi_hint">WeChat DPI 200–1000</string>
     <string name="dialog_wechat_dpi_help_button">Справка по DPI в WeChat</string>
     <string name="dialog_wechat_dpi_help_title">WeChat DPI</string>
-    <string name="dialog_wechat_dpi_help_message">Uses a WeChat-specific DisplayMetrics route to tune WeChat UI density. This path is independent from the generic DPI and viewport chains.\n\nRange: 200-1000\n\nMini Programs are not supported yet.</string>
-    <string name="dialog_typeface_label">Файл шрифта</string>
+    <string name="dialog_wechat_dpi_help_message">Uses a WeChat-specific DisplayMetrics route to tune WeChat UI density. This path is independent from the generic DPI and viewport chains.\n\nRange: 200–1000\n\nMini Programs are not supported yet.</string>
     <string name="dialog_typeface_selector_value">Стиль шрифта: %1$s</string>
     <string name="dialog_typeface_dialog_title">Выберите шрифт</string>
     <string name="dialog_typeface_default">Системный шрифт по умолчанию</string>
-    <string name="dialog_typeface_missing">Выбранный шрифт недоступен</string>
     <string name="dialog_typeface_missing_named">%1$s [недоступно]</string>
     <string name="dialog_typeface_tab_system">Системные шрифты</string>
     <string name="dialog_typeface_tab_imported">Мои шрифты</string>
@@ -37,10 +35,6 @@
     <string name="land_detail_empty_message">Конфигурация приложений отображается здесь в альбомной ориентации.</string>
     <string name="template_detail_empty_title">Выберите элемент шаблона</string>
     <string name="template_detail_empty_message">Здесь в альбомной ориентации отображаются глобальные настройки предварительного заполнения и изменения шаблонов.</string>
-    <string name="land_detail_hook_chain_default">По умолчанию</string>
-    <string name="land_detail_hook_chain_viewport_system">Интерфейс[Системный]</string>
-    <string name="land_detail_hook_chain_viewport_compat">Интерфейс [Совместимость]</string>
-    <string name="land_detail_hook_chain_font_count">Цепочка шрифтов [%1$d/%2$d]</string>
     <string name="help_tutorial_system_title">Системный режим</string>
     <string name="help_tutorial_system_badge">Собственный</string>
     <string name="help_tutorial_system_summary">Применяет масштабирование через системные обработчики для более естественного отображения.</string>
@@ -70,7 +64,12 @@
     <string name="mode_help_viewport_types_title">Режимы настройки интерфейса</string>
     <string name="mode_help_font_features_title">Особенности шрифта</string>
     <string name="help_tutorial_font_hooks_title">Пользовательские хуки шрифтов</string>
-    <string name="help_tutorial_font_hooks_badge">%1$d маршрутов</string>
+    <plurals name="help_tutorial_font_hooks_badge">
+        <item quantity="one">%1$d маршрут</item>
+        <item quantity="few">%1$d маршрута</item>
+        <item quantity="many">%1$d маршрутов</item>
+        <item quantity="other">%1$d маршрута</item>
+    </plurals>
     <string name="help_tutorial_font_hooks_summary">Выберите точки записи масштабирования шрифта для каждого приложения, чтобы обрабатывать пути поиска шрифтов, специфичные для фреймворка.</string>
     <string name="help_tutorial_font_hook_resources_title">Шрифт ресурсов</string>
     <string name="help_tutorial_font_hook_resources_desc">Перезаписывает базовую линию масштабирования шрифта, считываемую из ресурсов приложения.</string>
@@ -123,16 +122,14 @@
     <string name="system_font_scale_preview_title">Предварительный просмотр заголовка</string>
     <string name="system_font_scale_preview_body">Основной текст соответствует заданному размеру шрифта.</string>
     <string name="system_font_scale_restore_default">Восстановить 100%</string>
-    <string name="system_font_scale_write_failed">Система отклонила изменение шрифта</string>
     <string name="home_workspace_status_enabled">Включено</string>
-    <string name="home_update_checking">Проверка обновлений...</string>
+    <string name="home_update_checking">Проверка обновлений…</string>
     <string name="home_update_up_to_date">Вы обновили программу. Нажмите, чтобы проверить еще раз</string>
     <string name="home_update_check_failed_retry">Проверка обновления не удалась. Нажмите, чтобы повторить попытку</string>
     <string name="home_workspace_status_enable_in_lsposed">Включите модуль в LSPosed</string>
     <string name="home_workspace_status_configured_apps">Настроенные приложения</string>
     <string name="home_workspace_status_imported_fonts">Импортированные шрифты</string>
     <string name="home_workspace_status_templates">Шаблоны</string>
-    <string name="home_workspace_basic_info_title">Основная информация</string>
     <string name="home_workspace_info_version">Версия модуля</string>
     <string name="home_workspace_info_system">Система</string>
     <string name="home_workspace_info_root">ROOT</string>
@@ -142,18 +139,11 @@
     <string name="home_workspace_info_device">Устройство</string>
     <string name="home_workspace_action_save">Сохранить макет главного экрана</string>
     <string name="home_workspace_action_restore_all">Восстановить все разделы</string>
-    <string name="dialog_viewport_mode_toggle_description">Изменить тип значения интерфейса</string>
-    <string name="dialog_font_mode_toggle_description">Изменить шрифт, применить маршрут</string>
     <string name="template_workspace_global_prefill_title">Глобальное предварительное заполнение</string>
     <string name="template_workspace_global_prefill_subtitle">Настройка значений по умолчанию для ненастроенных приложений</string>
     <string name="template_workspace_quick_templates_title">Быстрые шаблоны</string>
     <string name="template_workspace_quick_templates_empty">Пока что быстрых шаблонов нет.</string>
     <string name="template_workspace_summary_empty">Нет пользовательских значений</string>
-    <string name="template_workspace_summary_viewport_scale">Интерфейс %1$s%%</string>
-    <string name="template_workspace_summary_viewport_width">Интерфейс %1$ddp</string>
-    <string name="template_workspace_summary_viewport_mode">Маршрут интерфейса: %1$s</string>
-    <string name="template_workspace_summary_font_scale">Шрифт %1$d%%</string>
-    <string name="template_workspace_summary_font_mode">Маршрут шрифта: %1$s</string>
     <string name="template_workspace_summary_typeface">Стиль шрифта: %1$s</string>
     <string name="template_workspace_summary_hook_domains">Цепочка с пользовательским хуком</string>
     <string name="sheet_unsaved_badge">Несохраненные</string>
@@ -166,7 +156,6 @@
     <string name="template_workspace_action_edit_global_prefill">Изменить глобальные настройки автозаполнения</string>
     <string name="template_workspace_action_edit_template">Редактировать шаблон</string>
     <string name="template_workspace_action_select_apps">Выбрать приложения</string>
-    <string name="template_workspace_not_wired">Действие шаблона пока не настроено.</string>
     <string name="global_prefill_save_success">Глобальные настройки предварительного заполнения сохранены</string>
     <string name="global_prefill_save_failed">Не удалось сохранить глобальные настройки автозаполнения</string>
     <string name="quick_template_edit_page_title_new">Новый шаблон</string>
@@ -175,7 +164,6 @@
     <string name="quick_template_name_hint">Имя шаблона</string>
     <string name="quick_template_name_required">Имя шаблона обязательно</string>
     <string name="quick_template_name_duplicate">Имя шаблона уже существует</string>
-    <string name="quick_template_missing">Шаблон больше не существует</string>
     <string name="quick_template_save_success">Шаблон сохранен</string>
     <string name="quick_template_save_failed">Не удалось сохранить шаблон</string>
     <string name="quick_template_delete_title">Удалить шаблон?</string>
@@ -189,8 +177,12 @@
     <string name="quick_template_sort_failed">Не удалось сохранить порядок шаблонов</string>
     <string name="quick_template_sort_drag_handle">Перетащите для изменения порядка</string>
     <string name="quick_template_search_empty">Шаблонов, соответствующих запросу, не найдено.</string>
-    <string name="quick_template_targets_title">%1$s</string>
-    <string name="quick_template_targets_selected_count">%1$d приложений выбрано</string>
+    <plurals name="quick_template_targets_selected_count">
+    <item quantity="one">%1$d приложений выбрано</item>
+    <item quantity="few">%1$d приложений выбрано</item>
+    <item quantity="many">%1$d приложений выбрано</item>
+    <item quantity="other">%1$d приложений выбрано</item>
+</plurals>
     <string name="quick_template_targets_configured_badge">Настроено</string>
     <string name="quick_template_targets_empty">Приложений не найдено.</string>
     <string name="quick_template_targets_save_success">Выбор шаблона приложения сохранен</string>
@@ -198,18 +190,47 @@
     <string name="quick_template_target_missing">Шаблон больше не существует</string>
     <string name="quick_template_apply_empty_selection">Перед применением этого шаблона выберите хотя бы одно приложение.</string>
     <string name="quick_template_apply_confirm_title">Применить \&quot;%1$s\&quot;?</string>
-    <string name="quick_template_apply_confirm_message">Применить к %1$d приложениям.</string>
-    <string name="quick_template_apply_confirm_message_overwrite">Применить к %1$d приложениям; %2$d существующие конфигурации будут перезаписаны</string>
+    <plurals name="quick_template_apply_confirm_message">
+    <item quantity="one">Применить к %1$d приложениям.</item>
+    <item quantity="few">Применить к %1$d приложениям.</item>
+    <item quantity="many">Применить к %1$d приложениям.</item>
+    <item quantity="other">Применить к %1$d приложениям.</item>
+</plurals>
+    <plurals name="quick_template_apply_confirm_message_overwrite">
+    <item quantity="one">Применить к %1$d приложениям; %2$d существующие конфигурации будут перезаписаны</item>
+    <item quantity="few">Применить к %1$d приложениям; %2$d существующие конфигурации будут перезаписаны</item>
+    <item quantity="many">Применить к %1$d приложениям; %2$d существующие конфигурации будут перезаписаны</item>
+    <item quantity="other">Применить к %1$d приложениям; %2$d существующие конфигурации будут перезаписаны</item>
+</plurals>
     <string name="quick_template_apply_scope_note">После сохранения DPIS может запросить область действия LSPosed для целевых приложений, которые ещё не входят в эту область.</string>
-    <string name="quick_template_apply_result_success">Шаблон применен к %1$d приложениям</string>
-    <string name="quick_template_apply_result_partial">Шаблон применен к %1$d приложениям; произошла ошибка %2$d</string>
-    <string name="quick_template_scope_request_started">Запрошенный LSPosed для %1$d приложений. Проверьте LSPosed для утверждения.</string>
-    <string name="quick_template_scope_request_approved">Обновлено количество одобренных приложений %1$d Обновлено текущее состояние области.</string>
+    <plurals name="quick_template_apply_result_success">
+    <item quantity="one">Шаблон применен к %1$d приложениям</item>
+    <item quantity="few">Шаблон применен к %1$d приложениям</item>
+    <item quantity="many">Шаблон применен к %1$d приложениям</item>
+    <item quantity="other">Шаблон применен к %1$d приложениям</item>
+</plurals>
+    <plurals name="quick_template_apply_result_partial">
+    <item quantity="one">Шаблон применен к %1$d приложениям; произошла ошибка %2$d</item>
+    <item quantity="few">Шаблон применен к %1$d приложениям; произошла ошибка %2$d</item>
+    <item quantity="many">Шаблон применен к %1$d приложениям; произошла ошибка %2$d</item>
+    <item quantity="other">Шаблон применен к %1$d приложениям; произошла ошибка %2$d</item>
+</plurals>
+    <plurals name="quick_template_scope_request_started">
+    <item quantity="one">Запрошенный LSPosed для %1$d приложений. Проверьте LSPosed для утверждения.</item>
+    <item quantity="few">Запрошенный LSPosed для %1$d приложений. Проверьте LSPosed для утверждения.</item>
+    <item quantity="many">Запрошенный LSPosed для %1$d приложений. Проверьте LSPosed для утверждения.</item>
+    <item quantity="other">Запрошенный LSPosed для %1$d приложений. Проверьте LSPosed для утверждения.</item>
+</plurals>
+    <plurals name="quick_template_scope_request_approved">
+    <item quantity="one">Обновлено количество одобренных приложений %1$d Обновлено текущее состояние области.</item>
+    <item quantity="few">Обновлено количество одобренных приложений %1$d Обновлено текущее состояние области.</item>
+    <item quantity="many">Обновлено количество одобренных приложений %1$d Обновлено текущее состояние области.</item>
+    <item quantity="other">Обновлено количество одобренных приложений %1$d Обновлено текущее состояние области.</item>
+</plurals>
     <string name="quick_template_scope_manual_required">Конфигурация сохранена. Добавьте выбранные приложения в область действия LSPosed вручную.</string>
     <string name="tab_all_apps">Все приложения</string>
     <string name="tab_configured_apps">Настроенные приложения</string>
     <string name="filter_button">Фильтр</string>
-    <string name="scope_add_button">Добавить в список</string>
     <string name="scope_remove_button">Удалить</string>
     <string name="dialog_scope_in_scope">Ограниченная область действия</string>
     <string name="scope_add_success">Запрос на добавление области действия: %1$s</string>
@@ -228,7 +249,6 @@
     <string name="dialog_config_disable">Отключить конфигурацию</string>
     <string name="dialog_font_hook_domains_title">Цепочка хуков</string>
     <string name="dialog_font_hook_domains_title_with_count">Хук (%1$d/%2$d)</string>
-    <string name="dialog_font_hook_domains_dialog_title">Цепочка с пользовательским хуком</string>
     <string name="dialog_hook_chain_tab_interface">Интерфейс</string>
     <string name="dialog_hook_chain_tab_font">Шрифт</string>
     <string name="dialog_viewport_apply_strategy_title">Стратегия применения шкалы интерфейса</string>
@@ -270,7 +290,6 @@
     <string name="dialog_dpis_enabled_status">Включено</string>
     <string name="dialog_dpis_disabled_status">Отключено</string>
 
-    <string name="startup_disclaimer_message">Этот модуль работает в среде Root/LSPosed и может вызвать нестабильность системы, потерю данных, циклическую перезагрузку или блокировку учетной записи.\n\nПожалуйста, сделайте резервную копию своих данных. Вы принимаете на себя все риски, связанные с использованием этого модуля.\n\nРазработчик не несет ответственности за любой ущерб или потери, вызванные этим модулем.</string>
     <string name="startup_disclaimer_accept_button">Согласен, продолжить</string>
 
     <string name="dialog_cancel_button">Закрыть</string>
@@ -309,7 +328,6 @@
     <string name="filter_width_only">Настроена минимальная ширина</string>
     <string name="filter_font_only">Настроенный шрифт</string>
     <string name="quick_template_targets_filter_configured">Настроенные приложения</string>
-    <string name="quick_template_targets_filter_hide_configured">Настроенные приложения</string>
     <string name="system_settings_title">Настройки</string>
     <string name="system_settings_back">Назад</string>
     <string name="system_settings_section_general">Общие</string>
@@ -356,8 +374,6 @@
     <string name="system_safe_mode_hint">Ограничивает выполнение операций с высоким уровнем риска для уменьшения задержек и мерцания.</string>
     <string name="global_log_enabled_label">Журналы диагностики</string>
     <string name="global_log_enabled_hint">Ведите диагностические журналы для отладки.</string>
-    <string name="font_debug_overlay_label">Отладка наложения</string>
-    <string name="font_debug_entry_hint">Управление статистикой наложений и путей шрифтов.</string>
     <string name="font_debug_dialog_title">Панель отладки шрифтов</string>
     <string name="font_debug_overlay_permission_needed">Требуется разрешение на отображение</string>
     <string name="font_debug_overlay_enable_button">Включить наложение</string>
@@ -395,7 +411,12 @@
     <string name="font_library_fallback_dialog_message">Шрифты обычно загружаются через DPIS Provider и не требуют резервного использования root-прав. Исправляйте это только в том случае, если целевое приложение не может загрузить этот шрифт обычным способом.</string>
     <string name="font_library_empty">Нет импортированных шрифтов</string>
     <string name="font_library_import_success">Импортировано %1$s</string>
-    <string name="font_library_import_count_success">Импортировано %1$d граней</string>
+    <plurals name="font_library_import_count_success">
+    <item quantity="one">Импортировано %1$d граней</item>
+    <item quantity="few">Импортировано %1$d граней</item>
+    <item quantity="many">Импортировано %1$d граней</item>
+    <item quantity="other">Импортировано %1$d граней</item>
+</plurals>
     <string name="font_library_import_failed">Не удалось импортировать шрифт</string>
     <string name="font_library_delete_action">Удалить</string>
     <string name="font_library_rename_action">Переименовать</string>
@@ -406,7 +427,12 @@
     <string name="font_library_name_hint">Отображаемое имя</string>
     <string name="font_library_delete_title">Удалить шрифт?</string>
     <string name="font_library_delete_message">Удалить “%1$s” из библиотеки шрифтов?</string>
-    <string name="font_library_delete_in_use_message">\'%1$s\' используется приложениями %2$d\nУдаление этого параметра вернет этим приложениям системный шрифт по умолчанию.</string>
+    <plurals name="font_library_delete_in_use_message">
+    <item quantity="one">\'%1$s\' используется приложениями %2$d\nУдаление этого параметра вернет этим приложениям системный шрифт по умолчанию.</item>
+    <item quantity="few">\'%1$s\' используется приложениями %2$d\nУдаление этого параметра вернет этим приложениям системный шрифт по умолчанию.</item>
+    <item quantity="many">\'%1$s\' используется приложениями %2$d\nУдаление этого параметра вернет этим приложениям системный шрифт по умолчанию.</item>
+    <item quantity="other">\'%1$s\' используется приложениями %2$d\nУдаление этого параметра вернет этим приложениям системный шрифт по умолчанию.</item>
+</plurals>
     <string name="font_library_restore_default_action">Сброс</string>
     <string name="font_library_restore_app_font_title">Сбросить шрифт приложения?</string>
     <string name="font_library_restore_app_font_message">Сбросить %1$s до системного шрифта по умолчанию?</string>
@@ -427,7 +453,6 @@
     <string name="config_backup_import_action">Импорт конфигурации</string>
     <string name="config_backup_import_confirm_title">Импорт резервной копии</string>
     <string name="config_backup_import_confirm_message">Импорт перезаписывает текущую конфигурацию. Продолжить?</string>
-    <string name="config_backup_confirm_import_action">Импорт</string>
     <string name="config_backup_export_success">Резервная копия экспортирована</string>
     <string name="config_backup_export_failed">Не удалось экспортировать резервную копию. Попробуйте ещё раз.</string>
     <string name="config_backup_import_success">Резервная копия импортирована</string>
@@ -440,7 +465,7 @@
     <string name="settings_hide_launcher_icon_apply_failed">Не удалось скрыть значок панели запуска.</string>
     <string name="settings_clear_cache_label">Очистить кэш</string>
     <string name="settings_clear_cache_size">Использованный кэш: %1$s</string>
-    <string name="settings_clear_cache_cleaning">Очистка кэша...</string>
+    <string name="settings_clear_cache_cleaning">Очистка кэша…</string>
     <string name="settings_clear_cache_done">Кэш очищен</string>
     <string name="settings_clear_cache_legacy_public_file_blocked">Отладочные файлы из старых версий остаются в папке Download/DPIS и должны быть удалены вручную.</string>
     <string name="about_title">О приложении</string>
@@ -473,13 +498,13 @@
     <string name="open_source_license_version_label">Версия: %1$s</string>
     <string name="open_source_license_name_unknown">Неизвестная библиотека</string>
     <string name="about_link_open_failed">Не удалось открыть ссылку</string>
-    <string name="about_update_checking">Проверка обновлений...</string>
+    <string name="about_update_checking">Проверка обновлений…</string>
     <string name="about_update_check_failed">Проверка обновления не удалась. Попробуйте позже.</string>
     <string name="about_update_up_to_date">Уже обновлено</string>
     <string name="about_update_available_title">Доступна новая версия</string>
     <string name="about_update_available_message">%1$s(%2$d)</string>
     <string name="about_update_release_notes_title">Информация о выпуске</string>
-    <string name="about_update_release_notes_loading">Загрузка списка изменений...</string>
+    <string name="about_update_release_notes_loading">Загрузка списка изменений…</string>
     <string name="about_update_release_notes_failed">Не удалось загрузить информацию о выпуске.</string>
     <string name="about_update_release_notes_empty">Сведения о выпуске отсутствуют.</string>
     <string name="about_update_action_download">Загрузка обновления</string>
@@ -490,7 +515,7 @@
     <string name="about_update_download_https_required">Для загрузки требуется HTTPS</string>
     <string name="about_update_download_failed">Не удалось загрузить обновление. Попробуйте еще раз.</string>
     <string name="about_update_download_canceled">Загрузка отменена</string>
-    <string name="about_update_download_progress_preparing">Подготовка к загрузке...</string>
+    <string name="about_update_download_progress_preparing">Подготовка к загрузке…</string>
     <string name="about_update_download_progress_without_total">%1$s / неизвестный размер</string>
     <string name="about_update_install_failed">Не удалось открыть установщик. Установить вручную.</string>
     <string name="about_update_install_permission_required">Предоставить разрешение на установку неизвестных приложений</string>

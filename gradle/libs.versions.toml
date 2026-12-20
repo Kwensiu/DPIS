@@ -1,31 +1,39 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.4.21"
+konsist = "1.0.0-beta.1"
+junitJupiter = "5.14.4"
+junitPlatform = "1.14.4"
+# The 2026.12 BOM selects Compose UI 1.13.1, which requires compile SDK 37.1.
 composeBom = "2026.09.00"
-composeMaterial3 = "1.5.0-alpha28"
-wearComposeMaterial3 = "1.6.2"
+composeMaterial3 = "1.5.0"
+wearComposeMaterial3 = "1.7.2"
 activity = "1.13.0"
 xposed-api = "102.0.0"
 xposed-service = "102.0.0"
 xposed-legacy-api = "82"
 dexkit = "2.2.0"
 junit4 = "4.13.2"
-kotest = "6.2.6"
+kotest = "6.2.7"
+json = "20261213"
+
+lifecycle = "2.11.1"
 appcompat = "1.8.0"
 recyclerview = "1.4.0"
 material = "1.14.0"
-annotation = "1.10.0"
+annotation = "1.11.0"
 markwon = "4.6.2"
-aboutLibraries = "15.2.0"
+aboutLibraries = "15.3.0"
 androidxTestExtJunit = "1.3.0"
 androidxTestCore = "1.7.0"
+errorproneAnnotations = "2.30.0"
+concurrentFutures = "1.2.0"
 baselineProfile = "1.5.0"
 profileinstaller = "1.4.1"
-sonarqube = "7.5.0.8588"
-uiautomator = "2.4.0"
+uiautomator = "2.4.1"
 materialKolor = "5.0.1"
 reorderable = "3.1.0"
-coreKtx = "1.19.0"
+coreKtx = "1.20.0"
 ksp = "2.3.12"
 yukihook = "1.5.1"
 
@@ -38,7 +46,6 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutLibraries" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineProfile" }
-sonarqube = { id = "org.sonarqube", version.ref = "sonarqube" }
 
 [libraries]
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "xposed-api" }
@@ -51,7 +58,12 @@ yukihook-runtime-libxposed = { group = "com.highcapable.yukihookapi", name = "yu
 yukihook-runtime-xposed82 = { group = "com.highcapable.yukihookapi", name = "yukihook-runtime-xposed82" }
 dexkit = { module = "org.luckypray:dexkit", version.ref = "dexkit" }
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
+json = { group = "org.json", name = "json", version.ref = "json" }
+junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junitJupiter" }
+junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junitPlatform" }
+konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
 kotest-property = { module = "io.kotest:kotest-property", version.ref = "kotest" }
+
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
@@ -71,6 +83,8 @@ wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-mate
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestCore" }
+errorprone-annotations = { module = "com.google.errorprone:error_prone_annotations", version.ref = "errorproneAnnotations" }
+androidx-concurrent-futures = { module = "androidx.concurrent:concurrent-futures", version.ref = "concurrentFutures" }
 androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "baselineProfile" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
@@ -78,3 +92,4 @@ material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "m
 aboutlibraries-compose-m3 = { module = "com.mikepenz:aboutlibraries-compose-m3", version.ref = "aboutLibraries" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-lifecycle-runtime = { group = "androidx.lifecycle", name = "lifecycle-runtime", version.ref = "lifecycle" }

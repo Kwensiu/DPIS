@@ -13,9 +13,9 @@
 ### Task 1: Pin compat input and ownership rules
 
 **Files:**
-- Modify: app/src/test/java/com/dpis/module/viewport/AppProcessDensityProjectionTest.kt
-- Modify: app/src/test/java/com/dpis/module/runtime/resources/ResourcesMetricsReadReuseTest.kt
-- Modify: app/src/test/java/com/dpis/module/runtime/resources/ResourcesReadMetricsReuseTest.kt
+- Modify: app/src/test/java/io/github/kwensiu/dpis/viewport/AppProcessDensityProjectionTest.kt
+- Modify: app/src/test/java/io/github/kwensiu/dpis/runtime/resources/ResourcesMetricsReadReuseTest.kt
+- Modify: app/src/test/java/io/github/kwensiu/dpis/runtime/resources/ResourcesReadMetricsReuseTest.kt
 
 - [x] Add callable tests for zero/negative geometry rejection, valid target reuse, explicit APP_PROCESS ownership, and preserving a valid baseline across invalid callbacks.
 - [x] Run focused tests and confirm the implemented rules with callable behavior tests.
@@ -23,9 +23,9 @@
 ### Task 2: Reject invalid DisplayMetrics before projection
 
 **Files:**
-- Modify: app/src/main/java/com/dpis/module/runtime/resources/ResourcesReadHookInstaller.kt
-- Modify: app/src/main/java/com/dpis/module/runtime/resources/ResourcesMetricsRead.kt
-- Modify: app/src/main/java/com/dpis/module/viewport/runtime/ResourcesMetricsReadReuse.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/runtime/resources/ResourcesReadHookInstaller.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/runtime/resources/ResourcesMetricsRead.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/viewport/runtime/ResourcesMetricsReadReuse.kt
 
 - [x] Add one shared validity rule: width and height must be positive; density and scaled density must be finite and positive when used as a source.
 - [x] Classify invalid geometry as pass-through before cache lookup and projection; record only a low-volume invalid-input counter; never remember the invalid source.
@@ -35,9 +35,9 @@
 ### Task 3: Make compat ownership explicit and fixed-point reuse authoritative
 
 **Files:**
-- Modify: app/src/main/java/com/dpis/module/viewport/runtime/AppProcessDensityProjection.kt
-- Modify: app/src/main/java/com/dpis/module/runtime/resources/ResourcesMetricsReadReuse.kt
-- Modify: app/src/main/java/com/dpis/module/runtime/resources/ResourcesReadHookInstaller.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/viewport/runtime/AppProcessDensityProjection.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/runtime/resources/ResourcesMetricsReadReuse.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/runtime/resources/ResourcesReadHookInstaller.kt
 
 - [x] Resolve compat route once per process generation at the existing route snapshot boundary; do not switch owners from a getter callback.
 - [x] Mark compat observations as APP_PROCESS owner; reserve SYSTEM_SERVER for consumed system results and unresolved only for deferred input.

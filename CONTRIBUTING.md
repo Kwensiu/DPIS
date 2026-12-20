@@ -62,7 +62,7 @@ DPIS 会优先考虑可复用的 route、policy 或配置能力；包名特化�
 For narrow iteration, use a real flavor test task such as:
 
 ```bash
-./gradlew :app:testModernDebugUnitTest --tests com.dpis.module.ModulePackagePlanTest
+./gradlew :app:testModernDebugUnitTest --tests io.github.kwensiu.dpis.ModulePackagePlanTest
 ```
 
 ### Baseline Profiles
@@ -92,8 +92,8 @@ $env:ANDROID_SERIAL = $deviceSerial
 adb -s $deviceSerial wait-for-device
 adb -s $deviceSerial shell id
 adb -s $deviceSerial shell input keyevent KEYCODE_HOME
-./gradlew :app:generateModernReleaseBaselineProfile "-Pandroid.testInstrumentationRunnerArguments.class=com.dpis.module.baselineprofile.DpisBaselineProfileGenerator"
-./gradlew :app:generateLegacyReleaseBaselineProfile "-Pandroid.testInstrumentationRunnerArguments.class=com.dpis.module.baselineprofile.DpisBaselineProfileGenerator"
+./gradlew :app:generateModernReleaseBaselineProfile "-Pandroid.testInstrumentationRunnerArguments.class=io.github.kwensiu.dpis.baselineprofile.DpisBaselineProfileGenerator"
+./gradlew :app:generateLegacyReleaseBaselineProfile "-Pandroid.testInstrumentationRunnerArguments.class=io.github.kwensiu.dpis.baselineprofile.DpisBaselineProfileGenerator"
 ```
 
 Capture progress is in logcat as well as Gradle output:

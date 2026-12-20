@@ -16,17 +16,18 @@
             android:launchMode="singleTop"
             tools:replace="android:exported">
             <intent-filter>
-                <action android:name="com.dpis.module.action.AUTOMATION_DIAGNOSTIC" />
+                <action android:name="io.github.kwensiu.dpis.action.AUTOMATION_DIAGNOSTIC" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <receiver
             android:name=".diagnostics.DiagnosticAutomationMarkerReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
-                <action android:name="com.dpis.module.action.AUTOMATION_WORKLOAD_START" />
-                <action android:name="com.dpis.module.action.AUTOMATION_WORKLOAD_END" />
-                <action android:name="com.dpis.module.action.AUTOMATION_DIAGNOSTIC_STOP" />
+                <action android:name="io.github.kwensiu.dpis.action.AUTOMATION_WORKLOAD_START" />
+                <action android:name="io.github.kwensiu.dpis.action.AUTOMATION_WORKLOAD_END" />
+                <action android:name="io.github.kwensiu.dpis.action.AUTOMATION_DIAGNOSTIC_STOP" />
             </intent-filter>
         </receiver>
         <activity
@@ -43,7 +44,8 @@
         <receiver
             android:name=".DebugConfigBroadcastReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="io.github.kwensiu.dpis.DEBUG_SET_PACKAGE_CONFIG" />
             </intent-filter>

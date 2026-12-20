@@ -12,6 +12,10 @@
 
 Font ownership, font-only Resources projection, transport, and font/viewport separation.
 
+## Imported typeface file visibility
+
+Staged `filesDir/fonts` files are owner-only. Target processes read imported faces through the UID-authorized provider, then the root-published `/data/local/tmp` copy. If both provider and publication fail, direct private-path access is unavailable and the original Typeface remains in use.
+
 ### 2026-11-09 Ownerless font observation is not scheduled
 
 `FontScaleOverride.resolveForResources()` still resolves the configured font result for
@@ -238,7 +242,8 @@ DPIS separately for users 0 and 999:
   observed. Scope and saved configuration were not changed by this verification.
 
 Verification: full Modern/Legacy debug unit suites, both Debug APK builds, and
-Modern JaCoCo report passed. The native font property test executable passed on
+The historical Modern JaCoCo report passed. JaCoCo has since been retired from
+current project checks. The native font property test executable passed on
 PJZ110, covering user separation, persistent fallback, explicit zero, unscoped
 key rejection, JNI/env/cmdline priority, and original-binary path priority.
 Legacy device behavior, deployed Gallery/Weather proxy effectiveness, and new

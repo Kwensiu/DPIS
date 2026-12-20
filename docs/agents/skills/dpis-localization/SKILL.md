@@ -27,7 +27,7 @@ Read only what applies to the task:
 - For string changes, read `app/src/main/res/values/strings.xml` and the touched
   locale file.
 - For manual language choices, read
-  `app/src/main/java/com/dpis/module/AppLocaleManager.java` and the language
+  `app/src/main/java/io/github/kwensiu/dpis/AppLocaleManager.java` and the language
   selector tests.
 - For script or workflow changes, read `scripts/l10n/README.md` and the touched
   script.
@@ -147,7 +147,7 @@ For localization branch review, check:
 Use real task names from the current Gradle project. Common checks:
 
 ```bash
-./gradlew :app:testModernDebugUnitTest --tests com.dpis.module.StringResourceParityTest
+./gradlew :app:testModernDebugUnitTest --tests io.github.kwensiu.dpis.StringResourceParityTest
 ./gradlew :app:testAllDebugUnitTests
 ```
 

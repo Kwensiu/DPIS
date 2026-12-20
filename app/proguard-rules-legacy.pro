@@ -1,1 +1,1 @@
--keep class com.dpis.module.LegacyModuleHook { *; }
+-keep class io.github.kwensiu.dpis.LegacyModuleHook { *; }

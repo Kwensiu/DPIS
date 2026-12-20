@@ -2,14 +2,14 @@
 <resources>
     <string name="app_name" translatable="false">DPIS</string>
     <string name="module_description">Per-app DPI &amp; text size</string>
-    <string name="dialog_viewport_hint_scale">Interface scale 30-300%</string>
+    <string name="dialog_viewport_hint_scale">Interface scale 30–300%</string>
     <string name="dialog_viewport_hint_absolute">Min width dp</string>
     <string name="dialog_viewport_mode_system">Scale</string>
     <string name="dialog_viewport_mode_compat">Min width</string>
-    <string name="dialog_font_scale_hint">Font scale 50-300%</string>
+    <string name="dialog_font_scale_hint">Font scale 50–300%</string>
     <string name="dialog_font_mode_system">System</string>
     <string name="dialog_font_mode_compat">Compat</string>
-    <string name="dialog_wechat_dpi_hint">WeChat DPI 200-1000</string>
+    <string name="dialog_wechat_dpi_hint">WeChat DPI 200–1000</string>
     <string name="dialog_wechat_dpi_help_button">WeChat DPI help</string>
     <string name="dialog_wechat_dpi_help_title">WeChat DPI</string>
     <string name="dialog_wechat_dpi_help_message">Uses the WeChat DisplayMetrics route for this density only. Viewport width and font scale stay on the normal routes.
@@ -17,17 +17,13 @@
 Range: 200-1000
 
 Mini Programs are not supported yet.</string>
-    <string name="dialog_typeface_label">Font file</string>
     <string name="dialog_typeface_selector_value">Font style: %1$s</string>
     <string name="dialog_typeface_dialog_title">Select font</string>
     <string name="dialog_typeface_default">System default</string>
-    <string name="dialog_typeface_missing">Selected font is unavailable</string>
     <string name="dialog_typeface_missing_named">%1$s [unavailable]</string>
     <string name="dialog_typeface_tab_system">System fonts</string>
     <string name="dialog_typeface_tab_imported">Imported fonts</string>
     <string name="dialog_typeface_imported_empty">No imported fonts</string>
-    <string name="dialog_typeface_collection_label">%1$s (%2$d faces)</string>
-    <string name="dialog_typeface_face_select_title">Select font face</string>
     <string name="dialog_typeface_manage_action">Manage</string>
     <string name="dialog_typeface_done_action">Done</string>
     <string name="status_save_button">Save</string>
@@ -46,11 +42,6 @@ Mini Programs are not supported yet.</string>
     <string name="land_detail_empty_message">App configuration appears here in landscape.</string>
     <string name="template_detail_empty_title">Select a template item</string>
     <string name="template_detail_empty_message">Global prefill and template edits appear here in landscape.</string>
-    <string name="land_detail_hook_chain_default">Default</string>
-    <string name="land_detail_hook_chain_viewport_system">Interface[System]</string>
-    <string name="land_detail_hook_chain_viewport_compat">Interface[Compat]</string>
-    <string name="land_detail_hook_chain_font_count">Font chain[%1$d/%2$d]</string>
-    <string name="land_detail_hook_chain_separator" translatable="false"> · </string>
     <string name="help_tutorial_system_title">System mode</string>
     <string name="help_tutorial_system_badge">Native</string>
     <string name="help_tutorial_system_summary">Applies scaling through system-layer hooks for more natural rendering.</string>
@@ -80,7 +71,10 @@ Mini Programs are not supported yet.</string>
     <string name="mode_help_viewport_types_title">Interface adjustment modes</string>
     <string name="mode_help_font_features_title">Font features</string>
     <string name="help_tutorial_font_hooks_title">Custom font hooks</string>
-    <string name="help_tutorial_font_hooks_badge">%1$d routes</string>
+    <plurals name="help_tutorial_font_hooks_badge">
+        <item quantity="one">%1$d route</item>
+        <item quantity="other">%1$d routes</item>
+    </plurals>
     <string name="help_tutorial_font_hooks_summary">Select per-app font scale write points to handle framework-specific font lookup paths.</string>
     <string name="help_tutorial_font_hook_resources_title">Resources font</string>
     <string name="help_tutorial_font_hook_resources_desc">Rewrites the font scale baseline read from app Resources.</string>
@@ -115,7 +109,6 @@ Mini Programs are not supported yet.</string>
     <string name="dialog_confirm_button">Confirm</string>
     <string name="feedback_diagnostic_save_and_start_button">Save and start</string>
     <string name="feedback_diagnostic_action">Diagnostic</string>
-    <string name="feedback_diagnostic_record_action">Record diagnostic</string>
     <string name="feedback_diagnostic_confirm_message">Save and restart %1$s.\nReturn to DPIS after reproducing the issue to get the diagnostic package.\nLogs do not collect personal privacy.</string>
     <string name="feedback_diagnostic_started">Diagnostic session started</string>
     <string name="feedback_diagnostic_auto_finished">Diagnostic ended automatically. Return to DPIS to get the report</string>
@@ -131,7 +124,10 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_result_package_line">Package: %1$s</string>
     <string name="feedback_diagnostic_result_version_line">Version: %1$s</string>
     <string name="feedback_diagnostic_result_privacy_hint">Diagnostics do not include private information.\nSend it to the developer to get help.</string>
-    <string name="feedback_diagnostic_result_entry_meta">%1$d lines · %2$s</string>
+    <plurals name="feedback_diagnostic_result_entry_meta">
+        <item quantity="one">%1$d line · %2$s</item>
+        <item quantity="other">%1$d lines · %2$s</item>
+    </plurals>
     <string name="feedback_diagnostic_result_unknown">unknown</string>
     <string name="feedback_diagnostic_packaging_title">Packaging diagnostic</string>
     <string name="feedback_diagnostic_packaging_message">Preparing the diagnostic package…</string>
@@ -150,24 +146,18 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_root_available">Available via %1$s</string>
     <string name="feedback_diagnostic_root_unavailable">Unavailable</string>
     <string name="feedback_diagnostic_root_checking">Checking…</string>
-    <string name="feedback_diagnostic_log_global_enabled">Global output enabled</string>
     <string name="feedback_diagnostic_log_session_enabled">Enabled temporarily during this diagnosis</string>
     <string name="feedback_diagnostic_lsposed_checking">Checking…</string>
     <string name="feedback_diagnostic_lsposed_checking_message">Checking LSPosed log files</string>
-    <string name="feedback_diagnostic_lsposed_readable">Readable</string>
-    <string name="feedback_diagnostic_lsposed_unavailable">Unavailable</string>
     <string name="feedback_diagnostic_lsposed_no_permission">No permission to read</string>
     <string name="feedback_diagnostic_lsposed_no_logs">No logs</string>
     <string name="feedback_diagnostic_lsposed_no_valid_logs">No valid logs</string>
     <string name="feedback_diagnostic_lsposed_available">Logs available</string>
     <string name="feedback_diagnostic_lsposed_info_action">Explain LSPosed log availability</string>
-    <string name="feedback_diagnostic_lsposed_info_title">LSPosed log availability</string>
     <string name="feedback_diagnostic_lsposed_no_permission_message">The LSPosed log files could not be read. Root access may be unavailable, or access to the log directory was denied.</string>
     <string name="feedback_diagnostic_lsposed_no_logs_message">No LSPosed log files were found. Possible causes:\n\n• LSPosed \'Hook Debug\' is disabled\n• \'Disable verbose logs\' is enabled\n• \'Log to daemon\' is enabled\n• LSPosed logging was disabled unexpectedly or cannot write logs</string>
     <string name="feedback_diagnostic_lsposed_no_valid_logs_message">The LSPosed log files were readable, but no valid DPIS entries were found. \'Hook Debug\' may be disabled, \'Disable verbose logs\' may be enabled, \'Log to daemon\' may be enabled, or logging may have been closed unexpectedly.</string>
     <string name="feedback_diagnostic_lsposed_available_message">A readable LSPosed log file contains DPIS entries. The diagnostic can include these entries.</string>
-    <string name="feedback_diagnostic_lsposed_unavailable_title">Unable to read LSPosed logs</string>
-    <string name="feedback_diagnostic_lsposed_unavailable_message">Possible causes:\n• LSPosed \'Hook Debug\' is disabled.\n• \'Disable verbose logs\' is enabled.\n• \'Log to daemon\' is enabled.\n• LSPosed logging was disabled unexpectedly or cannot write logs.</string>
     <string name="feedback_diagnostic_duration_section">Recording duration</string>
     <string name="feedback_diagnostic_status_section">Diagnostic status</string>
     <string name="feedback_diagnostic_output_pending">Generated after the diagnostic ends</string>
@@ -175,7 +165,7 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_duration_custom">Custom</string>
     <string name="feedback_diagnostic_duration_custom_title">Custom duration</string>
     <string name="feedback_diagnostic_duration_custom_label">Seconds</string>
-    <string name="feedback_diagnostic_duration_custom_range">Enter 1-86400 seconds</string>
+    <string name="feedback_diagnostic_duration_custom_range">Enter 1–86400 seconds</string>
     <string name="feedback_diagnostic_duration_custom_error">Enter a value from 1 to 86400</string>
     <string name="feedback_diagnostic_duration_custom_confirm">Confirm</string>
     <string name="feedback_diagnostic_duration_custom_cancel">Cancel</string>
@@ -190,7 +180,6 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_ready_message">Diagnostic package is ready.</string>
     <string name="feedback_diagnostic_package_metadata">%1$s | %2$s</string>
     <string name="feedback_diagnostic_path_copied">Diagnostic path copied</string>
-    <string name="feedback_diagnostic_recording_message">Reproduce the issue in the target app, then return to DPIS to finish and package the diagnostic.</string>
     <string name="workspace_app">Apps</string>
     <string name="workspace_home">Home</string>
     <string name="workspace_template">Templates</string>
@@ -230,7 +219,6 @@ Mini Programs are not supported yet.</string>
     <string name="log_lsposed_root_required_message">Root access required</string>
     <string name="system_font_scale_title">System font size</string>
     <string name="system_font_scale_subtitle">Fine tune the global font size</string>
-    <string name="system_font_scale_pending_value" translatable="false">%1$d%%</string>
     <string name="system_font_scale_badge_permission_required">Permission required</string>
     <string name="system_font_scale_badge_modified">Modified</string>
     <string name="system_font_scale_badge_unavailable">Unavailable</string>
@@ -243,21 +231,16 @@ Mini Programs are not supported yet.</string>
     <string name="system_font_scale_preview_title">Preview title</string>
     <string name="system_font_scale_preview_body">Body text follows the target font size.</string>
     <string name="system_font_scale_restore_default">Restore 100%</string>
-    <string name="system_font_scale_write_failed">System rejected the font change</string>
-    <string name="home_workspace_title" translatable="false">DPIS</string>
     <string name="home_workspace_status_enabled">Enabled</string>
-    <string name="home_workspace_status_check_updates">Check for updates</string>
-    <string name="home_update_checking">Checking for updates...</string>
+    <string name="home_update_checking">Checking for updates…</string>
     <string name="home_update_up_to_date">You are up to date. Tap to check again</string>
     <string name="home_update_check_failed_retry">Update check failed. Tap to retry</string>
     <string name="home_update_available">Version %1$s is available</string>
     <string name="home_update_version_unknown">a new version</string>
     <string name="home_workspace_status_enable_in_lsposed">Enable the module in LSPosed</string>
     <string name="home_workspace_status_configured_apps">Configured apps</string>
-    <string name="home_workspace_status_configured_apps_value" translatable="false">%1$d</string>
     <string name="home_workspace_status_imported_fonts">Imported fonts</string>
     <string name="home_workspace_status_templates">Templates</string>
-    <string name="home_workspace_basic_info_title">Basic info</string>
     <string name="home_workspace_info_version">Module version</string>
     <string name="home_workspace_info_version_value" translatable="false">%1$s (%2$d)</string>
     <string name="home_workspace_info_system">System</string>
@@ -292,21 +275,36 @@ Mini Programs are not supported yet.</string>
     <string name="process_action_notification_busy_title">Process action not started</string>
     <string name="stop_scope_root_required">No Root permission is available</string>
     <string name="stop_scope_notification_success_title">Scoped apps stopped</string>
-    <string name="stop_scope_notification_success_body">Stopped %1$d apps</string>
+    <plurals name="stop_scope_notification_success_body">
+        <item quantity="one">Stopped %1$d app</item>
+        <item quantity="other">Stopped %1$d apps</item>
+    </plurals>
     <string name="stop_scope_notification_operation_failed">Could not read the active scope</string>
     <string name="stop_scope_notification_failure_title">Scope stop incomplete</string>
-    <string name="stop_scope_notification_failure_body">%1$d/%2$d apps stopped; %3$d could not be confirmed</string>
+    <plurals name="stop_scope_notification_failure_body">
+        <item quantity="one">%1$d/%2$d app stopped; %3$d could not be confirmed</item>
+        <item quantity="other">%1$d/%2$d apps stopped; %3$d could not be confirmed</item>
+    </plurals>
     <string name="stop_scope_notification_empty_title">No scoped apps to stop</string>
     <string name="stop_scope_notification_empty">There are no eligible apps to stop</string>
     <string name="restart_hook_notification_framework_inactive">The framework is inactive; Hook reload could not start</string>
     <string name="process_action_notification_permission_hint">Action notifications are unavailable; check DPIS notification access</string>
 
     <string name="restart_hook_notification_progress_title">Reloading Hook</string>
-    <string name="restart_hook_notification_progress_body">%1$d/%2$d target responses received</string>
+    <plurals name="restart_hook_notification_progress_body">
+        <item quantity="one">%1$d/%2$d target responses received</item>
+        <item quantity="other">%1$d/%2$d target responses received</item>
+    </plurals>
     <string name="restart_hook_notification_success_title">Hook reload completed</string>
-    <string name="restart_hook_notification_success_body">All %1$d targets reloaded</string>
+    <plurals name="restart_hook_notification_success_body">
+        <item quantity="one">All %1$d target reloaded</item>
+        <item quantity="other">All %1$d targets reloaded</item>
+    </plurals>
     <string name="restart_hook_notification_failure_title">Hook reload incomplete</string>
-    <string name="restart_hook_notification_failure_body">%1$d/%2$d succeeded, %3$d unsuccessful, %4$d unconfirmed (%5$s)</string>
+    <plurals name="restart_hook_notification_failure_body">
+        <item quantity="one">%1$d/%2$d succeeded, %3$d unsuccessful, %4$d unconfirmed (%5$s)</item>
+        <item quantity="other">%1$d/%2$d succeeded, %3$d unsuccessful, %4$d unconfirmed (%5$s)</item>
+    </plurals>
     <string name="restart_hook_notification_reason_refused">The target refused the reload request</string>
     <string name="restart_hook_notification_reason_failed">The framework reported a reload failure</string>
     <string name="restart_hook_notification_reason_unsupported">The target does not support hot reload</string>
@@ -323,7 +321,6 @@ Mini Programs are not supported yet.</string>
     <string name="process_action_sync_timeout">Runtime property sync timed out</string>
     <string name="process_action_sync_failed">Runtime property sync failed</string>
     <string name="process_action_system_ui_unsupported">System UI cannot be started or stopped here; use Restart System UI instead</string>
-    <string name="stop_scope_empty">There are no stoppable apps in the current user’s LSPosed scope</string>
     <string name="stop_scope_confirm">All apps in the current scope, except the system framework, will be stopped; save your data first</string>
     <string name="restart_hook_confirm">Hooks will be hot-reloaded; restarting the scope is still recommended to ensure scaling is applied correctly</string>
 
@@ -334,19 +331,12 @@ Mini Programs are not supported yet.</string>
     <string name="restart_system_ui_process_changed">The verified System UI process changed before restart</string>
     <string name="restart_system_ui_rebuild_unconfirmed">Android did not report a verified new System UI process in time</string>
 
-    <string name="dialog_viewport_mode_toggle_description">Switch interface value type</string>
-    <string name="dialog_font_mode_toggle_description">Switch font apply route</string>
     <string name="template_workspace_global_prefill_title">Global prefill</string>
     <string name="template_workspace_global_prefill_subtitle">Adjust default values for unconfigured apps</string>
     <string name="template_workspace_quick_templates_title">Quick templates</string>
     <string name="template_workspace_quick_templates_empty">No quick templates yet</string>
     <string name="template_workspace_summary_empty">No custom values</string>
-    <string name="template_workspace_summary_viewport_scale">Interface %1$s%%</string>
-    <string name="template_workspace_summary_viewport_width">Interface %1$ddp</string>
-    <string name="template_workspace_summary_viewport_mode">Interface route: %1$s</string>
     <string name="template_workspace_summary_viewport">Interface %1$s</string>
-    <string name="template_workspace_summary_font_scale">Font %1$d%%</string>
-    <string name="template_workspace_summary_font_mode">Font route: %1$s</string>
     <string name="template_workspace_summary_font">Font %1$s</string>
     <string name="template_workspace_summary_typeface">Font style: %1$s</string>
     <string name="template_workspace_summary_hook_domains">Custom hook chain</string>
@@ -361,7 +351,6 @@ Mini Programs are not supported yet.</string>
     <string name="template_workspace_action_edit_global_prefill">Edit global prefill</string>
     <string name="template_workspace_action_edit_template">Edit template</string>
     <string name="template_workspace_action_select_apps">Select apps</string>
-    <string name="template_workspace_not_wired">Template actions are unavailable</string>
     <string name="global_prefill_save_success">Global prefill saved</string>
     <string name="global_prefill_save_failed">Failed to save global prefill</string>
     <string name="quick_template_edit_page_title_new">New template</string>
@@ -370,7 +359,6 @@ Mini Programs are not supported yet.</string>
     <string name="quick_template_name_hint">Template name</string>
     <string name="quick_template_name_required">Template name is required</string>
     <string name="quick_template_name_duplicate">Template name already exists</string>
-    <string name="quick_template_missing">Template no longer exists</string>
     <string name="quick_template_save_success">Template saved</string>
     <string name="quick_template_save_failed">Failed to save template</string>
     <string name="quick_template_delete_title">Delete template</string>
@@ -384,8 +372,10 @@ Mini Programs are not supported yet.</string>
     <string name="quick_template_sort_failed">Failed to save template order</string>
     <string name="quick_template_sort_drag_handle">Drag to reorder</string>
     <string name="quick_template_search_empty">No matching templates</string>
-    <string name="quick_template_targets_title">%1$s</string>
-    <string name="quick_template_targets_selected_count">%1$d apps selected</string>
+    <plurals name="quick_template_targets_selected_count">
+        <item quantity="one">%1$d app selected</item>
+        <item quantity="other">%1$d apps selected</item>
+    </plurals>
     <string name="quick_template_targets_configured_badge">Configured</string>
     <string name="quick_template_targets_empty">No matching apps</string>
     <string name="quick_template_targets_loading">Loading apps…</string>
@@ -394,13 +384,7 @@ Mini Programs are not supported yet.</string>
     <string name="quick_template_target_missing">Template no longer exists</string>
     <string name="quick_template_apply_empty_selection">Select at least one app before applying this template.</string>
     <string name="quick_template_apply_confirm_title">Apply \'%1$s\'?</string>
-    <string name="quick_template_apply_confirm_message">Apply to %1$d apps</string>
-    <string name="quick_template_apply_confirm_message_overwrite">Apply to %1$d apps; %2$d existing configs will be overwritten</string>
     <string name="quick_template_apply_scope_note">After saving, DPIS may request LSPosed scope for target apps that are not already in scope.</string>
-    <string name="quick_template_apply_result_success">Template applied to %1$d apps</string>
-    <string name="quick_template_apply_result_partial">Template applied to %1$d apps; failed %2$d</string>
-    <string name="quick_template_scope_request_started">Requested LSPosed scope for %1$d apps. Check LSPosed to approve.</string>
-    <string name="quick_template_scope_request_approved">LSPosed approved %1$d apps. Refreshing actual scope state.</string>
     <string name="quick_template_scope_manual_required">Config saved. Add the selected apps to LSPosed scope manually.</string>
     <string name="tab_all_apps">All apps</string>
     <string name="tab_configured_apps">Configured apps</string>
@@ -410,7 +394,6 @@ Mini Programs are not supported yet.</string>
     <string name="restore_scope_prompt_dismiss">Dismiss</string>
     <string name="restore_scope_prompt_fab">Request scope access for apps from the backup</string>
     <string name="filter_button">Filter</string>
-    <string name="scope_add_button">Add to scope</string>
     <string name="scope_remove_button">Remove</string>
     <string name="dialog_scope_apply">Apply Scope</string>
     <string name="dialog_scope_in_scope">Scoped</string>
@@ -420,7 +403,6 @@ Mini Programs are not supported yet.</string>
     <string name="scope_request_pending">A scope request is already awaiting confirmation</string>
     <string name="scope_remove_failed">Failed to remove from scope</string>
     <string name="app_list_selection_close">Exit multi-select</string>
-    <string name="app_list_selection_count">%1$d selected</string>
     <string name="app_list_select_all">Select all visible apps</string>
     <string name="app_list_invert_selection">Invert selection</string>
     <string name="app_list_batch_actions">Batch actions</string>
@@ -432,17 +414,10 @@ Mini Programs are not supported yet.</string>
     <string name="app_list_selection_selected">Selected</string>
     <string name="app_list_selection_unselected">Not selected</string>
     <string name="app_list_batch_remove_scope_title">Remove app scope</string>
-    <string name="app_list_batch_remove_scope_message">About to remove %1$d apps from scope; app configurations will not be affected; this action cannot be undone</string>
     <string name="app_list_batch_reset_title">Reset app configuration</string>
-    <string name="app_list_batch_reset_message">About to clear %1$d app configurations; this action cannot be undone</string>
     <string name="app_list_batch_scope_unavailable">Scope actions are unavailable until DPIS can read LSPosed scope.</string>
-    <string name="app_list_batch_scope_result">Updated scope for %1$d apps; skipped %2$d</string>
     <string name="app_list_batch_scope_failed">Failed to update selected app scope</string>
-    <string name="app_list_batch_reset_result">Reset %1$d app configurations; skipped %2$d</string>
     <string name="app_list_batch_reset_failed">Failed to reset selected app configurations</string>
-    <string name="app_list_enable_config">Enable config</string>
-    <string name="app_list_batch_enable_result">Enabled config for %1$d apps; skipped %2$d</string>
-    <string name="app_list_batch_disable_result">Disabled config for %1$d apps; skipped %2$d</string>
     <string name="app_list_batch_config_failed">Failed to update selected app configurations</string>
     <string name="dialog_title">App configs</string>
     <string name="dialog_advanced_section_title">Advanced</string>
@@ -456,7 +431,6 @@ Mini Programs are not supported yet.</string>
     <string name="dialog_config_disable">Disable config</string>
     <string name="dialog_font_hook_domains_title">Hook chain</string>
     <string name="dialog_font_hook_domains_title_with_count">Hook (%1$d/%2$d)</string>
-    <string name="dialog_font_hook_domains_dialog_title">Custom hook chain</string>
     <string name="dialog_hook_chain_tab_interface">Interface</string>
     <string name="dialog_hook_chain_tab_font">Font</string>
     <string name="dialog_viewport_apply_strategy_title">Scaling method</string>
@@ -503,11 +477,6 @@ Mini Programs are not supported yet.</string>
     <string name="dialog_dpis_enabled_status">Enabled</string>
     <string name="dialog_dpis_disabled_status">Disabled</string>
 
-    <string name="startup_disclaimer_message">This module runs in a Root/LSPosed environment and may cause system instability, data loss, boot loops, or account bans.
-
-Please back up your data. You assume all risks associated with using this module.
-
-The developer is not responsible for any damage or loss caused by this module.</string>
     <string name="startup_disclaimer_accept_button">Agree and continue</string>
 
     <string name="onboarding_welcome_message">Adjust app interface scaling and font size independently.</string>
@@ -517,7 +486,6 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="onboarding_feature_scale_description">Adapt to different apps and usage preferences.</string>
     <string name="onboarding_feature_font_title">Font routing</string>
     <string name="onboarding_feature_font_description">Coordinate different font paths consistently.</string>
-    <string name="onboarding_step">Step %1$d of %2$d</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_terms_title">Terms</string>
     <string name="onboarding_terms_lead">Welcome to DPIS.\nBefore you configure it, please review the information below.</string>
@@ -560,7 +528,6 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="onboarding_configuration_import_title">Import backup</string>
     <string name="onboarding_configuration_import_hint">Choose a DPIS backup package</string>
     <string name="config_backup_import_in_progress">Restoring configuration…</string>
-    <string name="onboarding_configuration_scope_section">Module scope</string>
     <string name="onboarding_configuration_scope_title">Restore scope</string>
     <string name="onboarding_configuration_scope_hint">Request the backup apps for module scope.</string>
     <string name="onboarding_configuration_scope_available">Restored apps are ready to be added to the module scope.</string>
@@ -581,7 +548,6 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="app_filter_scoped">Scoped</string>
     <string name="app_filter_disabled">Disabled</string>
     <string name="app_filter_viewport">Interface scale</string>
-    <string name="app_filter_font">Font scale</string>
     <string name="app_filter_font_scale">Font scale</string>
     <string name="app_filter_custom_font">Custom font</string>
     <string name="app_filter_custom_hook">Custom hook</string>
@@ -594,7 +560,6 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="app_filter_title">Filters</string>
     <string name="reset_filters_button">Reset filters</string>
     <string name="filter_show_system_apps">Show system apps</string>
-    <string name="quick_template_targets_filter_category">App category</string>
     <string name="quick_template_targets_filter_type">App type</string>
     <string name="quick_template_targets_filter_sort">Sort by</string>
     <string name="quick_template_targets_filter_reverse">Descending</string>
@@ -611,7 +576,6 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="filter_width_only">Smallest width configured</string>
     <string name="filter_font_only">Font configured</string>
     <string name="quick_template_targets_filter_configured">Configured apps</string>
-    <string name="quick_template_targets_filter_hide_configured">Configured apps</string>
     <string name="quick_template_targets_unsaved_title">Unsaved changes</string>
     <string name="quick_template_targets_unsaved_message">Save target selection changes before leaving?</string>
     <string name="quick_template_targets_discard_changes">Discard changes</string>
@@ -695,8 +659,6 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="global_log_enabled_hint">Write diagnostic logs for debugging</string>
     <string name="settings_home_activation_detection_label">Activation status detection</string>
     <string name="settings_home_activation_detection_hint">Disable only when the Home card reports a false status</string>
-    <string name="font_debug_overlay_label">Debug overlay</string>
-    <string name="font_debug_entry_hint">Manage overlay and font path statistics</string>
     <string name="font_debug_dialog_title">Font debug panel</string>
     <string name="font_debug_overlay_permission_needed">Overlay permission required</string>
     <string name="font_debug_overlay_enable_button">Enable overlay</string>
@@ -730,7 +692,7 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="settings_interface_scale_hint">Adjust DPIS screen density</string>
     <string name="settings_interface_scale_value" translatable="false">%1$d%%</string>
     <string name="settings_interface_scale_dialog_title">Interface scale</string>
-    <string name="settings_interface_scale_input_hint">Scale 60-120%</string>
+    <string name="settings_interface_scale_input_hint">Scale 60–120%</string>
     <string name="settings_interface_scale_input_error">Enter a number from 60 to 120.</string>
     <string name="font_library_page_title">Font library</string>
     <string name="font_library_import_action">Import font</string>
@@ -739,25 +701,21 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="font_library_archive_file_name">dpis-font-library.zip</string>
     <string name="font_library_archive_export_success">Font library exported</string>
     <string name="font_library_archive_export_failed">Failed to export font library</string>
-    <string name="font_library_archive_import_success">Imported %1$d font collections</string>
+    <plurals name="font_library_archive_import_success">
+        <item quantity="one">Imported %1$d font collection</item>
+        <item quantity="other">Imported %1$d font collections</item>
+    </plurals>
     <string name="font_library_archive_import_failed">Failed to import font library</string>
     <string name="font_library_archive_menu_action">Font library backup and restore</string>
     <string name="font_library_detail_page_title">Font details</string>
-    <string name="font_library_preview_title">Preview</string>
-    <string name="font_library_active_apps_title">Active apps</string>
     <string name="font_library_fallback_dialog_title">Root fallback</string>
     <string name="font_library_fallback_dialog_message">Fonts normally load through DPIS Provider and do not need root fallback. Repair it only when a target app cannot load this font through the normal route.</string>
-    <string name="font_library_archive_export_partial">Exported %1$d font collections; skipped %2$d unavailable collections</string>
-    <string name="font_library_archive_import_partial">Imported %1$d font collections; skipped %2$d invalid collections</string>
     <string name="font_library_empty">No imported fonts</string>
-    <string name="font_library_collection_label">%1$s (%2$d faces)</string>
     <string name="font_library_publication_retry_action">Repair</string>
     <string name="font_library_publication_retry_success">Root fallback repaired</string>
     <string name="font_library_publication_retry_failed">Unable to repair root fallback</string>
     <string name="font_library_publication_repair_title">Root fallback</string>
-    <string name="font_library_publication_repair_message">%1$d published font fallback(s) are missing or no longer match the private font file. The Provider remains available. Repair root fallback?</string>
     <string name="font_library_import_success">Imported %1$s</string>
-    <string name="font_library_import_count_success">Imported %1$d faces</string>
     <string name="font_library_import_failed">Failed to import font</string>
     <string name="font_library_import_insufficient_space">Not enough available storage to import this font.</string>
     <string name="font_library_large_import_title">Large font file</string>
@@ -772,9 +730,7 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="font_library_name_hint">Display name</string>
     <string name="font_library_delete_title">Delete font?</string>
     <string name="font_library_delete_message">Delete \'%1$s\' from the font library?</string>
-    <string name="font_library_delete_in_use_message">\'%1$s\' is used by %2$d apps.\nDeleting it will reset those apps to the system default font.</string>
     <string name="font_library_restore_default_action">Reset</string>
-    <string name="font_library_remove_app_action">Remove</string>
     <string name="font_library_restore_app_font_title">Reset app font?</string>
     <string name="font_library_restore_app_font_message">Reset %1$s to the system default font?</string>
     <string name="font_library_restore_app_font_failed">Failed to reset app font</string>
@@ -794,7 +750,6 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="config_backup_import_action">Restore configuration</string>
     <string name="config_backup_import_confirm_title">Restore backup</string>
     <string name="config_backup_import_confirm_message">Restore overwrites current config. Continue?</string>
-    <string name="config_backup_confirm_import_action">Restore</string>
     <string name="config_backup_export_success">Configuration backed up</string>
     <string name="config_backup_export_failed">Failed to back up configuration. Try again.</string>
     <string name="config_backup_import_success">Configuration restored</string>
@@ -807,7 +762,7 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="settings_hide_launcher_icon_apply_failed">Failed to hide launcher icon.</string>
     <string name="settings_clear_cache_label">Clear cache</string>
     <string name="settings_clear_cache_size">Cache used: %1$s</string>
-    <string name="settings_clear_cache_cleaning">Clearing cache...</string>
+    <string name="settings_clear_cache_cleaning">Clearing cache…</string>
     <string name="settings_clear_cache_done">Cache cleared</string>
     <string name="settings_clear_cache_legacy_public_file_blocked">Debug files from older versions remain in Download/DPIS and need to be deleted manually.</string>
     <string name="settings_restart_onboarding_label">Restart onboarding</string>
@@ -852,13 +807,13 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="open_source_license_name_unknown">Unknown library</string>
     <string name="about_link_open_failed">Unable to open link</string>
     <string name="about_update_manifest_url" translatable="false">https://github.com/Kwensiu/DPIS/releases/latest/download/update.json</string>
-    <string name="about_update_checking">Checking for updates...</string>
+    <string name="about_update_checking">Checking for updates…</string>
     <string name="about_update_check_failed">Update check failed. Try again later.</string>
     <string name="about_update_up_to_date">Already up to date</string>
     <string name="about_update_available_title">New version available</string>
     <string name="about_update_available_message">%1$s(%2$d)</string>
     <string name="about_update_release_notes_title">Release notes</string>
-    <string name="about_update_release_notes_loading">Loading release notes...</string>
+    <string name="about_update_release_notes_loading">Loading release notes…</string>
     <string name="about_update_release_notes_failed">Failed to load release notes.</string>
     <string name="about_update_release_notes_empty">No release notes.</string>
     <string name="about_update_action_download">Download update</string>
@@ -869,7 +824,7 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="about_update_download_https_required">HTTPS required for downloads</string>
     <string name="about_update_download_failed">Failed to download update. Try again.</string>
     <string name="about_update_download_canceled">Download canceled</string>
-    <string name="about_update_download_progress_preparing">Preparing download...</string>
+    <string name="about_update_download_progress_preparing">Preparing download…</string>
     <string name="about_update_download_progress_with_percent" translatable="false">%1$d%% - %2$s / %3$s</string>
     <string name="about_update_download_progress_without_total">%1$s / unknown size</string>
     <string name="about_update_install_failed">Installer failed to open. Install manually.</string>
@@ -899,4 +854,80 @@ The developer is not responsible for any damage or loss caused by this module.</
     <string name="app_status_viewport_width">Interface</string>
     <string name="app_status_font_prefix">Font</string>
     <string name="app_status_wechat_dpi">WeChat DPI</string>
+    <plurals name="app_list_batch_disable_result">
+        <item quantity="one">Disabled %1$d app; %2$d app could not be updated</item>
+        <item quantity="other">Disabled %1$d apps; %2$d apps could not be updated</item>
+    </plurals>
+    <plurals name="app_list_batch_enable_result">
+        <item quantity="one">Enabled %1$d app; %2$d app could not be updated</item>
+        <item quantity="other">Enabled %1$d apps; %2$d apps could not be updated</item>
+    </plurals>
+    <plurals name="app_list_batch_remove_scope_message">
+        <item quantity="one">Remove this %1$d app from the LSPosed scope?</item>
+        <item quantity="other">Remove these %1$d apps from the LSPosed scope?</item>
+    </plurals>
+    <plurals name="app_list_batch_reset_message">
+        <item quantity="one">Reset the configuration for this %1$d app?</item>
+        <item quantity="other">Reset configurations for these %1$d apps?</item>
+    </plurals>
+    <plurals name="app_list_batch_reset_result">
+        <item quantity="one">Reset %1$d app; %2$d apps were skipped</item>
+        <item quantity="other">Reset %1$d apps; %2$d apps were skipped</item>
+    </plurals>
+    <plurals name="app_list_batch_scope_result">
+        <item quantity="one">Updated scope for %1$d app; %2$d apps were skipped</item>
+        <item quantity="other">Updated scope for %1$d apps; %2$d apps were skipped</item>
+    </plurals>
+    <plurals name="app_list_selection_count">
+        <item quantity="one">%1$d app selected</item>
+        <item quantity="other">%1$d apps selected</item>
+    </plurals>
+    <plurals name="font_library_archive_export_partial">
+        <item quantity="one">Exported %1$d font collection; %2$d could not be exported</item>
+        <item quantity="other">Exported %1$d font collections; %2$d could not be exported</item>
+    </plurals>
+    <plurals name="font_library_archive_import_partial">
+        <item quantity="one">Imported %1$d font collection; %2$d could not be imported</item>
+        <item quantity="other">Imported %1$d font collections; %2$d could not be imported</item>
+    </plurals>
+    <plurals name="font_library_collection_label">
+        <item quantity="one">%1$s (%2$d font face)</item>
+        <item quantity="other">%1$s (%2$d font faces)</item>
+    </plurals>
+    <plurals name="font_library_delete_in_use_message">
+        <item quantity="one">“%1$s” is used by %2$d app.\nDeleting it will restore that app to the system default font.</item>
+        <item quantity="other">“%1$s” is used by %2$d apps.\nDeleting it will restore those apps to the system default font.</item>
+    </plurals>
+    <plurals name="font_library_import_count_success">
+        <item quantity="one">Imported %1$d font face</item>
+        <item quantity="other">Imported %1$d font faces</item>
+    </plurals>
+    <plurals name="font_library_publication_repair_message">
+        <item quantity="one">Retry publishing the missing font face?</item>
+        <item quantity="other">Retry publishing %1$d missing font faces?</item>
+    </plurals>
+    <plurals name="quick_template_apply_confirm_message">
+        <item quantity="one">Apply this template to %1$d app?</item>
+        <item quantity="other">Apply this template to %1$d apps?</item>
+    </plurals>
+    <plurals name="quick_template_apply_confirm_message_overwrite">
+        <item quantity="one">Apply this template to %1$d app? %2$d existing configurations will be overwritten.</item>
+        <item quantity="other">Apply this template to %1$d apps? %2$d existing configurations will be overwritten.</item>
+    </plurals>
+    <plurals name="quick_template_apply_result_partial">
+        <item quantity="one">Applied template to %1$d app; %2$d failed</item>
+        <item quantity="other">Applied template to %1$d apps; %2$d failed</item>
+    </plurals>
+    <plurals name="quick_template_apply_result_success">
+        <item quantity="one">Applied template to %1$d app</item>
+        <item quantity="other">Applied template to %1$d apps</item>
+    </plurals>
+    <plurals name="quick_template_scope_request_approved">
+        <item quantity="one">LSPosed approved %1$d app. Updating the actual scope state.</item>
+        <item quantity="other">LSPosed approved %1$d apps. Updating the actual scope state.</item>
+    </plurals>
+    <plurals name="quick_template_scope_request_started">
+        <item quantity="one">Requested LSPosed scope for %1$d app. Approve it in LSPosed.</item>
+        <item quantity="other">Requested LSPosed scope for %1$d apps. Approve them in LSPosed.</item>
+    </plurals>
 </resources>

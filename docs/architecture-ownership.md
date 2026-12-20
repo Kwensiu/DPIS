@@ -27,11 +27,11 @@ migrates the shell.
 
 JVM-testable rules (filter, sort, restore normalization, prompt decisions,
 byte formatting) stay outside feature `ui/`, root `ui/`, `runtime/`, and flavor
-trees, and ship with a behavior test.
+ trees, and ship with a behavior test.
 
 Feature UI hosts and screen glue belong under the owning feature's `ui/`
 directory, not a generic presentation layer. Hook installers belong to their
-runtime owner. Do not add one-off Sonar file exclusions.
+runtime owner.
 
 Stores, codecs, and coordinators already in this repository are the domain
 layer. Do not introduce a repository or use-case type per action unless the
@@ -66,12 +66,42 @@ Physical directory and Kotlin package must match.
 ### Java keep-list
 
 Java remains only where the contract requires it: flavor Xposed entrypoints,
-reflection or JNI boundaries, the pinned Quick Settings tile FQCN
-`com.dpis.module.QuickConfigTileService`, or another externally observed JVM
-signature. Record that reason in the change.
+reflection or JNI boundaries, or another externally observed JVM signature.
+Record that reason in the change.
 
 When extracting a host, keep the Java-callable surface stable (`@JvmStatic`,
 explicit `Host` interfaces, nullable types Java callers still pass).
+
+## Architecture baseline review
+
+The Konsist architecture test compares the recorded dependency maps with the
+actual imports using exact map equality; a newly introduced edge fails the test
+instead of silently expanding the baseline. The CI `unit-tests` job runs
+`:architecture-tests:test` before the Modern and Legacy unit-test tasks.
+
+The current UI-to-runtime map contains three owners (six imports):
+`FontLibraryRuntimeCoordinator`, `QuickConfigRuntimeHost`, and
+`QuickConfigProcessActionHost`. These are focused workflow adapters for font
+library configuration/synchronization, Quick Config runtime snapshot/property
+updates, and optional HyperOS restart preparation. The former direct edges from
+startup, settings, Quick Config editor/diagnostic sessions, and font sessions
+now delegate through callbacks or feature-owned coordinators instead of having
+screen owners import runtime APIs directly.
+
+The current feature-UI map contains ten owners (20 imports). These are retained
+as composition and host boundaries: app-list/template/Quick Config editor
+surfaces compose feature-owned editors and pickers; onboarding reuses settings
+sections and backup UI; Quick Config diagnostic and process hosts delegate to
+the corresponding feature UI; System Settings uses backup and font-debug UI;
+and MainUpdate uses onboarding presentation. `FontDebugComposeSheet` and
+`.show` remain valid settings-to-fonts edges. `MainUpdateSession` now requests
+installed-app access through callbacks rather than importing the app-list
+session. The installed-app catalog remains owned by `applist`, while the
+appconfig-to-quirks help dependency stays removed through Main host injection.
+
+The runtime-UI-to-feature-UI map is empty (0 files, 0 imports). The runtime
+reload notice is owned by `runtime.ui`, and the shell supplies its display action;
+no runtime UI currently imports feature UI.
 
 ## How a change should land
 
@@ -115,6 +145,8 @@ Compose rewrite, and do not grow `MainActivity` while extracting a host.
    forwards lifecycle and dispatch callbacks.
 4. **Replace remaining XML View binders with Compose** only when that surface
    is already the change. Do not convert the whole editor in one PR.
-5. **Drop `activity_status` as a coordinator assembly source** once no Java
-   host still reads that inflated tree. The completed Compose cutover note is
+5. **Complete: `activity_status` is no longer a coordinator assembly source.**
+   Production code has no remaining reads of that inflated tree; the
+   `MainActivityLayoutSmokeTest` assertion remains as a regression guard. The
+   completed Compose cutover note is
    `docs/archive/specs/compose-workspace-migration.md`.

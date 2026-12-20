@@ -57,7 +57,7 @@ Perfetto 明确记录过一类等待方与持有方：
 
 ## 锁状态（当前代码)
 
-当前文件：app/src/main/java/com/dpis/module/viewport/window/WindowScopeResolver.kt:28-55
+当前文件：app/src/main/java/io/github/kwensiu/dpis/viewport/window/WindowScopeResolver.kt:28-55
 
 当前 resolve 没有外层 @Synchronized。第 40 行的 synchronized (this) 只复制 detectors 快照；反射和
 detector 链在锁外执行。@Synchronized 仍用于 register 与 resetForTest。
@@ -100,7 +100,7 @@ DPIS 对 QQ 执行效率的拖累。修正后的结论：
 
 ### 1. pixelsAgree 的语义只对 display scope 成立
 
-文件：app/src/main/java/com/dpis/module/viewport/platform/resources/ResourcesLifecycleEvidence.kt:
+文件：app/src/main/java/io/github/kwensiu/dpis/viewport/platform/resources/ResourcesLifecycleEvidence.kt:
 109-135
 
 实现把 config 的 dp 按 config 自己声明的 densityDpi 折算成像素，再和 metrics 的实际像素比较：
@@ -116,7 +116,7 @@ DPIS 对 QQ 执行效率的拖累。修正后的结论：
 
 ### 2. publishedDisplay 用全屏几何发布小窗结果
 
-文件：app/src/main/java/com/dpis/module/viewport/policy/RelativeViewportOwnership.kt:456-473
+文件：app/src/main/java/io/github/kwensiu/dpis/viewport/policy/RelativeViewportOwnership.kt:456-473
 
     widthPx  = pixelsFor(record.resultWidthDp,  record.resultDensityDpi)
     heightPx = pixelsFor(record.resultHeightDp, record.resultDensityDpi)
@@ -127,7 +127,7 @@ record 是进程级 display 结果，不含窗口信息。QQ 小窗活动窗口�
 
 ### 3. scope 判定在反射拿不到 WindowConfiguration 时退化为 UNKNOWN
 
-文件：app/src/main/java/com/dpis/module/viewport/window/GenericWindowScopeDetector.kt:27
+文件：app/src/main/java/io/github/kwensiu/dpis/viewport/window/GenericWindowScopeDetector.kt:27
 
     val windowConfiguration = readWindowConfiguration(input.configuration) ?: return null
 

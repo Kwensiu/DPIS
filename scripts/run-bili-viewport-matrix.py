@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ACTION = "io.github.kwensiu.dpis.DEBUG_SET_PACKAGE_CONFIG"
-DEBUG_RECEIVER = "io.github.kwensiu.dpis/com.dpis.module.DebugConfigBroadcastReceiver"
+DEBUG_RECEIVER = "io.github.kwensiu.dpis/io.github.kwensiu.dpis.DebugConfigBroadcastReceiver"
 DEFAULT_PACKAGE = "tv.danmaku.bili"
 TRACE_CONFIG = "dpis-matrix-config.pbtxt"
 REMOTE_CONFIG = "/data/local/tmp/dpis-matrix-config.pbtxt"

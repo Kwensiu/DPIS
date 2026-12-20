@@ -13,8 +13,8 @@
 ### Task 1: Lock the decision contract with behavior tests
 
 **Files:**
-- Create: app/src/main/java/com/dpis/module/viewport/policy/ViewportProjectionDecision.kt
-- Test: app/src/test/java/com/dpis/module/viewport/ViewportProjectionDecisionTest.kt
+- Create: app/src/main/java/io/github/kwensiu/dpis/viewport/policy/ViewportProjectionDecision.kt
+- Test: app/src/test/java/io/github/kwensiu/dpis/viewport/ViewportProjectionDecisionTest.kt
 
 - [ ] Define the pure result contract for SYSTEM_SERVER + DISPLAY, SYSTEM_SERVER + WINDOW, and UNKNOWN.
 - [ ] Add tests proving display ownership forbids app writes, window scope allows only window-local app handling, window scope cannot publish a display marker, and UNKNOWN fails closed.
@@ -23,8 +23,8 @@
 ### Task 2: Wire WindowMetrics to scope-aware permission
 
 **Files:**
-- Modify: app/src/main/java/com/dpis/module/runtime/window/WindowMetricsHookInstaller.kt
-- Test: app/src/test/java/com/dpis/module/viewport/ViewportProjectionDecisionTest.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/runtime/window/WindowMetricsHookInstaller.kt
+- Test: app/src/test/java/io/github/kwensiu/dpis/viewport/ViewportProjectionDecisionTest.kt
 
 - [ ] Resolve current window scope from WindowBoundsState and the returned bounds.
 - [ ] Replace the owner-only early return with the shared decision.
@@ -33,9 +33,9 @@
 ### Task 3: Wire configuration and metrics projection to scope-aware permission
 
 **Files:**
-- Modify: app/src/main/java/com/dpis/module/viewport/runtime/AppProcessDensityProjection.kt
-- Modify: app/src/main/java/com/dpis/module/hooks/ProcessRuntimeSnapshot.kt only if the existing public helper cannot express the result contract
-- Test: app/src/test/java/com/dpis/module/viewport/AppProcessDensityProjectionTest.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/viewport/runtime/AppProcessDensityProjection.kt
+- Modify: app/src/main/java/io/github/kwensiu/dpis/hooks/ProcessRuntimeSnapshot.kt only if the existing public helper cannot express the result contract
+- Test: app/src/test/java/io/github/kwensiu/dpis/viewport/AppProcessDensityProjectionTest.kt
 
 - [ ] Pass the current scope through the decision policy before the SYSTEM_SERVER fail-closed branch.
 - [ ] Keep DISPLAY system results immutable and reject UNKNOWN.
@@ -45,8 +45,8 @@
 ### Task 4: Add the full-screen/window/full-screen state behavior
 
 **Files:**
-- Test: app/src/test/java/com/dpis/module/viewport/AppProcessDensityProjectionTest.kt
-- Test: app/src/test/java/com/dpis/module/viewport/window/WindowBoundsStateTest.kt if the existing test file owns the transition contract
+- Test: app/src/test/java/io/github/kwensiu/dpis/viewport/AppProcessDensityProjectionTest.kt
+- Test: app/src/test/java/io/github/kwensiu/dpis/viewport/window/WindowBoundsStateTest.kt if the existing test file owns the transition contract
 
 - [ ] Pin DISPLAY baseline, enter a smaller WINDOW frame, assert window-local handling does not replace the baseline, then confirm two fullscreen observations close the window episode.
 - [ ] Assert a later fullscreen callback does not reuse the prior window projection as a source.

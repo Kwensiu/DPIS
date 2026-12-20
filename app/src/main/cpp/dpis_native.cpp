@@ -2031,31 +2031,24 @@ void launch_main_thread() {
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_configure(JNIEnv *env,
-                                                               jclass,
-                                                               jstring package_name,
-                                                               jint target_font_scale_percent,
-                                                               jboolean enabled) {
+Java_io_github_kwensiu_dpis_runtime_font_HyperOsFlutterFontHookInstaller_configure(
+        JNIEnv *env,
+        jclass,
+        jstring package_name,
+        jint target_font_scale_percent,
+        jboolean enabled,
+        jclass log_class) {
     {
         std::lock_guard<std::mutex> lock(g_dpis_log_bridge_mutex);
         if (g_java_vm == nullptr) {
             env->GetJavaVM(&g_java_vm);
         }
-        if (g_dpis_log_class == nullptr || g_dpis_log_info_method == nullptr) {
-            jclass local_log_class = env->FindClass("com/dpis/module/DpisLog");
-            if (local_log_class != nullptr) {
-                jclass global_log_class =
-                        reinterpret_cast<jclass>(env->NewGlobalRef(local_log_class));
-                env->DeleteLocalRef(local_log_class);
-                if (global_log_class != nullptr) {
-                    jmethodID log_info_method = env->GetStaticMethodID(
-                            global_log_class, "i", "(Ljava/lang/String;)V");
-                    if (log_info_method != nullptr) {
-                        g_dpis_log_class = global_log_class;
-                        g_dpis_log_info_method = log_info_method;
-                    } else {
-                        env->DeleteGlobalRef(global_log_class);
-                    }
+        if (g_dpis_log_class == nullptr) {
+            jmethodID log_info_method = env->GetStaticMethodID(log_class, "i", "(Ljava/lang/String;)V");
+            if (log_info_method != nullptr) {
+                g_dpis_log_class = static_cast<jclass>(env->NewGlobalRef(log_class));
+                if (g_dpis_log_class != nullptr) {
+                    g_dpis_log_info_method = log_info_method;
                 }
             }
             if (env->ExceptionCheck()) {
@@ -2087,7 +2080,7 @@ Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_configure(JNIE
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_configureTypeface(
+Java_io_github_kwensiu_dpis_runtime_font_HyperOsFlutterFontHookInstaller_configureTypeface(
         JNIEnv *env,
         jclass,
         jstring package_name,
@@ -2113,7 +2106,7 @@ Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_configureTypef
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_clearTypeface(JNIEnv *, jclass) {
+Java_io_github_kwensiu_dpis_runtime_font_HyperOsFlutterFontHookInstaller_clearTypeface(JNIEnv *, jclass) {
     std::lock_guard<std::mutex> lock(g_asset_override_mutex);
     g_typeface_replacement_path.clear();
     g_typeface_replacement_data.clear();
@@ -2122,10 +2115,11 @@ Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_clearTypeface(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_onRuntimeLibraryLoaded(JNIEnv *env,
-                                                                            jclass,
-                                                                            jstring package_name,
-                                                                            jstring library_name) {
+Java_io_github_kwensiu_dpis_runtime_font_HyperOsFlutterFontHookInstaller_onRuntimeLibraryLoaded(
+        JNIEnv *env,
+        jclass,
+        jstring package_name,
+        jstring library_name) {
     const char *package_chars = package_name != nullptr
             ? env->GetStringUTFChars(package_name, nullptr)
             : nullptr;
@@ -2156,10 +2150,11 @@ Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_onRuntimeLibra
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_dpis_module_runtime_font_HyperOsFlutterFontHookInstaller_genericFlutterProbeStatus(JNIEnv *env,
-                                                                               jclass,
-                                                                               jstring package_name,
-                                                                               jstring source) {
+Java_io_github_kwensiu_dpis_runtime_font_HyperOsFlutterFontHookInstaller_genericFlutterProbeStatus(
+        JNIEnv *env,
+        jclass,
+        jstring package_name,
+        jstring source) {
     const char *package_chars = package_name != nullptr
             ? env->GetStringUTFChars(package_name, nullptr)
             : nullptr;
