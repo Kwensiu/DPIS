@@ -24,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -34,17 +37,11 @@ import kotlinx.coroutines.isActive
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.sqrt
 import android.graphics.Canvas as AndroidCanvas
 
 private data class BrandParticle(
     val position: Offset,
-    val phase: Float,
     val textParticle: Boolean,
-    val normalizedX: Float,
-    val normalizedY: Float,
-    val radialFieldA: Float,
-    val radialFieldB: Float,
 )
 
 private data class GridCell(
@@ -96,6 +93,11 @@ internal fun BrandMark(
             )
         }
     }
+    val textPoints = remember(particles) { particles.pointsFor(textParticles = true) }
+    val dustPoints = remember(particles) { particles.pointsFor(textParticles = false) }
+    val textPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
+    val dustPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
+    val glowPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
 
     LaunchedEffect(Unit) {
         while (isActive) {
@@ -140,59 +142,54 @@ internal fun BrandMark(
                 .onSizeChanged { canvasSize = it },
         ) {
             val time = frameNanos / 1_000_000_000f
-            particles.forEach { particle ->
-                val touchDx = touchRenderPoint.x - particle.position.x
-                val touchDy = touchRenderPoint.y - particle.position.y
-                val touchDistance = sqrt(touchDx * touchDx + touchDy * touchDy)
-                val touchInfluence = (
-                        1f - touchDistance / 68.dp.toPx()
-                        ).coerceIn(0f, 1f) * touchStrength
-                val pulse = irregularPulse(
-                    time = time,
-                    phase = particle.phase,
-                    x = particle.normalizedX,
-                    y = particle.normalizedY,
-                    radialFieldA = particle.radialFieldA,
-                    radialFieldB = particle.radialFieldB,
-                )
-                val baseRadius = if (particle.textParticle) 0.9.dp.toPx() else 0.34.dp.toPx()
-                val radius = baseRadius * (0.62f + pulse * 0.58f) +
-                        touchInfluence * if (particle.textParticle) 0.55.dp.toPx() else 0.28.dp.toPx()
-                val alpha = if (particle.textParticle) {
-                    0.76f + pulse * 0.16f + touchInfluence * 0.05f
-                } else {
-                    0.1f + pulse * 0.16f + touchInfluence * 0.08f
-                }
+            val pulseAlpha = 0.88f + sin(time * 1.21f) * 0.12f
+            val textRadius = 0.9.dp.toPx()
+            val dustRadius = 0.34.dp.toPx()
+            glowPaint.color = glowColor.toArgb()
+            glowPaint.alpha = (pulseAlpha * 12f).roundToInt()
+            glowPaint.strokeWidth = textRadius * 3.8f
+            textPaint.color = particleColor.toArgb()
+            textPaint.alpha = (pulseAlpha * 255f).roundToInt()
+            textPaint.strokeWidth = textRadius * 2f
+            dustPaint.color = particleColor.toArgb()
+            dustPaint.alpha = (pulseAlpha * 65f).roundToInt()
+            dustPaint.strokeWidth = dustRadius * 2f
 
+            drawIntoCanvas { canvas ->
+                val nativeCanvas = canvas.nativeCanvas
+                if (textPoints.isNotEmpty()) {
+                    glowPaint.strokeWidth = textRadius * 3.8f
+                    nativeCanvas.drawPoints(textPoints, 0, textPoints.size, glowPaint)
+                    nativeCanvas.drawPoints(textPoints, 0, textPoints.size, textPaint)
+                }
+                if (dustPoints.isNotEmpty()) {
+                    glowPaint.strokeWidth = dustRadius * 3.8f
+                    nativeCanvas.drawPoints(dustPoints, 0, dustPoints.size, glowPaint)
+                    nativeCanvas.drawPoints(dustPoints, 0, dustPoints.size, dustPaint)
+                }
+            }
+            if (touchStrength > 0.01f) {
                 drawCircle(
-                    color = glowColor.copy(alpha = alpha * 0.12f),
-                    radius = radius * 1.9f,
-                    center = particle.position,
-                )
-                drawCircle(
-                    color = particleColor.copy(alpha = alpha.coerceIn(0f, 1f)),
-                    radius = radius,
-                    center = particle.position,
+                    color = glowColor.copy(alpha = touchStrength * 0.18f),
+                    radius = 68.dp.toPx() * touchStrength,
+                    center = touchRenderPoint,
                 )
             }
         }
     }
 }
 
-private fun irregularPulse(
-    time: Float,
-    phase: Float,
-    x: Float,
-    y: Float,
-    radialFieldA: Float,
-    radialFieldB: Float,
-): Float {
-    val value =
-        sin(time * 1.21f - radialFieldA + phase) * 0.34f +
-                sin(time * 1.83f - radialFieldB + phase * 1.71f) * 0.27f +
-                sin(time * 2.67f + x * 17f + y * 11f + phase * 2.43f) * 0.23f +
-                sin(time * 0.79f + x * 7f - y * 13f + phase * 3.17f) * 0.16f
-    return ((value + 1f) / 2f).coerceIn(0f, 1f)
+private fun List<BrandParticle>.pointsFor(textParticles: Boolean): FloatArray {
+    val matching = count { it.textParticle == textParticles }
+    val points = FloatArray(matching * 2)
+    var index = 0
+    forEach { particle ->
+        if (particle.textParticle == textParticles) {
+            points[index++] = particle.position.x
+            points[index++] = particle.position.y
+        }
+    }
+    return points
 }
 
 private fun createBrandParticles(
@@ -259,36 +256,7 @@ private fun createBrandParticles(
         }
         BrandParticle(
             position = cell.position,
-            phase = (
-                    cell.row * 1.37f +
-                            cell.column * 2.19f +
-                            ((cell.row * 17 + cell.column * 31) % 19) * 0.47f
-                    ),
             textParticle = cell.textParticle,
-            normalizedX = cell.position.x / width,
-            normalizedY = cell.position.y / height,
-            radialFieldA = radialField(
-                cell.position.x / width,
-                cell.position.y / height,
-                0.28f,
-                0.42f,
-                9f
-            ),
-            radialFieldB = radialField(
-                cell.position.x / width,
-                cell.position.y / height,
-                0.76f,
-                0.64f,
-                11f
-            ),
         )
     }
 }
-
-private fun radialField(
-    x: Float,
-    y: Float,
-    centerX: Float,
-    centerY: Float,
-    multiplier: Float,
-): Float = sqrt((x - centerX) * (x - centerX) + (y - centerY) * (y - centerY)) * multiplier

@@ -89,6 +89,15 @@ private fun WelcomeFontRoutingArtwork(
     val asciiParticles = remember(asciiArt, textColor, density) {
         createAsciiParticles(asciiArt, textColor.toArgb(), density)
     }
+    val asciiParticlePoints = remember(asciiParticles) {
+        FloatArray(asciiParticles.size * 2).also { points ->
+            asciiParticles.forEachIndexed { index, point ->
+                points[index * 2] = point.x
+                points[index * 2 + 1] = point.y
+            }
+        }
+    }
+    val particlePaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
     Canvas(modifier) {
         val currentProgress = progress.value
         val baselineY = size.height * 0.92f
@@ -148,12 +157,19 @@ private fun WelcomeFontRoutingArtwork(
         val particleRadius = 0.4.dp.toPx()
         val particleBottom = (asciiParticles.maxOfOrNull { it.y } ?: 0f) + particleRadius
         val particleOriginY = baselineY - particleBottom
-        asciiParticles.forEach { particle ->
-            drawCircle(
-                color = textColor.copy(alpha = 0.9f),
-                radius = particleRadius,
-                center = Offset(particleX + particle.x, particleOriginY + particle.y),
+        particlePaint.color = textColor.toArgb()
+        particlePaint.alpha = 230
+        particlePaint.strokeWidth = particleRadius * 2f
+        drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.save()
+            canvas.nativeCanvas.translate(particleX, particleOriginY)
+            canvas.nativeCanvas.drawPoints(
+                asciiParticlePoints,
+                0,
+                asciiParticlePoints.size,
+                particlePaint,
             )
+            canvas.nativeCanvas.restore()
         }
     }
 }
