@@ -127,7 +127,8 @@ jobs:
             app/build/outputs/apk/modern/debug/*.apk
             app/build/outputs/apk/legacy/debug/*.apk
 
-  unit-tests:
+  tests-coverage:
+    name: Tests & Coverage
     if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -172,6 +173,7 @@ jobs:
               --no-daemon --no-configuration-cache --stacktrace
           else
             ./gradlew \
+              -PenableKover=true \
               :app:testModernDebugUnitTest \
               :app:testLegacyDebugUnitTest \
               :app:koverVerifyModernDebug \
@@ -187,7 +189,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports-${{ github.run_id }}
+          name: tests-coverage-reports-${{ github.run_id }}
           if-no-files-found: warn
           path: |
             app/build/reports/tests/testModernDebugUnitTest
