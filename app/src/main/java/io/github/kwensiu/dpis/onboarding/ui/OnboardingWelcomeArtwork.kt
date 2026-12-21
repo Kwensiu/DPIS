@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.compose.runtime.Composable
@@ -31,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -363,7 +359,6 @@ private fun WelcomeInterfaceSkeletonArtwork(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WelcomeRuntimeOrbitArtwork(
     modifier: Modifier,
@@ -408,11 +403,6 @@ private fun WelcomeRuntimeOrbitArtwork(
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
     )
     val orbitRadii = listOf(68.dp, 96.dp, 118.dp)
-    val orbitShapes = listOf(
-        MaterialShapes.Cookie12Sided.toShape(),
-        MaterialShapes.Circle.toShape(),
-        MaterialShapes.Flower.toShape(),
-    )
     val orbitDirections = listOf(1f, -0.72f, 0.48f)
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(
@@ -444,27 +434,14 @@ private fun WelcomeRuntimeOrbitArtwork(
                     alpha = orbitColors[index].alpha * orbitProgress.value,
                 )
                 translate(node.x - nodeSize / 2f, node.y - nodeSize / 2f) {
-                    val outline = orbitShapes[index].createOutline(
-                        Size(nodeSize, nodeSize),
-                        layoutDirection,
-                        this,
-                    )
-                    when (outline) {
-                        is Outline.Generic -> drawPath(outline.path, shapeColor)
-                        is Outline.Rounded -> drawRoundRect(
+                    if (index == 1) {
+                        drawCircle(shapeColor, radius = nodeSize / 2f)
+                    } else {
+                        val cornerRadius = if (index == 0) 3.8.dp.toPx() else 2.dp.toPx()
+                        drawRoundRect(
                             color = shapeColor,
-                            topLeft = Offset(outline.roundRect.left, outline.roundRect.top),
-                            size = Size(outline.roundRect.width, outline.roundRect.height),
-                            cornerRadius = CornerRadius(
-                                outline.roundRect.topLeftCornerRadius.x,
-                                outline.roundRect.topLeftCornerRadius.y,
-                            ),
-                        )
-
-                        is Outline.Rectangle -> drawRect(
-                            color = shapeColor,
-                            topLeft = Offset(outline.rect.left, outline.rect.top),
-                            size = Size(outline.rect.width, outline.rect.height),
+                            size = Size(nodeSize, nodeSize),
+                            cornerRadius = CornerRadius(cornerRadius),
                         )
                     }
                 }
