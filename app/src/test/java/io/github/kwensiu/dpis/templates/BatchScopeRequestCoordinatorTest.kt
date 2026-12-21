@@ -26,6 +26,37 @@ class BatchScopeRequestCoordinatorTest {
     }
 
     @Test
+    fun trimsAndDeduplicatesPackagesAndSkipsAnAlreadyCompleteScope() {
+        val host = RecordingHost()
+        val requester = FakeRequester(scopePackages = listOf("com.example.in.scope"))
+        val coordinator = BatchScopeRequestCoordinator(host, requester, true)
+
+        val result = coordinator.requestMissingScope(
+            listOf(" ", "com.example.in.scope", " com.example.in.scope ", "com.example.in.scope"),
+        )
+
+        assertFalse(result.requestStarted)
+        assertFalse(result.manualRequired)
+        assertEquals(0, result.affectedPackageCount)
+        assertEquals(0, requester.requestCallCount)
+        assertTrue(host.toastIds.isEmpty())
+    }
+
+    @Test
+    fun emptyInputsDoNotReadScopeOrNotifyHost() {
+        val host = RecordingHost()
+        val requester = FakeRequester(throwOnGetScope = true)
+        val result = BatchScopeRequestCoordinator(host, requester, true)
+            .requestMissingScope(listOf("  "))
+
+        assertFalse(result.requestStarted)
+        assertFalse(result.manualRequired)
+        assertEquals(0, result.affectedPackageCount)
+        assertEquals(0, requester.requestCallCount)
+        assertTrue(host.toastIds.isEmpty())
+    }
+
+    @Test
     fun compatDoesNotRequestAndShowsManualGuidance() {
         val host = RecordingHost()
         val requester = FakeRequester()
@@ -36,6 +67,28 @@ class BatchScopeRequestCoordinatorTest {
         assertTrue(result.manualRequired)
         assertEquals(0, requester.requestCallCount)
         assertEquals(R.string.quick_template_scope_manual_required, host.toastIds.first())
+    }
+
+    @Test
+    fun requestFailureFallsBackToManualGuidanceAndFinishesPendingGate() {
+        val host = RecordingHost()
+        val requester = object : BatchScopeRequestCoordinator.ScopeRequester {
+            override fun getScope() = emptyList<String>()
+            override fun requestScope(
+                packages: List<String>,
+                listener: XposedService.OnScopeEventListener,
+            ) {
+                throw IllegalStateException("service disconnected")
+            }
+        }
+
+        val result = BatchScopeRequestCoordinator(host, requester, true)
+            .requestMissingScope(listOf("com.example.app"))
+
+        assertFalse(result.requestStarted)
+        assertTrue(result.manualRequired)
+        assertEquals(1, result.affectedPackageCount)
+        assertEquals(R.string.quick_template_scope_manual_required, host.toastIds.last())
     }
 
     @Test

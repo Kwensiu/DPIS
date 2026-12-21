@@ -8,6 +8,10 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
 }
 
+if (providers.gradleProperty("enableKover").map { it.equals("true", ignoreCase = true) }.orElse(false).get()) {
+    apply(from = "kover.gradle.kts")
+}
+
 private val appVersionName = "2.3.3" // x-release-please-version
 private val defaultNdkVersion = "28.2.13676358"
 private val defaultCmakeVersion = "3.22.1"

@@ -127,7 +127,8 @@ jobs:
             app/build/outputs/apk/modern/debug/*.apk
             app/build/outputs/apk/legacy/debug/*.apk
 
-  unit-tests:
+  tests-coverage:
+    name: Tests & Coverage
     if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -160,30 +161,42 @@ jobs:
         shell: bash
         run: ./gradlew :architecture-tests:test --no-daemon --no-configuration-cache --stacktrace
 
-      - name: Run unit tests
+      - name: Run unit tests and verify Kover coverage
         shell: bash
         env:
           TEST_FILTER: ${{ github.event.inputs.test_filter }}
         run: |
           if [[ -n "${TEST_FILTER}" ]]; then
-            ./gradlew :app:testModernDebugUnitTest --tests "${TEST_FILTER}" --no-daemon --no-configuration-cache --stacktrace
-            ./gradlew :app:testLegacyDebugUnitTest --tests "${TEST_FILTER}" --no-daemon --no-configuration-cache --stacktrace
+            ./gradlew \
+              :app:testModernDebugUnitTest --tests "${TEST_FILTER}" \
+              :app:testLegacyDebugUnitTest --tests "${TEST_FILTER}" \
+              --no-daemon --no-configuration-cache --stacktrace
           else
-            ./gradlew :app:testModernDebugUnitTest --no-daemon --no-configuration-cache --stacktrace
-            ./gradlew :app:testLegacyDebugUnitTest --no-daemon --no-configuration-cache --stacktrace
+            ./gradlew \
+              -PenableKover=true \
+              :app:testModernDebugUnitTest \
+              :app:testLegacyDebugUnitTest \
+              :app:koverVerifyModernDebug \
+              :app:koverVerifyLegacyDebug \
+              :app:koverXmlReportModernDebug \
+              :app:koverXmlReportLegacyDebug \
+              :app:koverHtmlReportModernDebug \
+              :app:koverHtmlReportLegacyDebug \
+              --continue --no-daemon --no-configuration-cache --stacktrace
           fi
 
       - name: Upload unit-test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports-${{ github.run_id }}
+          name: tests-coverage-reports-${{ github.run_id }}
           if-no-files-found: warn
           path: |
             app/build/reports/tests/testModernDebugUnitTest
             app/build/reports/tests/testLegacyDebugUnitTest
             app/build/test-results/testModernDebugUnitTest
             app/build/test-results/testLegacyDebugUnitTest
+            app/build/reports/kover/**
 
   lint:
     if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--')

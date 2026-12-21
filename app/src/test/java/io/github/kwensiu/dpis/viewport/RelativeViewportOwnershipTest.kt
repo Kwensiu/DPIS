@@ -397,6 +397,28 @@ class RelativeViewportOwnershipTest {
     }
 
     @Test
+    fun pendingSystemResultIsReportedOnlyUntilConfigurationMatchesPublishedDimensions() {
+        val packageName = "com.example.target.pending"
+        val store = systemOwnedStore(packageName)
+        publishSystemServerResult(packageName)
+        val context = RelativeViewportOwnership.resolveContext(store, packageName)
+
+        assertFalse(RelativeViewportOwnership.hasPendingSystemServerDisplayResult(context, null))
+        assertTrue(
+            RelativeViewportOwnership.hasPendingSystemServerDisplayResult(
+                context,
+                configuration(379, 834, 456),
+            ),
+        )
+        assertFalse(
+            RelativeViewportOwnership.hasPendingSystemServerDisplayResult(
+                context,
+                configuration(540, 1188, 320),
+            ),
+        )
+    }
+
+    @Test
     fun compatModeDoesNotTreatSystemMetricsAsOwned() {
         val packageName = "com.example.target.metrics-compat"
         val store = DpisConfigStore(FakePrefs())

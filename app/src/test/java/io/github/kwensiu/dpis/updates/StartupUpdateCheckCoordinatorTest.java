@@ -145,11 +145,26 @@ public class StartupUpdateCheckCoordinatorTest {
     public void activityNotAlive_doesNothing() {
         FakeHost host = hostWithState(0L, false, 0, false);
         host.alive = false;
-        StartupUpdateCheckCoordinator coordinator = buildCoordinator(host, SUCCESS_INTERVAL + 1, null);
+        StartupUpdateCheckCoordinator coordinator = new StartupUpdateCheckCoordinator(
+                host, new UpdateCoordinator(), 1_000, 1_000);
+
+        coordinator.checkForUpdatesNow();
+
+        assertEquals(0, host.backgroundExecutionCount);
+        assertEquals(0, host.checkingCount);
+    }
+
+    @Test
+    public void inProgressCheckOnlyPublishesCheckingStateWithoutSchedulingAnotherFetch() {
+        FakeHost host = hostWithState(0L, false, 0, true);
+        StartupUpdateCheckCoordinator coordinator = buildCoordinator(host, 1000L, null);
 
         coordinator.maybeCheckForUpdatesOnStartup();
 
         assertEquals(0, host.backgroundExecutionCount);
+        assertEquals(1, host.checkingCount);
+        assertTrue(host.state.startupCheckInProgress);
+        assertEquals(0, host.failedCount);
     }
 
     private static StartupUpdateCheckCoordinator buildCoordinator(

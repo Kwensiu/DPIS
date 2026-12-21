@@ -38,4 +38,32 @@ public class ViewportTargetSpecTest {
         assertTrue(ViewportTargetSpec.relativeScale(30000).isEnabled());
         assertTrue(ViewportTargetSpec.relativeScale(300000).isEnabled());
     }
+
+    @Test
+    public void offAndInvalidAbsoluteWidthsHaveNoActiveValue() {
+        ViewportTargetSpec off = ViewportTargetSpec.off();
+
+        assertFalse(off.isEnabled());
+        assertEquals(0, off.activeValue());
+        assertEquals("off", off.fingerprint());
+        assertEquals("off", off.toString());
+        assertFalse(ViewportTargetSpec.absoluteDp(0).isEnabled());
+        assertFalse(ViewportTargetSpec.absoluteDp(-1).isEnabled());
+    }
+
+    @Test
+    public void valueEqualityHashCodeAndFormattingFollowTheNormalizedTarget() {
+        ViewportTargetSpec first = ViewportTargetSpec.relativeScale(120000);
+        ViewportTargetSpec same = ViewportTargetSpec.relativeScale(120000);
+        ViewportTargetSpec different = ViewportTargetSpec.relativeScale(121000);
+
+        assertEquals(first, first);
+        assertEquals(first, same);
+        assertEquals(first.hashCode(), same.hashCode());
+        assertFalse(first.equals(different));
+        assertFalse(first.equals(null));
+        assertEquals(120000, first.activeValue());
+        assertEquals("relative_scale:120000", first.toString());
+        assertEquals("absolute_dp:900", ViewportTargetSpec.absoluteDp(900).toString());
+    }
 }

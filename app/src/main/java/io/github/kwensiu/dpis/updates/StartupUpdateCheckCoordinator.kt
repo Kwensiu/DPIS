@@ -46,11 +46,11 @@ class StartupUpdateCheckCoordinator(
         readTimeoutMs
     )
 
-    fun maybeCheckForUpdatesOnStartup() = checkForUpdates(ignoreGate = true, forceShow = false)
-    fun checkForUpdatesNow() = checkForUpdates(ignoreGate = true, forceShow = false)
-    fun checkForUpdates(forceShow: Boolean) = checkForUpdates(ignoreGate = true, forceShow = forceShow)
+    fun maybeCheckForUpdatesOnStartup() = runCheck(forceShow = false)
+    fun checkForUpdatesNow() = runCheck(forceShow = false)
+    fun checkForUpdates(forceShow: Boolean) = runCheck(forceShow = forceShow)
 
-    private fun checkForUpdates(ignoreGate: Boolean, forceShow: Boolean) {
+    private fun runCheck(forceShow: Boolean) {
         if (!host.isActivityAlive()) return
         val state = host.buildUpdateCoordinatorState()
         val gate = updateCoordinator.evaluateStartupCheck(state, clock.currentTimeMillis())
@@ -58,15 +58,6 @@ class StartupUpdateCheckCoordinator(
             host.runOnUiThread(Runnable { host.onStartupUpdateCheckStarted() })
             return
         }
-        if (!ignoreGate && !gate.shouldStart) {
-            if (state.lastUpdateCheckFailed) {
-                host.runOnUiThread(Runnable { host.onStartupUpdateCheckFailed() })
-            } else {
-                host.runOnUiThread(Runnable { host.onStartupUpdateUpToDate() })
-            }
-            return
-        }
-
         host.applyStartupCheckState(updateCoordinator.markStartupCheckStarted(state))
         host.runOnUiThread(Runnable { host.onStartupUpdateCheckStarted() })
         host.executeBackground(Runnable {
