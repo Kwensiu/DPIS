@@ -7,7 +7,6 @@ import io.github.kwensiu.dpis.updates.StartupUpdateDownloadExecutor.DownloadCanc
 import io.github.kwensiu.dpis.updates.UpdateCoordinator.DownloadStartReason
 import java.io.File
 import java.net.HttpURLConnection
-import java.util.Objects
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 import kotlin.concurrent.Volatile
@@ -69,10 +68,8 @@ class UpdateDownloadCoordinator(
         downloadUrl: String?,
         dialogHandle: DialogHandle
     ) {
-        val downloadDecision = updateCoordinator.requestDownloadStart(
-            host.buildUpdateCoordinatorState(),
-            downloadUrl
-        )
+        val currentState = host.buildUpdateCoordinatorState() ?: return
+        val downloadDecision = updateCoordinator.requestDownloadStart(currentState, downloadUrl)
         if (!downloadDecision.started) {
             when (downloadDecision.reason) {
                 DownloadStartReason.ALREADY_IN_PROGRESS -> host.showToast(R.string.about_update_download_in_progress)
@@ -83,7 +80,7 @@ class UpdateDownloadCoordinator(
             return
         }
 
-        applyDownloadState(downloadDecision.nextState)
+        applyDownloadState(checkNotNull(downloadDecision.nextState))
         val downloadUri = Uri.parse(downloadDecision.normalizedUrl)
 
         val targetFile: File
@@ -91,10 +88,10 @@ class UpdateDownloadCoordinator(
             UpdatePackageInstaller.clearUpdateCache(host.context)
             targetFile = UpdatePackageInstaller.prepareTargetFile(host.context, targetVersionName)
         } catch (ignored: RuntimeException) {
-            val rollbackState = updateCoordinator.markDownloadFinished(
-                host.buildUpdateCoordinatorState()
-            )
-            applyDownloadState(rollbackState)
+            host.buildUpdateCoordinatorState()?.let { state ->
+                val rollbackState = updateCoordinator.markDownloadFinished(state)
+                applyDownloadState(rollbackState)
+            }
             host.showToast(R.string.about_update_download_failed)
             return
         }
@@ -112,10 +109,8 @@ class UpdateDownloadCoordinator(
     }
 
     fun cancelActiveDownload() {
-        val nextState = Objects.requireNonNull<UpdateCoordinator.State>(
-            updateCoordinator.requestDownloadCancel(host.buildUpdateCoordinatorState()),
-            "download cancel state"
-        )
+        val currentState = host.buildUpdateCoordinatorState() ?: return
+        val nextState = updateCoordinator.requestDownloadCancel(currentState)
         applyDownloadState(nextState)
         if (!nextState.downloadInProgress) {
             return
@@ -228,10 +223,9 @@ class UpdateDownloadCoordinator(
         } finally {
             activeDownloadConnection = null
             activeDownloadFuture = null
-            val nextState = updateCoordinator.markDownloadFinished(
-                host.buildUpdateCoordinatorState()
-            )
-            applyDownloadState(nextState)
+            host.buildUpdateCoordinatorState()?.let { state ->
+                applyDownloadState(updateCoordinator.markDownloadFinished(state))
+            }
         }
     }
 

@@ -38,6 +38,35 @@ class ViewportLaneResolverTest {
     }
 
     @Test
+    fun markerPixelsWithinTwoPixelsUseDisplayLane() {
+        publishDisplay()
+        val record = ViewportRuntimeRecord(
+            "pkg", ViewportTargetSpec.relativeScale(80000), "source", 299,
+            ViewportOverride.Result(299, 658, 299, 578),
+            VirtualDisplayOverride.Result(299, 658, 299, 578, 1080, 2377),
+            "result", ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER, 1L,
+            ViewportSourceSnapshot.SCOPE_DISPLAY, ROUTE_GENERATION,
+        )
+        val metrics = DisplayMetrics().apply { widthPixels = 1082; heightPixels = 2375 }
+
+        val decision = ViewportLaneResolver.resolve("pkg", null, metrics, record)
+
+        assertTrue(decision.markerDisplayPixelsMatch)
+        assertTrue(decision.allowsDisplayResult)
+        assertEquals(ViewportLaneResolver.Lane.DISPLAY, decision.lane)
+    }
+
+    @Test
+    fun missingMeasurementsAndMarkerRemainUnknown() {
+        val decision = ViewportLaneResolver.resolve("pkg", null, null, null as ViewportRuntimeRecord?)
+
+        assertFalse(decision.markerDisplayPixelsMatch)
+        assertFalse(decision.allowsDisplayResult)
+        assertEquals(ViewportLaneResolver.Lane.UNKNOWN, decision.lane)
+        assertEquals("insufficient_evidence", decision.reason)
+    }
+
+    @Test
     fun matchingMarkerPixelsUseDisplayLane() {
         publishDisplay()
         val record = ViewportRuntimeRecord(

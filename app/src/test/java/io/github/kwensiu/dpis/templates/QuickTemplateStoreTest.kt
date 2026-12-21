@@ -247,4 +247,30 @@ class QuickTemplateStoreTest {
         assertEquals("font_face_1", checkNotNull(restored.read("template_a")).configValue.typefaceId)
         assertEquals(setOf("com.example.a"), checkNotNull(restored.read("template_a")).selectedPackages)
     }
+
+    @Test
+    fun restoreBackupIgnoresMissingEntriesAndRejectsMissingBackupList() {
+        val source = QuickTemplateStore(FakePrefs())
+        assertTrue(
+            source.save(
+                QuickTemplateStore.QuickTemplate(
+                    "template_a", "A", 1L, linkedSetOf<String?>(), TemplateConfigValue.EMPTY,
+                ),
+            ),
+        )
+        val backups = source.exportBackup().apply { add(0, null) }
+        val restored = QuickTemplateStore(FakePrefs())
+        assertTrue(
+            restored.save(
+                QuickTemplateStore.QuickTemplate(
+                    "template_old", "Old", 2L, linkedSetOf<String?>(), TemplateConfigValue.EMPTY,
+                ),
+            ),
+        )
+
+        assertFalse(restored.restoreBackup(null))
+        assertFalse(restored.restoreBackup(backups))
+
+        assertTrue(restored.readAll().isEmpty())
+    }
 }
