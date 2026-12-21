@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -404,6 +405,13 @@ private fun WelcomeRuntimeOrbitArtwork(
     )
     val orbitRadii = listOf(68.dp, 96.dp, 118.dp)
     val orbitDirections = listOf(1f, -0.72f, 0.48f)
+    val density = LocalDensity.current
+    val cookiePath = remember(density) {
+        with(density) { createOrbitCookiePath(18.dp.toPx()) }
+    }
+    val flowerPath = remember(density) {
+        with(density) { createOrbitFlowerPath(14.dp.toPx()) }
+    }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(
             Modifier
@@ -433,16 +441,17 @@ private fun WelcomeRuntimeOrbitArtwork(
                 val shapeColor = orbitColors[index].copy(
                     alpha = orbitColors[index].alpha * orbitProgress.value,
                 )
-                translate(node.x - nodeSize / 2f, node.y - nodeSize / 2f) {
-                    if (index == 1) {
-                        drawCircle(shapeColor, radius = nodeSize / 2f)
-                    } else {
-                        val cornerRadius = if (index == 0) 3.8.dp.toPx() else 2.dp.toPx()
-                        drawRoundRect(
-                            color = shapeColor,
-                            size = Size(nodeSize, nodeSize),
-                            cornerRadius = CornerRadius(cornerRadius),
-                        )
+                when (index) {
+                    0 -> translate(node.x - nodeSize / 2f, node.y - nodeSize / 2f) {
+                        drawPath(cookiePath, shapeColor)
+                    }
+                    1 -> drawCircle(
+                        color = shapeColor,
+                        radius = nodeSize / 2f,
+                        center = node,
+                    )
+                    else -> translate(node.x - nodeSize / 2f, node.y - nodeSize / 2f) {
+                        drawPath(flowerPath, shapeColor)
                     }
                 }
             }
@@ -462,6 +471,40 @@ private fun WelcomeRuntimeOrbitArtwork(
             )
         }
     }
+}
+
+private fun createOrbitCookiePath(size: Float): Path {
+    val path = Path()
+    val center = size / 2f
+    val radius = size / 2f
+    repeat(24) { index ->
+        val angle = (-Math.PI / 2.0) + (Math.PI * 2.0 * index / 24.0)
+        val pointRadius = radius * if (index % 2 == 0) 1f else 0.82f
+        val point = Offset(
+            center + (cos(angle) * pointRadius).toFloat(),
+            center + (sin(angle) * pointRadius).toFloat(),
+        )
+        if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+    }
+    path.close()
+    return path
+}
+
+private fun createOrbitFlowerPath(size: Float): Path {
+    val path = Path()
+    val center = size / 2f
+    val baseRadius = size * 0.43f
+    repeat(32) { index ->
+        val angle = (-Math.PI / 2.0) + (Math.PI * 2.0 * index / 32.0)
+        val radius = baseRadius * (1f + 0.16f * cos(angle * 8.0).toFloat())
+        val point = Offset(
+            center + (cos(angle) * radius).toFloat(),
+            center + (sin(angle) * radius).toFloat(),
+        )
+        if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+    }
+    path.close()
+    return path
 }
 
 @Preview(showBackground = true)
