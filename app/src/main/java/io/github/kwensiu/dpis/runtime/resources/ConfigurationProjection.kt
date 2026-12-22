@@ -268,6 +268,7 @@ internal object ConfigurationProjection {
                 scope,
                 source,
                 target,
+                pixelDensityDpi = targetDensityDpi.takeIf { it > 0 },
             )
         return true
     }

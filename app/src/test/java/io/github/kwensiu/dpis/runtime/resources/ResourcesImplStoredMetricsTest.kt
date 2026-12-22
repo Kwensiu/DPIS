@@ -147,6 +147,52 @@ class ResourcesImplStoredMetricsTest {
     }
 
     @Test
+    fun zeroConfigurationDensityDoesNotGuessSettledDensityForPixels() {
+        val metrics = DisplayMetrics()
+        val configuration = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 640
+            densityDpi = 0
+        }
+
+        assertTrue(
+            ResourcesImplProjectionWriter.applySettledAfterUpdate(
+                MetricsImplementation(metrics),
+                400,
+                1f,
+                configuration,
+            )
+        )
+
+        assertEquals(400, metrics.densityDpi)
+        assertEquals(0, metrics.widthPixels)
+        assertEquals(0, metrics.heightPixels)
+    }
+
+    @Test
+    fun zeroConfigurationDensityUsesPixelsOnlyWithExplicitConversionEvidence() {
+        val metrics = DisplayMetrics()
+        val configuration = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 640
+            densityDpi = 0
+        }
+
+        assertTrue(
+            ResourcesImplProjectionWriter.applySettledAfterUpdate(
+                MetricsImplementation(metrics),
+                400,
+                1f,
+                configuration,
+                configurationPixelDensityDpi = 400,
+            )
+        )
+
+        assertEquals(900, metrics.widthPixels)
+        assertEquals(1600, metrics.heightPixels)
+    }
+
+    @Test
     fun cachedWrapperFieldReadsCurrentImplementationAfterReplacement() {
         val first = Implementation()
         val second = Implementation()

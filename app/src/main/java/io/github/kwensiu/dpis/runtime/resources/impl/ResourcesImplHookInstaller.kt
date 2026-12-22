@@ -15,6 +15,8 @@ import io.github.kwensiu.dpis.runtime.hooks.HookBackend.HookBuilder
 import io.github.kwensiu.dpis.runtime.hooks.HookBackend.Hooker
 import io.github.kwensiu.dpis.runtime.hooks.HookCapabilities
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
+import io.github.kwensiu.dpis.viewport.ViewportConfigurationScope
+import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
 import io.github.kwensiu.dpis.viewport.ViewportModePolicy
 import io.github.kwensiu.dpis.viewport.ViewportTargetResolution
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionCoordinator
@@ -384,16 +386,29 @@ object ResourcesImplHookInstaller {
          */
         val settled = SettledResourceState.settledTargetFor(packageName, generation)
         if (settled != null && settled.densityDpi > 0) {
-            val pixelDensityDpi = if (ResourceProjectionState.hasProjectedConfiguration(
-                    resourceScope, packageName, config,
-                )
-            ) settled.densityDpi else config.densityDpi
+            val targetSpec = ProcessRuntimeSnapshotRegistry.forPackage(packageName)
+                ?.viewport?.targetSpec
+            val scope = if (ViewportConfigurationScope.isWindowScoped(config)) {
+                ViewportSourceSnapshot.SCOPE_WINDOW
+            } else {
+                ViewportSourceSnapshot.SCOPE_DISPLAY
+            }
+            val currentProjection = ResourceProjectionState.projectedConfigurationForRoute(
+                packageName,
+                generation,
+                targetSpec,
+                scope,
+                config,
+            )
             return ResourcesImplProjectionWriter.applySettledAfterUpdate(
                 resourceScope,
                 settled.densityDpi,
                 config.fontScale,
                 configuration = config,
-                configurationPixelDensityDpi = pixelDensityDpi,
+                // Only a recorded projection or a positive Configuration density establishes
+                // the dp-to-pixel geometry. A settled target alone is not provenance.
+                configurationPixelDensityDpi = currentProjection?.pixelDensityDpi
+                    ?: config.densityDpi.takeIf { it > 0 },
             )
         }
         val compatRoute = viewportHandlingEnabled &&

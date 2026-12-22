@@ -17,18 +17,64 @@ object ResourceProjectionState {
     internal val lastRejectedMetricsSourceByPackage =
         ConcurrentHashMap<String, RejectedMetricsRouteInput>()
 
-    /** True only when this exact resource identity carries a recorded projected Configuration. */
+    /**
+     * Returns the projection only when it belongs to the current resource route.
+     *
+     * An identity can be reused across generations and a resource can have both display and
+     * window projections.  Matching output geometry alone therefore cannot establish that the
+     * current Configuration was produced by this route.
+     */
+    internal fun projectedConfiguration(
+        identity: Any?,
+        packageName: String?,
+        generation: Long?,
+        targetSpec: ViewportTargetSpec?,
+        scope: String?,
+        config: Configuration?,
+    ): ConfigurationProjection? {
+        if (identity == null || packageName.isNullOrBlank() || generation == null ||
+            targetSpec == null || scope.isNullOrBlank() || config == null
+        ) return null
+        return configurationProjectionByScope[ProjectionKey(packageName, scope, identity)]
+            ?.takeIf {
+                it.generation == generation && it.targetSpec == targetSpec &&
+                        it.scope == scope && it.matchesOutput(config)
+            }
+    }
+
+    /**
+     * Route-only fallback for callbacks whose wrapper identity differs from the reader hook's
+     * identity (Resources versus ResourcesImpl). Every route discriminator and the complete
+     * output geometry is still required; an old generation or another scope cannot match.
+     */
+    internal fun projectedConfigurationForRoute(
+        packageName: String?,
+        generation: Long?,
+        targetSpec: ViewportTargetSpec?,
+        scope: String?,
+        config: Configuration?,
+    ): ConfigurationProjection? {
+        if (packageName.isNullOrBlank() || generation == null || targetSpec == null ||
+            scope.isNullOrBlank() || config == null
+        ) return null
+        return configurationProjectionByScope.entries.firstOrNull { (key, projection) ->
+            key.packageName == packageName && key.scope == scope &&
+                    projection.generation == generation && projection.targetSpec == targetSpec &&
+                    projection.scope == scope && projection.matchesOutput(config)
+        }?.value
+    }
+
+    /** True only when this identity carries a projection from the exact current route. */
     internal fun hasProjectedConfiguration(
         identity: Any?,
         packageName: String?,
+        generation: Long?,
+        targetSpec: ViewportTargetSpec?,
+        scope: String?,
         config: Configuration?,
-    ): Boolean {
-        if (identity == null || packageName.isNullOrBlank() || config == null) return false
-        return configurationProjectionByScope.entries.any { (key, projection) ->
-            key.identity === identity && key.packageName == packageName &&
-                    projection.matchesOutput(config)
-        }
-    }
+    ): Boolean = projectedConfiguration(
+        identity, packageName, generation, targetSpec, scope, config,
+    ) != null
 
     /**
      * Identity of one recorded source baseline.
@@ -152,6 +198,8 @@ object ResourceProjectionState {
         val scope: String,
         val source: ConfigurationSource,
         val output: ConfigurationResult,
+        /** Density used to convert the source dp geometry into the recorded output pixels. */
+        val pixelDensityDpi: Int? = null,
         /**
          * WHY. Repeated foreign Configuration reads can otherwise re-run the same failed baseline
          * lookup and increment audit counters on the UI thread.
