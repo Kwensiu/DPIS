@@ -10,6 +10,11 @@
 - Event dates are not treated as document update dates unless the source states that explicitly.
 - Code/JVM evidence does not establish device or performance verification.
 
+## 2026-12-22 Shared missing ResourcesImpl pixel geometry fallback
+
+The shared writer fills non-positive stored pixel dimensions from the same valid Configuration and effective density at resource creation and after configuration updates, while preserving existing nonzero geometry. The Modern QQ four-mode capture showed zero-sized stored metrics only with viewport and font enabled together; this is not Legacy device evidence and does not establish the image-loading cause. The repair's focused JVM behavior tests passed for both flavors; Legacy device validation remains pending.
+
+
 ## 2026-11-03 Resources ownership lookup cache
 
 The shared Legacy app-process route now caches successfully parsed viewport

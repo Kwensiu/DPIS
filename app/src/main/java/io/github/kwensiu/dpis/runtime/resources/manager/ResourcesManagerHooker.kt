@@ -229,7 +229,7 @@ object ResourcesManagerHooker {
             )
         }
         val applied = ResourcesImplProjectionWriter.applyCreationSeed(
-            created, targetDensity, config.fontScale,
+            created, targetDensity, config.fontScale, configuration = config,
         )
         val after = ResourcesImplStoredMetrics.peek(created)
         if (RuntimeTransport.isCaptureActive) {

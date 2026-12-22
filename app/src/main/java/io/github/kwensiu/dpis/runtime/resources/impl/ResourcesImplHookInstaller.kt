@@ -384,13 +384,13 @@ object ResourcesImplHookInstaller {
         val settled = SettledResourceState.settledTargetFor(packageName, generation)
         if (settled != null && settled.densityDpi > 0) {
             return ResourcesImplProjectionWriter.applySettledAfterUpdate(
-                resourceScope, settled.densityDpi, config.fontScale,
+                resourceScope, settled.densityDpi, config.fontScale, configuration = config,
             )
         }
         val compatRoute = viewportHandlingEnabled &&
                 ViewportModePolicy.resolve(policy, store, packageName) == ViewportApplyMode.COMPAT
         return !compatRoute && ResourcesImplProjectionWriter.applyMain(
-            resourceScope, config.densityDpi, config.fontScale,
+            resourceScope, config.densityDpi, config.fontScale, configuration = config,
          )
     }
 

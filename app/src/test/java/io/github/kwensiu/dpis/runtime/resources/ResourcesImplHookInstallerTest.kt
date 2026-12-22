@@ -124,6 +124,77 @@ class ResourcesImplHookInstallerTest {
     )
 
     @Test
+    fun updateRestoresMissingMetricsPixelsFromItsValidConfiguration() {
+        val packageName = "com.example.viewport.missing-metrics-pixels"
+        val prefs = FakePrefs()
+        val store = DpisConfigStore(prefs)
+        installRoute(packageName, store, viewportEnabled = false)
+        val configuration = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 883
+            smallestScreenWidthDp = 432
+            densityDpi = 400
+            fontScale = 1.2f
+        }
+        val metrics = DisplayMetrics().apply {
+            densityDpi = 400
+            density = 2.5f
+            writeScaledDensity(3f)
+        }
+
+        val changed = io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplHookInstaller
+            .applyStoredMetricsAfterUpdate(
+                MetricsImplementation(metrics),
+                packageName,
+                configuration,
+                store,
+                policy = null,
+                viewportHandlingEnabled = false,
+            )
+
+        Assert.assertTrue(changed)
+        Assert.assertEquals(1080, metrics.widthPixels)
+        Assert.assertEquals(2208, metrics.heightPixels)
+        Assert.assertEquals(400, metrics.densityDpi)
+        Assert.assertEquals(3f, metrics.readScaledDensity(), 0.0001f)
+    }
+
+
+    @Test
+    fun updateKeepsExistingResourcePixelGeometryWhenConfigurationDiffers() {
+        val packageName = "com.example.viewport.existing-metrics-pixels"
+        val store = DpisConfigStore(FakePrefs())
+        installRoute(packageName, store, viewportEnabled = false)
+        val configuration = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 883
+            densityDpi = 400
+            fontScale = 1.2f
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 400
+            density = 2.5f
+            writeScaledDensity(3f)
+        }
+
+        val changed = io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplHookInstaller
+            .applyStoredMetricsAfterUpdate(
+                MetricsImplementation(metrics),
+                packageName,
+                configuration,
+                store,
+                policy = null,
+                viewportHandlingEnabled = false,
+            )
+
+        Assert.assertFalse(changed)
+        Assert.assertEquals(1080, metrics.widthPixels)
+        Assert.assertEquals(2376, metrics.heightPixels)
+    }
+
+    @Test
     fun transientTinyResourcesConfigurationIsLeftUntouched() {
         val packageName = "com.example.viewport.transient"
         val prefs = FakePrefs()
@@ -1603,6 +1674,8 @@ class ResourcesImplHookInstallerTest {
             identity,
         )
     }
+
+    private class MetricsImplementation(@JvmField val mMetrics: DisplayMetrics)
 
     companion object {
         private const val TARGET_WIDTH_DP = 360

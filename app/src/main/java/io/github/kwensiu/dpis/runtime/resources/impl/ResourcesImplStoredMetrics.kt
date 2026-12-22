@@ -2,12 +2,14 @@ package io.github.kwensiu.dpis.runtime.resources.impl
 
 import io.github.kwensiu.dpis.diagnostics.ProcessPerformanceOutcome
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
-import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
+import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
 import io.github.kwensiu.dpis.viewport.DensityOverride
 import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
 import io.github.kwensiu.dpis.runtime.resources.FieldLookupCache
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionApplier
+import kotlin.math.roundToInt
 
 /** Writes the resolved projection into the DisplayMetrics applications read. */
 internal object ResourcesImplStoredMetrics {
@@ -75,6 +77,7 @@ internal object ResourcesImplStoredMetrics {
         widthPx: Int? = null,
         heightPx: Int? = null,
         path: String = "deferred",
+        configuration: Configuration? = null,
     ): Boolean = applyInternal(
         resourcesImpl,
         densityDpi,
@@ -83,6 +86,7 @@ internal object ResourcesImplStoredMetrics {
         heightPx,
         path,
         path,
+        configuration,
     )
 
     // Restore the framework metric fields exactly as captured for this route.
@@ -95,6 +99,7 @@ internal object ResourcesImplStoredMetrics {
         heightPx: Int?,
         counterPath: String,
         diagnosticStage: String,
+        configuration: Configuration? = null,
     ): Boolean {
         val captureActive = RuntimeTransport.isCaptureActive
         val startedAtNs = if (captureActive) System.nanoTime() else 0L
@@ -122,11 +127,23 @@ internal object ResourcesImplStoredMetrics {
             )
             return false
         }
+        val configurationPixelFallback = configuration?.takeIf {
+            widthPx == null && heightPx == null &&
+                    (stored.widthPixels <= 0 || stored.heightPixels <= 0) &&
+                    it.screenWidthDp > 0 && it.screenHeightDp > 0
+        }
+        val targetWidthPx = widthPx ?: configurationPixelFallback?.screenWidthDp?.let { widthDp ->
+            (widthDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
+        }
+        val targetHeightPx = heightPx ?: configurationPixelFallback?.screenHeightDp?.let { heightDp ->
+            (heightDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
+        }
         val density = DensityOverride.densityFromDpi(densityDpi)
         val scaledDensity =
             DensityOverride.scaledDensityFrom(densityDpi, if (fontScale > 0f) fontScale else 1f)
-        val pixelsMatch = (widthPx == null || heightPx == null || widthPx <= 0 || heightPx <= 0 ||
-                (stored.widthPixels == widthPx && stored.heightPixels == heightPx))
+        val pixelsMatch = (targetWidthPx == null || targetHeightPx == null ||
+                targetWidthPx <= 0 || targetHeightPx <= 0 ||
+                (stored.widthPixels == targetWidthPx && stored.heightPixels == targetHeightPx))
         if (stored.densityDpi == densityDpi &&
             stored.density == density &&
             stored.scaledDensity == scaledDensity &&
@@ -142,9 +159,11 @@ internal object ResourcesImplStoredMetrics {
         stored.densityDpi = densityDpi
         stored.density = density
         stored.scaledDensity = scaledDensity
-        if (widthPx != null && heightPx != null && widthPx > 0 && heightPx > 0) {
-            stored.widthPixels = widthPx
-            stored.heightPixels = heightPx
+        if (targetWidthPx != null && targetHeightPx != null &&
+            targetWidthPx > 0 && targetHeightPx > 0
+        ) {
+            stored.widthPixels = targetWidthPx
+            stored.heightPixels = targetHeightPx
         }
         recordStoredMetricsOutcome(
             captureActive, startedAtNs, route, "write_attempt",
@@ -248,6 +267,7 @@ internal object ResourcesImplStoredMetrics {
         fontScale: Float,
         widthPx: Int? = null,
         heightPx: Int? = null,
+        configuration: Configuration? = null,
     ): Boolean {
         val resourcesImpl = if (resources == null || densityDpi <= 0) {
             null
@@ -262,6 +282,7 @@ internal object ResourcesImplStoredMetrics {
             heightPx,
             "deferred",
             "seed",
+            configuration,
         )
     }
 
