@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -416,15 +418,21 @@ private fun WelcomeRuntimeOrbitArtwork(
                 )
             }
             launch {
-                rotation.animateTo(
-                    targetValue = rotation.value + 360f,
-                    animationSpec = tween(520, easing = LinearEasing),
-                )
-                while (isActive) {
+                val motionDurationScale = currentCoroutineContext()[MotionDurationScale]
+                // Animatable honors the system scale for each tween. With scale 0, each
+                // tween finishes on the next frame, so also stop the repeat loop to avoid
+                // turning the disabled animation into a tight rotation loop.
+                if (motionDurationScale?.scaleFactor != 0f) {
                     rotation.animateTo(
                         targetValue = rotation.value + 360f,
-                        animationSpec = tween(7200, easing = LinearEasing),
+                        animationSpec = tween(520, easing = LinearEasing),
                     )
+                    while (isActive && motionDurationScale?.scaleFactor != 0f) {
+                        rotation.animateTo(
+                            targetValue = rotation.value + 360f,
+                            animationSpec = tween(7200, easing = LinearEasing),
+                        )
+                    }
                 }
             }
         } else {
