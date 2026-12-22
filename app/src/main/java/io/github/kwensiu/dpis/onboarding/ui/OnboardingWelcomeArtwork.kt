@@ -21,6 +21,7 @@ import androidx.core.graphics.get
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -419,20 +420,22 @@ private fun WelcomeRuntimeOrbitArtwork(
             }
             launch {
                 val motionDurationScale = currentCoroutineContext()[MotionDurationScale]
-                // Animatable honors the system scale for each tween. With scale 0, each
-                // tween finishes on the next frame, so also stop the repeat loop to avoid
-                // turning the disabled animation into a tight rotation loop.
-                if (motionDurationScale?.scaleFactor != 0f) {
+                var firstRotation = true
+                while (isActive) {
+                    if (motionDurationScale?.scaleFactor == 0f) {
+                        // Keep the coroutine frame-paced while animations are disabled;
+                        // this also resumes automatically when the system scale changes.
+                        withFrameNanos { }
+                        continue
+                    }
                     rotation.animateTo(
                         targetValue = rotation.value + 360f,
-                        animationSpec = tween(520, easing = LinearEasing),
+                        animationSpec = tween(
+                            durationMillis = if (firstRotation) 520 else 7200,
+                            easing = LinearEasing,
+                        ),
                     )
-                    while (isActive && motionDurationScale?.scaleFactor != 0f) {
-                        rotation.animateTo(
-                            targetValue = rotation.value + 360f,
-                            animationSpec = tween(7200, easing = LinearEasing),
-                        )
-                    }
+                    firstRotation = false
                 }
             }
         } else {
