@@ -21,13 +21,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
@@ -39,12 +41,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,23 +54,38 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.ui.design.ChoiceMenu
 import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 
+internal enum class WelcomeFeature(val label: String, val title: Int, val description: Int) {
+    LSPOSED("LSPosed", R.string.onboarding_feature_dpi_title, R.string.onboarding_feature_dpi_description),
+    VIEWPORT("Viewport", R.string.onboarding_feature_scale_title, R.string.onboarding_feature_scale_description),
+    FONTS("Fonts", R.string.onboarding_feature_font_title, R.string.onboarding_feature_font_description),
+}
+
+private val welcomeFeatures = if (BuildConfig.DPIS_BUILD_VARIANT == "modern") {
+    listOf(WelcomeFeature.LSPOSED, WelcomeFeature.VIEWPORT, WelcomeFeature.FONTS)
+} else {
+    listOf(WelcomeFeature.VIEWPORT, WelcomeFeature.FONTS)
+}
+
 @Composable
 internal fun WelcomeStep() {
     val spacing = LocalSpacing.current
-    val carouselState = rememberCarouselState { WELCOME_FEATURE_COUNT }
+    val fontScale = LocalDensity.current.fontScale
+    val carouselState = rememberCarouselState { welcomeFeatures.size }
+    val selectedFeature = welcomeFeatures[carouselState.currentItem]
     val routingProgress = animateFloatAsState(
-        targetValue = if (carouselState.currentItem == 2) 1f else 0f,
+        targetValue = if (selectedFeature == WelcomeFeature.FONTS) 1f else 0f,
         animationSpec = tween(durationMillis = 520),
         label = "font-routing-morph",
     )
     val scaleProgress = animateFloatAsState(
-        targetValue = if (carouselState.currentItem == 1) 1f else 0f,
+        targetValue = if (selectedFeature == WelcomeFeature.VIEWPORT) 1f else 0f,
         animationSpec = tween(durationMillis = 520),
         label = "interface-scale-morph",
     )
@@ -96,34 +112,46 @@ internal fun WelcomeStep() {
                 textAlign = TextAlign.Center,
             )
         }
-        HorizontalCenteredHeroCarousel(
-            state = carouselState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(300.dp),
-            preferredItemWidth = 300.dp,
-            itemSpacing = spacing.sm,
-            contentPadding = PaddingValues(horizontal = spacing.lg),
-        ) { index ->
-            val drawInfo = carouselItemDrawInfo
-            val rawCompression = (
-                    (drawInfo.maxSize - drawInfo.size) /
-                            (drawInfo.maxSize - drawInfo.minSize).coerceAtLeast(1f)
-                    ).coerceIn(0f, 1f)
-            val compression = if (rawCompression < 0.1f) {
-                0f
-            } else {
-                ((rawCompression - 0.1f) / 0.9f).coerceIn(0f, 1f)
-            }
-            WelcomeFeatureCard(
-                index = index,
-                routingProgress = routingProgress,
-                scaleProgress = scaleProgress,
-                compressedFraction = compression,
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val carouselHeight = (if (maxWidth < 400.dp) 340.dp else 300.dp) +
+                160.dp * (fontScale - 1f).coerceAtLeast(0f)
+            val carouselPadding = if (maxWidth < 420.dp) spacing.sm else spacing.lg
+            val preferredCardWidth = (maxWidth - carouselPadding * 2)
+                .coerceAtMost(360.dp)
+                .coerceAtLeast(260.dp)
+            HorizontalCenteredHeroCarousel(
+                state = carouselState,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .maskClip(MaterialTheme.shapes.medium),
-            )
+                    .fillMaxWidth()
+                    .height(carouselHeight),
+                preferredItemWidth = preferredCardWidth,
+                itemSpacing = spacing.sm,
+                contentPadding = PaddingValues(horizontal = carouselPadding),
+            ) { index ->
+                val drawInfo = carouselItemDrawInfo
+                val rawCompression = (
+                    (drawInfo.maxSize - drawInfo.size) /
+                        (drawInfo.maxSize - drawInfo.minSize).coerceAtLeast(1f)
+                    ).coerceIn(0f, 1f)
+                // Leave the expanded card crisp; blur and label crossfade belong to the fold.
+                val compression = if (rawCompression < 0.1f) {
+                    0f
+                } else {
+                    ((rawCompression - 0.1f) / 0.9f).coerceIn(0f, 1f)
+                }
+                WelcomeFeatureCard(
+                    feature = welcomeFeatures[index],
+                    number = "0${index + 1}",
+                    routingProgress = routingProgress,
+                    scaleProgress = scaleProgress,
+                    compressedFraction = compression,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .maskClip(MaterialTheme.shapes.medium),
+                )
+            }
         }
         WelcomeCommunityLinks()
     }
@@ -131,44 +159,40 @@ internal fun WelcomeStep() {
 
 @Composable
 private fun WelcomeFeatureCard(
-    index: Int,
+    feature: WelcomeFeature,
+    number: String,
     routingProgress: State<Float>,
     scaleProgress: State<Float>,
     compressedFraction: Float,
     modifier: Modifier,
 ) {
     val spacing = LocalSpacing.current
-    val title = when (index) {
-        0 -> R.string.onboarding_feature_dpi_title
-        1 -> R.string.onboarding_feature_scale_title
-        else -> R.string.onboarding_feature_font_title
+    val cardColor = when (feature) {
+        WelcomeFeature.LSPOSED -> MaterialTheme.colorScheme.primaryContainer
+        WelcomeFeature.VIEWPORT -> MaterialTheme.colorScheme.secondaryContainer
+        WelcomeFeature.FONTS -> MaterialTheme.colorScheme.tertiaryContainer
     }
-    val description = when (index) {
-        0 -> R.string.onboarding_feature_dpi_description
-        1 -> R.string.onboarding_feature_scale_description
-        else -> R.string.onboarding_feature_font_description
+    val onCardColor = when (feature) {
+        WelcomeFeature.LSPOSED -> MaterialTheme.colorScheme.onPrimaryContainer
+        WelcomeFeature.VIEWPORT -> MaterialTheme.colorScheme.onSecondaryContainer
+        WelcomeFeature.FONTS -> MaterialTheme.colorScheme.onTertiaryContainer
     }
-    val cardColor = when (index) {
-        0 -> MaterialTheme.colorScheme.primaryContainer
-        1 -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val onCardColor = when (index) {
-        0 -> MaterialTheme.colorScheme.onPrimaryContainer
-        1 -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
-    val orbitActive = compressedFraction < 0.18f && index == 0
-    Surface(
-        modifier = modifier,
-        color = cardColor,
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 2.dp,
+    val orbitActive = compressedFraction < 0.18f && feature == WelcomeFeature.LSPOSED
+    val viewport = feature == WelcomeFeature.VIEWPORT
+    val expandedTextAlpha = (1f - compressedFraction / 0.72f).coerceIn(0f, 1f)
+    val cardShape = MaterialTheme.shapes.medium
+    Box(
+        modifier = modifier
+            .background(cardColor, cardShape)
+            .graphicsLayer {
+                shape = cardShape
+                clip = true
+            },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (index == 0) {
+            if (feature == WelcomeFeature.LSPOSED) {
                 WelcomeFeatureArtwork(
-                    index = index,
+                    feature = feature,
                     modifier = Modifier
                         .fillMaxSize()
                         .blur((compressedFraction * 10f).coerceAtMost(10f).dp),
@@ -180,21 +204,28 @@ private fun WelcomeFeatureCard(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(spacing.lg),
+                        .padding(
+                            // Viewport artwork may reach the card edge; only its text stays inset.
+                            horizontal = if (viewport) 0.dp else spacing.lg,
+                            vertical = spacing.lg,
+                        ),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (viewport) spacing.lg else 0.dp)
+                            .graphicsLayer { alpha = expandedTextAlpha },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "0${index + 1}",
+                            text = number,
                             style = MaterialTheme.typography.labelMedium,
                             color = onCardColor.copy(alpha = 0.72f),
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (index == 1) "Viewport" else "Fonts",
+                            text = feature.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = onCardColor.copy(alpha = 0.72f),
                         )
@@ -206,7 +237,7 @@ private fun WelcomeFeatureCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         WelcomeFeatureArtwork(
-                            index = index,
+                            feature = feature,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .blur((compressedFraction * 10f).coerceAtMost(10f).dp),
@@ -216,26 +247,26 @@ private fun WelcomeFeatureCard(
                         )
                     }
                     Column(
-                        modifier = Modifier.graphicsLayer {
-                            alpha = (1f - compressedFraction / 0.72f).coerceIn(0f, 1f)
-                        },
+                        modifier = Modifier
+                            .padding(horizontal = if (viewport) spacing.lg else 0.dp)
+                            .graphicsLayer { alpha = expandedTextAlpha },
                         verticalArrangement = Arrangement.spacedBy(spacing.xs),
                     ) {
                         Text(
-                            text = stringResource(title),
+                            text = stringResource(feature.title),
                             style = MaterialTheme.typography.titleSmall,
                             color = onCardColor,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = stringResource(description),
+                            text = stringResource(feature.description),
                             style = MaterialTheme.typography.labelMedium,
                             color = onCardColor.copy(alpha = 0.78f),
                         )
                     }
                 }
             }
-            if (index == 0) {
+            if (feature == WelcomeFeature.LSPOSED) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -243,37 +274,37 @@ private fun WelcomeFeatureCard(
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = expandedTextAlpha },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "01",
+                            text = number,
                             style = MaterialTheme.typography.labelMedium,
                             color = onCardColor.copy(alpha = 0.72f),
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "LSPosed",
+                            text = feature.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = onCardColor.copy(alpha = 0.72f),
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     Column(
-                        modifier = Modifier.graphicsLayer {
-                            alpha = (1f - compressedFraction / 0.72f).coerceIn(0f, 1f)
-                        },
+                        modifier = Modifier.graphicsLayer { alpha = expandedTextAlpha },
                         verticalArrangement = Arrangement.spacedBy(spacing.xs),
                     ) {
                         Text(
-                            text = stringResource(title),
+                            text = stringResource(feature.title),
                             style = MaterialTheme.typography.titleSmall,
                             color = onCardColor,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = stringResource(description),
+                            text = stringResource(feature.description),
                             style = MaterialTheme.typography.labelMedium,
                             color = onCardColor.copy(alpha = 0.78f),
                         )
@@ -309,9 +340,9 @@ private fun WelcomeFeatureCard(
                         canvas.nativeCanvas.drawText(text, centerX, baseline, paint)
                         canvas.restore()
                     }
-                    drawRotatedText("0${index + 1}", numberPaint, 34.dp.toPx())
+                    drawRotatedText(number, numberPaint, 34.dp.toPx())
                     drawRotatedText(
-                        if (index == 0) "LSPosed" else if (index == 1) "Viewport" else "Fonts",
+                        feature.label,
                         labelPaint,
                         size.height - 44.dp.toPx(),
                     )
@@ -320,8 +351,6 @@ private fun WelcomeFeatureCard(
         }
     }
 }
-
-private const val WELCOME_FEATURE_COUNT = 3
 
 @Composable
 internal fun WelcomeLanguageOverlay(

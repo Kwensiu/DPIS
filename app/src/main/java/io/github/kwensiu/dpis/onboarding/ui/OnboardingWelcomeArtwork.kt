@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -57,16 +58,16 @@ import android.graphics.Canvas as AndroidCanvas
 
 @Composable
 internal fun WelcomeFeatureArtwork(
-    index: Int,
+    feature: WelcomeFeature,
     modifier: Modifier,
     routingProgress: State<Float>,
     scaleProgress: State<Float>,
     orbitActive: Boolean,
 ) {
-    when (index) {
-        0 -> WelcomeRuntimeOrbitArtwork(modifier, orbitActive)
-        1 -> WelcomeInterfaceSkeletonArtwork(modifier, scaleProgress)
-        else -> WelcomeFontRoutingArtwork(modifier, routingProgress)
+    when (feature) {
+        WelcomeFeature.LSPOSED -> WelcomeRuntimeOrbitArtwork(modifier, orbitActive)
+        WelcomeFeature.VIEWPORT -> WelcomeInterfaceSkeletonArtwork(modifier, scaleProgress)
+        WelcomeFeature.FONTS -> WelcomeFontRoutingArtwork(modifier, routingProgress)
     }
 }
 
@@ -96,24 +97,32 @@ private fun WelcomeFontRoutingArtwork(
         }
     }
     val particlePaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
+    val targetPositions = remember { listOf(0f, 0.12f, 0.25f, 0.45f, 0.7f, 1f) }
+    val particleMaxY = remember(asciiParticles) { asciiParticles.maxOfOrNull { it.y } ?: 0f }
+    val aPaint = remember(textColor, density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor.toArgb()
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = with(density) { 92.sp.toPx() }
+        }
+    }
+    val aWidth = remember(aPaint) { aPaint.measureText("A") }
+    val aBounds = remember(aPaint) {
+        android.graphics.Rect().also { aPaint.getTextBounds("A", 0, 1, it) }
+    }
     Canvas(modifier) {
         val currentProgress = progress.value
-        val baselineY = size.height * 0.92f
+        val narrow = ((1.65f - size.width / size.height.coerceAtLeast(1f)) / 0.65f)
+            .coerceIn(0f, 1f)
+        // Balance the tall ruler's visual weight on narrow cards without changing artwork size.
+        val verticalOffset = size.height * 0.04f * narrow
+        val baselineY = size.height * 0.92f + verticalOffset
         val lineColor = textColor
-        val top = size.height * 0.02f
+        val top = size.height * 0.02f + verticalOffset
         val rulerStrokeWidth = 2.dp.toPx()
         val rulerBottom = baselineY - rulerStrokeWidth / 2f
         val spacing = (rulerBottom - top) / 5f
-        val targetPositions = listOf(0f, 0.12f, 0.25f, 0.45f, 0.7f, 1f)
         val tickWidth = size.width * 0.06f
-        val aPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textColor.toArgb()
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 92.sp.toPx()
-        }
-        val aWidth = aPaint.measureText("A")
-        val aBounds = android.graphics.Rect()
-        aPaint.getTextBounds("A", 0, 1, aBounds)
         val particleWidth = 48.dp.toPx()
         val aGap = 8.dp.toPx()
         val rulerGap = 28.dp.toPx()
@@ -124,7 +133,15 @@ private fun WelcomeFontRoutingArtwork(
         val spineX = particleX + particleWidth + rulerGap
         val aScaleY = 1.8f
         val aBaseline = baselineY - aBounds.bottom * aScaleY - 0.5.dp.toPx()
+        val artworkScale = (
+            (size.width - 16.dp.toPx()) / groupWidth.coerceAtLeast(1f)
+        ).coerceIn(0.55f, 1f)
 
+        // Keep the space released by narrow-card scaling balanced above and below the artwork.
+        scale(
+            scale = artworkScale,
+            pivot = Offset(size.width / 2f, (top + baselineY) / 2f),
+        ) {
         drawLine(
             lineColor,
             Offset(spineX, top),
@@ -153,7 +170,7 @@ private fun WelcomeFontRoutingArtwork(
         }
 
         val particleRadius = 0.4.dp.toPx()
-        val particleBottom = (asciiParticles.maxOfOrNull { it.y } ?: 0f) + particleRadius
+        val particleBottom = particleMaxY + particleRadius
         val particleOriginY = baselineY - particleBottom
         particlePaint.color = textColor.toArgb()
         particlePaint.alpha = 230
@@ -168,6 +185,7 @@ private fun WelcomeFontRoutingArtwork(
                 particlePaint,
             )
             canvas.nativeCanvas.restore()
+        }
         }
     }
 }
@@ -231,132 +249,154 @@ private fun WelcomeInterfaceSkeletonArtwork(
     val outlineColor = textColor.copy(alpha = 0.68f)
     val mutedColor = textColor.copy(alpha = 0.24f)
     val frameFillColor = MaterialTheme.colorScheme.secondaryContainer
+    val valuePaint = remember(textColor) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor.copy(alpha = 0.56f).toArgb()
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 10f
+        }
+    }
     Canvas(modifier) {
         val currentProgress = progress.value
-        val radius = 8.dp.toPx()
-        val stroke = Stroke(width = 1.dp.toPx())
-        val contentScale = 1f - 0.28f * currentProgress
-
-        fun drawSkeletonFrame(
-            centerX: Float,
-            bottomY: Float,
-            frameSize: Size,
-            rowCount: Int,
-            opaque: Boolean = false,
-        ) {
-            val frameTopLeft = Offset(centerX - frameSize.width / 2f, bottomY - frameSize.height)
-            if (opaque) {
-                drawRoundRect(
-                    frameFillColor,
-                    frameTopLeft,
-                    frameSize,
-                    CornerRadius(radius),
+        val referenceWidth = 200f
+        val referenceHeight = 156f
+        val narrow = ((1.65f - size.width / size.height.coerceAtLeast(1f)) / 0.65f)
+            .coerceIn(0f, 1f)
+        val compression = (1f - size.width / 360.dp.toPx()).coerceIn(0f, 1f) * narrow
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        // Preserve the intentional tablet crop and enlarged phone on narrow cards.
+        // Wider cards instead show both complete devices; uniform scaling preserves device proportions.
+        val fit = minOf(size.width / referenceWidth, size.height / referenceHeight) *
+            (0.82f + 0.26f * narrow)
+        val deviceBottom = 148f
+        // Narrow cards need a slightly higher visual anchor for the enlarged devices.
+        val bottomY = size.height * (0.92f - 0.03f * narrow)
+        val offsetX = (size.width - referenceWidth * fit) / 2f - size.width * 0.035f * narrow
+        val offsetY = bottomY - deviceBottom * fit
+        val visibleRight = (size.width - offsetX) / fit
+        translate(offsetX, offsetY) {
+            scale(fit, fit, Offset.Zero) {
+                val phoneWidth = 76f
+                val phoneHeight = phoneWidth / 0.56f
+                val phoneLeft = 24f + compression * 30f
+                val phoneFrame = Rect(phoneLeft, deviceBottom - phoneHeight, phoneLeft + phoneWidth, deviceBottom)
+                val tabletShift = compression * 48f
+                // Keep the phone outline (including its stroke) below the artwork's top edge.
+                val phoneScale = minOf(1f + compression * 0.62f, bottomY / (fit * (phoneHeight + 0.5f)))
+                // Enlarge the tablet alongside the phone so the intentional right crop does not make it look smaller.
+                val tabletScale = 1f + compression * 0.62f
+                val enlargedPhoneFrame = Rect(
+                    phoneFrame.left,
+                    phoneFrame.bottom - phoneFrame.height * phoneScale,
+                    phoneFrame.left + phoneFrame.width * phoneScale,
+                    phoneFrame.bottom,
                 )
-            }
-            drawRoundRect(
-                outlineColor,
-                frameTopLeft,
-                frameSize,
-                CornerRadius(radius),
-                style = stroke,
-            )
-            val inset = 8.dp.toPx()
-            val contentLeft = frameTopLeft.x + inset
-            val contentTop = frameTopLeft.y + inset
-            val contentWidth = frameSize.width - inset * 2f
-            val contentHeight = frameSize.height - inset * 2f
-            clipRect(
-                contentLeft,
-                contentTop,
-                contentLeft + contentWidth,
-                contentTop + contentHeight
-            ) {
-                translate(contentLeft, contentTop) {
-                    scale(contentScale, contentScale, Offset.Zero) {
-                        val logicalWidth = contentWidth / contentScale
-                        val logicalHeight = contentHeight / contentScale
-                        val avatarRadius = minOf(10.dp.toPx(), logicalWidth * 0.16f)
-                        drawCircle(
-                            mutedColor,
-                            avatarRadius,
-                            Offset(avatarRadius, avatarRadius),
-                        )
-                        drawRoundRect(
-                            mutedColor,
-                            Offset(avatarRadius * 2f + 6.dp.toPx(), 0f),
-                            Size(logicalWidth * 0.52f, 20.dp.toPx()),
-                            CornerRadius(10.dp.toPx()),
-                        )
-                        val firstRowY = 30.dp.toPx()
-                        val lastRowY = (logicalHeight - 5.dp.toPx()).coerceAtLeast(firstRowY)
-                        val rowStep = if (rowCount > 1) {
-                            (lastRowY - firstRowY) / (rowCount - 1)
-                        } else {
-                            0f
-                        }
-                        repeat(rowCount) { row ->
-                            val y = firstRowY + rowStep * row
-                            val widthFraction = if (row % 2 == 0) 0.88f else 0.62f
-                            drawRoundRect(
-                                mutedColor,
-                                Offset(0f, y),
-                                Size(logicalWidth * widthFraction, 5.dp.toPx()),
-                                CornerRadius(2.5.dp.toPx()),
-                            )
+                val tabletWidth = 114f
+                val tabletLeft = 72f + tabletShift
+                val tabletFrame = Rect(tabletLeft, deviceBottom - tabletWidth / 1.35f, tabletLeft + tabletWidth, deviceBottom)
+                val enlargedTabletFrame = Rect(
+                    tabletFrame.left,
+                    tabletFrame.bottom - tabletFrame.height * tabletScale,
+                    tabletFrame.left + tabletFrame.width * tabletScale,
+                    tabletFrame.bottom,
+                )
+                val frameRadius = 8f
+                val stroke = Stroke(width = 1f)
+                val contentScale = 1f / (1f + 0.5f * currentProgress)
+
+                fun drawSkeletonFrame(frame: Rect, isTablet: Boolean) {
+                    if (isTablet) {
+                        drawRoundRect(frameFillColor, frame.topLeft, frame.size, CornerRadius(frameRadius))
+                    }
+                    drawRoundRect(outlineColor, frame.topLeft, frame.size, CornerRadius(frameRadius), style = stroke)
+                    val inset = if (isTablet) 8f else 4f
+                    val contentWidth = (frame.width - inset * 2f).coerceAtLeast(0f)
+                    val contentHeight = (frame.height - inset * 2f).coerceAtLeast(0f)
+                    clipRect(frame.left + inset, frame.top + inset, frame.right - inset, frame.bottom - inset) {
+                        translate(frame.left + inset, frame.top + inset) {
+                            scale(contentScale, contentScale, Offset.Zero) {
+                                val logicalWidth = contentWidth / contentScale
+                                val logicalHeight = contentHeight / contentScale
+                                val headerHeight = 7f
+                                val headerRadius = headerHeight / 2f
+                                val headerInset = 2f
+                                val capsuleLeft = 15f
+                                drawCircle(
+                                    mutedColor,
+                                    headerRadius,
+                                    Offset(headerInset + headerRadius, headerInset + headerRadius),
+                                )
+                                drawRoundRect(
+                                    mutedColor,
+                                    Offset(capsuleLeft, headerInset),
+                                    Size(logicalWidth - capsuleLeft - headerInset, headerHeight),
+                                    CornerRadius(headerRadius),
+                                )
+                                val bodyTop = headerHeight + if (isTablet) 10f else 8f
+                                val bodyHeight = (logicalHeight - bodyTop).coerceAtLeast(0f)
+                                if (isTablet) {
+                                    val columnGap = 5f
+                                    val cardWidth = ((logicalWidth - headerInset * 2f - columnGap) / 2f).coerceAtLeast(0f)
+                                    val cardHeight = 22f
+                                    val rowStep = 29f
+                                    var row = 0
+                                    while (row * rowStep < bodyHeight) {
+                                        val y = bodyTop + row * rowStep
+                                        var column = 0
+                                        while (column < 2) {
+                                            val x = headerInset + column * (cardWidth + columnGap)
+                                            drawRoundRect(mutedColor.copy(alpha = mutedColor.alpha * 0.35f), Offset(x, y), Size(cardWidth, cardHeight), CornerRadius(5f))
+                                            drawRoundRect(mutedColor, Offset(x + 4f, y + 4f), Size(13f, 13f), CornerRadius(3f))
+                                            drawRoundRect(mutedColor, Offset(x + 21f, y + 6f), Size((cardWidth - 27f).coerceAtLeast(0f), 2f), CornerRadius(1f))
+                                            drawRoundRect(mutedColor, Offset(x + 21f, y + 12f), Size((cardWidth - 33f).coerceAtLeast(0f), 1.5f), CornerRadius(0.75f))
+                                            column++
+                                        }
+                                        row++
+                                    }
+                                } else {
+                                    val rowStep = 16f
+                                    var row = 0
+                                    while (row * rowStep < bodyHeight) {
+                                        val y = bodyTop + row * rowStep
+                                        drawRoundRect(mutedColor, Offset(2f, y + 1f), Size(10f, 10f), CornerRadius(2f))
+                                        drawRoundRect(mutedColor, Offset(15f, y + 2f), Size((logicalWidth - 17f).coerceAtLeast(0f), 2f), CornerRadius(1f))
+                                        drawRoundRect(mutedColor, Offset(15f, y + 6f), Size((logicalWidth * 0.58f - 15f).coerceAtLeast(0f), 1.5f), CornerRadius(0.75f))
+                                        row++
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+
+                scale(phoneScale, phoneScale, Offset(phoneFrame.left, phoneFrame.bottom)) {
+                    drawSkeletonFrame(phoneFrame, isTablet = false)
+                }
+                scale(tabletScale, tabletScale, Offset(tabletFrame.left, tabletFrame.bottom)) {
+                    drawSkeletonFrame(tabletFrame, isTablet = true)
+                }
+                drawIntoCanvas { canvas ->
+                    val scalePercent = "${(100 + currentProgress * 50f).roundToInt()}%"
+                    val densityValue = "${(398 + currentProgress * 199f).roundToInt()}dp"
+                    canvas.nativeCanvas.save()
+                    canvas.nativeCanvas.translate(enlargedPhoneFrame.right + 4f, enlargedPhoneFrame.top + 4f)
+                    canvas.nativeCanvas.rotate(90f)
+                    canvas.nativeCanvas.drawText(scalePercent, 0f, 0f, valuePaint)
+                    canvas.nativeCanvas.restore()
+                    val densityLabelWidth = valuePaint.measureText(densityValue)
+                    val densityLabelX = minOf(
+                        enlargedTabletFrame.right - densityLabelWidth - 4f,
+                        visibleRight - densityLabelWidth - 12f,
+                    )
+                    canvas.nativeCanvas.drawText(
+                        densityValue,
+                        densityLabelX,
+                        enlargedTabletFrame.top - (10f - 5f * narrow),
+                        valuePaint,
+                    )
+                }
             }
         }
-
-        val leftFrameSize = Size(size.width * 0.4f, size.height * 0.78f)
-        val leftFrameTopLeft = Offset(
-            size.width * 0.34f - leftFrameSize.width / 2f,
-            size.height * 0.92f - leftFrameSize.height,
-        )
-        val rightFrameSize = Size(size.width * 0.48f, size.height * 0.42f)
-        val rightFrameTopLeft = Offset(
-            size.width * 0.64f - rightFrameSize.width / 2f,
-            size.height * 0.92f - rightFrameSize.height,
-        )
-        drawSkeletonFrame(
-            size.width * 0.34f,
-            size.height * 0.92f,
-            leftFrameSize,
-            8 + (currentProgress * 4f).roundToInt(),
-        )
-        drawSkeletonFrame(
-            size.width * 0.64f,
-            size.height * 0.92f,
-            rightFrameSize,
-            3 + (currentProgress * 2f).roundToInt(),
-            opaque = true,
-        )
-        drawIntoCanvas { canvas ->
-            val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = textColor.copy(alpha = 0.56f).toArgb()
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textSize = 10.sp.toPx()
-            }
-            val scalePercent = "${(100 + currentProgress * 50f).roundToInt()}%"
-            val densityValue = "${(398 + currentProgress * 199f).roundToInt()}dp"
-            canvas.nativeCanvas.save()
-            canvas.nativeCanvas.translate(
-                leftFrameTopLeft.x + leftFrameSize.width + 4.dp.toPx(),
-                leftFrameTopLeft.y + 4.dp.toPx(),
-            )
-            canvas.nativeCanvas.rotate(90f)
-            canvas.nativeCanvas.drawText(scalePercent, 0f, 0f, valuePaint)
-            canvas.nativeCanvas.restore()
-            val densityWidth = valuePaint.measureText(densityValue)
-            canvas.nativeCanvas.drawText(
-                densityValue,
-                rightFrameTopLeft.x + rightFrameSize.width - densityWidth - 4.dp.toPx(),
-                rightFrameTopLeft.y - 4.dp.toPx(),
-                valuePaint,
-            )
-        }
-
     }
 }
 
@@ -515,17 +555,17 @@ private fun WelcomeFeatureArtworkPreview() {
         val fullProgress = remember { mutableFloatStateOf(1f) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             WelcomeFeatureArtwork(
-                0, Modifier
+                WelcomeFeature.LSPOSED, Modifier
                     .fillMaxWidth()
                     .height(160.dp), zeroProgress, zeroProgress, false
             )
             WelcomeFeatureArtwork(
-                1, Modifier
+                WelcomeFeature.VIEWPORT, Modifier
                     .fillMaxWidth()
                     .height(160.dp), zeroProgress, fullProgress, false
             )
             WelcomeFeatureArtwork(
-                2, Modifier
+                WelcomeFeature.FONTS, Modifier
                     .fillMaxWidth()
                     .height(160.dp), fullProgress, zeroProgress, false
             )
