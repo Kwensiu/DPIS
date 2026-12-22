@@ -5,10 +5,11 @@ import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.diagnostics.ProcessPerformanceOutcome
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
-import io.github.kwensiu.dpis.viewport.DensityOverride
-import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
 import io.github.kwensiu.dpis.runtime.resources.FieldLookupCache
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionApplier
+import io.github.kwensiu.dpis.viewport.DensityOverride
+import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
+import io.github.kwensiu.dpis.viewport.policy.ConfigurationTransientPolicy
 import kotlin.math.roundToInt
 
 /** Writes the resolved projection into the DisplayMetrics applications read. */
@@ -128,8 +129,9 @@ internal object ResourcesImplStoredMetrics {
             return false
         }
         val configurationPixelFallback = configuration?.takeIf {
-            ((widthPx == null && stored.widthPixels <= 0) ||
-                    (heightPx == null && stored.heightPixels <= 0)) &&
+            !ConfigurationTransientPolicy.isTransient(it) &&
+                    ((widthPx == null && stored.widthPixels <= 0) ||
+                            (heightPx == null && stored.heightPixels <= 0)) &&
                     it.screenWidthDp > 0 && it.screenHeightDp > 0
         }
         val targetWidthPx = widthPx ?: configurationPixelFallback

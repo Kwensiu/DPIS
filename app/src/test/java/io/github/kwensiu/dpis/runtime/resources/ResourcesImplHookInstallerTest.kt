@@ -12,6 +12,7 @@ import io.github.kwensiu.dpis.runtime.font.ResourcesFontScheduler
 import io.github.kwensiu.dpis.runtime.probe.RuntimeClock
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionTestIdentityFixture
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplHookInstaller
+import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplProjectionWriter
 import io.github.kwensiu.dpis.runtime.webapk.WebApkRuntimeOwnerBridge
 import io.github.kwensiu.dpis.viewport.DensityOverride
 import io.github.kwensiu.dpis.viewport.TargetViewportWidthResolver
@@ -223,6 +224,57 @@ class ResourcesImplHookInstallerTest {
         Assert.assertTrue(changed)
         Assert.assertEquals(1080, metrics.widthPixels)
         Assert.assertEquals(2208, metrics.heightPixels)
+    }
+
+    @Test
+    fun creationSeedDoesNotDerivePixelsFromTransientConfiguration() {
+        val configuration = Configuration().apply {
+            screenWidthDp = 18
+            screenHeightDp = 31
+            densityDpi = 9603
+            fontScale = 1f
+        }
+        val metrics = DisplayMetrics()
+
+        val changed = ResourcesImplProjectionWriter.applyCreationSeed(
+            MetricsImplementation(metrics),
+            9603,
+            1f,
+            configuration = configuration,
+        )
+
+        Assert.assertTrue(changed)
+        Assert.assertEquals(9603, metrics.densityDpi)
+        Assert.assertEquals(0, metrics.widthPixels)
+        Assert.assertEquals(0, metrics.heightPixels)
+    }
+
+    @Test
+    fun updateDoesNotDerivePixelsFromTransientConfiguration() {
+        val packageName = "com.example.viewport.transient-metrics-pixels"
+        val store = DpisConfigStore(FakePrefs())
+        installRoute(packageName, store, viewportEnabled = false)
+        val configuration = Configuration().apply {
+            screenWidthDp = 18
+            screenHeightDp = 31
+            densityDpi = 9603
+            fontScale = 1f
+        }
+        val metrics = DisplayMetrics()
+
+        val changed = ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+            MetricsImplementation(metrics),
+            packageName,
+            configuration,
+            store,
+            policy = null,
+            viewportHandlingEnabled = false,
+        )
+
+        Assert.assertTrue(changed)
+        Assert.assertEquals(9603, metrics.densityDpi)
+        Assert.assertEquals(0, metrics.widthPixels)
+        Assert.assertEquals(0, metrics.heightPixels)
     }
 
     @Test
