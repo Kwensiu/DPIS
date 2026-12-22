@@ -1,9 +1,9 @@
 package io.github.kwensiu.dpis.runtime.resources.impl
 
-import io.github.kwensiu.dpis.diagnostics.ProcessPerformanceOutcome
-import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.diagnostics.ProcessPerformanceOutcome
+import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
 import io.github.kwensiu.dpis.viewport.DensityOverride
 import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
@@ -128,22 +128,29 @@ internal object ResourcesImplStoredMetrics {
             return false
         }
         val configurationPixelFallback = configuration?.takeIf {
-            widthPx == null && heightPx == null &&
-                    (stored.widthPixels <= 0 || stored.heightPixels <= 0) &&
+            ((widthPx == null && stored.widthPixels <= 0) ||
+                    (heightPx == null && stored.heightPixels <= 0)) &&
                     it.screenWidthDp > 0 && it.screenHeightDp > 0
         }
-        val targetWidthPx = widthPx ?: configurationPixelFallback?.screenWidthDp?.let { widthDp ->
-            (widthDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
-        }
-        val targetHeightPx = heightPx ?: configurationPixelFallback?.screenHeightDp?.let { heightDp ->
-            (heightDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
-        }
+        val targetWidthPx = widthPx ?: configurationPixelFallback
+            ?.takeIf { stored.widthPixels <= 0 }
+            ?.screenWidthDp
+            ?.let { widthDp ->
+                (widthDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
+            }
+        val targetHeightPx = heightPx ?: configurationPixelFallback
+            ?.takeIf { stored.heightPixels <= 0 }
+            ?.screenHeightDp
+            ?.let { heightDp ->
+                (heightDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
+            }
         val density = DensityOverride.densityFromDpi(densityDpi)
         val scaledDensity =
             DensityOverride.scaledDensityFrom(densityDpi, if (fontScale > 0f) fontScale else 1f)
-        val pixelsMatch = (targetWidthPx == null || targetHeightPx == null ||
-                targetWidthPx <= 0 || targetHeightPx <= 0 ||
-                (stored.widthPixels == targetWidthPx && stored.heightPixels == targetHeightPx))
+        val pixelsMatch =
+            (targetWidthPx == null || targetWidthPx <= 0 || stored.widthPixels == targetWidthPx) &&
+                    (targetHeightPx == null || targetHeightPx <= 0 ||
+                            stored.heightPixels == targetHeightPx)
         if (stored.densityDpi == densityDpi &&
             stored.density == density &&
             stored.scaledDensity == scaledDensity &&
@@ -159,12 +166,8 @@ internal object ResourcesImplStoredMetrics {
         stored.densityDpi = densityDpi
         stored.density = density
         stored.scaledDensity = scaledDensity
-        if (targetWidthPx != null && targetHeightPx != null &&
-            targetWidthPx > 0 && targetHeightPx > 0
-        ) {
-            stored.widthPixels = targetWidthPx
-            stored.heightPixels = targetHeightPx
-        }
+        if (targetWidthPx != null && targetWidthPx > 0) stored.widthPixels = targetWidthPx
+        if (targetHeightPx != null && targetHeightPx > 0) stored.heightPixels = targetHeightPx
         recordStoredMetricsOutcome(
             captureActive, startedAtNs, route, "write_attempt",
             ProcessPerformanceOutcome.APPLIED, outcomePath = "changed",

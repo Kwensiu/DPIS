@@ -11,6 +11,7 @@ import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
 import io.github.kwensiu.dpis.runtime.font.ResourcesFontScheduler
 import io.github.kwensiu.dpis.runtime.probe.RuntimeClock
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionTestIdentityFixture
+import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplHookInstaller
 import io.github.kwensiu.dpis.runtime.webapk.WebApkRuntimeOwnerBridge
 import io.github.kwensiu.dpis.viewport.DensityOverride
 import io.github.kwensiu.dpis.viewport.TargetViewportWidthResolver
@@ -142,15 +143,14 @@ class ResourcesImplHookInstallerTest {
             writeScaledDensity(3f)
         }
 
-        val changed = io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplHookInstaller
-            .applyStoredMetricsAfterUpdate(
-                MetricsImplementation(metrics),
-                packageName,
-                configuration,
-                store,
-                policy = null,
-                viewportHandlingEnabled = false,
-            )
+        val changed = ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+            MetricsImplementation(metrics),
+            packageName,
+            configuration,
+            store,
+            policy = null,
+            viewportHandlingEnabled = false,
+        )
 
         Assert.assertTrue(changed)
         Assert.assertEquals(1080, metrics.widthPixels)
@@ -179,19 +179,50 @@ class ResourcesImplHookInstallerTest {
             writeScaledDensity(3f)
         }
 
-        val changed = io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplHookInstaller
-            .applyStoredMetricsAfterUpdate(
-                MetricsImplementation(metrics),
-                packageName,
-                configuration,
-                store,
-                policy = null,
-                viewportHandlingEnabled = false,
-            )
+        val changed = ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+            MetricsImplementation(metrics),
+            packageName,
+            configuration,
+            store,
+            policy = null,
+            viewportHandlingEnabled = false,
+        )
 
         Assert.assertFalse(changed)
         Assert.assertEquals(1080, metrics.widthPixels)
         Assert.assertEquals(2376, metrics.heightPixels)
+    }
+
+    @Test
+    fun updateFillsOnlyMissingResourcePixelDimension() {
+        val packageName = "com.example.viewport.partial-metrics-pixels"
+        val store = DpisConfigStore(FakePrefs())
+        installRoute(packageName, store, viewportEnabled = false)
+        val configuration = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 883
+            densityDpi = 400
+            fontScale = 1.2f
+        }
+        val metrics = DisplayMetrics().apply {
+            widthPixels = 1080
+            densityDpi = 400
+            density = 2.5f
+            writeScaledDensity(3f)
+        }
+
+        val changed = ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
+            MetricsImplementation(metrics),
+            packageName,
+            configuration,
+            store,
+            policy = null,
+            viewportHandlingEnabled = false,
+        )
+
+        Assert.assertTrue(changed)
+        Assert.assertEquals(1080, metrics.widthPixels)
+        Assert.assertEquals(2208, metrics.heightPixels)
     }
 
     @Test

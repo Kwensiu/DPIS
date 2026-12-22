@@ -14,11 +14,11 @@ Resources snapshots, cache scope, stale markers, generations, and configuration/
 
 ## 2026-12-22 QQ ResourcesImpl missing pixel geometry
 
-Status: source/JVM verified; device revalidation pending.
+Status: source/JVM verified; user reports the QQ device scenario now behaves normally.
 
 The QQ 9.3.95 four-mode captures recorded 13 `ResourcesImpl` snapshots with `metrics=0x0` only in the combined viewport+font run. Font-only had no invalid-geometry read; viewport-only did record invalid read inputs but no zero-sized stored metrics. This isolates a combined-route correlation, not proof that zero geometry directly caused QQ images to disappear.
 
-The shared stored-metrics writer now derives pixel dimensions from the same valid resource Configuration and effective density only when stored width or height is non-positive. Resource creation seeding and post-update main/settled writes use this fallback; existing nonzero window/display geometry remains untouched. Both regression tests passed for Modern and Legacy. QQ device revalidation remains pending.
+The shared stored-metrics writer now derives pixel dimensions from the same valid resource Configuration and effective density only for each stored pixel dimension that is non-positive. Resource creation seeding and post-update main/settled writes use this fallback; existing nonzero window/display geometry remains untouched. Both regression tests passed for Modern and Legacy. The user reports that the real-device QQ scenario is now normal. The supplied diagnostic package identifies DPIS `2.3.3-debug.r1950`, built before this fix, and still contains zero-sized snapshots; it is historical pre-fix evidence, not a post-fix capture. No Perfetto trace was included.
 
 ### 2026-11-18 QQ compat display scope and settled-density reads
 
