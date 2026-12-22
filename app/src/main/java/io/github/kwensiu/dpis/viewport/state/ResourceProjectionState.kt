@@ -17,6 +17,19 @@ object ResourceProjectionState {
     internal val lastRejectedMetricsSourceByPackage =
         ConcurrentHashMap<String, RejectedMetricsRouteInput>()
 
+    /** True only when this exact resource identity carries a recorded projected Configuration. */
+    internal fun hasProjectedConfiguration(
+        identity: Any?,
+        packageName: String?,
+        config: Configuration?,
+    ): Boolean {
+        if (identity == null || packageName.isNullOrBlank() || config == null) return false
+        return configurationProjectionByScope.entries.any { (key, projection) ->
+            key.identity === identity && key.packageName == packageName &&
+                    projection.matchesOutput(config)
+        }
+    }
+
     /**
      * Identity of one recorded source baseline.
      *

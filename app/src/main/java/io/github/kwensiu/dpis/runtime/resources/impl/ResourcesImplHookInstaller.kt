@@ -20,6 +20,7 @@ import io.github.kwensiu.dpis.viewport.ViewportTargetResolution
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionCoordinator
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionEffects
 import io.github.kwensiu.dpis.viewport.state.ResourceProjectionRegistry
+import io.github.kwensiu.dpis.viewport.state.ResourceProjectionState
 import io.github.kwensiu.dpis.viewport.state.ResourcesMetricsReadReuse
 import io.github.kwensiu.dpis.viewport.state.SettledResourceState
 import kotlin.concurrent.Volatile
@@ -383,8 +384,16 @@ object ResourcesImplHookInstaller {
          */
         val settled = SettledResourceState.settledTargetFor(packageName, generation)
         if (settled != null && settled.densityDpi > 0) {
+            val pixelDensityDpi = if (ResourceProjectionState.hasProjectedConfiguration(
+                    resourceScope, packageName, config,
+                )
+            ) settled.densityDpi else config.densityDpi
             return ResourcesImplProjectionWriter.applySettledAfterUpdate(
-                resourceScope, settled.densityDpi, config.fontScale, configuration = config,
+                resourceScope,
+                settled.densityDpi,
+                config.fontScale,
+                configuration = config,
+                configurationPixelDensityDpi = pixelDensityDpi,
             )
         }
         val compatRoute = viewportHandlingEnabled &&

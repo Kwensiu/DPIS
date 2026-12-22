@@ -48,8 +48,10 @@ object ResourcesImplProjectionWriter {
         densityDpi: Int,
         fontScale: Float,
         configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
     ): Boolean = ResourcesImplStoredMetrics.apply(
         resourcesImpl, densityDpi, fontScale, path = "main", configuration = configuration,
+        configurationPixelDensityDpi = configurationPixelDensityDpi,
     )
 
     @JvmStatic
@@ -58,9 +60,11 @@ object ResourcesImplProjectionWriter {
         densityDpi: Int,
         fontScale: Float,
         configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
     ): Boolean = ResourcesImplStoredMetrics.apply(
         resourcesImpl, densityDpi, fontScale, path = "settledAfterUpdate",
         configuration = configuration,
+        configurationPixelDensityDpi = configurationPixelDensityDpi,
     )
 
     @JvmStatic
@@ -69,8 +73,10 @@ object ResourcesImplProjectionWriter {
         densityDpi: Int,
         fontScale: Float,
         configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
     ): Boolean = ResourcesImplStoredMetrics.applyToResources(
         resources, densityDpi, fontScale, configuration = configuration,
+        configurationPixelDensityDpi = configurationPixelDensityDpi,
     )
 
 

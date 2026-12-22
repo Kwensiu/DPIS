@@ -17,6 +17,7 @@ import io.github.kwensiu.dpis.viewport.ViewportModePolicy
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplProjectionWriter
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
 import io.github.kwensiu.dpis.viewport.state.ResourceProjectionRegistry
+import io.github.kwensiu.dpis.viewport.state.ResourceProjectionState
 import java.lang.reflect.Method
 import kotlin.concurrent.Volatile
 
@@ -228,8 +229,16 @@ object ResourcesManagerHooker {
                         "storedDpi=${before?.densityDpi}, mode=${createdRoute.mode}, generation=$generation",
             )
         }
+        val seedDensity = if (ResourceProjectionState.hasProjectedConfiguration(
+                ResourcesImplStoredMetrics.implementationOf(created), packageName, config,
+            )
+        ) targetDensity else config.densityDpi
         val applied = ResourcesImplProjectionWriter.applyCreationSeed(
-            created, targetDensity, config.fontScale, configuration = config,
+            created,
+            targetDensity,
+            config.fontScale,
+            configuration = config,
+            configurationPixelDensityDpi = seedDensity,
         )
         val after = ResourcesImplStoredMetrics.peek(created)
         if (RuntimeTransport.isCaptureActive) {

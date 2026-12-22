@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.runtime.resources
 
+import android.content.res.Configuration
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
@@ -97,6 +98,54 @@ class ResourcesImplStoredMetricsTest {
             ],
         )
     }
+    @Test
+    fun sourceConfigurationPixelsUseSourceDensityRatherThanSettledTargetDensity() {
+        val metrics = DisplayMetrics()
+        val configuration = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 640
+            densityDpi = 480
+        }
+
+        assertTrue(
+            ResourcesImplProjectionWriter.applySettledAfterUpdate(
+                MetricsImplementation(metrics),
+                400,
+                1f,
+                configuration,
+                configurationPixelDensityDpi = configuration.densityDpi,
+            ),
+        )
+
+        assertEquals(1080, metrics.widthPixels)
+        assertEquals(1920, metrics.heightPixels)
+        assertEquals(400, metrics.densityDpi)
+    }
+
+    @Test
+    fun projectedCompatConfigurationPixelsUseTargetDensity() {
+        val metrics = DisplayMetrics()
+        val configuration = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 768
+            densityDpi = 480
+        }
+
+        assertTrue(
+            ResourcesImplProjectionWriter.applySettledAfterUpdate(
+                MetricsImplementation(metrics),
+                400,
+                1f,
+                configuration,
+                configurationPixelDensityDpi = 400,
+            ),
+        )
+
+        assertEquals(1080, metrics.widthPixels)
+        assertEquals(1920, metrics.heightPixels)
+        assertEquals(400, metrics.densityDpi)
+    }
+
     @Test
     fun cachedWrapperFieldReadsCurrentImplementationAfterReplacement() {
         val first = Implementation()

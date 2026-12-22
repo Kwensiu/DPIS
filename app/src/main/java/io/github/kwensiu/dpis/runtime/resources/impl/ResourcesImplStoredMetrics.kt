@@ -79,6 +79,7 @@ internal object ResourcesImplStoredMetrics {
         heightPx: Int? = null,
         path: String = "deferred",
         configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
     ): Boolean = applyInternal(
         resourcesImpl,
         densityDpi,
@@ -88,6 +89,7 @@ internal object ResourcesImplStoredMetrics {
         path,
         path,
         configuration,
+        configurationPixelDensityDpi,
     )
 
     // Restore the framework metric fields exactly as captured for this route.
@@ -101,6 +103,7 @@ internal object ResourcesImplStoredMetrics {
         counterPath: String,
         diagnosticStage: String,
         configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
     ): Boolean {
         val captureActive = RuntimeTransport.isCaptureActive
         val startedAtNs = if (captureActive) System.nanoTime() else 0L
@@ -134,18 +137,19 @@ internal object ResourcesImplStoredMetrics {
                             (heightPx == null && stored.heightPixels <= 0)) &&
                     it.screenWidthDp > 0 && it.screenHeightDp > 0
         }
+        val configurationDensityDpi = configurationPixelDensityDpi
+            ?.takeIf { it > 0 }
+            ?: configuration?.densityDpi?.takeIf { it > 0 }
+        val configurationDensity = configurationDensityDpi
+            ?.div(DisplayMetrics.DENSITY_DEFAULT.toFloat())
         val targetWidthPx = widthPx ?: configurationPixelFallback
             ?.takeIf { stored.widthPixels <= 0 }
             ?.screenWidthDp
-            ?.let { widthDp ->
-                (widthDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
-            }
+            ?.let { widthDp -> (widthDp * (configurationDensity ?: return@let null)).roundToInt() }
         val targetHeightPx = heightPx ?: configurationPixelFallback
             ?.takeIf { stored.heightPixels <= 0 }
             ?.screenHeightDp
-            ?.let { heightDp ->
-                (heightDp * (densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat())).roundToInt()
-            }
+            ?.let { heightDp -> (heightDp * (configurationDensity ?: return@let null)).roundToInt() }
         val density = DensityOverride.densityFromDpi(densityDpi)
         val scaledDensity =
             DensityOverride.scaledDensityFrom(densityDpi, if (fontScale > 0f) fontScale else 1f)
@@ -273,6 +277,7 @@ internal object ResourcesImplStoredMetrics {
         widthPx: Int? = null,
         heightPx: Int? = null,
         configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
     ): Boolean {
         val resourcesImpl = if (resources == null || densityDpi <= 0) {
             null
@@ -288,6 +293,7 @@ internal object ResourcesImplStoredMetrics {
             "deferred",
             "seed",
             configuration,
+            configurationPixelDensityDpi,
         )
     }
 
