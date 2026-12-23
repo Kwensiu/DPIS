@@ -21,6 +21,44 @@ class WindowBoundsStateTest {
     }
 
     @Test
+    fun currentDisplayMatchWinsOverRetainedFullscreenBaseline() {
+        publishDisplay(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
+        WindowBoundsState.record("package", 0, 0, 1080, 2376)
+        publishDisplay(VirtualDisplayOverride.Result(432, 920, 432, 400, 1080, 2300))
+        val currentDisplayConfiguration = configuration(432, 920, 400)
+
+        assertTrue(WindowBoundsState.matchesDisplayConfiguration("package", currentDisplayConfiguration))
+    }
+
+    @Test
+    fun retainedBaselineDoesNotHideOlderDisplayGeometryAfterDisplayGrows() {
+        publishDisplay(VirtualDisplayOverride.Result(432, 920, 432, 400, 1080, 2300))
+        WindowBoundsState.record("package", 0, 0, 1080, 2300)
+        publishDisplay(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
+        val olderConfiguration = configuration(432, 920, 400)
+
+        assertFalse(WindowBoundsState.matchesDisplayConfiguration("package", olderConfiguration))
+    }
+
+    @Test
+    fun configurationGeometryMatchesOnlyTheKnownDisplay() {
+        publishDisplay(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
+        val displayConfig = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 950
+            densityDpi = 400
+        }
+        val otherConfig = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 920
+            densityDpi = 400
+        }
+
+        assertTrue(WindowBoundsState.matchesDisplayConfiguration("package", displayConfig))
+        assertFalse(WindowBoundsState.matchesDisplayConfiguration("package", otherConfig))
+    }
+
+    @Test
     fun recentPhysicalWindowContradictsDisplayBaseline() {
         publishDisplay(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
         WindowBoundsState.record("package", 0, 0, 1080, 1440)
@@ -31,6 +69,20 @@ class WindowBoundsStateTest {
                 ViewportOverride.Result(432, 950, 432, 400),
             ),
         )
+    }
+
+    @Test
+    fun recentWindowEvidenceRemainsDuringFullscreenConfirmation() {
+        publishDisplay(VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376))
+        WindowBoundsState.record("package", 0, 0, 1080, 1440)
+        val relativeResult = ViewportOverride.Result(360, 640, 360, 400)
+
+        assertTrue(WindowBoundsState.isRecentWindow("package", relativeResult))
+
+        WindowBoundsState.record("package", 0, 0, 1080, 2376)
+
+        assertTrue(WindowBoundsState.isRecentWindow("package", relativeResult))
+        assertTrue(WindowBoundsState.hasActiveWindow("package"))
     }
 
     @Test

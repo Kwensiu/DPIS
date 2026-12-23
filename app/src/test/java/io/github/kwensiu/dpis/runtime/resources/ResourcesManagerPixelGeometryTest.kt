@@ -13,6 +13,7 @@ import io.github.kwensiu.dpis.runtime.resources.manager.ResourcesManagerHooker
 import io.github.kwensiu.dpis.viewport.TargetViewportWidthResolver
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportOverride
+import io.github.kwensiu.dpis.viewport.VirtualDisplayOverride
 import io.github.kwensiu.dpis.viewport.ViewportRuntimeMarkerBridge
 import io.github.kwensiu.dpis.viewport.ViewportRuntimeRecord
 import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
@@ -90,24 +91,231 @@ class ResourcesManagerPixelGeometryTest {
     }
 
     @Test
-    fun activeWindowProvenanceCannotServeDisplayConfiguration() {
-        val config = source()
+    fun copiedConfigurationKeepsManagerWindowConversionEvidenceWhenWindowScopeIsVerified() {
+        val managerConfig = projectedSize()
+        // The callback independently identifies this geometry as the active window lane.
+        WindowBoundsState.record(packageName, 0, 0, 800, 1422)
         val provenance = ConfigurationProjectionProvenance(
             packageName = packageName,
             generation = generation,
             targetSpec = target,
             scope = ViewportSourceSnapshot.SCOPE_WINDOW,
             conversionDensityDpi = 400,
-            outputWidthDp = config.screenWidthDp,
-            outputHeightDp = config.screenHeightDp,
-            outputSmallestWidthDp = config.smallestScreenWidthDp,
-            outputConfigurationDensityDpi = config.densityDpi,
+            outputWidthDp = managerConfig.screenWidthDp,
+            outputHeightDp = managerConfig.screenHeightDp,
+            outputSmallestWidthDp = managerConfig.smallestScreenWidthDp,
+            outputConfigurationDensityDpi = managerConfig.densityDpi,
         )
         val resolved = ConfigurationPixelDensity.duringManagerCall(
-            config, provenance, creating = false,
+            managerConfig, provenance, creating = false,
+        ) {
+            val copiedConfig = copyConfiguration(managerConfig)
+            ConfigurationPixelDensity.resolve(
+                Implementation(0), packageName, copiedConfig, created = false, missingPixels = true,
+            )
+        }
+        assertEquals(400, resolved)
+    }
+
+    @Test
+    fun copiedConfigurationWithSameOutputButDifferentScopeDoesNotReuseManagerEvidence() {
+        val managerConfig = projectedSize()
+        val provenance = ConfigurationProjectionProvenance(
+            packageName = packageName,
+            generation = generation,
+            targetSpec = target,
+            scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+            conversionDensityDpi = 400,
+            outputWidthDp = managerConfig.screenWidthDp,
+            outputHeightDp = managerConfig.screenHeightDp,
+            outputSmallestWidthDp = managerConfig.smallestScreenWidthDp,
+            outputConfigurationDensityDpi = managerConfig.densityDpi,
+        )
+        val resolved = ConfigurationPixelDensity.duringManagerCall(
+            managerConfig, provenance, creating = false,
+        ) {
+            val sameGeometryFromDisplayLane = copyConfiguration(managerConfig)
+            ConfigurationPixelDensity.resolve(
+                Implementation(0), packageName, sameGeometryFromDisplayLane,
+                created = false, missingPixels = true,
+            )
+        }
+        assertEquals(480, resolved)
+    }
+
+    @Test
+    fun copiedCreationWithMismatchedScopeDoesNotDeferTheSeed() {
+        val managerConfig = projectedSize()
+        val provenance = ConfigurationProjectionProvenance(
+            packageName = packageName,
+            generation = generation,
+            targetSpec = target,
+            scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+            conversionDensityDpi = 400,
+            outputWidthDp = managerConfig.screenWidthDp,
+            outputHeightDp = managerConfig.screenHeightDp,
+            outputSmallestWidthDp = managerConfig.smallestScreenWidthDp,
+            outputConfigurationDensityDpi = managerConfig.densityDpi,
+        )
+
+        val resolved = ConfigurationPixelDensity.duringManagerCall(
+            managerConfig, provenance, creating = true,
         ) {
             ConfigurationPixelDensity.resolve(
-                Implementation(0), packageName, config, created = false, missingPixels = true,
+                Implementation(0), packageName, copyConfiguration(managerConfig),
+                created = false, missingPixels = true,
+            )
+        }
+
+        assertEquals(managerConfig.densityDpi, resolved)
+    }
+
+    @Test
+    fun copiedInsetConfigurationDoesNotInferWindowManagerConversion() {
+        val publishedDisplay = VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376)
+        requireNotNull(
+            VirtualDisplayState.publish(
+                packageName,
+                target,
+                ViewportSourceSnapshot.systemDisplayInfo(
+                    432, 950, 432, 400, publishedDisplay.widthPx, publishedDisplay.heightPx,
+                ),
+                ViewportOverride.Result(432, 950, 432, 400),
+                publishedDisplay,
+                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+                generation,
+            ),
+        )
+        val managerConfig = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 920
+            smallestScreenWidthDp = 432
+            densityDpi = 400
+        }
+        val provenance = ConfigurationProjectionProvenance(
+            packageName = packageName,
+            generation = generation,
+            targetSpec = target,
+            scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+            conversionDensityDpi = 480,
+            outputWidthDp = managerConfig.screenWidthDp,
+            outputHeightDp = managerConfig.screenHeightDp,
+            outputSmallestWidthDp = managerConfig.smallestScreenWidthDp,
+            outputConfigurationDensityDpi = managerConfig.densityDpi,
+        )
+
+        val resolved = ConfigurationPixelDensity.duringManagerCall(
+            managerConfig, provenance, creating = false,
+        ) {
+            ConfigurationPixelDensity.resolve(
+                Implementation(0), packageName, copyConfiguration(managerConfig),
+                created = false, missingPixels = true,
+            )
+        }
+
+        assertEquals(400, resolved)
+    }
+
+    @Test
+    fun pendingFullscreenCallbackDoesNotReuseWindowConversionDensity() {
+        val publishedDisplay = VirtualDisplayOverride.Result(432, 950, 432, 400, 1080, 2376)
+        requireNotNull(
+            VirtualDisplayState.publish(
+                packageName,
+                target,
+                ViewportSourceSnapshot.systemDisplayInfo(
+                    432, 950, 432, 400, publishedDisplay.widthPx, publishedDisplay.heightPx,
+                ),
+                ViewportOverride.Result(432, 950, 432, 400),
+                publishedDisplay,
+                ViewportRuntimeRecord.PROVENANCE_APP_PROCESS,
+                generation,
+            ),
+        )
+        WindowBoundsState.record(packageName, 0, 0, 1080, 1440)
+        WindowBoundsState.record(packageName, 0, 0, 1080, 2376)
+        val managerConfig = Configuration().apply {
+            screenWidthDp = 432
+            screenHeightDp = 950
+            smallestScreenWidthDp = 432
+            densityDpi = 400
+        }
+        val provenance = ConfigurationProjectionProvenance(
+            packageName = packageName,
+            generation = generation,
+            targetSpec = target,
+            scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+            conversionDensityDpi = 480,
+            outputWidthDp = managerConfig.screenWidthDp,
+            outputHeightDp = managerConfig.screenHeightDp,
+            outputSmallestWidthDp = managerConfig.smallestScreenWidthDp,
+            outputConfigurationDensityDpi = managerConfig.densityDpi,
+        )
+
+        val resolved = ConfigurationPixelDensity.duringManagerCall(
+            managerConfig, provenance, creating = false,
+        ) {
+            ConfigurationPixelDensity.resolve(
+                Implementation(0), packageName, copyConfiguration(managerConfig),
+                created = false, missingPixels = true,
+            )
+        }
+
+        assertEquals(400, resolved)
+    }
+
+    @Test
+    fun unknownCallbackScopeDoesNotReuseDisplayManagerConversion() {
+        val managerConfig = projectedSize().apply {
+            screenWidthDp = 864
+            screenHeightDp = 1536
+            smallestScreenWidthDp = 864
+        }
+        val provenance = ConfigurationProjectionProvenance(
+            packageName = packageName,
+            generation = generation,
+            targetSpec = target,
+            scope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+            conversionDensityDpi = 400,
+            outputWidthDp = managerConfig.screenWidthDp,
+            outputHeightDp = managerConfig.screenHeightDp,
+            outputSmallestWidthDp = managerConfig.smallestScreenWidthDp,
+            outputConfigurationDensityDpi = managerConfig.densityDpi,
+        )
+
+        val resolved = ConfigurationPixelDensity.duringManagerCall(
+            managerConfig, provenance, creating = false,
+        ) {
+            ConfigurationPixelDensity.resolve(
+                Implementation(0), packageName, copyConfiguration(managerConfig),
+                created = false, missingPixels = true,
+            )
+        }
+
+        assertEquals(managerConfig.densityDpi, resolved)
+    }
+
+    @Test
+    fun copiedConfigurationWithDifferentOutputDoesNotReuseManagerEvidence() {
+        val managerConfig = projectedSize()
+        WindowBoundsState.record(packageName, 0, 0, 800, 1422)
+        val provenance = ConfigurationProjectionProvenance(
+            packageName = packageName,
+            generation = generation,
+            targetSpec = target,
+            scope = ViewportSourceSnapshot.SCOPE_WINDOW,
+            conversionDensityDpi = 400,
+            outputWidthDp = managerConfig.screenWidthDp,
+            outputHeightDp = managerConfig.screenHeightDp,
+            outputSmallestWidthDp = managerConfig.smallestScreenWidthDp,
+            outputConfigurationDensityDpi = managerConfig.densityDpi,
+        )
+        val resolved = ConfigurationPixelDensity.duringManagerCall(
+            managerConfig, provenance, creating = false,
+        ) {
+            val unrelatedConfig = copyConfiguration(managerConfig).apply { screenHeightDp++ }
+            ConfigurationPixelDensity.resolve(
+                Implementation(0), packageName, unrelatedConfig, created = false, missingPixels = true,
             )
         }
         assertEquals(480, resolved)
@@ -169,7 +377,7 @@ class ResourcesManagerPixelGeometryTest {
         ResourcesManagerHooker.interceptConfiguration(
             config, store, packageName, "ResourcesManager", null, true,
         ) {
-            update(implementation, config)
+            update(implementation, copyConfiguration(config))
         }
         assertEquals(432, config.screenWidthDp)
         assertEquals(480, config.densityDpi)
@@ -271,6 +479,14 @@ class ResourcesManagerPixelGeometryTest {
         ResourcesImplHookInstaller.applyStoredMetricsAfterUpdate(
             implementation, packageName, config, store, null, viewportHandlingEnabled = true,
         )
+
+    private fun copyConfiguration(source: Configuration) = Configuration().apply {
+        screenWidthDp = source.screenWidthDp
+        screenHeightDp = source.screenHeightDp
+        smallestScreenWidthDp = source.smallestScreenWidthDp
+        densityDpi = source.densityDpi
+        fontScale = source.fontScale
+    }
 
     private fun source() = Configuration().apply {
         screenWidthDp = 360

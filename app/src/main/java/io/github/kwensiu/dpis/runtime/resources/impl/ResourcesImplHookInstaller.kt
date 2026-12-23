@@ -263,7 +263,7 @@ object ResourcesImplHookInstaller {
         if (!RuntimeTransport.isCaptureActive) return
         if (!BuildConfig.DEBUG && (config == null || incomingMetrics == null)) return
         val stored = ResourcesImplStoredMetrics.peek(resourceScope)
-        if (BuildConfig.DEBUG && !ResourceMetricsEvidence.observeBoundary(stage, stored, replay)) return
+        if (BuildConfig.DEBUG && !ResourceMetricsEvidence.observeBoundary(stage, replay)) return
         val incomingIdentity = System.identityHashCode(incomingMetrics)
         val storedIdentity = stored?.let(System::identityHashCode)
         val scope = Integer.toHexString(System.identityHashCode(resourceScope))

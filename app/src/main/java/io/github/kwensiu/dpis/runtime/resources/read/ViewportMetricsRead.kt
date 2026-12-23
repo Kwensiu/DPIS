@@ -86,28 +86,6 @@ internal object ViewportMetricsRead {
             )
             return
         }
-        if (ResourcesMetricsReadReuse.applyCachedConfiguration(
-                resourceScope,
-                config.screenWidthDp,
-                config.screenHeightDp,
-                config.smallestScreenWidthDp,
-                if (config.fontScale > 0f) config.fontScale else 1.0f,
-                metrics,
-                System.nanoTime(),
-                sourceDensityDpi = metrics.densityDpi,
-                sourceDensityBits = metrics.density.toBits(),
-                sourceScaledDensityBits = metrics.scaledDensity.toBits(),
-                sourceWidthPx = metrics.widthPixels,
-                sourceHeightPx = metrics.heightPixels,
-            )
-        ) {
-            ResourcesReadHooker.recordMetricsSkip(
-                packageName,
-                "reused_stable_metrics",
-                "source=ResourcesRead(getDisplayMetrics), reason=reused_configuration_metrics",
-            )
-            return
-        }
         /**
          * Derive from the immutable baseline, not from an already-projected value.
          *
@@ -154,6 +132,17 @@ internal object ViewportMetricsRead {
                 packageName, originalWidthPixels, originalHeightPixels,
             )
         }
+        val effectiveWindowScoped = (windowScoped ||
+                WindowBoundsState.matchesWindowMetrics(
+                    packageName,
+                    originalWidthPixels,
+                    originalHeightPixels,
+                )) &&
+                !differsFromRecordedWindow(
+                    packageName,
+                    originalWidthPixels,
+                    originalHeightPixels,
+                )
         val observedWindowBounds = if (windowScoped)
             WindowBoundsState.currentWindowBounds(packageName)
         else
@@ -161,10 +150,42 @@ internal object ViewportMetricsRead {
         val metricsMatchObservedWindow = observedWindowBounds == null
                 || metrics.widthPixels == observedWindowBounds.width
                 && metrics.heightPixels == observedWindowBounds.height
+        if (ResourcesMetricsReadReuse.applyCachedConfiguration(
+                resourceScope,
+                config.screenWidthDp,
+                config.screenHeightDp,
+                config.smallestScreenWidthDp,
+                if (config.fontScale > 0f) config.fontScale else 1.0f,
+                metrics,
+                System.nanoTime(),
+                sourceDensityDpi = metrics.densityDpi,
+                sourceDensityBits = metrics.density.toBits(),
+                sourceScaledDensityBits = metrics.scaledDensity.toBits(),
+                sourceWidthPx = metrics.widthPixels,
+                sourceHeightPx = metrics.heightPixels,
+                viewportScope = if (effectiveWindowScoped) {
+                    ViewportSourceSnapshot.SCOPE_WINDOW
+                } else {
+                    ViewportSourceSnapshot.SCOPE_DISPLAY
+                },
+            )
+        ) {
+            ResourcesReadHooker.recordMetricsSkip(
+                packageName,
+                "reused_stable_metrics",
+                "source=ResourcesRead(getDisplayMetrics), reason=reused_configuration_metrics",
+            )
+            return
+        }
         if (metricsMatchObservedWindow && reuseResolvedMetrics(
                 resourceScope,
                 packageName,
-                metrics
+                metrics,
+                if (effectiveWindowScoped) {
+                    ViewportSourceSnapshot.SCOPE_WINDOW
+                } else {
+                    ViewportSourceSnapshot.SCOPE_DISPLAY
+                },
             )
         ) {
             return
@@ -189,6 +210,11 @@ internal object ViewportMetricsRead {
                 sourceScaledDensity = metrics.scaledDensity,
                 sourceWidthPixels = metrics.widthPixels,
                 sourceHeightPixels = metrics.heightPixels,
+                viewportScope = if (effectiveWindowScoped) {
+                    ViewportSourceSnapshot.SCOPE_WINDOW
+                } else {
+                    ViewportSourceSnapshot.SCOPE_DISPLAY
+                },
             )
             return
         }
@@ -229,17 +255,6 @@ internal object ViewportMetricsRead {
             metrics.density = targetDensity
             metrics.scaledDensity = targetScaledDensity
         }
-        val effectiveWindowScoped = (windowScoped ||
-                WindowBoundsState.matchesWindowMetrics(
-                    packageName,
-                    originalWidthPixels,
-                    originalHeightPixels,
-                )) &&
-                !differsFromRecordedWindow(
-                    packageName,
-                    originalWidthPixels,
-                    originalHeightPixels,
-                )
         // A display-scoped system_server marker is already the authoritative
         // viewport result. Re-resolving the target from properties for every
         // font-driven metrics callback only repeats reflection and ownership
@@ -333,6 +348,11 @@ internal object ViewportMetricsRead {
             originalScaledDensity,
             originalWidthPixels,
             originalHeightPixels,
+            viewportScope = if (effectiveWindowScoped) {
+                ViewportSourceSnapshot.SCOPE_WINDOW
+            } else {
+                ViewportSourceSnapshot.SCOPE_DISPLAY
+            },
         )
 
         logMetricsIfChanged(
@@ -416,6 +436,7 @@ internal object ViewportMetricsRead {
         resourceScope: Any?,
         packageName: String?,
         metrics: DisplayMetrics,
+        viewportScope: String,
     ): Boolean {
         if (!ResourcesMetricsReadReuse.matchesDisplayMetrics(
                 resourceScope,
@@ -425,6 +446,7 @@ internal object ViewportMetricsRead {
                 metrics.widthPixels,
                 metrics.heightPixels,
                 System.nanoTime(),
+                viewportScope = viewportScope,
             )
         ) {
             return false

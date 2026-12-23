@@ -36,8 +36,6 @@ import io.github.kwensiu.dpis.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,6 +48,7 @@ class ResourcesReadMetricsReuseTest {
 
     @After
     fun tearDown() {
+        AppProcessDensityProjection.resetForTest()
         RuntimeTransport.cancel { _ -> ShellResult(0, "") }
         RuntimeEvents.cancel()
         RuntimeHotPathEvents.resetForTest()
@@ -62,6 +61,175 @@ class ResourcesReadMetricsReuseTest {
         ResourcesFontScheduler.clearForTest()
         ResourcesMetricsReadReuse.clearForTest()
         ProcessRuntimeSnapshotRegistry.clearForTest()
+    }
+
+    @Test
+    fun knownCurrentMetricsRequiresFreshMatchingConfigurationAndScope() {
+        val scope = Any()
+        val cached = DisplayMetrics().apply {
+            densityDpi = 480
+            density = 3f
+            writeScaledDensity(3f)
+            widthPixels = 1080
+            heightPixels = 1920
+        }
+        ResourcesMetricsReadReuse.remember(
+            scope,
+            densityDpi = cached.densityDpi,
+            densityBits = cached.density.toBits(),
+            scaledDensityBits = cached.readScaledDensity().toBits(),
+            widthPx = cached.widthPixels,
+            heightPx = cached.heightPixels,
+            nowNanos = 1_000L,
+            configurationWidthDp = 360,
+            configurationHeightDp = 640,
+            configurationSmallestWidthDp = 360,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+
+        assertTrue(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope, cached, 360, 640, 360,
+                ViewportSourceSnapshot.SCOPE_DISPLAY, 2_000L,
+            ),
+        )
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope,
+                DisplayMetrics().apply {
+                    densityDpi = 480
+                    density = 3f
+                    writeScaledDensity(3f)
+                    widthPixels = 1081
+                    heightPixels = 1920
+                },
+                360,
+                640,
+                360,
+                ViewportSourceSnapshot.SCOPE_DISPLAY,
+                2_000L,
+            ),
+        )
+
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope, cached, 360, 641, 360,
+                ViewportSourceSnapshot.SCOPE_DISPLAY, 2_000L,
+            ),
+        )
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope, cached, 360, 640, 360,
+                ViewportSourceSnapshot.SCOPE_WINDOW, 2_000L,
+            ),
+        )
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope, cached, 360, 640, 360,
+                ViewportSourceSnapshot.SCOPE_UNKNOWN, 2_000L,
+            ),
+        )
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope, cached, 360, 640, 360,
+                ViewportSourceSnapshot.SCOPE_DISPLAY,
+                1_000L + ResourcesMetricsReadReuse.REUSE_TTL_NANOS,
+            ),
+        )
+    }
+
+    @Test
+    fun equalButDistinctResourceScopesCannotShareCachedMetrics() {
+        class EqualScope {
+            override fun equals(other: Any?): Boolean = other is EqualScope
+            override fun hashCode(): Int = 0
+        }
+        val firstScope = EqualScope()
+        val otherScope = EqualScope()
+        val cached = stableMetrics()
+        ResourcesMetricsReadReuse.remember(
+            firstScope,
+            cached.densityDpi,
+            cached.density.toBits(),
+            cached.readScaledDensity().toBits(),
+            cached.widthPixels,
+            cached.heightPixels,
+            nowNanos = 1_000L,
+            configurationWidthDp = 360,
+            configurationHeightDp = 640,
+            configurationSmallestWidthDp = 360,
+            viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+        )
+
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                otherScope,
+                cached,
+                360,
+                640,
+                360,
+                ViewportSourceSnapshot.SCOPE_DISPLAY,
+                2_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun rememberedWindowMetricsRemainWindowScopedForInvalidReadFallback() {
+        val scope = Any()
+        val metrics = stableMetrics()
+        ResourcesReadFallback.rememberResolvedMetrics(
+            scope,
+            metrics,
+            viewportScope = ViewportSourceSnapshot.SCOPE_WINDOW,
+        )
+
+        assertTrue(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope,
+                metrics,
+                0,
+                0,
+                0,
+                ViewportSourceSnapshot.SCOPE_WINDOW,
+                System.nanoTime(),
+            ),
+        )
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                scope,
+                metrics,
+                0,
+                0,
+                0,
+                ViewportSourceSnapshot.SCOPE_DISPLAY,
+                System.nanoTime(),
+            ),
+        )
+        assertTrue(
+            ResourcesMetricsReadReuse.applyCachedConfiguration(
+                scope,
+                0,
+                0,
+                0,
+                1f,
+                metrics,
+                System.nanoTime(),
+                viewportScope = ViewportSourceSnapshot.SCOPE_WINDOW,
+            ),
+        )
+        assertFalse(
+            ResourcesMetricsReadReuse.applyCachedConfiguration(
+                scope,
+                0,
+                0,
+                0,
+                1f,
+                metrics,
+                System.nanoTime(),
+                viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
+            ),
+        )
     }
 
     @Test
@@ -251,45 +419,6 @@ class ResourcesReadMetricsReuseTest {
         assertEquals(436, metrics.densityDpi)
         assertEquals(0, metrics.widthPixels)
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
-    }
-
-    @Test
-    fun invalidReadUsesValidStoredMetricsFallback() {
-        val invalid = DisplayMetrics().apply {
-            widthPixels = 0
-            heightPixels = 0
-            densityDpi = 0
-            density = 0f
-            writeScaledDensity(0f)
-        }
-        val stored = DisplayMetrics().apply {
-            widthPixels = 1080
-            heightPixels = 2376
-            densityDpi = 400
-            density = 2.5f
-            writeScaledDensity(2.5f)
-        }
-
-        assertSame(
-            stored,
-            ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(invalid, stored),
-        )
-    }
-
-    @Test
-    fun validReadDoesNotSwitchToStoredMetrics() {
-        val result = stableMetrics()
-        val stored = stableMetrics().apply { densityDpi = 400 }
-
-        assertNull(ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(result, stored))
-    }
-
-    @Test
-    fun invalidReadHasNoFallbackWhenStoredMetricsAreInvalid() {
-        val invalid = DisplayMetrics()
-        val stored = DisplayMetrics()
-
-        assertNull(ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(invalid, stored))
     }
 
     @Test
@@ -514,6 +643,69 @@ class ResourcesReadMetricsReuseTest {
         )
 
         assertEquals(2208, metrics.heightPixels)
+    }
+
+    @Test
+    fun alreadyProjectedMetricsRememberEffectiveWindowScope() {
+        val target = ViewportTargetSpec.absoluteDp(300)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(PACKAGE_NAME, target)
+            it.setTargetViewportApplyMode(PACKAGE_NAME, ViewportApplyMode.COMPAT)
+        }
+        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
+            PACKAGE_NAME,
+            target,
+            ViewportApplyMode.COMPAT,
+            null,
+            FontApplyMode.OFF,
+            viewportEnabled = true,
+            systemHooksEnabled = false,
+        )!!.generation
+        AppProcessDensityProjection.registerDisplayBaseline(
+            PACKAGE_NAME,
+            generation,
+            target,
+            configuration(300, 600, 300, 320),
+            metrics(600, 1200, 320, 1f),
+        )
+
+        val resourceScope = Any()
+        val config = configuration(300, 600, 300, 480)
+        val currentMetrics = metrics(900, 1800, 480, 1f)
+        WindowBoundsState.record(PACKAGE_NAME, 0, 0, 900, 1800)
+        io.github.kwensiu.dpis.runtime.resources.read.ViewportMetricsRead.apply(
+            resourceScope,
+            currentMetrics,
+            config,
+            PACKAGE_NAME,
+            windowScoped = false,
+            store = store,
+            metricsTargetFontOverrideEnabled = false,
+            policy = null,
+        )
+
+        assertTrue(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                resourceScope,
+                currentMetrics,
+                0,
+                0,
+                0,
+                ViewportSourceSnapshot.SCOPE_WINDOW,
+                System.nanoTime(),
+            ),
+        )
+        assertFalse(
+            ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                resourceScope,
+                currentMetrics,
+                0,
+                0,
+                0,
+                ViewportSourceSnapshot.SCOPE_DISPLAY,
+                System.nanoTime(),
+            ),
+        )
     }
 
     @Test

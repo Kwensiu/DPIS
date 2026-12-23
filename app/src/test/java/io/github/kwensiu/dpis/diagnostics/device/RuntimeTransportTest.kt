@@ -12,17 +12,21 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class RuntimeTransportTest {
     @Before
     fun setUp() {
         RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        RuntimeTransport.setEventFileOwnerUidForTest(12000)
         RuntimeTransport.resetWriteStatsForTest()
     }
 
     @After
     fun tearDown() {
         RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        RuntimeTransport.setEventFileOwnerUidForTest(null)
         RuntimeTransport.resetWriteStatsForTest()
     }
 
@@ -39,6 +43,58 @@ class RuntimeTransportTest {
 
         assertFalse(status.available)
         assertTrue(status.message.contains("not started"))
+    }
+
+    @Test
+    fun startUsesWriterUidForLocalEventFile() {
+        RuntimeTransport.setEventFileOwnerUidForTest(12000)
+        val commands = ArrayList<String>()
+        val shell = RuntimeTransport.ShellRunner { command ->
+            commands.add(command)
+            RootAppProcessLauncher.ShellResult(0, "")
+        }
+        try {
+            val status = RuntimeTransport.start("com.example.target", shell)
+
+            assertTrue(status.available)
+            assertEquals(1, commands.size)
+            assertTrue(commands[0].contains("chown 12000 "))
+            assertFalse(commands[0].contains("com.example.target"))
+            assertFalse(commands[0].contains("awk"))
+            assertTrue(commands[0].contains(": > '"))
+        } finally {
+            RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        }
+    }
+
+    @Test
+    fun invalidStartDoesNotDiscardAnActiveSession() {
+        val shell = FakeShell("")
+        val started = RuntimeTransport.start("com.example.app", shell::run)
+        assertTrue(started.available)
+        val activeId = RuntimeTransport.activeCorrelationId()
+
+        val rejected = RuntimeTransport.start(" ", shell::run)
+
+        assertFalse(rejected.available)
+        assertTrue(RuntimeTransport.statusForTest().available)
+        assertEquals(activeId, RuntimeTransport.activeCorrelationId())
+        RuntimeTransport.cancel(shell::run)
+    }
+
+    @Test
+    fun startRejectsMissingTargetPackageBeforeShellSetup() {
+        val shellCalls = AtomicInteger()
+        listOf<String?>(null, " ").forEach { packageName ->
+            val status = RuntimeTransport.start(packageName) {
+                shellCalls.incrementAndGet()
+                RootAppProcessLauncher.ShellResult(0, "")
+            }
+
+            assertFalse(status.available)
+            assertTrue(status.message.contains("target package is missing"))
+        }
+        assertEquals(0, shellCalls.get())
     }
 
     @Test
@@ -69,6 +125,7 @@ class RuntimeTransportTest {
         val snapshot = RuntimeTransport.stopSnapshot(shell::run)
 
         assertTrue(status.available)
+        assertTrue(shell.commands[0].contains("chown 12000"))
         assertTrue(shell.commands[0].contains("chmod 600"))
         assertTrue(shell.commands[0].contains("active-session"))
         assertTrue(snapshot.available)
@@ -179,9 +236,11 @@ class RuntimeTransportTest {
                 "/data/local/tmp/dpis-feedback-diagnostic/$markerSessionId-runtime-events.jsonl"
             },
             readPropertySessionId = { sessionId },
-            nowMillis = { 1_000L },
+            nowNanos = { 1_000L },
         )
 
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("available=true"))
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("available=true"))
         assertTrue(RuntimeTransport.isCaptureActive)
         assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
         assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("propertyVisible=true"))
@@ -199,7 +258,7 @@ class RuntimeTransportTest {
         RuntimeTransport.installRemoteAdvertisementForTest(
             readMarkerPath = { "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl" },
             readPropertySessionId = { "" },
-            nowMillis = { 1_000L },
+            nowNanos = { 1_000L },
         )
 
         assertTrue(RuntimeTransport.isCaptureActive)
@@ -208,6 +267,188 @@ class RuntimeTransportTest {
     }
 
 
+
+
+    @Test
+    fun remoteAdvertisementRefreshesWhenMonotonicClockMovesBackwards() {
+        val sessionId = "44444444-4444-4444-4444-444444444444"
+        var markerPath = "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+        var nowNanos = 10_000L
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = { markerPath },
+            readPropertySessionId = { "" },
+            nowNanos = { nowNanos },
+        )
+
+        assertTrue(RuntimeTransport.isCaptureActive)
+        markerPath = ""
+        nowNanos = 9_000L
+
+        assertFalse(RuntimeTransport.isCaptureActive)
+    }
+
+    @Test
+    fun concurrentRemoteDiscoveryWaitsForCompleteAdvertisementRefresh() {
+        val sessionId = "55555555-5555-5555-5555-555555555555"
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val secondAttemptedDiscovery = CountDownLatch(1)
+        val discoveryAttempts = AtomicInteger()
+        val firstDone = CountDownLatch(1)
+        val secondDone = CountDownLatch(1)
+        val markerReads = AtomicInteger()
+        val propertyReads = AtomicInteger()
+        val firstResult = AtomicReference<Boolean>()
+        val secondResult = AtomicReference<Boolean>()
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                markerReads.incrementAndGet()
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = {
+                propertyReads.incrementAndGet()
+                ""
+            },
+            nowNanos = { 1_000L },
+            beforeRemoteRefreshLock = {
+                if (discoveryAttempts.incrementAndGet() == 2) {
+                    secondAttemptedDiscovery.countDown()
+                }
+            },
+        )
+
+        val first = Thread {
+            try {
+                firstResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                firstDone.countDown()
+            }
+        }
+        val second = Thread {
+            try {
+                secondResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                secondDone.countDown()
+            }
+        }
+        first.start()
+        try {
+            assertTrue(readStarted.await(2, TimeUnit.SECONDS))
+            second.start()
+            // The first refresh owns the in-flight state while its reader is blocked.
+            // This latch is signalled only after the second caller has entered
+            // discovery and reached the refresh boundary, so releasing the reader
+            // cannot let the old implementation skip the concurrent-refresh schedule.
+            assertTrue(secondAttemptedDiscovery.await(2, TimeUnit.SECONDS))
+        } finally {
+            releaseRead.countDown()
+        }
+
+        assertTrue(firstDone.await(2, TimeUnit.SECONDS))
+        assertTrue(secondDone.await(2, TimeUnit.SECONDS))
+        assertTrue(firstResult.get() == true)
+        assertTrue(secondResult.get() == true)
+        assertEquals(1, markerReads.get())
+        assertEquals(1, propertyReads.get())
+    }
+
+    @Test
+    fun concurrentRemoteDiscoveryReturnsAfterBoundedWaitWhenRefreshStalls() {
+        val sessionId = "77777777-7777-7777-7777-777777777777"
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val secondAttemptedDiscovery = CountDownLatch(1)
+        val firstDone = CountDownLatch(1)
+        val secondDone = CountDownLatch(1)
+        val attempts = AtomicInteger()
+        val firstResult = AtomicReference<Boolean>()
+        val secondResult = AtomicReference<Boolean>()
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = { "" },
+            nowNanos = { 1_000L },
+            beforeRemoteRefreshLock = {
+                if (attempts.incrementAndGet() == 2) secondAttemptedDiscovery.countDown()
+            },
+        )
+        val first = Thread {
+            try {
+                firstResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                firstDone.countDown()
+            }
+        }
+        val second = Thread {
+            try {
+                secondResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                secondDone.countDown()
+            }
+        }
+        first.start()
+        try {
+            assertTrue(readStarted.await(2, TimeUnit.SECONDS))
+            second.start()
+            assertTrue(secondAttemptedDiscovery.await(2, TimeUnit.SECONDS))
+            assertTrue(secondDone.await(2, TimeUnit.SECONDS))
+            assertEquals(false, secondResult.get())
+        } finally {
+            releaseRead.countDown()
+        }
+        assertTrue(firstDone.await(2, TimeUnit.SECONDS))
+        assertTrue(firstResult.get() == true)
+    }
+
+    @Test
+    fun blockedRemoteReaderDoesNotHoldRemoteStateLock() {
+        val eventPath = Files.createTempFile("dpis-runtime-lock-free-", ".jsonl")
+        val sessionId = "66666666-6666-6666-6666-666666666666"
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val readDone = CountDownLatch(1)
+        val resetDone = CountDownLatch(1)
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = { "" },
+            nowNanos = { 1_000L },
+        )
+        val reader = Thread {
+            try {
+                RuntimeTransport.isCaptureActive
+            } finally {
+                readDone.countDown()
+            }
+        }
+        val resetter = Thread {
+            try {
+                RuntimeTransport.installLocalSessionForTest(eventPath.toString())
+            } finally {
+                resetDone.countDown()
+            }
+        }
+        reader.start()
+        try {
+            assertTrue(readStarted.await(2, TimeUnit.SECONDS))
+            resetter.start()
+            assertTrue("state reset blocked by remote reader", resetDone.await(2, TimeUnit.SECONDS))
+        } finally {
+            releaseRead.countDown()
+            readDone.await(2, TimeUnit.SECONDS)
+            resetDone.await(2, TimeUnit.SECONDS)
+            RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+            Files.deleteIfExists(eventPath)
+        }
+    }
 
     @Test
     fun sessionSwitchWritesOnlyToTheCurrentEventFile() {

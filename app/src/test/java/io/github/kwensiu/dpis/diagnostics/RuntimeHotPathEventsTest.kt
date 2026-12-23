@@ -335,10 +335,10 @@ class RuntimeHotPathEventsTest {
     fun remoteAdvertisementRoutesHotPathAndPerformanceWithoutEventFile() {
         val sessionId = "12345678-1234-1234-1234-123456789abc"
         var advertised = true
-        var nowMillis = 1_000L
+        var nowNanos = 1_000_000_000L
         RuntimeTransport.installRemoteAdvertisementForTest(
             readPropertySessionId = { if (advertised) sessionId else "" },
-            nowMillis = { nowMillis },
+            nowNanos = { nowNanos },
         )
         val bridgeSnapshot = captureBridgeLines()
 
@@ -362,7 +362,7 @@ class RuntimeHotPathEventsTest {
         assertEquals(0L, RuntimeTransport.writeStats().enqueueCount)
 
         advertised = false
-        nowMillis += 1_000L
+        nowNanos += 1_000_000_000L
         RuntimeHotPathEvents.probe(
             "com.example.app",
             "viewport",

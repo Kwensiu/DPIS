@@ -278,6 +278,9 @@ remains fail-closed.
 
 Process-start display seeding registers an immutable source baseline bound to that generation and target. The projection accepts the baseline or the exact expected target output; a density/geometry input that is only a prior projected output is rejected instead of being used to reconstruct a source. Metrics reuse entries carry DISPLAY/WINDOW scope and strict source/generation checks; UNKNOWN never reuses or writes. Package-aware virtual-display reads no longer consume another package's global current result.
 
+Near-fullscreen or inset-shaped geometry requires independent window evidence to establish
+WINDOW ownership. Callbacks without that evidence retain a matching DISPLAY scope or remain UNKNOWN.
+
 `WindowScopeKind.UNKNOWN` is preserved through `ViewportSourceSnapshot`; system mutation gates allow DISPLAY configuration/DisplayInfo fields, WINDOW frame fields, and no viewport mutation for UNKNOWN. JVM transition tests cover target freezing, projected-output rejection, package isolation, and DISPLAY/WINDOW/UNKNOWN cache transitions. These tests establish state-machine invariants only; device A/B remains required for any performance claim.
 For an app-process viewport callback, a rejected rectangle gate is terminal for the viewport effect:
 it does not publish a marker, settle a target, write `ResourcesImpl.mMetrics`, or mutate callback

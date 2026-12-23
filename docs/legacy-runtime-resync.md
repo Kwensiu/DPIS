@@ -134,6 +134,10 @@ The shared `viewport/window` layer keeps four meanings separate:
   unknown;
 - geometry: the current bounds, app bounds, and maximum bounds.
 
+Near-fullscreen or inset-shaped geometry requires independent window evidence to establish
+WINDOW ownership. Use an independently window-owned callback or recorded window evidence.
+Otherwise use a matching display result or keep the callback scope `UNKNOWN`.
+
 `WindowScopeResolver` answers only the current state and carries evidence,
 confidence, geometry, and capability facts. A vendor policy method such as
 ColorOS `FlexibleWindowUtils.isSupportFlexibleWindow` must not be treated as

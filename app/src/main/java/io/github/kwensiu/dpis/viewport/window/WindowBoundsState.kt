@@ -248,7 +248,7 @@ object WindowBoundsState {
             return false
         }
         val state = states[packageName]
-        if (state?.fullscreenStreak ?: 0 > 0 && state?.activeWindow != null) {
+        if ((state?.fullscreenStreak ?: 0) > 0 && state?.activeWindow != null) {
             return false
         }
         val display = state?.displayBaseline ?: displayForPackage(packageName)?.let {
@@ -353,6 +353,27 @@ object WindowBoundsState {
                 (width > display.widthPx || height > display.heightPx)
     }
 
+    /** True when this configuration independently represents the known display rectangle. */
+    @JvmStatic
+    fun matchesDisplayConfiguration(packageName: String?, config: Configuration?): Boolean {
+        val bounds = configurationBounds(config) ?: return false
+        val display = knownDisplayBounds(packageName) ?: return false
+        return matchesDisplay(bounds, display)
+    }
+
+    private fun configurationBounds(config: Configuration?): PhysicalBounds? {
+        if (config == null || config.densityDpi <= 0 ||
+            config.screenWidthDp <= 0 || config.screenHeightDp <= 0
+        ) {
+            return null
+        }
+        val density = config.densityDpi / 160f
+        return PhysicalBounds(
+            round(config.screenWidthDp * density).toInt(),
+            round(config.screenHeightDp * density).toInt(),
+        )
+    }
+
     /** True when these pixels match the package's known display baseline. */
     fun matchesDisplayPixels(packageName: String?, width: Int, height: Int): Boolean {
         if (width <= 0 || height <= 0) return false
@@ -385,6 +406,9 @@ object WindowBoundsState {
         val display = displayPixels() ?: return false
         return matchesDisplay(width, height, display)
     }
+
+    private fun knownDisplayBounds(packageName: String?): PhysicalBounds? =
+        displayPixels(packageName) ?: synchronized(this) { states[packageName]?.displayBaseline }
 
     private fun displayPixels(packageName: String? = null): PhysicalBounds? {
         val display = displayForPackage(packageName) ?: return null

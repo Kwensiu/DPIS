@@ -225,29 +225,37 @@ internal class ResourcesReadCallbacks(
                 thisObject,
                 resolvedScope,
             )
-            val storedFallback = ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(
-                result,
-                ResourcesImplStoredMetrics.peek(thisObject),
-            )
+            val configuration = thisObject.configuration
+            val storedFallback = ResourcesImplStoredMetrics.peek(thisObject)?.takeIf { stored ->
+                ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
+                    thisObject,
+                    stored,
+                    configuration.screenWidthDp,
+                    configuration.screenHeightDp,
+                    configuration.smallestScreenWidthDp,
+                    resolvedScope,
+                    System.nanoTime(),
+                )
+            }
             if (storedFallback != null) {
                 RuntimeHotPathEvents.event(
                     packageName,
                     "viewport",
                     "resources_read_display_metrics_override",
-                    "stored_metrics_fallback",
-                    "source=ResourcesRead(getDisplayMetrics), reason=invalid_result_valid_stored_metrics" +
-                            ", resultIdentity=${System.identityHashCode(result)}" +
-                            ", storedIdentity=${System.identityHashCode(storedFallback)}" +
-                            ", result=${result.widthPixels}x${result.heightPixels}@${result.densityDpi}" +
-                            ", stored=${storedFallback.widthPixels}x${storedFallback.heightPixels}@${storedFallback.densityDpi}",
+                    "cached_framework_fallback",
+                    "source=ResourcesRead(getDisplayMetrics), reason=invalid_scratch_cached_route_match" +
+                        ", metrics=${storedFallback.widthPixels}x${storedFallback.heightPixels}@${storedFallback.densityDpi}" +
+                        ", scope=$resolvedScope",
                 )
                 return storedFallback
             }
             ResourcesReadDiagnostics.recordMetricsSkip(
                 packageName,
                 "invalid_metrics_geometry",
-                "source=ResourcesRead(getDisplayMetrics), reason=invalid_metrics_geometry",
+                "source=ResourcesRead(getDisplayMetrics), reason=invalid_metrics_geometry_no_current_cached_metrics",
             )
+            // Keep the original framework result when no same-resource, same-configuration,
+            // same-scope cache entry proves that the stored value is still current.
             return result
         }
         if (viewportReadHandlingEnabled && resolvedScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) {

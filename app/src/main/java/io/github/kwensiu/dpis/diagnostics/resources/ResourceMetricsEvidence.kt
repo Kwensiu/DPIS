@@ -29,8 +29,8 @@ object ResourceMetricsEvidence {
         }
 
     @JvmStatic
-    fun observeBoundary(stage: String, stored: DisplayMetrics?, replay: Long): Boolean =
-        replay > 0L && stored != null && stage.isNotEmpty()
+    fun observeBoundary(stage: String, replay: Long): Boolean =
+        replay > 0L && stage.isNotEmpty()
 
     @JvmStatic
     @SuppressLint("DefaultLocale")

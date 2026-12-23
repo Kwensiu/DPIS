@@ -292,7 +292,7 @@ internal object ResourcesImplStoredMetrics {
         if (applied) {
             RuntimeHotPathEvents.countRoute(
                 "resources_impl.stored_metrics_write",
-                "from=" + densityBefore + "_to=" + stored.densityDpi + "_path=decision",
+                "from=" + densityDpiBefore + "_to=" + stored.densityDpi + "_path=decision",
             )
         }
         return applied

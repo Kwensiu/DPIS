@@ -11,10 +11,12 @@ import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
+import io.github.kwensiu.dpis.diagnostics.RuntimeBridgeEvents
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.Volatile
-import io.github.kwensiu.dpis.diagnostics.RuntimeBridgeEvents
 
 object RuntimeTransport {
     private const val DIRECTORY = "/data/local/tmp/dpis-feedback-diagnostic"
@@ -22,29 +24,42 @@ object RuntimeTransport {
     private const val SESSION_PROPERTY = "debug.dpis.diag.session"
     private const val EVENT_FILE_NAME = "runtime-events.jsonl"
     private val MAX_EXPORT_BYTES = 256L * 1024L
+    private const val REMOTE_ADVERTISEMENT_TTL_NANOS = 1_000_000_000L
+    private const val REMOTE_REFRESH_WAIT_MILLIS = 250L
 
     @Volatile
     private var activeSession: Session? = null
 
-    @Volatile
-    private var remoteSessionId: String? = null
+    private data class RemoteAdvertisement(
+        val sessionId: String?,
+        val markerVisible: Boolean,
+        val propertyVisible: Boolean,
+        val checkedAtNanos: Long,
+    )
+
+    private val EMPTY_REMOTE_ADVERTISEMENT =
+        RemoteAdvertisement(null, false, false, Long.MIN_VALUE)
+
+    private class RemoteRefreshState {
+        val completed = CountDownLatch(1)
+
+        @Volatile
+        var result: RemoteAdvertisement = EMPTY_REMOTE_ADVERTISEMENT
+    }
 
     @Volatile
-    private var remoteAdvertisementVisible = false
-
-    @Volatile
-    private var remoteMarkerVisible = false
-
-    @Volatile
-    private var remotePropertyVisible = false
-
-    @Volatile
-    private var remoteCheckedAtMillis = Long.MIN_VALUE
+    private var remoteAdvertisement = EMPTY_REMOTE_ADVERTISEMENT
+    private var remoteRefreshInFlight: RemoteRefreshState? = null
 
     private var remoteMarkerReader: () -> String = ::readMarkerEventPath
     private var remotePropertyReader: () -> String = { readSystemProperty(SESSION_PROPERTY) }
-    private var remoteClock: () -> Long = System::currentTimeMillis
+    private var remoteClock: () -> Long = System::nanoTime
+    @Volatile
+    private var beforeRemoteRefreshLockHookForTest: (() -> Unit)? = null
     private val STATE_LOCK = Any()
+    private val REMOTE_STATE_LOCK = Any()
+    @Volatile
+    private var eventFileOwnerUidForTest: Int? = null
     private val CLOSED_EVENT_PATHS = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
@@ -119,15 +134,37 @@ object RuntimeTransport {
 
     @JvmStatic
     fun start(packageName: String?, shellRunner: ShellRunner?): Status {
+        val targetPackage = packageName?.takeIf { it.isNotBlank() }
+        if (targetPackage == null) {
+            return Status.unavailable("runtime transport unavailable: target package is missing")
+        }
         val sessionId = UUID.randomUUID().toString()
         val eventPath = DIRECTORY + "/" + sessionId + "-" + EVENT_FILE_NAME
         val runner = if (shellRunner != null)
             shellRunner
         else ShellRunner { command -> runSuCommand(command) }
+        val ownerUid = eventFileOwnerUidForTest ?: currentProcessUid()
+        // RuntimeTransport.record writes through the local active session, so the private
+        // event file must belong to this process rather than the captured target package.
+        val ownerCommand = if (ownerUid != null) {
+            "chown " + ownerUid + " " + shellQuote(eventPath)
+        } else if (shellRunner != null) {
+            // JVM tests use injected runners with mockable Android APIs; the fake shell
+            // does not create a real root-owned file.
+            ":"
+        } else {
+            val reason = "runtime transport unavailable: writer UID not found"
+            synchronized(STATE_LOCK) {
+                transportClosing = false
+                activeSession = Session("", false, reason)
+            }
+            return Status.unavailable(reason)
+        }
         val result = runner.run(
             ("mkdir -p " + shellQuote(DIRECTORY)
                     + " && chmod 755 " + shellQuote(DIRECTORY)
                     + " && : > " + shellQuote(eventPath)
+                    + " && " + ownerCommand
                     + " && chmod 600 " + shellQuote(eventPath)
                     + " && printf %s " + shellQuote(eventPath)
                     + " > " + shellQuote(MARKER_FILE)
@@ -308,7 +345,7 @@ object RuntimeTransport {
         if (session != null && session.available) {
             return session.sessionId ?: "unknown"
         }
-        return resolveRemoteSessionId() ?: "unknown"
+        return resolveRemoteAdvertisement().sessionId ?: "unknown"
     }
 
     /**
@@ -325,16 +362,25 @@ object RuntimeTransport {
     internal fun installRemoteAdvertisementForTest(
         readMarkerPath: () -> String = { "" },
         readPropertySessionId: () -> String,
-        nowMillis: () -> Long = System::currentTimeMillis,
+        nowNanos: () -> Long = System::nanoTime,
+        beforeRemoteRefreshLock: () -> Unit = {},
     ) {
         synchronized(STATE_LOCK) {
             transportClosing = false
             activeSession = null
-            remoteMarkerReader = readMarkerPath
-            remotePropertyReader = readPropertySessionId
-            remoteClock = nowMillis
-            clearRemoteAdvertisement()
+            synchronized(REMOTE_STATE_LOCK) {
+                remoteMarkerReader = readMarkerPath
+                remotePropertyReader = readPropertySessionId
+                remoteClock = nowNanos
+                beforeRemoteRefreshLockHookForTest = beforeRemoteRefreshLock
+                invalidateRemoteRefreshLocked()
+                remoteAdvertisement = RemoteAdvertisement(null, false, false, Long.MIN_VALUE)
+            }
         }
+    }
+
+    internal fun setEventFileOwnerUidForTest(uid: Int?) {
+        eventFileOwnerUidForTest = uid
     }
 
     /** Test seam for exercising the app-process close gate with a real file. */
@@ -458,7 +504,7 @@ object RuntimeTransport {
             if (session != null && session.available) {
                 return true
             }
-            return resolveRemoteSessionId() != null
+            return resolveRemoteAdvertisement().sessionId != null
         }
 
 
@@ -474,14 +520,15 @@ object RuntimeTransport {
         if (local != null && local.available) {
             return "source=local-session"
         }
-        val sessionId = resolveRemoteSessionId()
-        if (!remoteAdvertisementVisible && !remoteMarkerVisible && !remotePropertyVisible) {
+        val advertisement = resolveRemoteAdvertisement()
+        val sessionId = advertisement.sessionId
+        if (!advertisement.markerVisible && !advertisement.propertyVisible) {
             return ""
         }
         return "source=remote-session" +
                 ", available=" + (sessionId != null) +
-                ", markerVisible=" + remoteMarkerVisible +
-                ", propertyVisible=" + remotePropertyVisible +
+                ", markerVisible=" + advertisement.markerVisible +
+                ", propertyVisible=" + advertisement.propertyVisible +
                 ", sessionId=" + (sessionId ?: "unknown")
     }
 
@@ -508,31 +555,124 @@ object RuntimeTransport {
         return result.code() == 0
     }
 
-    private fun resolveRemoteSessionId(): String? {
-        if (transportClosing) return null
-        val now = remoteClock()
-        if (remoteCheckedAtMillis != Long.MIN_VALUE && now - remoteCheckedAtMillis < 1000L) {
-            return remoteSessionId.takeIf { remoteAdvertisementVisible }
+    /**
+     * Return one internally consistent advertisement. Fresh volatile snapshots avoid taking the
+     * monitor on capture checks in resource/font hooks; a stale/missing snapshot is rechecked
+     * under the monitor before one caller performs the remote reads.
+     */
+    private fun resolveRemoteAdvertisement(): RemoteAdvertisement {
+        if (transportClosing) return EMPTY_REMOTE_ADVERTISEMENT
+
+        val cached = remoteAdvertisement
+        if (isRemoteAdvertisementFresh(cached, remoteClock())) return cached
+
+        beforeRemoteRefreshLockHookForTest?.invoke()
+        val refreshState: RemoteRefreshState
+        val ownsRefresh: Boolean
+        synchronized(REMOTE_STATE_LOCK) {
+            if (transportClosing) return EMPTY_REMOTE_ADVERTISEMENT
+
+            val latest = remoteAdvertisement
+            if (isRemoteAdvertisementFresh(latest, remoteClock())) {
+                return latest
+            }
+
+            val inFlight = remoteRefreshInFlight
+            if (inFlight != null) {
+                refreshState = inFlight
+                ownsRefresh = false
+            } else {
+                refreshState = RemoteRefreshState()
+                remoteRefreshInFlight = refreshState
+                ownsRefresh = true
+            }
         }
 
-        remoteCheckedAtMillis = now
-        val markerPath = remoteMarkerReader()
-        val propertySessionId = remotePropertyReader()
-        val markerSessionId = sessionIdFromEventPath(markerPath)
-        val advertisedPropertyId = propertySessionId.takeIf(::isSessionId)
-        remoteMarkerVisible = markerPath.isNotBlank()
-        remotePropertyVisible = propertySessionId.isNotBlank()
-        remoteSessionId = advertisedPropertyId ?: markerSessionId
-        remoteAdvertisementVisible = remoteSessionId != null
-        return remoteSessionId
+        if (!ownsRefresh) {
+            return try {
+                if (refreshState.completed.await(REMOTE_REFRESH_WAIT_MILLIS, TimeUnit.MILLISECONDS)) {
+                    refreshState.result
+                } else {
+                    remoteAdvertisement.takeIf { isRemoteAdvertisementFresh(it, remoteClock()) }
+                        ?: EMPTY_REMOTE_ADVERTISEMENT
+                }
+            } catch (exception: InterruptedException) {
+                Thread.currentThread().interrupt()
+                EMPTY_REMOTE_ADVERTISEMENT
+            }
+        }
+
+        var refreshed: RemoteAdvertisement? = null
+        var failure: Throwable? = null
+        try {
+            // Keep filesystem/property I/O outside REMOTE_STATE_LOCK. The in-flight
+            // state makes concurrent misses share this refresh instead of duplicating it.
+            val markerPath = remoteMarkerReader()
+            val propertySessionId = remotePropertyReader()
+            val markerSessionId = sessionIdFromEventPath(markerPath)
+            val advertisedPropertyId = propertySessionId.takeIf(::isSessionId)
+            refreshed = RemoteAdvertisement(
+                sessionId = advertisedPropertyId ?: markerSessionId,
+                markerVisible = markerPath.isNotBlank(),
+                propertyVisible = propertySessionId.isNotBlank(),
+                checkedAtNanos = remoteClock(),
+            )
+        } catch (exception: Throwable) {
+            failure = exception
+        }
+
+        val snapshot = refreshed
+        val resolved = synchronized(REMOTE_STATE_LOCK) {
+            val isCurrentRefresh = remoteRefreshInFlight === refreshState
+            val selected = if (!isCurrentRefresh) {
+                EMPTY_REMOTE_ADVERTISEMENT
+            } else try {
+                when {
+                    transportClosing -> EMPTY_REMOTE_ADVERTISEMENT
+                    isRemoteAdvertisementFresh(remoteAdvertisement, remoteClock()) ->
+                        remoteAdvertisement
+                    snapshot != null -> {
+                        remoteAdvertisement = snapshot
+                        snapshot
+                    }
+                    else -> EMPTY_REMOTE_ADVERTISEMENT
+                }
+            } catch (_: Throwable) {
+                EMPTY_REMOTE_ADVERTISEMENT
+            }
+            if (isCurrentRefresh) {
+                remoteRefreshInFlight = null
+                refreshState.result = selected
+                refreshState.completed.countDown()
+            }
+            selected
+        }
+        failure?.let { throw it }
+        return resolved
+    }
+
+    private fun isRemoteAdvertisementFresh(
+        advertisement: RemoteAdvertisement,
+        nowNanos: Long,
+    ): Boolean {
+        if (advertisement.checkedAtNanos == Long.MIN_VALUE) return false
+        val ageNanos = nowNanos - advertisement.checkedAtNanos
+        return ageNanos >= 0L && ageNanos < REMOTE_ADVERTISEMENT_TTL_NANOS
+    }
+
+    private fun invalidateRemoteRefreshLocked() {
+        val inFlight = remoteRefreshInFlight ?: return
+        remoteRefreshInFlight = null
+        inFlight.result = EMPTY_REMOTE_ADVERTISEMENT
+        inFlight.completed.countDown()
     }
 
     private fun clearRemoteAdvertisement() {
-        remoteSessionId = null
-        remoteAdvertisementVisible = false
-        remoteMarkerVisible = false
-        remotePropertyVisible = false
-        remoteCheckedAtMillis = Long.MIN_VALUE
+        synchronized(REMOTE_STATE_LOCK) {
+            invalidateRemoteRefreshLocked()
+            remoteAdvertisement = EMPTY_REMOTE_ADVERTISEMENT
+            beforeRemoteRefreshLockHookForTest = null
+        }
     }
 
     private fun isSessionId(value: String): Boolean =
@@ -673,6 +813,12 @@ object RuntimeTransport {
         val pid = try { android.os.Process.myPid() } catch (_: RuntimeException) { 0 }
         val uid = try { android.os.Process.myUid() } catch (_: RuntimeException) { 0 }
         return "pid=$pid,uid=$uid"
+    }
+
+    private fun currentProcessUid(): Int? = try {
+        android.os.Process.myUid()
+    } catch (_: RuntimeException) {
+        null
     }
 
 
