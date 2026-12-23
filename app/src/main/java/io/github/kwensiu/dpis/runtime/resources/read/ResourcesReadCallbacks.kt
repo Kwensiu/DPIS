@@ -112,7 +112,7 @@ internal class ResourcesReadCallbacks(
                 store,
                 runtimePolicy,
                 resolvedScope,
-                thisObject,
+                ResourcesImplStoredMetrics.implementationOf(thisObject) ?: thisObject,
                 frozenRoute,
             )
         ) {
@@ -219,6 +219,30 @@ internal class ResourcesReadCallbacks(
         if (viewportReadHandlingEnabled &&
             !ResourcesMetricsReadReuse.isValidViewportSource(result)
         ) {
+            ResourcesReadDiagnostics.recordInvalidMetrics(
+                packageName,
+                result,
+                thisObject,
+                resolvedScope,
+            )
+            val storedFallback = ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(
+                result,
+                ResourcesImplStoredMetrics.peek(thisObject),
+            )
+            if (storedFallback != null) {
+                RuntimeHotPathEvents.event(
+                    packageName,
+                    "viewport",
+                    "resources_read_display_metrics_override",
+                    "stored_metrics_fallback",
+                    "source=ResourcesRead(getDisplayMetrics), reason=invalid_result_valid_stored_metrics" +
+                            ", resultIdentity=${System.identityHashCode(result)}" +
+                            ", storedIdentity=${System.identityHashCode(storedFallback)}" +
+                            ", result=${result.widthPixels}x${result.heightPixels}@${result.densityDpi}" +
+                            ", stored=${storedFallback.widthPixels}x${storedFallback.heightPixels}@${storedFallback.densityDpi}",
+                )
+                return storedFallback
+            }
             ResourcesReadDiagnostics.recordMetricsSkip(
                 packageName,
                 "invalid_metrics_geometry",

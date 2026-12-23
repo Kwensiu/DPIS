@@ -108,7 +108,7 @@ internal class AndroidDiagnosticSessionOwner(
         versionName: String,
     ): AgentDiagnosticSessionStatus = synchronized(stateLock) {
         require(status.phase !in ACTIVE_PHASES) { "diagnostic_session_already_active" }
-        require(!RuntimeTransport.isCaptureAdvertised()) { "diagnostic_session_already_active" }
+        require(!RuntimeTransport.isCaptureActive) { "diagnostic_session_already_active" }
         val store = storeProvider() ?: throw IllegalStateException("config_store_unavailable")
         val request = buildRequest(store, identity, versionName)
         require(request.packageName == identity.packageName) { "diagnostic_package_mismatch" }

@@ -43,40 +43,6 @@ object ResourceProjectionState {
     }
 
     /**
-     * Route-only fallback for callbacks whose wrapper identity differs from the reader hook's
-     * identity (Resources versus ResourcesImpl). Every route discriminator and the complete
-     * output geometry is still required; an old generation or another scope cannot match.
-     */
-    internal fun projectedConfigurationForRoute(
-        packageName: String?,
-        generation: Long?,
-        targetSpec: ViewportTargetSpec?,
-        scope: String?,
-        config: Configuration?,
-    ): ConfigurationProjection? {
-        if (packageName.isNullOrBlank() || generation == null || targetSpec == null ||
-            scope.isNullOrBlank() || config == null
-        ) return null
-        return configurationProjectionByScope.entries.firstOrNull { (key, projection) ->
-            key.packageName == packageName && key.scope == scope &&
-                    projection.generation == generation && projection.targetSpec == targetSpec &&
-                    projection.scope == scope && projection.matchesOutput(config)
-        }?.value
-    }
-
-    /** True only when this identity carries a projection from the exact current route. */
-    internal fun hasProjectedConfiguration(
-        identity: Any?,
-        packageName: String?,
-        generation: Long?,
-        targetSpec: ViewportTargetSpec?,
-        scope: String?,
-        config: Configuration?,
-    ): Boolean = projectedConfiguration(
-        identity, packageName, generation, targetSpec, scope, config,
-    ) != null
-
-    /**
      * Identity of one recorded source baseline.
      *
      * WHAT IT IS FOR. A baseline records the untouched source a projection is derived

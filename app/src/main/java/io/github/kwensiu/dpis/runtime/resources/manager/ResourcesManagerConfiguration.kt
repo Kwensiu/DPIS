@@ -33,6 +33,7 @@ import io.github.kwensiu.dpis.viewport.VirtualDisplayPlan
 import io.github.kwensiu.dpis.diagnostics.resources.ResourcesLifecycleEvidence
 import io.github.kwensiu.dpis.runtime.resources.read.ResourcesReadHooker
 import io.github.kwensiu.dpis.viewport.policy.ConfigurationTransientPolicy
+import io.github.kwensiu.dpis.viewport.state.ConfigurationProjectionProvenance
 import io.github.kwensiu.dpis.viewport.state.SettledResourceState
 import io.github.kwensiu.dpis.viewport.state.VirtualDisplayState
 import io.github.kwensiu.dpis.viewport.window.WindowBoundsState
@@ -170,62 +171,27 @@ internal object ResourcesManagerConfiguration {
         val windowFallbackAllowed: Boolean,
     )
 
-    /**
-     * Evidence produced by the Manager writer for one Configuration object.
-     *
-     * The callback is intentionally supplied by the creation hook rather than stored globally:
-     * the Manager can mutate a Configuration before a ResourcesImpl exists, so a global
-     * projection record cannot identify which newly-created implementation consumed the result.
-     */
-    data class ConfigurationProjectionProvenance(
-        val packageName: String?,
-        val generation: Long?,
-        val targetSpec: ViewportTargetSpec,
-        val scope: String,
-        val sourceDensityDpi: Int,
-        val conversionDensityDpi: Int?,
-        val outputWidthDp: Int,
-        val outputHeightDp: Int,
-        val outputSmallestWidthDp: Int,
-        val outputConfigurationDensityDpi: Int,
-    ) {
-        fun matches(
-            packageName: String?,
-            generation: Long?,
-            targetSpec: ViewportTargetSpec?,
-            scope: String,
-            config: Configuration,
-        ): Boolean = this.packageName == packageName && this.generation == generation &&
-                this.targetSpec == targetSpec && this.scope == scope &&
-                outputWidthDp == config.screenWidthDp &&
-                outputHeightDp == config.screenHeightDp &&
-                outputSmallestWidthDp == config.smallestScreenWidthDp &&
-                outputConfigurationDensityDpi == config.densityDpi
-    }
-
     private fun notifyProjection(
         observer: ((ConfigurationProjectionProvenance) -> Unit)?,
         packageName: String?,
         generation: Long?,
         targetSpec: ViewportTargetSpec?,
         scope: String,
-        sourceDensityDpi: Int,
         conversionDensityDpi: Int?,
         config: Configuration,
     ) {
         if (observer == null || targetSpec == null) return
         observer(
             ConfigurationProjectionProvenance(
-                packageName,
-                generation,
-                targetSpec,
-                scope,
-                sourceDensityDpi,
-                conversionDensityDpi?.takeIf { it > 0 },
-                config.screenWidthDp,
-                config.screenHeightDp,
-                config.smallestScreenWidthDp,
-                config.densityDpi,
+                packageName = packageName,
+                generation = generation,
+                targetSpec = targetSpec,
+                scope = scope,
+                conversionDensityDpi = conversionDensityDpi?.takeIf { it > 0 },
+                outputWidthDp = config.screenWidthDp,
+                outputHeightDp = config.screenHeightDp,
+                outputSmallestWidthDp = config.smallestScreenWidthDp,
+                outputConfigurationDensityDpi = config.densityDpi,
             )
         )
     }
@@ -309,20 +275,7 @@ internal object ResourcesManagerConfiguration {
                     publishedDisplayResult(config, packageName, spec, managerGeneration)
             }
             if (alreadyAppliedResult != null) {
-                // The Manager has already applied the dp result, but this route intentionally
-                // keeps the source Configuration density in COMPAT. Tell creation seed which
-                // density converted that result instead of asking a later identity record to
-                // reconstruct it.
-                notifyProjection(
-                    projectionObserver,
-                    packageName,
-                    managerGeneration,
-                    targetSpec,
-                    ViewportSourceSnapshot.SCOPE_DISPLAY,
-                    config.densityDpi,
-                    alreadyAppliedResult.densityDpi,
-                    config,
-                )
+                // Matching dp prevents double projection but cannot prove who wrote these values.
                 ResourcesManagerDiagnostics.recordViewportSkip(
                     packageName,
                     "resources_manager_config_override",
@@ -394,7 +347,6 @@ internal object ResourcesManagerConfiguration {
                     managerGeneration,
                     targetSpec,
                     ViewportSourceSnapshot.SCOPE_DISPLAY,
-                    originalDensityDpi,
                     seeded.densityDpi,
                     config,
                 )
@@ -450,13 +402,12 @@ internal object ResourcesManagerConfiguration {
         }
         val identityBoundAppProcessRoute = managerRoute.owner == RuntimeOwner.APP_PROCESS &&
                 managerResourceIdentity != null && managerGeneration != null
-        val settledCompatTargetAvailable = managerRoute.owner == RuntimeOwner.APP_PROCESS &&
-                managerRoute.mode == ViewportApplyMode.COMPAT &&
-                managerGeneration != null &&
-                SettledResourceState.settledTargetFor(packageName, managerGeneration) != null
+        val settledCompatTarget = if (managerRoute.owner == RuntimeOwner.APP_PROCESS &&
+            managerRoute.mode == ViewportApplyMode.COMPAT && managerGeneration != null
+        ) SettledResourceState.settledTargetFor(packageName, managerGeneration) else null
         if (managerRoute.owner == RuntimeOwner.APP_PROCESS &&
             !identityBoundAppProcessRoute &&
-            !settledCompatTargetAvailable &&
+            settledCompatTarget == null &&
             !isWindowScoped(config) &&
             !WindowBoundsState.isWindowScopedForConfiguration(packageName, config)
         ) {
@@ -515,7 +466,12 @@ internal object ResourcesManagerConfiguration {
                 isWindowScoped(config) ||
                 WindowBoundsState.isWindowScopedForConfiguration(packageName, config) ||
                 isLikelyWindowScopedRelativeConfiguration(packageName, config, resolution)
-        val settledCompatManagerFallback = settledCompatTargetAvailable && !windowScoped
+        val settledCompatManagerFallback = settledCompatTarget != null && !windowScoped
+        // COMPAT keeps source density even at the target extent. Do not scale that extent again
+        // or attribute an earlier writer's conversion to this callback.
+        if (!identityBoundAppProcessRoute && !windowScoped && targetSpec?.isRelativeScale() == true &&
+            settledCompatTarget?.matchesExtent(config) == true
+        ) return
         if (!shouldApplyManagerConfigProjection(
                 viewportHandlingEnabled,
                 managerRoute,
@@ -666,7 +622,6 @@ internal object ResourcesManagerConfiguration {
                     resolution.spec,
                     if (windowScoped) ViewportSourceSnapshot.SCOPE_WINDOW
                     else ViewportSourceSnapshot.SCOPE_DISPLAY,
-                    originalDensityDpi,
                     stableResult.densityDpi,
                     config,
                 )
@@ -706,17 +661,22 @@ internal object ResourcesManagerConfiguration {
         }
         if (applyToConfiguration && needsViewportUpdate) {
             ViewportOverride.apply(config, result, writeConfigurationDensity)
-            notifyProjection(
-                projectionObserver,
-                packageName,
-                routeGeneration,
-                resolution.spec,
-                if (windowScoped) ViewportSourceSnapshot.SCOPE_WINDOW
-                else ViewportSourceSnapshot.SCOPE_DISPLAY,
-                originalDensityDpi,
-                result.densityDpi,
-                config,
-            )
+            if (originalWidthDp != config.screenWidthDp ||
+                originalHeightDp != config.screenHeightDp ||
+                originalSmallestWidthDp != config.smallestScreenWidthDp ||
+                originalDensityDpi != config.densityDpi
+            ) {
+                notifyProjection(
+                    projectionObserver,
+                    packageName,
+                    routeGeneration,
+                    resolution.spec,
+                    if (windowScoped) ViewportSourceSnapshot.SCOPE_WINDOW
+                    else ViewportSourceSnapshot.SCOPE_DISPLAY,
+                    result.densityDpi,
+                    config,
+                )
+            }
         }
         val modeLabel = if (applyToConfiguration) "config" else "metrics"
         val detail = ("source=" + sourceTag
@@ -771,12 +731,12 @@ internal object ResourcesManagerConfiguration {
             includeSystemServer = false,
             routeGeneration = generation,
         )?.viewportResult ?: return null
-        return result.takeIf {
-            config.screenWidthDp == it.widthDp &&
-                    config.screenHeightDp == it.heightDp &&
-                    config.smallestScreenWidthDp == it.smallestWidthDp
-        }
+        return result.takeIf { it.matchesExtent(config) }
     }
+
+    private fun ViewportOverride.Result.matchesExtent(config: Configuration): Boolean =
+        config.screenWidthDp == widthDp && config.screenHeightDp == heightDp &&
+                config.smallestScreenWidthDp == smallestWidthDp
 
     fun publishedActivityViewport(
         store: DpisConfigStore?,

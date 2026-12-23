@@ -36,6 +36,8 @@ import io.github.kwensiu.dpis.viewport.window.WindowBoundsState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -249,6 +251,45 @@ class ResourcesReadMetricsReuseTest {
         assertEquals(436, metrics.densityDpi)
         assertEquals(0, metrics.widthPixels)
         assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
+    }
+
+    @Test
+    fun invalidReadUsesValidStoredMetricsFallback() {
+        val invalid = DisplayMetrics().apply {
+            widthPixels = 0
+            heightPixels = 0
+            densityDpi = 0
+            density = 0f
+            writeScaledDensity(0f)
+        }
+        val stored = DisplayMetrics().apply {
+            widthPixels = 1080
+            heightPixels = 2376
+            densityDpi = 400
+            density = 2.5f
+            writeScaledDensity(2.5f)
+        }
+
+        assertSame(
+            stored,
+            ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(invalid, stored),
+        )
+    }
+
+    @Test
+    fun validReadDoesNotSwitchToStoredMetrics() {
+        val result = stableMetrics()
+        val stored = stableMetrics().apply { densityDpi = 400 }
+
+        assertNull(ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(result, stored))
+    }
+
+    @Test
+    fun invalidReadHasNoFallbackWhenStoredMetricsAreInvalid() {
+        val invalid = DisplayMetrics()
+        val stored = DisplayMetrics()
+
+        assertNull(ResourcesMetricsReadReuse.fallbackForInvalidViewportSource(invalid, stored))
     }
 
     @Test

@@ -2,11 +2,13 @@ package io.github.kwensiu.dpis.runtime.resources.impl
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.ProcessPerformanceOutcome
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
+import io.github.kwensiu.dpis.diagnostics.resources.ResourceMetricsEvidence
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
@@ -15,14 +17,12 @@ import io.github.kwensiu.dpis.runtime.hooks.HookBackend.HookBuilder
 import io.github.kwensiu.dpis.runtime.hooks.HookBackend.Hooker
 import io.github.kwensiu.dpis.runtime.hooks.HookCapabilities
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
-import io.github.kwensiu.dpis.viewport.ViewportConfigurationScope
-import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
+import io.github.kwensiu.dpis.runtime.resources.ConfigurationPixelDensity
 import io.github.kwensiu.dpis.viewport.ViewportModePolicy
 import io.github.kwensiu.dpis.viewport.ViewportTargetResolution
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionCoordinator
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionEffects
 import io.github.kwensiu.dpis.viewport.state.ResourceProjectionRegistry
-import io.github.kwensiu.dpis.viewport.state.ResourceProjectionState
 import io.github.kwensiu.dpis.viewport.state.ResourcesMetricsReadReuse
 import io.github.kwensiu.dpis.viewport.state.SettledResourceState
 import kotlin.concurrent.Volatile
@@ -76,7 +76,10 @@ object ResourcesImplHookInstaller {
                     val config = chain.getArg(0) as Configuration?
                     val metrics = chain.getArg(1) as DisplayMetrics?
                     recordConfigurationReplay(packageName, config)
-                    recordReplayMetricsProbe(packageName, config, metrics, chain.thisObject)
+                    val replay = ResourceMetricsEvidence.beginReplay(metrics)
+                    recordReplayMetricsBoundary(
+                        packageName, config, metrics, chain.thisObject, "incoming", replay,
+                    )
                     val generation =
                         ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
                     val identityBaseline = generation?.let {
@@ -113,6 +116,7 @@ object ResourcesImplHookInstaller {
                         metrics,
                         chain.thisObject,
                         stage = "framework_after",
+                        replay = replay,
                     )
                     /**
                      * Re-assert the density after the framework has finished.
@@ -149,6 +153,8 @@ object ResourcesImplHookInstaller {
                         metrics,
                         chain.thisObject,
                         stage = "dpis_after",
+                        replay = replay,
+                        gateRejected = viewportGateRejected,
                         storedMetricsApplied = storedMetricsApplied,
                     )
                     result
@@ -244,65 +250,47 @@ object ResourcesImplHookInstaller {
         return if (arrivedAtTarget) "font_already_target" else "font_needs_rewrite"
     }
 
-    /**
-     * Records the metrics triple that arrives with one `updateConfiguration` call.
-     *
-     * A density the incoming configuration does not describe can only be produced by a writer
-     * outside this route. Logging the first occurrence of each distinct `(config dpi, metrics
-     * dpi)` pair shows whether such a state ever passes through this hook at all, which the
-     * lifecycle snapshots alone cannot establish.
-     */
-    @JvmStatic
-    fun recordReplayMetricsProbe(
-        packageName: String?,
-        config: Configuration?,
-        metrics: DisplayMetrics?,
-        resourceScope: Any?,
-    ) {
-        recordReplayMetricsBoundary(
-            packageName,
-            config,
-            metrics,
-            resourceScope,
-            stage = "incoming",
-        )
-    }
-
-    /**
-     * Records the two ownership boundaries around framework updateConfiguration.
-     *
-     * The incoming object is the caller scratch metrics. The stored identity and value are read
-     * after framework and after DPIS re-assertion, so one capture can distinguish an external
-     * replacement from a failed DPIS write without changing the projection route.
-     */
-    @JvmStatic
-    fun recordReplayMetricsBoundary(
+    internal fun recordReplayMetricsBoundary(
         packageName: String?,
         config: Configuration?,
         incomingMetrics: DisplayMetrics?,
         resourceScope: Any?,
         stage: String,
+        replay: Long,
+        gateRejected: Boolean? = null,
         storedMetricsApplied: Boolean? = null,
     ) {
-        if (!RuntimeTransport.isCaptureActive || config == null || incomingMetrics == null) return
+        if (!RuntimeTransport.isCaptureActive) return
+        if (!BuildConfig.DEBUG && (config == null || incomingMetrics == null)) return
         val stored = ResourcesImplStoredMetrics.peek(resourceScope)
+        if (BuildConfig.DEBUG && !ResourceMetricsEvidence.observeBoundary(stage, stored, replay)) return
         val incomingIdentity = System.identityHashCode(incomingMetrics)
         val storedIdentity = stored?.let(System::identityHashCode)
         val scope = Integer.toHexString(System.identityHashCode(resourceScope))
         val detail = buildString {
             append("package=$packageName, scope=$scope, stage=$stage")
-            append(", configDpi=${config.densityDpi}, incomingDpi=${incomingMetrics.densityDpi}")
+            append(", configDpi=${config?.densityDpi}, incomingDpi=${incomingMetrics?.densityDpi}")
             append(", incomingIdentity=$incomingIdentity, storedIdentity=$storedIdentity")
             append(", sameIdentity=${storedIdentity == incomingIdentity}")
             append(", storedDpi=${stored?.densityDpi}")
             storedMetricsApplied?.let { append(", storedMetricsApplied=$it") }
+            if (BuildConfig.DEBUG) {
+                append(", replayId=$replay, pid=${ResourceMetricsEvidence.pid()}")
+                append(", configDp=${config?.screenWidthDp}x${config?.screenHeightDp}")
+                append(", fontScale=${config?.fontScale}")
+                gateRejected?.let { append(", viewportGateRejected=$it") }
+                ResourceMetricsEvidence.appendValues(this, "incoming", incomingMetrics)
+                ResourceMetricsEvidence.appendValues(this, "stored", stored)
+            }
         }
-        RuntimeHotPathEvents.countRouteOnce(
-            REPLAY_METRICS_BOUNDARY_ROUTE,
-            "$stage|${config.densityDpi}|${incomingMetrics.densityDpi}|${stored?.densityDpi}",
-            "$packageName|$scope|$detail",
-            detail,
-        )
+        if (!BuildConfig.DEBUG) {
+            RuntimeHotPathEvents.countRouteOnce(
+                REPLAY_METRICS_BOUNDARY_ROUTE,
+                "$stage|${config?.densityDpi}|${incomingMetrics?.densityDpi}|${stored?.densityDpi}",
+                "$packageName|$scope|$detail",
+                detail,
+            )
+        }
         RuntimeHotPathEvents.event(
             packageName,
             "viewport",
@@ -386,29 +374,17 @@ object ResourcesImplHookInstaller {
          */
         val settled = SettledResourceState.settledTargetFor(packageName, generation)
         if (settled != null && settled.densityDpi > 0) {
-            val targetSpec = ProcessRuntimeSnapshotRegistry.forPackage(packageName)
-                ?.viewport?.targetSpec
-            val scope = if (ViewportConfigurationScope.isWindowScoped(config)) {
-                ViewportSourceSnapshot.SCOPE_WINDOW
-            } else {
-                ViewportSourceSnapshot.SCOPE_DISPLAY
-            }
-            val currentProjection = ResourceProjectionState.projectedConfigurationForRoute(
-                packageName,
-                generation,
-                targetSpec,
-                scope,
-                config,
+            val stored = ResourcesImplStoredMetrics.peek(resourceScope) ?: return false
+            val conversionDensity = ConfigurationPixelDensity.resolve(
+                resourceScope, packageName, config, created = false,
+                missingPixels = stored.widthPixels <= 0 || stored.heightPixels <= 0,
             )
             return ResourcesImplProjectionWriter.applySettledAfterUpdate(
                 resourceScope,
                 settled.densityDpi,
                 config.fontScale,
-                configuration = config,
-                // Only a recorded projection or a positive Configuration density establishes
-                // the dp-to-pixel geometry. A settled target alone is not provenance.
-                configurationPixelDensityDpi = currentProjection?.pixelDensityDpi
-                    ?: config.densityDpi.takeIf { it > 0 },
+                configuration = config.takeIf { conversionDensity != null },
+                configurationPixelDensityDpi = conversionDensity,
             )
         }
         val compatRoute = viewportHandlingEnabled &&
@@ -449,6 +425,5 @@ object ResourcesImplHookInstaller {
     )
 
     private const val REPLAY_ROUTE = "resources_impl.replay"
-    private const val REPLAY_METRICS_PROBE_ROUTE = "resources_impl.replay_metrics"
     private const val REPLAY_METRICS_BOUNDARY_ROUTE = "resources_impl.replay_metrics_boundary"
 }

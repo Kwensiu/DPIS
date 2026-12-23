@@ -39,7 +39,7 @@ object HookCallback {
             val args = chain.args
             val loggingEnabled = DpisLog.isLoggingEnabled()
             val hooksEnabled = source.isSystemServerHooksEnabled()
-            val entrySnapshot = if (RuntimeTransport.isCaptureAdvertised()) {
+            val entrySnapshot = if (RuntimeTransport.isCaptureActive) {
                 capture(thisObject, args)
             } else {
                 null
@@ -67,7 +67,7 @@ object HookCallback {
                 return originalCall.invoke { chain.proceed() }
             }
             if (EntryRoute.isDisplayManagerInfo(entryName)) {
-                val displayManagerEntrySnapshot = if (RuntimeTransport.isCaptureAdvertised()) {
+                val displayManagerEntrySnapshot = if (RuntimeTransport.isCaptureActive) {
                     capture(thisObject, args)
                 } else {
                     null
@@ -458,7 +458,7 @@ object HookCallback {
         captured: Captured?,
         detail: String,
     ) {
-        val captureAdvertised = RuntimeTransport.isCaptureAdvertised()
+        val captureAdvertised = RuntimeTransport.isCaptureActive
         val emit = RelayoutMutationEvidencePolicy.shouldEmit(
             captureAdvertised,
             entryName,

@@ -49,6 +49,15 @@ object ResourcesMetricsReadReuse {
                 scaledDensity > 0f
     }
 
+    /** Returns canonical stored metrics when a framework read produced an invalid scratch object. */
+    internal fun fallbackForInvalidViewportSource(
+        result: DisplayMetrics,
+        stored: DisplayMetrics?,
+    ): DisplayMetrics? {
+        if (isValidViewportSource(result)) return null
+        return stored?.takeIf(::isValidViewportSource)
+    }
+
     internal enum class CacheMissReason {
         FIRST_SCOPE,
         GENERATION_CHANGED,

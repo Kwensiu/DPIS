@@ -10,6 +10,10 @@
 - Event dates are not treated as document update dates unless the source states that explicitly.
 - Code/JVM evidence does not establish device or performance verification.
 
+## 2026-12-23 Stored pixel conversion scope
+
+The shared update writer uses conversion evidence from the current implementation and route, never from a different resource with matching dp dimensions. Without such evidence, only the configuration's own positive density can convert source dp. A settled metrics density alone cannot establish missing pixels. Legacy retains its existing before/after hooks; the Modern Manager creation and activity hooks remain disabled on Legacy. Shared JVM scenarios do not establish Legacy device behavior.
+
 ## 2026-12-22 Shared missing ResourcesImpl pixel geometry fallback
 
 The shared writer fills non-positive stored pixel dimensions from the same valid Configuration and effective density at resource creation and after configuration updates, while preserving existing nonzero geometry. The Modern QQ four-mode capture showed zero-sized stored metrics only with viewport and font enabled together; this is not Legacy device evidence and does not establish the image-loading cause. The repair's focused JVM behavior tests passed for both flavors; Legacy device validation remains pending.

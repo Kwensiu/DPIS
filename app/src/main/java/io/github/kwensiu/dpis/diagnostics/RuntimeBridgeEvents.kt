@@ -353,7 +353,7 @@ object RuntimeBridgeEvents {
         packageName: String?,
         detail: String?,
     ) {
-        if (bridgeSink == null || !RuntimeTransport.isCaptureAdvertised()) {
+        if (!canDeliverHotPath()) {
             return
         }
         val message = HOT_PATH_PREFIX +
@@ -392,11 +392,11 @@ object RuntimeBridgeEvents {
         if (!RuntimeTransport.isCaptureActive) {
             return
         }
-        val dropped = droppedHotPathEvents.getAndSet(0L)
-        val suffix = if (dropped > 0L) ",bridgeDroppedHotPath=$dropped" else ""
         if (!canDeliverHotPath()) {
             return
         }
+        val dropped = droppedHotPathEvents.getAndSet(0L)
+        val suffix = if (dropped > 0L) ",bridgeDroppedHotPath=$dropped" else ""
         enqueueHotPathMessage(
             PERFORMANCE_PREFIX + " " + correlationFields("performance", "app-process") + " " +
                     valueOrDefault(message, "") + suffix
@@ -413,7 +413,7 @@ object RuntimeBridgeEvents {
     }
 
     private fun captureCorrelationId(): String? {
-        if (bridgeSink == null || !RuntimeTransport.isCaptureAdvertised()) return null
+        if (bridgeSink == null || !RuntimeTransport.isCaptureActive) return null
         return RuntimeTransport.activeCorrelationId().takeUnless { it.isBlank() || it == "unknown" }
     }
 

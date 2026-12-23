@@ -2,10 +2,12 @@ package io.github.kwensiu.dpis.runtime.resources.manager
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
+import io.github.kwensiu.dpis.diagnostics.resources.ResourceMetricsEvidence
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.hooks.RuntimeOwner
@@ -13,13 +15,12 @@ import io.github.kwensiu.dpis.runtime.hooks.HookBackend
 import io.github.kwensiu.dpis.runtime.hooks.HookBackend.HookBuilder
 import io.github.kwensiu.dpis.runtime.hooks.HookBackend.Hooker
 import io.github.kwensiu.dpis.runtime.hooks.HookCapabilities
+import io.github.kwensiu.dpis.runtime.resources.ConfigurationPixelDensity
 import io.github.kwensiu.dpis.viewport.ViewportModePolicy
-import io.github.kwensiu.dpis.viewport.ViewportConfigurationScope
-import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplProjectionWriter
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
 import io.github.kwensiu.dpis.viewport.state.ResourceProjectionRegistry
-import io.github.kwensiu.dpis.viewport.state.ResourceProjectionState
+import io.github.kwensiu.dpis.viewport.state.ConfigurationProjectionProvenance
 import java.lang.reflect.Method
 import kotlin.concurrent.Volatile
 
@@ -84,11 +85,9 @@ object ResourcesManagerHooker {
             )
                 .intercept(Hooker { chain: HookBackend.Chain ->
                     val config = chain.getArg(0) as Configuration?
-                    applyResourceOverrides(
-                        config, store, packageName, "ResourcesManager",
-                        policy, viewportHandlingEnabled,
-                    )
-                    chain.proceed()
+                    interceptConfiguration(
+                        config, store, packageName, "ResourcesManager", policy, viewportHandlingEnabled,
+                    ) { chain.proceed() }
                 })
 
             val updateResourcesForActivityMethod =
@@ -102,11 +101,10 @@ object ResourcesManagerHooker {
             )
                 .intercept(Hooker { chain: HookBackend.Chain ->
                     val overrideConfig = chain.getArg(1) as Configuration?
-                    applyResourceOverrides(
-                        overrideConfig, store, packageName,
-                        "ResourcesManagerActivity", policy, viewportHandlingEnabled,
-                    )
-                    chain.proceed()
+                    interceptConfiguration(
+                        overrideConfig, store, packageName, "ResourcesManagerActivity",
+                        policy, viewportHandlingEnabled,
+                    ) { chain.proceed() }
                 })
 
             val createHookCount = installResourceCreationHooks(
@@ -125,9 +123,33 @@ object ResourcesManagerHooker {
         }
     }
 
-    private data class CreationHookState(
-        val configurationProjection: ResourcesManagerConfiguration.ConfigurationProjectionProvenance?,
-    )
+    internal fun interceptConfiguration(
+        config: Configuration?,
+        store: DpisConfigStore?,
+        packageName: String?,
+        sourceTag: String,
+        policy: HookRuntimePolicy?,
+        viewportHandlingEnabled: Boolean,
+        creation: ResourceCreationInputs.ConfigurationArgument? = null,
+        proceed: () -> Any?,
+    ): Any? {
+        if (config == null) return proceed()
+        val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
+        var projection: ConfigurationProjectionProvenance? = null
+        ResourcesManagerConfiguration.applyResourceOverrides(
+            config, store, packageName, sourceTag, policy, viewportHandlingEnabled,
+            creation?.identity,
+            generation.takeIf { viewportHandlingEnabled || creation != null },
+            projectionObserver = { projection = it },
+        )
+        return ConfigurationPixelDensity.duringManagerCall(config, projection, creation != null) {
+            val created = proceed()
+            if (creation != null && created != null) {
+                seedCreatedResources(config, creation.identity, created, packageName, store, policy)
+            }
+            created
+        }
+    }
 
     private fun installResourceCreationHooks(
         xposed: HookBackend,
@@ -149,42 +171,23 @@ object ResourcesManagerHooker {
                     else -> -1
                 }.takeIf { it >= 0 }
             },
-            afterProceed = { method, chain, created, beforeState ->
-                seedCreatedResources(
-                    method,
-                    chain,
-                    created,
-                    packageName,
-                    store,
-                    policy,
-                    (beforeState as? CreationHookState)?.configurationProjection,
-                )
-            },
         ) { method, chain ->
-            var projection: ResourcesManagerConfiguration.ConfigurationProjectionProvenance? = null
             val input = ResourceCreationInputs.configurationArgument(method, chain)
-            if (input != null) {
-                val config = input.configuration
-                val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
-                if (input.identity != null && config != null && generation != null) {
-                    ResourceProjectionRegistry.bind(
-                        input.identity,
-                        packageName,
-                        generation,
-                        Configuration(config),
-                        ResourceCreationInputs.readResourcesManagerDisplayMetrics(chain.thisObject),
-                    )
-                }
-                ResourcesManagerConfiguration.applyResourceOverrides(
-                    config, store, packageName,
-                    "ResourcesManagerCreate(" + method.name + ")", policy,
-                    viewportHandlingEnabled,
+            val config = input?.configuration
+            val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
+            if (input?.identity != null && config != null && generation != null) {
+                ResourceProjectionRegistry.bind(
                     input.identity,
+                    packageName,
                     generation,
-                    projectionObserver = { projection = it },
+                    config,
+                    ResourceCreationInputs.readResourcesManagerDisplayMetrics(chain.thisObject),
                 )
             }
-            CreationHookState(projection)
+            interceptConfiguration(
+                config, store, packageName, "ResourcesManagerCreate(${method.name})",
+                policy, viewportHandlingEnabled, input,
+            ) { chain.proceed() }
         }
     }
 
@@ -200,69 +203,33 @@ object ResourcesManagerHooker {
      * stored DisplayMetrics used by the returned Resources.
      */
     private fun seedCreatedResources(
-        method: Method,
-        chain: HookBackend.Chain,
-        created: Any?,
+        config: Configuration,
+        sourceIdentity: Any?,
+        created: Any,
         packageName: String?,
         store: DpisConfigStore?,
         policy: HookRuntimePolicy?,
-        configurationProjection: ResourcesManagerConfiguration.ConfigurationProjectionProvenance?,
     ) {
-        val input = ResourceCreationInputs.configurationArgument(method, chain)
-        val config = input?.configuration ?: return
-        if (created == null) return
-
-        val sourceIdentity = input.identity
+        val implementation = ResourcesImplStoredMetrics.implementationOf(created) ?: return
         val generation = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.generation
-        if (generation != null) {
+        if (generation != null && sourceIdentity != null) {
             ResourceProjectionRegistry.aliasResources(
-                created,
-                sourceIdentity,
-                ResourcesImplStoredMetrics.implementationOf(created),
-                packageName,
-                generation,
+                created, sourceIdentity, implementation, packageName, generation,
             )
         }
-
-        val createdRoute =
-            ResourcesManagerConfiguration.managerViewportRoute(packageName, store, policy)
-        val targetSpec = ProcessRuntimeSnapshotRegistry.forPackage(packageName)?.viewport?.targetSpec
-            ?: packageName?.let { store?.getTargetViewportSpec(it) }
-        val configurationScope = if (ViewportConfigurationScope.isWindowScoped(config)) {
-            ViewportSourceSnapshot.SCOPE_WINDOW
-        } else {
-            ViewportSourceSnapshot.SCOPE_DISPLAY
-        }
-        val managerProjection = configurationProjection?.takeIf {
-            it.matches(
-                packageName,
-                generation,
-                targetSpec,
-                configurationScope,
-                config,
-            )
-        }
-        val recordedProjection = ResourceProjectionState.projectedConfiguration(
-            ResourcesImplStoredMetrics.implementationOf(created),
-            packageName,
-            generation,
-            targetSpec,
-            configurationScope,
-            config,
+        val before = ResourcesImplStoredMetrics.peek(implementation) ?: return
+        val conversionDensity = ConfigurationPixelDensity.resolve(
+            implementation, packageName, config, created = true,
+            missingPixels = before.widthPixels <= 0 || before.heightPixels <= 0,
         )
-        val explicitPixelDensity = managerProjection?.conversionDensityDpi
-            ?: recordedProjection?.pixelDensityDpi
+        if (config.densityDpi <= 0 && conversionDensity == null) return
+        val createdRoute = ResourcesManagerConfiguration.managerViewportRoute(packageName, store, policy)
         val targetDensity = metricsDensityAfterCreation(
-            packageName,
-            config.densityDpi,
-            createdRoute.mode,
-            generation,
-        ).takeIf { it > 0 }
-            ?: explicitPixelDensity
-            ?: config.densityDpi.takeIf { it > 0 }
-            ?: return
-        val before = ResourcesImplStoredMetrics.peek(created)
-        if (RuntimeTransport.isCaptureActive) {
+            packageName, config.densityDpi, createdRoute.mode, generation,
+        ).takeIf { it > 0 } ?: conversionDensity ?: return
+        val seed = ResourceMetricsEvidence.beginSeed(before)
+        val traceSeed = if (BuildConfig.DEBUG) seed > 0 else RuntimeTransport.isCaptureActive
+        if (traceSeed) {
             RuntimeHotPathEvents.event(
                 packageName,
                 "viewport",
@@ -271,21 +238,20 @@ object ResourcesManagerHooker {
                 "createdIdentity=${ResourcesImplStoredMetrics.implementationIdentity(created)}, " +
                         "storedIdentity=${ResourcesImplStoredMetrics.storedMetricsIdentity(created)}, " +
                         "configDpi=${config.densityDpi}, targetDpi=$targetDensity, " +
-                        "storedDpi=${before?.densityDpi}, mode=${createdRoute.mode}, generation=$generation",
+                        "storedDpi=${before.densityDpi}, mode=${createdRoute.mode}, generation=$generation" +
+                        ResourceMetricsEvidence.seedDetail(seed, implementation, before, conversionDensity),
             )
         }
+        val beforeDpi = before.densityDpi
         val applied = ResourcesImplProjectionWriter.applyCreationSeed(
-            created,
+            implementation,
             targetDensity,
             config.fontScale,
-            configuration = config,
-            // A positive Configuration density is the source geometry. A projected geometry
-            // uses the explicitly recorded Manager/app-process conversion density instead.
-            configurationPixelDensityDpi = explicitPixelDensity
-                ?: config.densityDpi.takeIf { it > 0 },
+            configuration = config.takeIf { conversionDensity != null },
+            configurationPixelDensityDpi = conversionDensity,
         )
-        val after = ResourcesImplStoredMetrics.peek(created)
-        if (RuntimeTransport.isCaptureActive) {
+        if (traceSeed && RuntimeTransport.isCaptureActive) {
+            val after = ResourcesImplStoredMetrics.peek(implementation)
             RuntimeHotPathEvents.event(
                 packageName,
                 "viewport",
@@ -294,8 +260,9 @@ object ResourcesManagerHooker {
                 "createdIdentity=${ResourcesImplStoredMetrics.implementationIdentity(created)}, " +
                         "storedIdentity=${ResourcesImplStoredMetrics.storedMetricsIdentity(created)}, " +
                         "configDpi=${config.densityDpi}, targetDpi=$targetDensity, " +
-                        "storedDpi=${after?.densityDpi}, beforeDpi=${before?.densityDpi}, " +
-                        "applied=$applied, mode=${createdRoute.mode}, generation=$generation",
+                        "storedDpi=${after?.densityDpi}, beforeDpi=$beforeDpi, " +
+                        "applied=$applied, mode=${createdRoute.mode}, generation=$generation" +
+                        ResourceMetricsEvidence.seedDetail(seed, implementation, after, conversionDensity),
             )
         }
     }
@@ -334,6 +301,7 @@ object ResourcesManagerHooker {
                 policy,
                 viewportHandlingEnabled,
             )
+            chain.proceed()
         }
     }
 
@@ -343,8 +311,7 @@ object ResourcesManagerHooker {
         apiCapabilities: HookCapabilities,
         hookIdPrefix: String,
         argumentIndex: (Method) -> Int?,
-        afterProceed: (Method, HookBackend.Chain, Any?, Any?) -> Unit = { _, _, _, _ -> },
-        beforeProceed: (Method, HookBackend.Chain) -> Any?,
+        intercept: (Method, HookBackend.Chain) -> Any?,
     ): Int {
         val hookedMethods = HashSet<Method>()
         var hookedCount = 0
@@ -355,11 +322,7 @@ object ResourcesManagerHooker {
                     .setExceptionMode(HookBackend.ExceptionMode.PROTECTIVE),
                 hookIdPrefix + "#" + method.toGenericString(),
             ).intercept(Hooker { chain: HookBackend.Chain ->
-                val activeChain = chain
-                val beforeState = beforeProceed(method, activeChain)
-                val result = activeChain.proceed()
-                afterProceed(method, activeChain, result, beforeState)
-                result
+                intercept(method, chain)
             })
             hookedCount++
         }

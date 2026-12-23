@@ -20,6 +20,7 @@ import kotlin.concurrent.write
 object ResourceProjectionRegistry {
     private val entries = IdentityWeakMap<Entry>()
     private val decisions = IdentityWeakMap<DecisionEntry>()
+    private val managerProjections = IdentityWeakMap<ConfigurationProjectionProvenance>()
     private val episodes = IdentityWeakMap<EpisodeEntry>()
 
     @JvmStatic
@@ -252,10 +253,21 @@ object ResourceProjectionRegistry {
         }
     }
 
+    internal fun rememberManagerProjection(
+        implementation: Any,
+        projection: ConfigurationProjectionProvenance,
+    ) {
+        managerProjections[implementation] = projection
+    }
+
+    internal fun managerProjectionFor(implementation: Any): ConfigurationProjectionProvenance? =
+        managerProjections[implementation]
+
     @JvmStatic
     fun clearForHotReload() {
         entries.clear()
         decisions.clear()
+        managerProjections.clear()
         episodes.clear()
     }
 

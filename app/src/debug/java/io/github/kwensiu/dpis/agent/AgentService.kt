@@ -320,14 +320,14 @@ private fun readRuntimeState(identity: PackageIdentity): AgentRuntimeState {
             fontApplyMode = values["font.$packageName.mode"] as? String,
             typefaceId = values["font.$packageName.typeface_id"] as? String,
         ),
-        diagnosticCaptureAdvertised = RuntimeTransport.isCaptureAdvertised(),
-        diagnosticCaptureDiscovery = RuntimeTransport.activeSessionDiscoveryDetail(),
+ diagnosticCaptureAdvertised = RuntimeTransport.isCaptureActive,
+ diagnosticCaptureDiscovery = RuntimeTransport.activeSessionDiscoveryDetail(),
     )
 }
 
 private fun readDiagnostics(context: Context, limit: Int): AgentDiagnostics = AgentDiagnostics(
-    captureAdvertised = RuntimeTransport.isCaptureAdvertised(),
-    captureDiscovery = RuntimeTransport.activeSessionDiscoveryDetail(),
+ captureAdvertised = RuntimeTransport.isCaptureActive,
+ captureDiscovery = RuntimeTransport.activeSessionDiscoveryDetail(),
     recentLogs = DpisAppLogStore(context)
         .readRecentEntries(limit)
         .orEmpty()

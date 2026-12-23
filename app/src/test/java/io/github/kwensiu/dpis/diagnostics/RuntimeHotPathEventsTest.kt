@@ -332,6 +332,50 @@ class RuntimeHotPathEventsTest {
     }
 
     @Test
+    fun remoteAdvertisementRoutesHotPathAndPerformanceWithoutEventFile() {
+        val sessionId = "12345678-1234-1234-1234-123456789abc"
+        var advertised = true
+        var nowMillis = 1_000L
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readPropertySessionId = { if (advertised) sessionId else "" },
+            nowMillis = { nowMillis },
+        )
+        val bridgeSnapshot = captureBridgeLines()
+
+        RuntimeHotPathEvents.probe(
+            "com.example.app",
+            "viewport",
+            "viewport_consistency",
+            "bounds=1080x1920",
+        )
+        RuntimeBridgeEvents.emitPerformance("routes=probe:1")
+
+        val delivered = bridgeSnapshot()
+        assertTrue(delivered.any {
+            it.contains("DPIS_DIAG_HOTPATH") && it.contains("sessionId=$sessionId") &&
+                    it.contains("routeName=viewport_consistency")
+        })
+        assertTrue(delivered.any {
+            it.contains("DPIS_DIAG_PERF") && it.contains("sessionId=$sessionId")
+        })
+        assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
+        assertEquals(0L, RuntimeTransport.writeStats().enqueueCount)
+
+        advertised = false
+        nowMillis += 1_000L
+        RuntimeHotPathEvents.probe(
+            "com.example.app",
+            "viewport",
+            "viewport_consistency",
+            "bounds=1080x1920",
+        )
+        RuntimeBridgeEvents.emitPerformance("routes=probe:2")
+        val afterWithdrawal = bridgeSnapshot()
+        assertEquals(delivered.size, afterWithdrawal.size)
+        assertFalse(afterWithdrawal.any { it.contains("routes=probe:2") })
+    }
+
+    @Test
     fun bridgeFlushReturnsWhenInterrupted() {
         Thread.currentThread().interrupt()
 

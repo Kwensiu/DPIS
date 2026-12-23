@@ -69,7 +69,7 @@ class RuntimeTransportTest {
         val snapshot = RuntimeTransport.stopSnapshot(shell::run)
 
         assertTrue(status.available)
-        assertTrue(shell.commands[0].contains("chmod 666"))
+        assertTrue(shell.commands[0].contains("chmod 600"))
         assertTrue(shell.commands[0].contains("active-session"))
         assertTrue(snapshot.available)
         assertTrue(snapshot.events[0].orEmpty().contains("source=runtime-transport"))
@@ -171,85 +171,50 @@ class RuntimeTransportTest {
     }
 
     @Test
-    fun keepsConnectedSessionWhenDiscoverySourcesTemporarilyDisappear() {
-        val eventPath = Files.createTempFile("dpis-runtime-", ".jsonl")
-        try {
-            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
+    fun remoteAdvertisementPrefersPropertyIdentityAndNeverQueuesEventWrites() {
+        val sessionId = "11111111-1111-1111-1111-111111111111"
+        val markerSessionId = "33333333-3333-3333-3333-333333333333"
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                "/data/local/tmp/dpis-feedback-diagnostic/$markerSessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = { sessionId },
+            nowMillis = { 1_000L },
+        )
 
-            RuntimeTransport.record(
-                "runtime",
-                "probe",
-                "com.example.app",
-                "probe survived discovery gap",
-            )
-            RuntimeTransport.flushForTest()
+        assertTrue(RuntimeTransport.isCaptureActive)
+        assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("propertyVisible=true"))
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("markerVisible=true"))
 
-            val content = Files.readString(eventPath, StandardCharsets.UTF_8)
-            assertTrue(content.contains("probe survived discovery gap"))
-            val stats = RuntimeTransport.writeStats()
-            assertTrue(stats.enqueueCount > 0L)
-            assertTrue(stats.writeAttempt > 0L)
-            assertTrue(stats.writeSuccess > 0L)
-            assertEquals(0L, stats.writeFailure)
-        } finally {
-            Files.deleteIfExists(eventPath)
-        }
+        RuntimeTransport.record("runtime", "probe", "com.example.app", "must stay in bridge")
+        RuntimeTransport.flushForTest()
+
+        assertEquals(0L, RuntimeTransport.writeStats().enqueueCount)
     }
 
     @Test
-    fun stopsWritingWhenConnectedEventFileIsDeleted() {
-        val eventPath = Files.createTempFile("dpis-runtime-", ".jsonl")
-        try {
-            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
-            Files.delete(eventPath)
+    fun markerAdvertisementProvidesCaptureIdentityWhenPropertyIsUnavailable() {
+        val sessionId = "22222222-2222-2222-2222-222222222222"
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = { "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl" },
+            readPropertySessionId = { "" },
+            nowMillis = { 1_000L },
+        )
 
-            RuntimeTransport.record(
-                "runtime",
-                "probe",
-                "com.example.app",
-                "must not recreate deleted event file",
-            )
-            RuntimeTransport.flushForTest()
-
-            assertFalse(Files.exists(eventPath))
-            assertFalse(RuntimeTransport.isCaptureActive)
-        } finally {
-            Files.deleteIfExists(eventPath)
-        }
+        assertTrue(RuntimeTransport.isCaptureActive)
+        assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("markerVisible=true"))
     }
 
-    @Test
-    fun dropsRecordWhenEventPathIsNotWritable() {
-        // A directory is a deterministic non-file path on every test host.
-        // Discovery must reject it before enqueueing, so the writer cannot
-        // recreate or mutate an invalid transport destination.
-        val eventPath = Files.createTempDirectory("dpis-runtime-failure-")
-        try {
-            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
-            RuntimeTransport.record(
-                "runtime",
-                "probe",
-                "com.example.app",
-                "write must be observable",
-            )
-            RuntimeTransport.flushForTest()
 
-            val stats = RuntimeTransport.writeStats()
-            assertEquals(0L, stats.enqueueCount)
-            assertEquals(0L, stats.writeAttempt)
-            assertEquals(0L, stats.writeFailure)
-            assertEquals(0L, stats.writeSuccess)
-        } finally {
-            Files.deleteIfExists(eventPath)
-        }
-    }
 
     @Test
     fun sessionSwitchWritesOnlyToTheCurrentEventFile() {
         val firstPath = Files.createTempFile("dpis-runtime-first-", ".jsonl")
         val secondPath = Files.createTempFile("dpis-runtime-second-", ".jsonl")
         try {
-            RuntimeTransport.installRemoteSessionForTest(firstPath.toString())
+            RuntimeTransport.installLocalSessionForTest(firstPath.toString())
             RuntimeTransport.record(
                 "runtime",
                 "probe",
@@ -257,7 +222,7 @@ class RuntimeTransportTest {
                 "first session",
             )
 
-            RuntimeTransport.installRemoteSessionForTest(secondPath.toString())
+            RuntimeTransport.installLocalSessionForTest(secondPath.toString())
             RuntimeTransport.record(
                 "runtime",
                 "probe",
@@ -278,58 +243,6 @@ class RuntimeTransportTest {
         }
     }
 
-    @Test
-    fun successfulWriteDiagnosticRetainsSessionAcrossCaptureSwitch() {
-        val firstPath = Files.createTempFile("dpis-runtime-first-", ".jsonl")
-        val secondPath = Files.createTempFile("dpis-runtime-second-", ".jsonl")
-        val firstSessionId = "11111111-1111-1111-1111-111111111111"
-        val secondSessionId = "22222222-2222-2222-2222-222222222222"
-        val appendFinished = CountDownLatch(1)
-        val allowDiagnostic = CountDownLatch(1)
-        val bridgeLines = ArrayList<String>()
-        RuntimeBridgeEvents.setBridgeSink { bridgeLines.add(it) }
-        RuntimeTransport.setAppendSuccessHookForTest {
-            appendFinished.countDown()
-            var interrupted = false
-            while (allowDiagnostic.count != 0L) {
-                try {
-                    allowDiagnostic.await()
-                } catch (_: InterruptedException) {
-                    interrupted = true
-                }
-            }
-            if (interrupted) Thread.currentThread().interrupt()
-        }
-        try {
-            RuntimeTransport.installRemoteSessionForTest(
-                firstPath.toString(),
-                checkedAtMillis = System.currentTimeMillis(),
-                sessionId = firstSessionId,
-            )
-            RuntimeTransport.record("runtime", "probe", "com.example.app", "first session")
-
-            assertTrue(appendFinished.await(2L, TimeUnit.SECONDS))
-            RuntimeTransport.installRemoteSessionForTest(
-                secondPath.toString(),
-                checkedAtMillis = System.currentTimeMillis(),
-                sessionId = secondSessionId,
-            )
-            allowDiagnostic.countDown()
-            RuntimeTransport.flushForTest()
-
-            val success = bridgeLines.single { it.contains("state=write-success") }
-            assertTrue(success.contains("eventPath=${firstPath.toString().replace(',', ';')}"))
-            assertTrue("success=$success", success.contains("sessionId=$firstSessionId"))
-            assertTrue(success.contains("correlationId=$firstSessionId"))
-            assertFalse(success.contains(secondSessionId))
-        } finally {
-            RuntimeTransport.setAppendSuccessHookForTest(null)
-            allowDiagnostic.countDown()
-            RuntimeBridgeEvents.setBridgeSink(null)
-            Files.deleteIfExists(firstPath)
-            Files.deleteIfExists(secondPath)
-        }
-    }
 
     @Test
     fun appendRejectedAfterCloseRetainsFailureAccounting() {

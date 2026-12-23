@@ -12,6 +12,12 @@
 
 Resources snapshots, cache scope, stale markers, generations, and configuration/metrics boundaries.
 
+## 2026-12-23 Configuration pixel ownership
+
+A COMPAT configuration can keep the source density after its dp values change. A Manager write supplies the conversion density to nested updates during the same call. If creation passes a copy with matching fields but no identity evidence, pixel repair waits for the returned implementation. Later updates can reuse a conversion only for that implementation, generation, target, scope and output. Matching a published display's dp dimensions alone still prevents repeat projection but does not establish pixel ownership.
+
+An empty creation override cannot reset the framework's font scale or density. Without a known conversion density, missing pixels remain unknown. The JVM scenarios exercise callback order and identity isolation, not QQ device behavior or performance after this change.
+
 ## 2026-12-22 QQ ResourcesImpl missing pixel geometry
 
 Status: source/JVM verified; user reports the QQ device scenario now behaves normally.

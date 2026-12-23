@@ -90,6 +90,7 @@ internal object ResourcesImplStoredMetrics {
         path,
         configuration,
         configurationPixelDensityDpi,
+        creationSeed = false,
     )
 
     // Restore the framework metric fields exactly as captured for this route.
@@ -104,6 +105,7 @@ internal object ResourcesImplStoredMetrics {
         diagnosticStage: String,
         configuration: Configuration? = null,
         configurationPixelDensityDpi: Int? = null,
+        creationSeed: Boolean = false,
     ): Boolean {
         val captureActive = RuntimeTransport.isCaptureActive
         val startedAtNs = if (captureActive) System.nanoTime() else 0L
@@ -131,6 +133,17 @@ internal object ResourcesImplStoredMetrics {
             )
             return false
         }
+        val hasExplicitConfigurationDensity = configurationPixelDensityDpi?.let { it > 0 } == true
+        val hasConfigurationDensity = configuration?.densityDpi?.let { it > 0 } == true
+        if (creationSeed && configuration != null &&
+            !hasConfigurationDensity && !hasExplicitConfigurationDensity
+        ) {
+            recordStoredMetricsOutcome(
+                captureActive, startedAtNs, route, "skip_creation_without_conversion_density",
+                ProcessPerformanceOutcome.SKIPPED, "creation_without_conversion_density",
+            )
+            return false
+        }
         val configurationPixelFallback = configuration?.takeIf {
             !ConfigurationTransientPolicy.isTransient(it) &&
                     ((widthPx == null && stored.widthPixels <= 0) ||
@@ -142,6 +155,10 @@ internal object ResourcesImplStoredMetrics {
             ?: configuration?.densityDpi?.takeIf { it > 0 }
         val configurationDensity = configurationDensityDpi
             ?.div(DisplayMetrics.DENSITY_DEFAULT.toFloat())
+        val preserveStoredDensity = creationSeed && configuration != null &&
+            !hasConfigurationDensity && hasExplicitConfigurationDensity
+        val preserveStoredScaledDensity = preserveStoredDensity ||
+            (creationSeed && fontScale <= 0f)
         val targetWidthPx = widthPx ?: configurationPixelFallback
             ?.takeIf { stored.widthPixels <= 0 }
             ?.screenWidthDp
@@ -150,14 +167,16 @@ internal object ResourcesImplStoredMetrics {
             ?.takeIf { stored.heightPixels <= 0 }
             ?.screenHeightDp
             ?.let { heightDp -> (heightDp * (configurationDensity ?: return@let null)).roundToInt() }
-        val density = DensityOverride.densityFromDpi(densityDpi)
-        val scaledDensity =
-            DensityOverride.scaledDensityFrom(densityDpi, if (fontScale > 0f) fontScale else 1f)
+        val density = if (preserveStoredDensity) stored.density
+        else DensityOverride.densityFromDpi(densityDpi)
+        val targetDensityDpi = if (preserveStoredDensity) stored.densityDpi else densityDpi
+        val scaledDensity = if (preserveStoredScaledDensity) stored.scaledDensity
+        else DensityOverride.scaledDensityFrom(densityDpi, if (fontScale > 0f) fontScale else 1f)
         val pixelsMatch =
             (targetWidthPx == null || targetWidthPx <= 0 || stored.widthPixels == targetWidthPx) &&
                     (targetHeightPx == null || targetHeightPx <= 0 ||
                             stored.heightPixels == targetHeightPx)
-        if (stored.densityDpi == densityDpi &&
+        if (stored.densityDpi == targetDensityDpi &&
             stored.density == density &&
             stored.scaledDensity == scaledDensity &&
             pixelsMatch
@@ -168,8 +187,19 @@ internal object ResourcesImplStoredMetrics {
             )
             return false
         }
+        val densityDpiChanged = stored.densityDpi != targetDensityDpi
+        val densityChanged = stored.density != density
+        val scaledDensityChanged = stored.scaledDensity != scaledDensity
+        val widthChanged = targetWidthPx != null && targetWidthPx > 0 && stored.widthPixels != targetWidthPx
+        val heightChanged = targetHeightPx != null && targetHeightPx > 0 && stored.heightPixels != targetHeightPx
+        recordStoredMetricsFieldChanges(
+            diagnosticStage, densityDpiChanged, densityChanged, scaledDensityChanged,
+            widthChanged, heightChanged,
+            widthChanged && stored.widthPixels <= 0, heightChanged && stored.heightPixels <= 0,
+            captureActive,
+        )
         val densityBefore = stored.densityDpi
-        stored.densityDpi = densityDpi
+        stored.densityDpi = targetDensityDpi
         stored.density = density
         stored.scaledDensity = scaledDensity
         if (targetWidthPx != null && targetWidthPx > 0) stored.widthPixels = targetWidthPx
@@ -180,12 +210,13 @@ internal object ResourcesImplStoredMetrics {
         )
         RuntimeHotPathEvents.countRoute(
             "resources_impl.stored_metrics_write",
-            "from=" + densityBefore + "_to=" + densityDpi + "_path=" + counterPath,
+            "from=" + densityBefore + "_to=" + targetDensityDpi + "_path=" + counterPath,
         )
         return true
     }
 
     @JvmStatic
+    @Suppress("DEPRECATION")
     fun applyDecision(
         resourcesImpl: Any?,
         decision: ResourceProjectionDecision,
@@ -231,8 +262,25 @@ internal object ResourcesImplStoredMetrics {
             )
             return false
         }
-        val densityBefore = stored.densityDpi
+        val densityDpiBefore = stored.densityDpi
+        val densityBefore = stored.density
+        val scaledDensityBefore = stored.scaledDensity
+        val widthBefore = stored.widthPixels
+        val heightBefore = stored.heightPixels
         val applied = ResourceProjectionApplier.applyMetrics(decision, stored, fontScale)
+        if (applied) {
+            recordStoredMetricsFieldChanges(
+                "decision",
+                densityDpiBefore != stored.densityDpi,
+                densityBefore != stored.density,
+                scaledDensityBefore != stored.scaledDensity,
+                widthBefore != stored.widthPixels,
+                heightBefore != stored.heightPixels,
+                widthBefore <= 0 && stored.widthPixels > 0,
+                heightBefore <= 0 && stored.heightPixels > 0,
+                captureActive,
+            )
+        }
         recordStoredMetricsOutcome(
             captureActive,
             startedAtNs,
@@ -294,6 +342,7 @@ internal object ResourcesImplStoredMetrics {
             "seed",
             configuration,
             configurationPixelDensityDpi,
+            creationSeed = true,
         )
     }
 
@@ -306,6 +355,37 @@ internal object ResourcesImplStoredMetrics {
         "main" -> "resources_impl.stored_metrics.main"
         "settledAfterUpdate" -> "resources_impl.stored_metrics.settled_after_update"
         else -> "resources_impl.stored_metrics.other"
+    }
+
+    private fun recordStoredMetricsFieldChanges(
+        stage: String,
+        densityDpiChanged: Boolean,
+        densityChanged: Boolean,
+        scaledDensityChanged: Boolean,
+        widthChanged: Boolean,
+        heightChanged: Boolean,
+        widthRestored: Boolean,
+        heightRestored: Boolean,
+        captureActive: Boolean,
+    ) {
+        if (!captureActive) return
+        val route = "resources_impl.stored_metrics_fields." + when (stage) {
+            "main", "seed", "decision", "settledAfterUpdate", "deferred", "windowBorrow", "stableTarget" -> stage
+            else -> "other"
+        }
+        val changed = (if (densityDpiChanged) 1 else 0) +
+            (if (densityChanged) 1 else 0) +
+            (if (scaledDensityChanged) 1 else 0) +
+            (if (widthChanged) 1 else 0) +
+            (if (heightChanged) 1 else 0)
+        if (changed == 0) return
+        RuntimeHotPathEvents.countRoute(route, "changed")
+        if (densityDpiChanged) RuntimeHotPathEvents.countRoute(route, "densityDpi_changed")
+        if (densityChanged) RuntimeHotPathEvents.countRoute(route, "density_changed")
+        if (scaledDensityChanged) RuntimeHotPathEvents.countRoute(route, "scaled_density_changed")
+        if (widthChanged) RuntimeHotPathEvents.countRoute(route, if (widthRestored) "width_restored" else "width_changed")
+        if (heightChanged) RuntimeHotPathEvents.countRoute(route, if (heightRestored) "height_restored" else "height_changed")
+        if (changed > 1) RuntimeHotPathEvents.countRoute(route, "multiple_fields_changed")
     }
 
     private fun recordStoredMetricsOutcome(
