@@ -333,6 +333,7 @@ class RuntimeHotPathEventsTest {
 
     @Test
     fun remoteAdvertisementRoutesHotPathAndPerformanceWithoutEventFile() {
+        val enqueueCountBefore = RuntimeTransport.writeStats().enqueueCount
         val sessionId = "12345678-1234-1234-1234-123456789abc"
         var advertised = true
         var nowNanos = 1_000_000_000L
@@ -359,7 +360,7 @@ class RuntimeHotPathEventsTest {
             it.contains("DPIS_DIAG_PERF") && it.contains("sessionId=$sessionId")
         })
         assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
-        assertEquals(0L, RuntimeTransport.writeStats().enqueueCount)
+        assertEquals(enqueueCountBefore, RuntimeTransport.writeStats().enqueueCount)
 
         advertised = false
         nowNanos += 1_000_000_000L
