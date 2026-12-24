@@ -335,11 +335,8 @@ class RuntimeHotPathEventsTest {
     fun remoteAdvertisementRoutesHotPathAndPerformanceWithoutEventFile() {
         val enqueueCountBefore = RuntimeTransport.writeStats().enqueueCount
         val sessionId = "12345678-1234-1234-1234-123456789abc"
-        var advertised = true
-        var nowNanos = 1_000_000_000L
         RuntimeTransport.installRemoteAdvertisementForTest(
-            readPropertySessionId = { if (advertised) sessionId else "" },
-            nowNanos = { nowNanos },
+            readPropertySessionId = { sessionId },
         )
         val bridgeSnapshot = captureBridgeLines()
 
@@ -361,6 +358,28 @@ class RuntimeHotPathEventsTest {
         })
         assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
         assertEquals(enqueueCountBefore, RuntimeTransport.writeStats().enqueueCount)
+    }
+
+    @Test
+    fun withdrawingRemoteAdvertisementStopsHotPathAndPerformanceDelivery() {
+        val sessionId = "12345678-1234-1234-1234-123456789abc"
+        var advertised = true
+        var nowNanos = 1_000_000_000L
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readPropertySessionId = { if (advertised) sessionId else "" },
+            nowNanos = { nowNanos },
+        )
+        val bridgeSnapshot = captureBridgeLines()
+        RuntimeHotPathEvents.probe(
+            "com.example.app",
+            "viewport",
+            "viewport_consistency",
+            "bounds=1080x1920",
+        )
+        RuntimeBridgeEvents.emitPerformance("routes=probe:1")
+        val delivered = bridgeSnapshot()
+        assertTrue(delivered.any { it.contains("DPIS_DIAG_HOTPATH") })
+        assertTrue(delivered.any { it.contains("DPIS_DIAG_PERF") })
 
         advertised = false
         nowNanos += 1_000_000_000L
