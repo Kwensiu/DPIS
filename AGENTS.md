@@ -1,276 +1,121 @@
-# Repository Guidelines
+# DPIS Repository Guidelines
+
+This file supplements your global `AGENTS.md` with DPIS-specific structure, routing playbooks, architectural contracts, and acceptance gates. Keep core repository hygiene (clear responsibility-aligned naming, directory boundaries, and scoped edits without unrequested refactoring) intact even when running without global instructions.
 
 ## Project Structure & Module Organization
 
 - Main Android module: `app/` (single-module project; see `settings.gradle.kts`).
 - Production code: `app/src/main/java/io/github/kwensiu/dpis/`.
-- Flavor-specific code: `app/src/modern/java/` (libxposed API 102) and `app/src/legacy/java/`
-  (legacy Xposed API).
-- Resources and UI assets: `app/src/main/res/` and `app/src/main/resources/`.
-- Flavor-specific assets: `app/src/legacy/assets/` and `app/src/modern/resources/`.
+- Flavor-specific code: `app/src/modern/java/` (libxposed API 102) and `app/src/legacy/java/` (legacy Xposed API).
+- Resources and UI assets: `app/src/main/res/`.
+- Flavor-specific resources/assets: `app/src/legacy/assets/` and `app/src/legacy/res/`.
 - Unit tests: `app/src/test/java/io/github/kwensiu/dpis/`.
-- Build outputs/logs are generated under `app/build/` and should not be edited manually.
+- Generated build outputs/logs live under `app/build/` (do not edit manually).
 - Documentation:
   - Active docs: `docs/`
   - Agent collaboration config: `docs/agents/`
-  - Historical/archived docs: `docs/archive/`
+  - Historical/archived docs: `docs/archive/` (historical background only; treat `app/src/**` and active `docs/` as current behavioral truth)
 
-## Agent skills
+## Domain Docs & Playbook Routing
 
-### Project-level compliance
+`AGENTS.md`, `CONTEXT.md`, active `docs/`, and task-specific playbooks are binding constraints. Read `CONTEXT.md` before changing package state rules, runtime-route meaning, app-list status semantics, log page behavior, feedback diagnostic packaging, or appearance/UI colors and shared chrome.
 
-- `AGENTS.md`, `CONTEXT.md`, active documents under `docs/`, and any task-specific
-  project playbook are binding implementation and review constraints. Before
-  editing, identify the applicable rules; after editing, audit the complete
-  diff against them. Do not knowingly leave a violation for a later cleanup.
-- This applies to all rules, not only testing: package/file ownership, Compose
-  and Kotlin conventions, Java interoperability boundaries, state ownership,
-  runtime-route semantics, inset ownership, naming, comments, and validation
-  requirements must be corrected in the same change when the touched scope
-  exposes a violation.
-- Keep physical directories aligned with responsibility. Do not leave new
-  presentation code in a catch-all package when an existing feature/design,
-  editor, workspace, dialog, interop, or Wear boundary applies. Keep Kotlin
-  packages stable during a pure physical reorganization unless package changes
-  are required and all callers/tests are updated.
-- Do not hide a known violation behind compatibility aliases, duplicated
-  implementations, or stale tests. Remove obsolete names and implementation
-  anchors when the owning code is renamed or refactored.
-- Names must describe the responsibility and semantic role of the value or
-  function. Avoid vague helpers, duplicated type/feature prefixes, and names
-  that confuse layout, content inset, clipping, or interaction ownership.
+- **Issue tracker**: GitHub Issues for `Kwensiu/DPIS` (see `docs/agents/issue-tracker.md`).
+- **Domain layout**: `docs/agents/domain.md`.
+- **Pre-commit & PR review**: `.agents/skills/dpis-precommit-review/SKILL.md` (mandatory before committing or opening a PR; also defines large-diff slice ownership rules for sub-agents).
+- **CodeGraph**: When investigating architecture, symbol relationships, call chains, or change impact, use CodeGraph first. Treat `app/src/**` and active docs as current behavioral truth; use `docs/archive/` only as historical context.
+- **Runtime route diagnosis** (runtime hooks, LSPosed logs, flicker, relaunch, viewport, font scaling, `system_server`, `ActivityThread`, `Resources`, `Display`, `WebView`, or shared route code): `docs/agents/skills/dpis-runtime-route-diagnose/SKILL.md`.
+- **Hook API routing** (Legacy Xposed vs. libxposed API 101/102 capability gating, flavor hook wiring, or fallback behavior): `docs/agents/skills/dpis-hook-api-routing/SKILL.md`.
+- **Localization** (translations, l10n, locale resources, `AppLocaleManager`, Crowdin, or localization review): `docs/agents/skills/dpis-localization/SKILL.md`. Do not add translation text for locales other than English and Simplified Chinese unless explicitly requested.
+- **Release notes** (release notes, changelog text, 更新日志, 发布说明, or release-please output): `.agents/skills/dpis-release-notes/SKILL.md`.
+- **User wiki** (any change to user-visible settings, buttons, screens, mode names, ranges, default values, or error messages): update `site/` in the same change using `.agents/skills/dpis-user-wiki/SKILL.md` (`docs/` remains developer/runtime space).
+- **HyperOS smoke validation** (HyperOS Gallery/Weather or similar native/Rust/Flutter device evidence for dp/font emulation): `.agents/skills/dpis-hyperos-smoke/SKILL.md`.
 
-### Issue tracker
+## Sub-agent Collaboration
 
-Issues are tracked in GitHub Issues for `Kwensiu/DPIS`. See `docs/agents/issue-tracker.md`.
+- Reuse an existing sub-agent for the same task or feature. Start a new one only when the previous one is overloaded, the task domain has changed, or shared context would pollute the result.
+- For a large diff, slice by ownership and use one read-only reviewer per slice following `.agents/skills/dpis-precommit-review/SKILL.md`.
 
-### Domain docs
+## Code Review Triage & Post-Fix Retrospective
 
-DPIS currently uses a single-context documentation layout. See
-`docs/agents/domain.md`.
-Read `CONTEXT.md` for DPIS domain language, product semantics, file-role
-boundaries, and appearance before changing package state rules, runtime-route
-meaning, app-list status semantics, log page behavior, feedback diagnostic
-packaging, or UI colors and shared chrome.
+### DPIS Review Triage Boundaries (CodeRabbit & External Reviews)
 
-### CodeGraph
+Evaluate review findings against full file context, callers, and DPIS contracts before deciding to fix or reject:
 
-Before editing shared code, use CodeGraph for callers, callees, and impact. Treat `app/src/**` as
-the behavioral source. Results from `docs/archive/` are historical and are not current behavior.
+- **Conditional `Won't Fix` criteria (require concrete code or contract evidence)**:
+  - Rejecting a suggestion to add extra null checks, locks, or defensive guards **only when** inspecting callers or framework lifecycle contracts demonstrates that safety is already guaranteed and no risk exists.
+  - Preserving cross-version Android API compatibility branches (such as API 26–31 vs. API 32+ differences) or OEM-specific workarounds (such as HyperOS behavior) **only when** verified against actual runtime/API behavior and no logic bug is present.
+  - Declining style suggestions that conflict with existing DPIS conventions or single-implementation abstractions **only when** no real maintainability or correctness issue is introduced.
+- **Mandatory root-cause & sibling sweep (`Fix`)**:
+  - When a finding exposes state desynchronization, config rollback failure, stale runtime mirror writes, or lifecycle attach/reset races, trace the underlying root cause and audit all sibling paths (Modern/Legacy flavors, startup vs. hot-reload/re-enable) in the same change.
   - When resolving optional SDK or vendor classes, treat both missing classes and linkage failures as an unavailable optional route so missing transitive dependencies cannot abort unrelated hook installation.
+  - Keep native Flutter font-scale configuration independent from typeface asset replacement; asset-only callbacks must not rewrite the scale target or enabled state.
+  - For hooks on overloads that may forward into another hooked overload, preserve the reentrancy/depth guard across every pass-through call to the original method.
 
-### Tooling
+### Post-Fix Rule Consolidation
 
-Before committing or opening a PR, use `.agents/skills/dpis-precommit-review/SKILL.md`.
+After fixing a confirmed review finding or non-trivial bug, do not rely solely on ephemeral memory—codify the takeaway in the same PR when applicable:
 
-### Sub-agent usage
-
-Reuse an existing sub-agent for the same task or feature. Start a new one only when the previous one
-is overloaded, the task domain has changed, or shared context would pollute the result. For a large
-diff, slice by ownership and use one read-only reviewer per slice. The split rules live in
-`.agents/skills/dpis-precommit-review/SKILL.md`.
-
-### DPIS runtime route playbook
-
-When a task mentions runtime hooks, LSPosed logs, flicker, relaunch, viewport,
-font scaling, `system_server`, ActivityThread, Resources, Display, WebView, or
-shared route code, use the project-local playbook in
-`docs/agents/skills/dpis-runtime-route-diagnose/SKILL.md`. This is a
-project-local skill bundle and does not modify global agent skills.
-
-### DPIS hook API routing
-
-When a task mentions Legacy Xposed hooks, libxposed hooks, API 101 or 102
-capability gating, modern/legacy flavor hook wiring, or fallback behavior
-between old and new framework capabilities, use the project-local playbook in
-`docs/agents/skills/dpis-hook-api-routing/SKILL.md`. This is a project-local
-skill bundle and does not modify global agent skills.
-
-### DPIS localization playbook
-
-When a task mentions translations, localization, l10n, locale resource files,
-language selector entries, `AppLocaleManager`, Crowdin, machine translation,
-or localization review, use the project-local playbook in
-`docs/agents/skills/dpis-localization/SKILL.md`. This is a project-local skill
-bundle and does not modify global agent skills.
-
-### DPIS release notes
-
-When a task mentions release notes, changelog text, 更新日志, 发布说明, or
-release-please output for users, use
-`.agents/skills/dpis-release-notes/SKILL.md`. This is a project-local skill
-bundle and does not modify global agent skills.
-
-### DPIS user wiki
-
-When a task changes what an ordinary user can see or do — a user-visible
-setting, button, screen, mode name, range, default value, or error message —
-update the user wiki under `site/` in the same change. Use
-`.agents/skills/dpis-user-wiki/SKILL.md` for the page map, the
-Chinese-to-English pairing rule, the screenshot convention, and the build
-check. `docs/` stays the developer and runtime-route space.
-
-Do not add translation text for locales other than English and Simplified
-Chinese unless the user explicitly requests that locale's content.
-
-### DPIS HyperOS smoke
-
-When a task needs HyperOS Gallery/Weather (or similar native/Rust/Flutter)
-device evidence for dp/font emulation, use
-`.agents/skills/dpis-hyperos-smoke/SKILL.md`. This is a project-local skill
-bundle and does not modify global agent skills.
+1. **Module-specific framework pitfall or concurrency/lifecycle constraint** -> Add 1–2 concise imperative rules to the relevant module `AGENTS.md` (or living route doc).
+2. **General DPIS validation or coding blind spot** -> Add a concrete check item to this `AGENTS.md` or `.agents/skills/dpis-precommit-review/SKILL.md`.
+3. **Recurring review false positive** -> Clarify the architectural boundary in `.coderabbit.yaml` (`path_instructions`).
+- *Constraint*: Never write chronological bug logs or PR diaries; write timeless, actionable rules and merge overlapping entries.
 
 ## Build, Test, and Development Commands
 
-The complete pre-commit sequence is in `.agents/skills/dpis-precommit-review/SKILL.md`. The main
-quick commands are:
+Full pre-commit sequence lives in `.agents/skills/dpis-precommit-review/SKILL.md`. Core commands:
 
 - `./gradlew :app:testAllDebugUnitTests`
 - `./gradlew :app:assembleModernDebug :app:assembleLegacyDebug`
 - `./gradlew :app:assembleRelease`
 
-For device/module installation, use the corresponding Gradle install task and
-disable Android Studio deployment optimization so LSPosed does not retain stale
-module paths or optimized code.
+Before adding CI jobs for unit tests, debug lint, or Debug APK builds, check `.github/workflows/ci.yml` and reuse its existing Modern/Legacy checks rather than creating duplicate jobs.
 
-## Coding Style & Naming Conventions
+When installing the module/APK to a test device, use the corresponding Gradle install task and disable Android Studio deployment optimization so LSPosed does not retain stale module paths or optimized code.
 
-- Create new code and test files in Kotlin by default. Java 17 remains the
-  compatibility target for existing Java sources and JVM bytecode.
-- DPIS has completed its main Compose UI migration. Build new screens,
-  dialogs, sheets, list rows, navigation surfaces, and reusable controls with
-  Jetpack Compose and Kotlin; do not add new XML/View UI unless an external API
-  makes Compose impractical and the exception is documented in the change.
-- When converting a Java class to Kotlin, keep Java-callable signatures stable
-  only where existing Java callers or an explicit framework, reflection, JNI,
-  or external binary contract requires it. Kotlin-internal calls do not justify
-  `@JvmStatic` or `@JvmField` by themselves; avoid preserving unused Java ABI
-  surface. Use `@JvmStatic`, `@JvmField`, explicit interfaces, and nullable
-  types where those contracts require them.
-- Do not turn a focused change into a repository-wide language migration.
-  Flavor-specific Xposed entrypoints, reflection-sensitive hooks, JNI-facing
-  code, or classes with externally observed JVM signatures may remain Java
-  until their interoperability contract can be verified explicitly.
-- Kotlin uses the existing project formatting conventions and trailing commas
-  for multiline declarations/calls. Java continues to use 4-space indentation
-  and the surrounding brace/wrapping style.
-- Naming:
-  - Classes: `PascalCase` (e.g., `MutationPolicy`)
-  - Methods/fields: `camelCase`
-  - Constants: `UPPER_SNAKE_CASE`
-- Choose concise, specific names. Do not repeat package, feature, or type
-  context already clear at the declaration site.
-- Keep class responsibilities focused; prefer small helper classes over monolithic installers.
-- Keep `MainActivity` limited to essential app-shell startup and event wiring.
-  Do not place feature workflows, dialogs, coordinators, exporters,
-  diagnostics, or feature-specific state machines there; put them in focused
-  classes under `app/src/main/java/io/github/kwensiu/dpis/`.
-- Treat Compose as the presentation and interaction layer. Hoist durable state
-  and business/runtime work into focused coordinators, presenters, stores, or
-  ViewModels; composables should not become alternate owners of package state,
-  runtime-route decisions, persistence, or long-running I/O.
-- Standalone Compose secondary pages must use the shared
-  `SecondaryPageScaffold` so title typography, status-bar ownership, content
-  insets, haptics, and the circular back button remain consistent. Use
-  `SecondaryPageTopBar` directly only when a specialized scaffold is required;
-  do not hand-roll a plain `TopAppBar` or `CenterAlignedTopAppBar` for standard
-  secondary navigation.
-- Preserve the adaptive Compose baseline across phone, tablet, landscape, and
-  compact/round watch layouts. New navigation and bottom surfaces must handle
-  cutouts and colored safe areas explicitly while allowing scroll content to
-  render beneath gesture insets where the existing shell permits it.
-- Do not introduce unnecessary abstractions; follow KISS/YAGNI.
+## DPIS Architecture & Coding Constraints
 
-## Testing Guidelines
+- **Languages, Naming & Scope**: Write new code and tests in Kotlin by default (Java 17 remains the compatibility target for existing Java sources and JVM bytecode). Use `PascalCase` for classes, `camelCase` for methods/fields, and `UPPER_SNAKE_CASE` for constants with clear, non-redundant names; keep edits scoped to the task without turning focused changes into broad rewrites or unrelated refactoring. Kotlin uses existing project formatting with trailing commas for multiline declarations/calls; Java uses 4-space indentation and surrounding brace/wrapping style.
+- **Java/Kotlin Interoperability**: When converting Java code to Kotlin, preserve Java-callable signatures only when required by existing Java callers or an explicit framework, reflection, JNI, or external binary contract. Kotlin-internal calls alone do not justify `@JvmStatic` or `@JvmField`; remove unused Java ABI surface. Flavor-specific Xposed entrypoints, reflection-sensitive hooks, JNI-facing code, and classes with externally observed JVM signatures may remain Java until their interoperability contract is verified.
+- **File Encoding**: Keep all source and Markdown files in UTF-8 without a BOM.
+- **Jetpack Compose & UI Architecture**:
+  - Build new screens, dialogs, sheets, list rows, navigation surfaces, and reusable controls in Jetpack Compose and Kotlin; do not add new XML/View UI unless an external API makes Compose impractical and the exception is documented in the change.
+  - Keep `MainActivity` limited to essential app-shell startup and event wiring; place feature workflows, dialogs, coordinators, exporters, diagnostics, and state machines in focused classes under `app/src/main/java/io/github/kwensiu/dpis/`.
+  - Standalone Compose secondary pages must use `SecondaryPageScaffold` (use `SecondaryPageTopBar` directly only when a specialized scaffold is required; never hand-roll a plain `TopAppBar` or `CenterAlignedTopAppBar`).
+  - Preserve adaptive Compose support across phone, tablet, landscape, and compact/round watch layouts; handle cutouts and colored safe areas explicitly while allowing scroll content beneath gesture insets where the shell permits.
+- **Debug-only UI Entrypoints**:
+  - Gate temporary debug-only UI rows with `BuildConfig.DEBUG`, prefix ids/strings/binding methods with `debug_only`, group them with their own dividers so release layouts keep static separators, and explicitly decide whether to keep or remove them before release commits.
+  - Package-config automation is debug-only. Keep the exported `DebugConfigBroadcastReceiver`, its manifest entry, and the configuration action in the debug source set; retain its `android.permission.DUMP` protection and do not expose it in `main` or release variants.
+- **Update Flow**:
+  - Do not cache update detection, version decisions, or manifest results.
+  - Release notes body may be cached by version with TTL without affecting update availability; network failure must not overwrite existing release notes content; empty release notes body should remain cacheable.
+- **Log Page & Feedback Diagnostics**:
+  - Read `CONTEXT.md` before changing log page behavior, feedback diagnostic flow, or the roles of `diagnostic.txt`, `dpis-log.txt`, and `lsposed-log.txt`.
+  - Update `ExportBuilderTest` and related source/layout smoke tests whenever changing diagnostic package structure, log parsing, export file names, or result sheet file cards.
+- **Gradle Task Detection**:
+  - Build scripts must not infer release tasks by scanning arbitrary Gradle arguments (such as `--tests`); trigger release signing checks only for actual release task names.
 
-- Framework: JUnit4 (`testImplementation(libs.junit4)`).
-- Test location mirrors production package structure.
-- Test class names end in `Test` and method names describe behavior (e.g.,
-  `usesObservedDefaultDensityWhenNoUserValueExists`). Use the matching `.kt`
-  or `.java` extension for the implementation language.
-- The required suite and flavor builds are in
-  `.agents/skills/dpis-precommit-review/SKILL.md`.
-- Prefer behavior tests for parsers, caches, and policy classes. Source smoke tests are acceptable for wiring checks, but should not be the only coverage for business logic.
-- Tests must pin user-visible behavior, domain invariants, or stable module contracts. Do not add tests that merely repeat a source line, method name, literal value, file path, or implementation detail unless that detail is itself an intentional compatibility contract.
-- Keep source smoke tests sparse. When changing UI structure, resource ids, shared binders,
-  navigation, or layout ownership, update the related `*SourceSmokeTest` files, including
-  `MainActivitySourceSmokeTest`, `MainActivityLayoutSmokeTest`, and
-  `AppConfigDialogBinderSourceSmokeTest`. After Java-to-Kotlin, assert the current `.kt` semantics,
-  not the old Java spelling.
-- For Compose UI changes, run the relevant unit/source smoke tests, build the
-  Modern Debug APK, and install it on the active device after a successful
-  build. For shared Java/Kotlin interoperability, dependency, R8, or flavor
-  changes, validate both flavors and run the release shrink path when signing
-  configuration is available.
+## Testing & Verification Gates
 
-## Update Flow Guidelines
+- **Framework & Naming**: JUnit4 (`libs.junit4`), mirroring production package structure, named `*Test.kt` / `*Test.java` with behavior-describing method names (e.g., `usesObservedDefaultDensityWhenNoUserValueExists`).
+- **Test Doubles**: Do not use mocking frameworks. Test pure business logic with JUnit4 and real implementations or in-memory fakes; fakes must follow the same contracts as the production storage interfaces. Use minimal isolation only at system framework, hardware, or third-party service boundaries.
+- **JVM Coverage Directory Contract**:
+  - Decide coverage exclusions at file creation time by directory placement, never by appending files to `sonar.coverage.exclusions` to pass gates.
+  - When enabled, Kover gates core-logic coverage separately for Modern and Legacy Debug. Keep the measured class set and per-flavor thresholds in `app/kover.gradle.kts`; do not weaken coverage by moving core logic outside that set.
+  - Place JVM-untestable code under `**/ui/**`, `runtime/**`, `root/**`, or flavor trees (`legacy/**`, `modern/**`). Place stores, parsers, codecs, and policy classes in measurable domain packages with behavior tests in the same change.
+  - Only Android framework entrypoints (`*Activity`, `*Service`, `*Receiver`, `Application`) may be excluded by suffix; do not invent extra suffix globs (`*Session`, `*Confirm`, `*Handler`, `*Binder`, `*Shell`) to hide coupling.
+- **Source Smoke Tests**:
+  - When changing UI structure, resource ids, shared binders, navigation, or layout ownership, update affected `*SourceSmokeTest` files (`MainActivitySourceSmokeTest`, `MainActivityLayoutSmokeTest`, `AppConfigDialogBinderSourceSmokeTest`).
+- **Device & Flavor Verification**:
+  - Do not use `monkey` to launch target apps in ADB automation or DPIS runtime logic; it can unexpectedly enable auto-rotation. Use an explicit launcher intent or resolved launcher component. For ADB validation, use `adb shell am start` with the target package/component.
+  - Compose UI changes: run relevant unit/source smoke tests, build Modern Debug APK, and install/verify on the active device.
+  - Shared Java/Kotlin interop, dependency, R8, or flavor changes: validate both `modern` and `legacy` flavors and run the release shrink path when signing configuration is available.
+- **Pre-commit Gate**: Confirm worktree diff is intentional and full `:app:testAllDebugUnitTests` passes after final edits before committing.
 
-- Do not cache update detection, version decisions, or manifest results.
-- Release notes body may be cached by version with TTL, but must not affect update availability.
-- Network failure must not overwrite already available release notes content.
-- Empty release notes body should still be cacheable when the goal is to reduce repeated body fetches.
+## Runtime Hook & Diagnostics Discipline
 
-## Debug-only UI Entrypoints
-
-- Temporary debug-only UI rows must be gated by `BuildConfig.DEBUG`.
-- Name ids, strings, and binding methods with `debug_only`.
-- Group debug-only rows with their own dividers so release layouts keep static separators.
-- Before release-related commits, explicitly decide whether to remove or keep debug-only entries.
-
-## Log Page & Feedback Diagnostics
-
-- Read `CONTEXT.md` before changing log page behavior, feedback diagnostic flow,
-  or the roles of `diagnostic.txt`, `dpis-log.txt`, and `lsposed-log.txt`.
-- When changing diagnostic package structure, log parsing, export file names, or
-  result sheet file cards, update `ExportBuilderTest` and the
-  related source/layout smoke tests so they assert the current diagnostic
-  semantics.
-
-## Android Runtime Validation
-
-- Do not use `monkey` to launch target applications, either from ADB automation or
-  DPIS runtime logic. On some systems it can unexpectedly enable automatic
-  rotation. Prefer an explicit launcher intent or resolved launcher component;
-  for ADB validation, use `adb shell am start` with the target package/component.
-
-## Frida Runtime Probes
-
-- Frida may be used as a read-only app-process probe when an Xposed rebuild would be too slow.
-- Do not commit Frida artifacts, and do not encode a machine-specific path in project docs.
-- Frida does not replace `system_server` evidence from `ActivityRecord`, WindowManager, or
-  DisplayManager.
-
-## Runtime Hook Debugging Discipline
-
-- Read `CONTEXT.md` before changing runtime-route meaning, evidence rules, or
-  route-effectiveness criteria.
-- `docs/legacy-runtime-resync.md` and `docs/modern-runtime-resync.md` are the
-  living route documents. Read the relevant one before adding, modifying, or
-  removing a viewport/runtime hook route, and read both when touching shared
-  code under `app/src/main/java/io/github/kwensiu/dpis/`.
-- Record new route exploration, adjustments, abandoned attempts, and runtime
-  findings in the relevant living document.
-- Follow `docs/agents/skills/dpis-runtime-route-diagnose/SKILL.md` for the diagnosis order.
-- For LSPosed diagnostics, the framework's module and verbose logs are the primary source. Absence
-  in plain `logcat` is not a reliable negative signal. See `docs/lsposed-diagnostics.md`.
-- Keep temporary high-volume probes debug-only or remove them before release cleanup.
-
-## Gradle Task Detection
-
-- Build scripts must not infer release tasks by scanning arbitrary Gradle arguments such as `--tests`.
-- Release signing checks should only trigger for actual release task names.
-
-## Commit & Pull Request Guidelines
-
-- Follow Conventional Commit style observed in history:
-  - `feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`
-- Keep commits scoped and atomic (code + related tests/docs together).
-- Before committing, confirm the worktree diff is intentional and full
-  `:app:testAllDebugUnitTests` has passed after the final edits. If any
-  full-test failure remains, do not commit unless the user explicitly accepts
-  the risk for that commit.
-- PRs should include:
-  - What changed and why
-  - Verification steps/commands executed
-  - Screenshots or logs for UI/runtime behavior changes when relevant
-  - Linked issue/task if available
+- Read `CONTEXT.md` before changing runtime-route meaning, evidence rules, or route-effectiveness criteria.
+- `docs/legacy-runtime-resync.md` and `docs/modern-runtime-resync.md` are the living route documents: read the relevant one before adding, modifying, or removing a flavor-specific viewport/runtime hook route, and read both when touching shared code under `app/src/main/java/io/github/kwensiu/dpis/`. Record route findings, adjustments, and exploration outcomes with lasting reference value in the relevant living document.
+- Follow `docs/agents/skills/dpis-runtime-route-diagnose/SKILL.md` for diagnosis order.
+- For LSPosed diagnostics, treat the framework's module and verbose logs as primary evidence; absence in plain `logcat` is not a reliable negative signal (see `docs/lsposed-diagnostics.md`).
+- **Frida probes**: May be used as read-only app-process probes when an Xposed rebuild is slow, but never commit Frida artifacts, encode machine-specific paths in docs, or treat Frida as a replacement for `system_server` evidence (`ActivityRecord`, `WindowManager`, `DisplayManager`). Keep high-volume probes debug-only or remove before release cleanup.
