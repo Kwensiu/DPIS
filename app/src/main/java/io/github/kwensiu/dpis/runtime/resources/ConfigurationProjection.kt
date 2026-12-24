@@ -78,6 +78,7 @@ internal object ConfigurationProjection {
             val baselineTarget = ProjectionSources.targetDensityDpi(
                 route.targetSpec, baseline.source.densityDpi, baseline.source.smallestWidthDp,
             )?.let { baseline.source.project(it, writeConfigurationDensity) }
+            // Equal output is only a guard against a second write; it is not identity evidence.
             if (baselineTarget?.matches(config) == true) return true
         }
         if (previous?.matchesOutput(config) == true) {
@@ -103,21 +104,7 @@ internal object ConfigurationProjection {
             }
 
             previous == null -> {
-                /**
-                 * A configuration already at the published target is a result, not a source.
-                 *
-                 * WHAT IT IS FOR. This branch normally records the untouched configuration as
-                 * the source to derive from. When `ResourcesManager` or an earlier
-                 * `ResourcesImpl` callback has already projected the same instance, the
-                 * configuration carries the target density instead.
-                 *
-                 * WHY IT MATTERS. Deriving from a projected configuration applies the scale
-                 * again: 480 -> 404 -> 340 for a 119% target, which reads as ~140%. The
-                 * metrics branch below carries the same guard for the same reason.
-                 *
-                 * WHEN TO OVERTURN. When a baseline is guaranteed to exist before any route can
-                 * project an instance, this check and the branch it guards become unreachable.
-                 */
+                // Published density prevents a second projection, but cannot establish identity.
                 val published = VirtualDisplayState.findDisplayRecordForTarget(
                     packageName,
                     route.targetSpec,
@@ -268,6 +255,7 @@ internal object ConfigurationProjection {
                 scope,
                 source,
                 target,
+                pixelDensityDpi = targetDensityDpi.takeIf { it > 0 },
             )
         return true
     }

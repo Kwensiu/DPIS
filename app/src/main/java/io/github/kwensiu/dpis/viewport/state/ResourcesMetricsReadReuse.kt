@@ -49,6 +49,44 @@ object ResourcesMetricsReadReuse {
                 scaledDensity > 0f
     }
 
+    /**
+     * Verifies that stored metrics are the still-fresh cached projection for this exact
+     * resource identity, configuration geometry, and ownership scope.
+     */
+    @Suppress("DEPRECATION") // Compare the cached legacy scaledDensity value exactly.
+    internal fun matchesKnownCurrentMetrics(
+        scope: Any?,
+        metrics: DisplayMetrics,
+        configurationWidthDp: Int,
+        configurationHeightDp: Int,
+        configurationSmallestWidthDp: Int,
+        viewportScope: String,
+        nowNanos: Long,
+    ): Boolean {
+        if (viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN ||
+            !isValidViewportSource(metrics)
+        ) {
+            return false
+        }
+        val entry = freshEntry(scope, nowNanos)?.takeIf {
+            it.scope.get() === scope && it.viewportScope == viewportScope
+        } ?: return false
+
+        return matchesConfiguration(
+            entry,
+            configurationWidthDp,
+            configurationHeightDp,
+            configurationSmallestWidthDp,
+        ) && matchesResult(
+            entry,
+            metrics.densityDpi,
+            metrics.density.toBits(),
+            metrics.scaledDensity.toBits(),
+            metrics.widthPixels,
+            metrics.heightPixels,
+        )
+    }
+
     internal enum class CacheMissReason {
         FIRST_SCOPE,
         GENERATION_CHANGED,
@@ -295,8 +333,10 @@ object ResourcesMetricsReadReuse {
         ) {
             return false
         }
-        val entry = freshEntry(scope, nowNanos)?.takeIf { it.viewportScope == viewportScope }
-            ?: return false
+        val entry = freshEntry(scope, nowNanos)?.takeIf {
+            it.scope.get() === scope && it.viewportScope == viewportScope
+        } ?: return false
+
         val signature = configurationSignature(scope)
         if (!matchesConfiguration(entry, signature.first, signature.second, signature.third) ||
             !matchesSource(entry, densityDpi, densityBits, scaledDensityBits, widthPx, heightPx)

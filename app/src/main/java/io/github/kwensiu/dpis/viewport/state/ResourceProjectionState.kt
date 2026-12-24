@@ -18,6 +18,31 @@ object ResourceProjectionState {
         ConcurrentHashMap<String, RejectedMetricsRouteInput>()
 
     /**
+     * Returns the projection only when it belongs to the current resource route.
+     *
+     * An identity can be reused across generations and a resource can have both display and
+     * window projections.  Matching output geometry alone therefore cannot establish that the
+     * current Configuration was produced by this route.
+     */
+    internal fun projectedConfiguration(
+        identity: Any?,
+        packageName: String?,
+        generation: Long?,
+        targetSpec: ViewportTargetSpec?,
+        scope: String?,
+        config: Configuration?,
+    ): ConfigurationProjection? {
+        if (identity == null || packageName.isNullOrBlank() || generation == null ||
+            targetSpec == null || scope.isNullOrBlank() || config == null
+        ) return null
+        return configurationProjectionByScope[ProjectionKey(packageName, scope, identity)]
+            ?.takeIf {
+                it.generation == generation && it.targetSpec == targetSpec &&
+                        it.scope == scope && it.matchesOutput(config)
+            }
+    }
+
+    /**
      * Identity of one recorded source baseline.
      *
      * WHAT IT IS FOR. A baseline records the untouched source a projection is derived
@@ -139,6 +164,8 @@ object ResourceProjectionState {
         val scope: String,
         val source: ConfigurationSource,
         val output: ConfigurationResult,
+        /** Density used to convert the source dp geometry into the recorded output pixels. */
+        val pixelDensityDpi: Int? = null,
         /**
          * WHY. Repeated foreign Configuration reads can otherwise re-run the same failed baseline
          * lookup and increment audit counters on the UI thread.

@@ -30,7 +30,7 @@ object RuntimeHotPathEvents {
     private val loggedOnceKeys = BoundedLoggedOnceKeys(MAX_LOGGED_ONCE_KEYS)
 
     @Volatile
-    private var performanceSessionPath = ""
+    private var performanceSessionId = ""
 
     @Volatile
     private var counterDeadlineElapsedMs = 0L
@@ -333,7 +333,7 @@ object RuntimeHotPathEvents {
         performanceCheckpoint.reset(0L)
         probeDiagnosticEmitted.set(false)
         loggedOnceKeys.clear()
-        performanceSessionPath = ""
+        performanceSessionId = ""
         counterDeadlineElapsedMs = 0L
     }
 
@@ -382,13 +382,6 @@ object RuntimeHotPathEvents {
             "I",
             message,
         )
-        RuntimeTransport.consumeDiscoveryDiagnostic()?.let { discovery ->
-            RuntimeBridgeEvents.emitTransportDiagnostic(
-                packageName,
-                currentProcessName(),
-                discovery,
-            )
-        }
         RuntimeBridgeEvents.emitHotPath(
             categoryRoute,
             stage,
@@ -463,17 +456,17 @@ object RuntimeHotPathEvents {
     private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
 
     private fun preparePerformanceSession() {
-        val eventPath = RuntimeTransport.activeEventPath()
-        if (eventPath.isBlank()) {
+        val sessionId = RuntimeTransport.activeCorrelationId()
+        if (sessionId.isBlank() || sessionId == "unknown") {
             return
         }
-        if (eventPath != performanceSessionPath) {
+        if (sessionId != performanceSessionId) {
             synchronized(performanceSessionLock) {
-                if (eventPath != performanceSessionPath) {
+                if (sessionId != performanceSessionId) {
                     performance.reset()
                     performanceCheckpoint.reset(monotonicNowMs(), counterSnapshot())
                     probeDiagnosticEmitted.set(false)
-                    performanceSessionPath = eventPath
+                    performanceSessionId = sessionId
                 }
             }
         }

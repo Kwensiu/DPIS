@@ -12,17 +12,21 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class RuntimeTransportTest {
     @Before
     fun setUp() {
         RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        RuntimeTransport.setEventFileOwnerUidForTest(12000)
         RuntimeTransport.resetWriteStatsForTest()
     }
 
     @After
     fun tearDown() {
         RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        RuntimeTransport.setEventFileOwnerUidForTest(null)
         RuntimeTransport.resetWriteStatsForTest()
     }
 
@@ -39,6 +43,58 @@ class RuntimeTransportTest {
 
         assertFalse(status.available)
         assertTrue(status.message.contains("not started"))
+    }
+
+    @Test
+    fun startUsesWriterUidForLocalEventFile() {
+        RuntimeTransport.setEventFileOwnerUidForTest(12000)
+        val commands = ArrayList<String>()
+        val shell = RuntimeTransport.ShellRunner { command ->
+            commands.add(command)
+            RootAppProcessLauncher.ShellResult(0, "")
+        }
+        try {
+            val status = RuntimeTransport.start("com.example.target", shell)
+
+            assertTrue(status.available)
+            assertEquals(1, commands.size)
+            assertTrue(commands[0].contains("chown 12000 "))
+            assertFalse(commands[0].contains("com.example.target"))
+            assertFalse(commands[0].contains("awk"))
+            assertTrue(commands[0].contains(": > '"))
+        } finally {
+            RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
+        }
+    }
+
+    @Test
+    fun invalidStartDoesNotDiscardAnActiveSession() {
+        val shell = FakeShell("")
+        val started = RuntimeTransport.start("com.example.app", shell::run)
+        assertTrue(started.available)
+        val activeId = RuntimeTransport.activeCorrelationId()
+
+        val rejected = RuntimeTransport.start(" ", shell::run)
+
+        assertFalse(rejected.available)
+        assertTrue(RuntimeTransport.statusForTest().available)
+        assertEquals(activeId, RuntimeTransport.activeCorrelationId())
+        RuntimeTransport.cancel(shell::run)
+    }
+
+    @Test
+    fun startRejectsMissingTargetPackageBeforeShellSetup() {
+        val shellCalls = AtomicInteger()
+        listOf<String?>(null, " ").forEach { packageName ->
+            val status = RuntimeTransport.start(packageName) {
+                shellCalls.incrementAndGet()
+                RootAppProcessLauncher.ShellResult(0, "")
+            }
+
+            assertFalse(status.available)
+            assertTrue(status.message.contains("target package is missing"))
+        }
+        assertEquals(0, shellCalls.get())
     }
 
     @Test
@@ -69,7 +125,8 @@ class RuntimeTransportTest {
         val snapshot = RuntimeTransport.stopSnapshot(shell::run)
 
         assertTrue(status.available)
-        assertTrue(shell.commands[0].contains("chmod 666"))
+        assertTrue(shell.commands[0].contains("chown 12000"))
+        assertTrue(shell.commands[0].contains("chmod 600"))
         assertTrue(shell.commands[0].contains("active-session"))
         assertTrue(snapshot.available)
         assertTrue(snapshot.events[0].orEmpty().contains("source=runtime-transport"))
@@ -171,75 +228,224 @@ class RuntimeTransportTest {
     }
 
     @Test
-    fun keepsConnectedSessionWhenDiscoverySourcesTemporarilyDisappear() {
-        val eventPath = Files.createTempFile("dpis-runtime-", ".jsonl")
-        try {
-            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
+    fun remoteAdvertisementPrefersPropertyIdentityAndNeverQueuesEventWrites() {
+        val sessionId = "11111111-1111-1111-1111-111111111111"
+        val markerSessionId = "33333333-3333-3333-3333-333333333333"
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                "/data/local/tmp/dpis-feedback-diagnostic/$markerSessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = { sessionId },
+            nowNanos = { 1_000L },
+        )
 
-            RuntimeTransport.record(
-                "runtime",
-                "probe",
-                "com.example.app",
-                "probe survived discovery gap",
-            )
-            RuntimeTransport.flushForTest()
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("available=true"))
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("available=true"))
+        assertTrue(RuntimeTransport.isCaptureActive)
+        assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("propertyVisible=true"))
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("markerVisible=true"))
 
-            val content = Files.readString(eventPath, StandardCharsets.UTF_8)
-            assertTrue(content.contains("probe survived discovery gap"))
-            val stats = RuntimeTransport.writeStats()
-            assertTrue(stats.enqueueCount > 0L)
-            assertTrue(stats.writeAttempt > 0L)
-            assertTrue(stats.writeSuccess > 0L)
-            assertEquals(0L, stats.writeFailure)
-        } finally {
-            Files.deleteIfExists(eventPath)
-        }
+        RuntimeTransport.record("runtime", "probe", "com.example.app", "must stay in bridge")
+        RuntimeTransport.flushForTest()
+
+        assertEquals(0L, RuntimeTransport.writeStats().enqueueCount)
     }
 
     @Test
-    fun stopsWritingWhenConnectedEventFileIsDeleted() {
-        val eventPath = Files.createTempFile("dpis-runtime-", ".jsonl")
-        try {
-            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
-            Files.delete(eventPath)
+    fun markerAdvertisementProvidesCaptureIdentityWhenPropertyIsUnavailable() {
+        val sessionId = "22222222-2222-2222-2222-222222222222"
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = { "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl" },
+            readPropertySessionId = { "" },
+            nowNanos = { 1_000L },
+        )
 
-            RuntimeTransport.record(
-                "runtime",
-                "probe",
-                "com.example.app",
-                "must not recreate deleted event file",
-            )
-            RuntimeTransport.flushForTest()
+        assertTrue(RuntimeTransport.isCaptureActive)
+        assertEquals(sessionId, RuntimeTransport.activeCorrelationId())
+        assertTrue(RuntimeTransport.activeSessionDiscoveryDetail().contains("markerVisible=true"))
+    }
 
-            assertFalse(Files.exists(eventPath))
-            assertFalse(RuntimeTransport.isCaptureActive)
-        } finally {
-            Files.deleteIfExists(eventPath)
-        }
+
+
+
+    @Test
+    fun remoteAdvertisementRefreshesWhenMonotonicClockMovesBackwards() {
+        val sessionId = "44444444-4444-4444-4444-444444444444"
+        var markerPath = "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+        var nowNanos = 10_000L
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = { markerPath },
+            readPropertySessionId = { "" },
+            nowNanos = { nowNanos },
+        )
+
+        assertTrue(RuntimeTransport.isCaptureActive)
+        markerPath = ""
+        nowNanos = 9_000L
+
+        assertFalse(RuntimeTransport.isCaptureActive)
     }
 
     @Test
-    fun dropsRecordWhenEventPathIsNotWritable() {
-        // A directory is a deterministic non-file path on every test host.
-        // Discovery must reject it before enqueueing, so the writer cannot
-        // recreate or mutate an invalid transport destination.
-        val eventPath = Files.createTempDirectory("dpis-runtime-failure-")
-        try {
-            RuntimeTransport.installRemoteSessionForTest(eventPath.toString())
-            RuntimeTransport.record(
-                "runtime",
-                "probe",
-                "com.example.app",
-                "write must be observable",
-            )
-            RuntimeTransport.flushForTest()
+    fun concurrentRemoteDiscoveryWaitsForCompleteAdvertisementRefresh() {
+        val sessionId = "55555555-5555-5555-5555-555555555555"
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val secondAttemptedDiscovery = CountDownLatch(1)
+        val discoveryAttempts = AtomicInteger()
+        val firstDone = CountDownLatch(1)
+        val secondDone = CountDownLatch(1)
+        val markerReads = AtomicInteger()
+        val propertyReads = AtomicInteger()
+        val firstResult = AtomicReference<Boolean>()
+        val secondResult = AtomicReference<Boolean>()
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                markerReads.incrementAndGet()
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = {
+                propertyReads.incrementAndGet()
+                ""
+            },
+            nowNanos = { 1_000L },
+            beforeRemoteRefreshLock = {
+                if (discoveryAttempts.incrementAndGet() == 2) {
+                    secondAttemptedDiscovery.countDown()
+                }
+            },
+        )
 
-            val stats = RuntimeTransport.writeStats()
-            assertEquals(0L, stats.enqueueCount)
-            assertEquals(0L, stats.writeAttempt)
-            assertEquals(0L, stats.writeFailure)
-            assertEquals(0L, stats.writeSuccess)
+        val first = Thread {
+            try {
+                firstResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                firstDone.countDown()
+            }
+        }
+        val second = Thread {
+            try {
+                secondResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                secondDone.countDown()
+            }
+        }
+        first.start()
+        try {
+            assertTrue(readStarted.await(2, TimeUnit.SECONDS))
+            second.start()
+            // The first refresh owns the in-flight state while its reader is blocked.
+            // This latch is signalled only after the second caller has entered
+            // discovery and reached the refresh boundary, so releasing the reader
+            // cannot let the old implementation skip the concurrent-refresh schedule.
+            assertTrue(secondAttemptedDiscovery.await(2, TimeUnit.SECONDS))
         } finally {
+            releaseRead.countDown()
+        }
+
+        assertTrue(firstDone.await(2, TimeUnit.SECONDS))
+        assertTrue(secondDone.await(2, TimeUnit.SECONDS))
+        assertTrue(firstResult.get() == true)
+        assertTrue(secondResult.get() == true)
+        assertEquals(1, markerReads.get())
+        assertEquals(1, propertyReads.get())
+    }
+
+    @Test
+    fun concurrentRemoteDiscoveryReturnsAfterBoundedWaitWhenRefreshStalls() {
+        val sessionId = "77777777-7777-7777-7777-777777777777"
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val secondAttemptedDiscovery = CountDownLatch(1)
+        val firstDone = CountDownLatch(1)
+        val secondDone = CountDownLatch(1)
+        val attempts = AtomicInteger()
+        val firstResult = AtomicReference<Boolean>()
+        val secondResult = AtomicReference<Boolean>()
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = { "" },
+            nowNanos = { 1_000L },
+            beforeRemoteRefreshLock = {
+                if (attempts.incrementAndGet() == 2) secondAttemptedDiscovery.countDown()
+            },
+        )
+        val first = Thread {
+            try {
+                firstResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                firstDone.countDown()
+            }
+        }
+        val second = Thread {
+            try {
+                secondResult.set(RuntimeTransport.isCaptureActive)
+            } finally {
+                secondDone.countDown()
+            }
+        }
+        first.start()
+        try {
+            assertTrue(readStarted.await(2, TimeUnit.SECONDS))
+            second.start()
+            assertTrue(secondAttemptedDiscovery.await(2, TimeUnit.SECONDS))
+            assertTrue(secondDone.await(2, TimeUnit.SECONDS))
+            assertEquals(false, secondResult.get())
+        } finally {
+            releaseRead.countDown()
+        }
+        assertTrue(firstDone.await(2, TimeUnit.SECONDS))
+        assertTrue(firstResult.get() == true)
+    }
+
+    @Test
+    fun blockedRemoteReaderDoesNotHoldRemoteStateLock() {
+        val eventPath = Files.createTempFile("dpis-runtime-lock-free-", ".jsonl")
+        val sessionId = "66666666-6666-6666-6666-666666666666"
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val readDone = CountDownLatch(1)
+        val resetDone = CountDownLatch(1)
+        RuntimeTransport.installRemoteAdvertisementForTest(
+            readMarkerPath = {
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                "/data/local/tmp/dpis-feedback-diagnostic/$sessionId-runtime-events.jsonl"
+            },
+            readPropertySessionId = { "" },
+            nowNanos = { 1_000L },
+        )
+        val reader = Thread {
+            try {
+                RuntimeTransport.isCaptureActive
+            } finally {
+                readDone.countDown()
+            }
+        }
+        val resetter = Thread {
+            try {
+                RuntimeTransport.installLocalSessionForTest(eventPath.toString())
+            } finally {
+                resetDone.countDown()
+            }
+        }
+        reader.start()
+        try {
+            assertTrue(readStarted.await(2, TimeUnit.SECONDS))
+            resetter.start()
+            assertTrue("state reset blocked by remote reader", resetDone.await(2, TimeUnit.SECONDS))
+        } finally {
+            releaseRead.countDown()
+            readDone.await(2, TimeUnit.SECONDS)
+            resetDone.await(2, TimeUnit.SECONDS)
+            RuntimeTransport.cancel { RootAppProcessLauncher.ShellResult(0, "") }
             Files.deleteIfExists(eventPath)
         }
     }
@@ -249,7 +455,7 @@ class RuntimeTransportTest {
         val firstPath = Files.createTempFile("dpis-runtime-first-", ".jsonl")
         val secondPath = Files.createTempFile("dpis-runtime-second-", ".jsonl")
         try {
-            RuntimeTransport.installRemoteSessionForTest(firstPath.toString())
+            RuntimeTransport.installLocalSessionForTest(firstPath.toString())
             RuntimeTransport.record(
                 "runtime",
                 "probe",
@@ -257,7 +463,7 @@ class RuntimeTransportTest {
                 "first session",
             )
 
-            RuntimeTransport.installRemoteSessionForTest(secondPath.toString())
+            RuntimeTransport.installLocalSessionForTest(secondPath.toString())
             RuntimeTransport.record(
                 "runtime",
                 "probe",
@@ -278,58 +484,6 @@ class RuntimeTransportTest {
         }
     }
 
-    @Test
-    fun successfulWriteDiagnosticRetainsSessionAcrossCaptureSwitch() {
-        val firstPath = Files.createTempFile("dpis-runtime-first-", ".jsonl")
-        val secondPath = Files.createTempFile("dpis-runtime-second-", ".jsonl")
-        val firstSessionId = "11111111-1111-1111-1111-111111111111"
-        val secondSessionId = "22222222-2222-2222-2222-222222222222"
-        val appendFinished = CountDownLatch(1)
-        val allowDiagnostic = CountDownLatch(1)
-        val bridgeLines = ArrayList<String>()
-        RuntimeBridgeEvents.setBridgeSink { bridgeLines.add(it) }
-        RuntimeTransport.setAppendSuccessHookForTest {
-            appendFinished.countDown()
-            var interrupted = false
-            while (allowDiagnostic.count != 0L) {
-                try {
-                    allowDiagnostic.await()
-                } catch (_: InterruptedException) {
-                    interrupted = true
-                }
-            }
-            if (interrupted) Thread.currentThread().interrupt()
-        }
-        try {
-            RuntimeTransport.installRemoteSessionForTest(
-                firstPath.toString(),
-                checkedAtMillis = System.currentTimeMillis(),
-                sessionId = firstSessionId,
-            )
-            RuntimeTransport.record("runtime", "probe", "com.example.app", "first session")
-
-            assertTrue(appendFinished.await(2L, TimeUnit.SECONDS))
-            RuntimeTransport.installRemoteSessionForTest(
-                secondPath.toString(),
-                checkedAtMillis = System.currentTimeMillis(),
-                sessionId = secondSessionId,
-            )
-            allowDiagnostic.countDown()
-            RuntimeTransport.flushForTest()
-
-            val success = bridgeLines.single { it.contains("state=write-success") }
-            assertTrue(success.contains("eventPath=${firstPath.toString().replace(',', ';')}"))
-            assertTrue("success=$success", success.contains("sessionId=$firstSessionId"))
-            assertTrue(success.contains("correlationId=$firstSessionId"))
-            assertFalse(success.contains(secondSessionId))
-        } finally {
-            RuntimeTransport.setAppendSuccessHookForTest(null)
-            allowDiagnostic.countDown()
-            RuntimeBridgeEvents.setBridgeSink(null)
-            Files.deleteIfExists(firstPath)
-            Files.deleteIfExists(secondPath)
-        }
-    }
 
     @Test
     fun appendRejectedAfterCloseRetainsFailureAccounting() {

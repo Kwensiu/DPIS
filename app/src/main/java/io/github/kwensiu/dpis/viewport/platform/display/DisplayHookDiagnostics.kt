@@ -18,7 +18,7 @@ internal object DisplayHookDiagnostics {
     // DisplayViewportProjection closes this sampled section in its projection finally block.
     @SuppressLint("UnclosedTrace")
     fun beginPerfettoRouteSection(): Boolean {
-        if (!RuntimeTransport.isCaptureAdvertised()) {
+        if (!RuntimeTransport.isCaptureActive) {
             return false
         }
         val sample = perfettoRouteSamples.incrementAndGet()

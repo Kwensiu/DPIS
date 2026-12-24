@@ -220,6 +220,7 @@ internal object ResourcesReadFallback {
         sourceScaledDensity: Float? = null,
         sourceWidthPixels: Int? = null,
         sourceHeightPixels: Int? = null,
+        viewportScope: String = ViewportSourceSnapshot.SCOPE_DISPLAY,
     ) {
         ResourcesMetricsReadReuse.remember(
             resourceScope,
@@ -234,6 +235,7 @@ internal object ResourcesReadFallback {
             sourceScaledDensityBits = (sourceScaledDensity ?: metrics.scaledDensity).toBits(),
             sourceWidthPx = sourceWidthPixels ?: metrics.widthPixels,
             sourceHeightPx = sourceHeightPixels ?: metrics.heightPixels,
+            viewportScope = viewportScope,
         )
     }
 }

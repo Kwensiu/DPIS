@@ -23,12 +23,13 @@ object ViewportConsistencyDiagnostics {
     ): Boolean {
         val resolvedBounds = bounds ?: return false
         if (resolvedBounds.isEmpty || !RuntimeTransport.isCaptureActive) return false
-        val capturePath = RuntimeTransport.activeEventPath()
-        return capturePath.isNotBlank() && recordSnapshot(
+        val correlationId = RuntimeTransport.activeCorrelationId()
+        if (correlationId.isBlank() || correlationId == "unknown") return false
+        return recordSnapshot(
             packageName,
             resolvedBounds,
             invalidatedState,
-            capturePath,
+            correlationId,
         )
     }
 

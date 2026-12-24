@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.runtime.resources.impl
 
+import android.content.res.Configuration
 import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
 
 /** Single entry point for reader-facing ResourcesImpl.mMetrics writes. */
@@ -42,23 +43,41 @@ object ResourcesImplProjectionWriter {
         path = "stableTarget",
     )
     @JvmStatic
-    fun applyMain(resourcesImpl: Any?, densityDpi: Int, fontScale: Float): Boolean =
-        ResourcesImplStoredMetrics.apply(
-            resourcesImpl, densityDpi, fontScale, path = "main",
-        )
+    fun applyMain(
+        resourcesImpl: Any?,
+        densityDpi: Int,
+        fontScale: Float,
+        configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
+    ): Boolean = ResourcesImplStoredMetrics.apply(
+        resourcesImpl, densityDpi, fontScale, path = "main", configuration = configuration,
+        configurationPixelDensityDpi = configurationPixelDensityDpi,
+    )
 
     @JvmStatic
     fun applySettledAfterUpdate(
         resourcesImpl: Any?,
         densityDpi: Int,
         fontScale: Float,
+        configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
     ): Boolean = ResourcesImplStoredMetrics.apply(
         resourcesImpl, densityDpi, fontScale, path = "settledAfterUpdate",
+        configuration = configuration,
+        configurationPixelDensityDpi = configurationPixelDensityDpi,
     )
 
     @JvmStatic
-    fun applyCreationSeed(resources: Any?, densityDpi: Int, fontScale: Float): Boolean =
-        ResourcesImplStoredMetrics.applyToResources(resources, densityDpi, fontScale)
+    fun applyCreationSeed(
+        resources: Any?,
+        densityDpi: Int,
+        fontScale: Float,
+        configuration: Configuration? = null,
+        configurationPixelDensityDpi: Int? = null,
+    ): Boolean = ResourcesImplStoredMetrics.applyToResources(
+        resources, densityDpi, fontScale, configuration = configuration,
+        configurationPixelDensityDpi = configurationPixelDensityDpi,
+    )
 
 
     @JvmStatic

@@ -14,7 +14,9 @@ import io.github.kwensiu.dpis.viewport.ViewportRuntimeRecord
 import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
 import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
 import io.github.kwensiu.dpis.viewport.VirtualDisplayOverride
+import io.github.kwensiu.dpis.runtime.resources.manager.ResourcesManagerConfiguration
 import io.github.kwensiu.dpis.runtime.resources.manager.ResourcesManagerHooker
+import io.github.kwensiu.dpis.viewport.state.ConfigurationProjectionProvenance
 import io.github.kwensiu.dpis.viewport.state.VirtualDisplayState
 import io.github.kwensiu.dpis.viewport.window.WindowBoundsState
 import org.junit.After
@@ -164,6 +166,49 @@ class ResourcesManagerRelativeOwnershipTest {
         assertEquals(792, config.screenHeightDp)
         assertEquals(360, config.smallestScreenWidthDp)
         assertEquals(480, config.densityDpi)
+    }
+
+    @Test
+    fun compatProjectionObserverReportsOnlyAnActualConfigurationWrite() {
+        val packageName = "com.example.compat.observer"
+        val targetSpec = ViewportTargetSpec.relativeScale(110000)
+        val store = DpisConfigStore(FakePrefs()).also {
+            it.setTargetViewportSpec(packageName, targetSpec)
+            it.setTargetViewportApplyMode(packageName, ViewportApplyMode.COMPAT)
+            it.setSystemServerHooksEnabled(false)
+        }
+        installRoute(packageName, targetSpec, ViewportApplyMode.COMPAT, false)
+        val generation = currentRouteGeneration(packageName)
+        io.github.kwensiu.dpis.viewport.state.SettledResourceState.recordSettledTarget(
+            packageName, generation, ViewportOverride.Result(396, 810, 396, 436),
+        )
+        val projected = Configuration().apply {
+            screenWidthDp = 360
+            screenHeightDp = 736
+            smallestScreenWidthDp = 360
+            densityDpi = 480
+        }
+        val writes = mutableListOf<ConfigurationProjectionProvenance>()
+        ResourcesManagerConfiguration.applyResourceOverrides(
+            projected, store, packageName, "applyConfigurationToResources",
+            managerGeneration = generation,
+            projectionObserver = { writes += it },
+        )
+        assertEquals(396, projected.screenWidthDp)
+        assertEquals(436, writes.single().conversionDensityDpi)
+
+        val equivalentRaw = Configuration().apply {
+            screenWidthDp = 396
+            screenHeightDp = 810
+            smallestScreenWidthDp = 396
+            densityDpi = 480
+        }
+        ResourcesManagerConfiguration.applyResourceOverrides(
+            equivalentRaw, store, packageName, "updateResourcesForActivity",
+            managerGeneration = generation,
+            projectionObserver = { error("An unchanged raw configuration cannot establish provenance") },
+        )
+        assertEquals(396, equivalentRaw.screenWidthDp)
     }
 
     @Test

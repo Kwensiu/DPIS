@@ -47,7 +47,7 @@ object ResourcesLifecycleEvidence {
     ) {
         if (!RuntimeTransport.isCaptureActive || config == null) return
         val key = "$packageName|$source|${identity(resourceScope)}"
-        val quickSignature = "$config|${metrics?.densityDpi}|${metrics?.density?.toBits()}|" +
+        val quickSignature = "${describeConfiguration(config)}|${metrics?.densityDpi}|${metrics?.density?.toBits()}|" +
                 "${metrics?.scaledDensity?.toBits()}|${metrics?.widthPixels}|${metrics?.heightPixels}|" +
                 "$result|$scope"
         if (lastSignatures[key] == quickSignature) return

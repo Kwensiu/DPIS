@@ -3,12 +3,15 @@ package io.github.kwensiu.dpis.runtime.resources
 import android.content.res.Configuration
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
+import io.github.kwensiu.dpis.diagnostics.resources.ResourceMetricsEvidence
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
 import io.github.kwensiu.dpis.root.RootAppProcessLauncher.ShellResult
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplHookInstaller
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -36,6 +39,13 @@ class ResourcesImplHookInstallerReplayTest {
         RuntimeTransport.cancel { _ -> ShellResult(0, "") }
         RuntimeTransport.flushForTest()
         RuntimeHotPathEvents.resetForTest()
+    }
+
+    @Test
+    fun replayBoundaryEvidenceDoesNotRequireStoredMetrics() {
+        assertTrue(ResourceMetricsEvidence.observeBoundary("incoming", 1L))
+        assertFalse(ResourceMetricsEvidence.observeBoundary("incoming", 0L))
+        assertFalse(ResourceMetricsEvidence.observeBoundary("", 1L))
     }
 
     @Test

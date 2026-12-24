@@ -12,6 +12,20 @@
 
 Resources snapshots, cache scope, stale markers, generations, and configuration/metrics boundaries.
 
+## 2026-12-23 Configuration pixel ownership
+
+A COMPAT configuration can keep the source density after its dp values change. A Manager write supplies the conversion density to nested updates during the same call. If creation passes a copy with matching fields but no identity evidence, pixel repair waits for the returned implementation. Later updates can reuse a conversion only for that implementation, generation, target, scope and output. Matching a published display's dp dimensions alone still prevents repeat projection but does not establish pixel ownership.
+
+An empty creation override cannot reset the framework's font scale or density. Without a known conversion density, missing pixels remain unknown. The JVM scenarios exercise callback order and identity isolation, not QQ device behavior or performance after this change.
+
+## 2026-12-22 QQ ResourcesImpl missing pixel geometry
+
+Status: source/JVM verified; user reports the QQ device scenario now behaves normally.
+
+The QQ 9.3.95 four-mode captures recorded 13 `ResourcesImpl` snapshots with `metrics=0x0` only in the combined viewport+font run. Font-only had no invalid-geometry read; viewport-only did record invalid read inputs but no zero-sized stored metrics. This isolates a combined-route correlation, not proof that zero geometry directly caused QQ images to disappear.
+
+The shared stored-metrics writer derives each missing pixel dimension from the same valid resource Configuration and effective density, while rejecting configurations classified as transient; density and font writes remain unchanged. Resource creation seeding and post-update main/settled writes use this fallback; existing nonzero window/display geometry remains untouched. Both regression tests passed for Modern and Legacy. The user reports that the real-device QQ scenario is now normal. The supplied diagnostic package identifies DPIS `2.3.3-debug.r1950`, built before this fix, and still contains zero-sized snapshots; it is historical pre-fix evidence, not a post-fix capture. No Perfetto trace was included.
+
 ### 2026-11-18 QQ compat display scope and settled-density reads
 
 The 2026-11-18 QQ 9.3.80 compat captures separated three facts that had initially

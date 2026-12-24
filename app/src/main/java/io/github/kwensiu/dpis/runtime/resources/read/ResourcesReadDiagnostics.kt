@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.runtime.resources.read
 
 import android.content.res.Configuration
+import android.util.DisplayMetrics
 import android.os.Process
 import android.os.SystemClock
 import android.os.Trace
@@ -10,6 +11,7 @@ import io.github.kwensiu.dpis.diagnostics.RuntimeBridgeEvents
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
 import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
 import io.github.kwensiu.dpis.runtime.probe.RuntimeHotPathEvidenceSampler
+import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
 import io.github.kwensiu.dpis.viewport.ViewportOverride
 import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
 import io.github.kwensiu.dpis.viewport.state.ResourcesMetricsReadReuse
@@ -25,6 +27,72 @@ internal object ResourcesReadDiagnostics {
     private val diagnosticCorrelationSamples = AtomicInteger()
     private val decisionProbeCounts = Array(4) { AtomicInteger() }
     private val decisionProbeComplete = Array(4) { AtomicBoolean() }
+
+    @Suppress("DEPRECATION")
+    internal fun recordInvalidMetrics(
+        packageName: String?,
+        result: DisplayMetrics,
+        resources: Any?,
+        scope: String,
+    ) {
+        if (!BuildConfig.DEBUG || !RuntimeTransport.isCaptureActive) return
+        val invalidWidth = result.widthPixels <= 0
+        val invalidHeight = result.heightPixels <= 0
+        val invalidDensityDpi = result.densityDpi <= 0
+        val invalidDensity = !result.density.isFinite() || result.density <= 0f
+        val invalidScaledDensity = !result.scaledDensity.isFinite() || result.scaledDensity <= 0f
+        if (!invalidWidth && !invalidHeight && !invalidDensityDpi &&
+            !invalidDensity && !invalidScaledDensity
+        ) return
+        if (invalidWidth) RuntimeHotPathEvents.countRoute("resources_read.invalid_fields", "invalid_width")
+        if (invalidHeight) RuntimeHotPathEvents.countRoute("resources_read.invalid_fields", "invalid_height")
+        if (invalidDensityDpi) RuntimeHotPathEvents.countRoute("resources_read.invalid_fields", "invalid_density_dpi")
+        if (invalidDensity) RuntimeHotPathEvents.countRoute("resources_read.invalid_fields", "invalid_density")
+        if (invalidScaledDensity) RuntimeHotPathEvents.countRoute("resources_read.invalid_fields", "invalid_scaled_density")
+        val sample = HOTPATH_SAMPLER.sample(
+            RuntimeHotPathEvidenceSampler.Key("invalid_fields", "metrics", packageName ?: "", scope),
+        ) {
+            val stored = ResourcesImplStoredMetrics.peek(resources)
+            val resultIdentity = Integer.toHexString(System.identityHashCode(result))
+            val storedIdentity = stored?.let { Integer.toHexString(System.identityHashCode(it)) } ?: "none"
+            val implIdentity = ResourcesImplStoredMetrics.implementationOf(resources)
+                ?.let { Integer.toHexString(System.identityHashCode(it)) } ?: "none"
+            "source=ResourcesRead(getDisplayMetrics), reason=invalid_metrics_geometry, " +
+                    "fields=" + listOfNotNull(
+                        "invalid_width".takeIf { invalidWidth },
+                        "invalid_height".takeIf { invalidHeight },
+                        "invalid_density_dpi".takeIf { invalidDensityDpi },
+                        "invalid_density".takeIf { invalidDensity },
+                        "invalid_scaled_density".takeIf { invalidScaledDensity },
+                    ).joinToString(",") +
+                    ",pid=" + currentPid() + ",resourcesIdentity=" +
+                    Integer.toHexString(System.identityHashCode(resources)) +
+                    ",implIdentity=" + implIdentity + ",resultIdentity=" + resultIdentity +
+                    ",storedIdentity=" + storedIdentity + ",sameIdentity=" +
+                    (stored === result) + ",result=" + result.widthPixels + "x" +
+                    result.heightPixels + "@" + result.densityDpi + ",density=" +
+                    result.density + ",scaledDensity=" + result.scaledDensity +
+                    ",stored=" + (stored?.let {
+                        it.widthPixels.toString() + "x" + it.heightPixels + "@" + it.densityDpi +
+                                ",storedDensity=" + it.density + ",storedScaledDensity=" + it.scaledDensity
+                    } ?: "none") + ",scope=" + scope
+        }
+        if (sample.emit) {
+            RuntimeHotPathEvents.event(
+                packageName,
+                "viewport",
+                "resources_read.invalid_fields",
+                "probe",
+                sample.detail,
+            )
+        }
+    }
+
+    private fun currentPid(): Int = try {
+        Process.myPid()
+    } catch (_: RuntimeException) {
+        0
+    }
 
     internal fun recordMetricsSkip(packageName: String?, reason: String?, detail: String?) {
         if (reason == "invalid_metrics_geometry") {
@@ -87,7 +155,7 @@ internal object ResourcesReadDiagnostics {
         if (sample % DIAGNOSTIC_CORRELATION_STRIDE != 0) {
             return
         }
-        if (!RuntimeTransport.isCaptureAdvertised()) {
+        if (!RuntimeTransport.isCaptureActive) {
             return
         }
         RuntimeBridgeEvents.emitDiagnosticHotPath(
@@ -107,7 +175,7 @@ internal object ResourcesReadDiagnostics {
      * the metrics decision.
      */
     fun shouldBeginPerfettoRouteSection(): Boolean {
-        if (!RuntimeTransport.isCaptureAdvertised()) {
+        if (!RuntimeTransport.isCaptureActive) {
             return false
         }
         if (Process.myTid() != Process.myPid()) {

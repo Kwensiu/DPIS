@@ -123,7 +123,7 @@ object HookLog {
             userId,
             detail,
             RelayoutMutationEvidencePolicy.requiresMarkerIndependentEmission(
-                RuntimeTransport.isCaptureAdvertised(),
+                RuntimeTransport.isCaptureActive,
             ),
         )
     }
@@ -143,7 +143,7 @@ object HookLog {
         detail: String,
         markerIndependent: Boolean,
     ) {
-        if (!markerIndependent && !RuntimeTransport.isCaptureAdvertised()) {
+        if (!markerIndependent && !RuntimeTransport.isCaptureActive) {
             return
         }
         val message = "DPIS_DIAG_HOTPATH sessionId=${RuntimeTransport.activeCorrelationId()} " +
