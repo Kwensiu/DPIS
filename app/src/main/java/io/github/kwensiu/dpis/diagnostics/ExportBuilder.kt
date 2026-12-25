@@ -297,9 +297,13 @@ class ExportBuilder {
         while (true) {
             val candidateName = if (suffix == 0) baseName else "$stem-$suffix.zip"
             val candidate = File(directory, candidateName)
+            // Rename within the same directory. Hard links are denied to untrusted apps by SELinux.
+            if (candidate.exists()) {
+                suffix++
+                continue
+            }
             try {
-                Files.createLink(candidate.toPath(), tempFile.toPath())
-                Files.delete(tempFile.toPath())
+                Files.move(tempFile.toPath(), candidate.toPath())
                 return candidate
             } catch (_: FileAlreadyExistsException) {
                 suffix++
