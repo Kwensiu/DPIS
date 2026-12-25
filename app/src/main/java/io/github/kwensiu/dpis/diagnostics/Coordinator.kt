@@ -455,18 +455,27 @@ class Coordinator private constructor(
                         "package=${request.packageName}, targetRestarted=${restarting && launched}",
                 )
                 activeHandler.post {
-                    val failed = synchronized(this@Coordinator) {
+                    val accepted = synchronized(this@Coordinator) {
                         if (!attempt.acceptsLaunch(captureAttempt)) false else {
                             recordTimelineEvent(outcome)
                             runningTargetLaunchStarted = launched
                             if (!launched) discardCapture()
-                            !launched
+                            true
                         }
                     }
-                    if (failed) {
+                    if (!accepted) return@post
+                    if (!launched) {
                         host.stopFeedbackDiagnosticForegroundService()
                         host.onFeedbackDiagnosticUnavailable()
+                        return@post
                     }
+                    // Recording only becomes stoppable once the target launch has succeeded.
+                    val trace = synchronized(this@Coordinator) {
+                        if (!attempt.acceptsLaunch(captureAttempt)) return@post
+                        runningPerfettoTrace
+                    }
+                    trace?.let { startPerfettoLivenessPoller(attempt, it) }
+                    host.onFeedbackDiagnosticStarted()
                 }
             } finally {
                 attempt.markLaunchSettled()
@@ -556,7 +565,8 @@ class Coordinator private constructor(
         if (attempt == null) return false
         val onCallbackThread = Looper.myLooper() == activeHandler.looper
         val accepted = synchronized(this) {
-            if (!running || !attempt.beginFinish(captureAttempt)) return@synchronized false
+            // Finishing is only admitted once the target launch has succeeded.
+            if (!running || !runningTargetLaunchStarted || !attempt.beginFinish(captureAttempt)) return@synchronized false
             cancelPendingFinish()
             stopPerfettoLivenessPoller()
             recordTimelineEvent(reason)
