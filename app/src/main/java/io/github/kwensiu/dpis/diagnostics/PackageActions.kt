@@ -19,6 +19,30 @@ class PackageActions(
     private val executor: ExecutorService,
     private val launchActivityForResult: (Intent) -> Unit,
 ) {
+    fun launchSaveCachedDiagnosticPackage(file: File) {
+        launchSaveFeedbackDiagnosticPicker(
+            ExportBuilder.DiagnosticPackage(
+                result = null,
+                fileName = file.name,
+                zipFile = file,
+                zipSizeBytes = file.length(),
+                entries = emptyList(),
+            ),
+        )
+    }
+
+    fun shareCachedDiagnosticPackage(file: File) {
+        shareFeedbackDiagnostic(
+            ExportBuilder.DiagnosticPackage(
+                result = null,
+                fileName = file.name,
+                zipFile = file,
+                zipSizeBytes = file.length(),
+                entries = emptyList(),
+            ),
+        )
+    }
+
     fun launchSaveFeedbackDiagnosticPicker(
         diagnosticPackage: ExportBuilder.DiagnosticPackage?,
     ) {

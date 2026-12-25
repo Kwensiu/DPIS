@@ -1,5 +1,7 @@
 package io.github.kwensiu.dpis.diagnostics.ui
 
+import android.animation.ValueAnimator
+import android.os.SystemClock
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.BorderStroke
@@ -7,6 +9,7 @@ import androidx.compose.foundation.MarqueeAnimationMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +20,44 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,25 +69,48 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.kwensiu.dpis.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import android.text.format.Formatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIcon
 
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPhase
+import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
 import io.github.kwensiu.dpis.ui.dialog.DialogColumn
 import io.github.kwensiu.dpis.ui.dialog.DialogTitle
 import io.github.kwensiu.dpis.ui.dialog.ModalDialog
@@ -72,6 +128,7 @@ import io.github.kwensiu.dpis.ui.editor.textInputFocusBehavior
 import io.github.kwensiu.dpis.ui.workspace.AnimatedConditionalItem
 import io.github.kwensiu.dpis.ui.workspace.PageSectionLabel
 import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
+import io.github.kwensiu.dpis.ui.workspace.ToolbarIconButton
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
 import io.github.kwensiu.dpis.ui.workspace.pageTitleStart
 import io.github.kwensiu.dpis.ui.workspace.segmentedRowColors
@@ -89,15 +146,23 @@ class FeedbackDiagnosticPreparationPresentation(
     initialState: State,
     private val onBack: () -> Unit,
     private val onStart: () -> Unit,
+    private val onStop: () -> Unit,
     private val onSave: () -> Unit,
     private val onShare: () -> Unit,
-    private val onDiscardAndRestart: () -> Unit,
     private val onRefreshRootPermission: () -> Unit,
     private val onRefreshLsposedAvailability: () -> Unit,
     private val onExplainLsposedUnavailable: () -> Unit,
     private val onCopyPackagePath: (String) -> Unit,
+    private val onRestartAppChanged: (Boolean) -> Unit,
+    private val onBackToStopChanged: (Boolean) -> Unit,
+    private val onDurationEnabledChanged: (Boolean) -> Unit,
+    private val onDurationSecondsChanged: (Int) -> Unit,
+    private val onRefreshCachedPackages: (((List<DiagnosticPackageCache.Entry>) -> Unit) -> Unit) = {},
+    private val onCachedPackageAction: (DiagnosticPackageCache.Entry, CachedPackageAction) -> Unit = { _, _ -> },
 ) {
     var state: State by mutableStateOf(initialState)
+        private set
+    var recordingBackAttemptCount by mutableIntStateOf(0)
         private set
 
     fun show(state: State) {
@@ -124,13 +189,31 @@ class FeedbackDiagnosticPreparationPresentation(
 
     fun back() = onBack()
 
-    fun start() = onStart()
+    fun rejectBackWhileRecording() {
+        recordingBackAttemptCount++
+    }
+
+    fun start() {
+        resetForRestart()
+        onStart()
+    }
+
+    fun stop() = onStop()
 
     fun save() = onSave()
 
     fun share() = onShare()
 
-    fun discardAndRestart() = onDiscardAndRestart()
+    fun refreshCachedPackages() {
+        onRefreshCachedPackages.invoke { packages ->
+            state = state.copy(cachedPackages = packages)
+        }
+    }
+
+    fun cachedPackageAction(entry: DiagnosticPackageCache.Entry, action: CachedPackageAction) {
+        onCachedPackageAction(entry, action)
+        if (action == CachedPackageAction.DELETE) refreshCachedPackages()
+    }
 
     fun refreshRootPermission() = onRefreshRootPermission()
 
@@ -150,11 +233,34 @@ class FeedbackDiagnosticPreparationPresentation(
 
     fun isStartEnabled(): Boolean = state.startEnabled
 
+    fun setStartEnabled(enabled: Boolean) {
+        state = state.copy(startEnabled = enabled)
+    }
+
     fun copyPackagePath(path: String) = onCopyPackagePath(path)
 
-    fun isDurationEnabled(): Boolean = state.durationEnabled
+    fun invalidatePackageIf(file: java.io.File) {
+        if (state.phase == DiagnosticPhase.READY &&
+            (state.packagePath == file.absolutePath || state.packageFileName == file.name)
+        ) {
+            resetForRestart()
+        }
+    }
 
-    fun selectedDurationSeconds(): Int = state.durationSeconds
+    fun setRestartAppEnabled(enabled: Boolean) {
+        state = state.copy(restartAppEnabled = enabled)
+        onRestartAppChanged(enabled)
+    }
+
+    fun setBackToStopEnabled(enabled: Boolean) {
+        state = state.copy(backToStopEnabled = enabled)
+        onBackToStopChanged(enabled)
+    }
+
+    fun setDurationEnabled(enabled: Boolean) {
+        state = state.copy(durationEnabled = enabled)
+        onDurationEnabledChanged(enabled)
+    }
 
     fun isPerfettoEnabled(): Boolean = state.perfettoEnabled
 
@@ -162,18 +268,27 @@ class FeedbackDiagnosticPreparationPresentation(
         state = state.copy(perfettoEnabled = enabled)
     }
 
-    fun setDurationEnabled(enabled: Boolean) {
-        state = state.copy(durationEnabled = enabled)
-    }
 
     fun selectDuration(seconds: Int) {
         if (seconds in MIN_DIAGNOSTIC_DURATION_SECONDS..MAX_DIAGNOSTIC_DURATION_SECONDS) {
             state = state.copy(durationSeconds = seconds)
+            onDurationSecondsChanged(seconds)
         }
     }
 
-    fun markRecording() {
-        state = state.copy(phase = DiagnosticPhase.CAPTURING)
+    fun markRecording(startedAtElapsedMillis: Long = SystemClock.elapsedRealtime()) {
+        state = state.copy(
+            phase = DiagnosticPhase.CAPTURING,
+            recordingStartedAtMillis = startedAtElapsedMillis,
+            packageFileName = "",
+            packagePath = "",
+            packageMetadata = "",
+            outputEntries = emptyList(),
+        )
+    }
+
+    fun markStopping() {
+        state = state.copy(phase = DiagnosticPhase.FINISHING)
     }
 
     fun markStartFailed() {
@@ -210,7 +325,7 @@ class FeedbackDiagnosticPreparationPresentation(
     }
 
     fun showPackagingFailed() {
-        state = state.copy(phase = DiagnosticPhase.FAILED)
+        resetForRestart()
     }
 
     data class State(
@@ -232,7 +347,13 @@ class FeedbackDiagnosticPreparationPresentation(
         val durationEnabled: Boolean = false,
         val durationSeconds: Int = DEFAULT_DIAGNOSTIC_DURATION_SECONDS,
         val perfettoEnabled: Boolean = false,
+        val restartAppEnabled: Boolean = true,
+        val backToStopEnabled: Boolean = true,
+        val recordingStartedAtMillis: Long = 0L,
+        val cachedPackages: List<DiagnosticPackageCache.Entry> = emptyList(),
     )
+
+    enum class CachedPackageAction { SAVE, SHARE, DELETE }
 
     data class OutputEntry(
         val fileName: String,
@@ -246,6 +367,9 @@ fun FeedbackDiagnosticPreparationContent(
     presentation: FeedbackDiagnosticPreparationPresentation,
 ) {
     val state = presentation.state
+    var cacheDialogVisible by rememberSaveable { mutableStateOf(false) }
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
     Surface(
         modifier = Modifier.fillMaxSize(),
         // Keep diagnostics on the same page surface as the other secondary pages.
@@ -254,63 +378,323 @@ fun FeedbackDiagnosticPreparationContent(
         SecondaryPageScaffold(
             titleRes = R.string.feedback_diagnostic_action,
             onBack = presentation::back,
+            actions = {
+                ToolbarIconButton(
+                    iconRes = R.drawable.ic_history_24,
+                    descriptionRes = R.string.feedback_diagnostic_cache_action,
+                ) {
+                    cacheDialogVisible = true
+                }
+            },
             bottomBar = {
-                when (state.phase) {
-                    DiagnosticPhase.PREPARING -> DiagnosticPrimaryActionButton(
-                        onClick = presentation::start,
-                        enabled = state.startEnabled,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        text = stringResource(R.string.feedback_diagnostic_save_and_start_button),
-                    )
-                    DiagnosticPhase.READY -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                DiagnosticActionButton(
-                                    onClick = presentation::save,
-                                    modifier = Modifier.weight(1f),
-                                    text = stringResource(R.string.feedback_diagnostic_save_action),
-                                )
-                                DiagnosticActionButton(
-                                    onClick = presentation::share,
-                                    modifier = Modifier.weight(1f),
-                                    text = stringResource(R.string.feedback_diagnostic_share_action),
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    borderColor = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            DiagnosticActionButton(
-                                onClick = presentation::discardAndRestart,
-                                modifier = Modifier.fillMaxWidth(),
-                                text = stringResource(
-                                    R.string.feedback_diagnostic_discard_and_restart_action,
+                val completed = state.phase == DiagnosticPhase.READY
+                val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+                val motionEffects = if (animationsEnabled) {
+                    MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                } else {
+                    snap()
+                }
+                val bottomModifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { bottomBarHeightPx = it.height }
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.surfaceContainer,
                                 ),
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                borderColor = MaterialTheme.colorScheme.error,
+                            ),
+                        )
+                        .padding(top = 20.dp),
+                ) {
+                    Row(
+                        modifier = bottomModifier,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AnimatedVisibility(
+                            visible = completed,
+                            enter = if (animationsEnabled) {
+                                fadeIn(motionEffects) +
+                                    expandHorizontally(
+                                        expandFrom = Alignment.End,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    ) +
+                                    slideInHorizontally(
+                                        initialOffsetX = { it / 2 },
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    )
+                            } else {
+                                EnterTransition.None
+                            },
+                            exit = if (animationsEnabled) {
+                                fadeOut(motionEffects) +
+                                    shrinkHorizontally(
+                                        shrinkTowards = Alignment.End,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    ) +
+                                    slideOutHorizontally(
+                                        targetOffsetX = { it / 2 },
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    )
+                            } else {
+                                ExitTransition.None
+                            },
+                        ) {
+                            CacheRoundAction(
+                                iconRes = R.drawable.ic_save_24,
+                                descriptionRes = R.string.feedback_diagnostic_save_action,
+                                onClick = presentation::save,
+                            )
+                        }
+                        DiagnosticBottomPrimaryAction(
+                            phase = state.phase,
+                            startEnabled = state.startEnabled,
+                            recordingStartedAtMillis = state.recordingStartedAtMillis,
+                            recordingBackAttemptCount = presentation.recordingBackAttemptCount,
+                            onStart = presentation::start,
+                            onStop = presentation::stop,
+                            modifier = Modifier.weight(1f),
+                            animationsEnabled = animationsEnabled,
+                        )
+                        AnimatedVisibility(
+                            visible = completed,
+                            enter = if (animationsEnabled) {
+                                fadeIn(motionEffects) +
+                                    expandHorizontally(
+                                        expandFrom = Alignment.Start,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    ) +
+                                    slideInHorizontally(
+                                        initialOffsetX = { -it / 2 },
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    )
+                            } else {
+                                EnterTransition.None
+                            },
+                            exit = if (animationsEnabled) {
+                                fadeOut(motionEffects) +
+                                    shrinkHorizontally(
+                                        shrinkTowards = Alignment.Start,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    ) +
+                                    slideOutHorizontally(
+                                        targetOffsetX = { -it / 2 },
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    )
+                            } else {
+                                ExitTransition.None
+                            },
+                        ) {
+                            CacheRoundAction(
+                                iconRes = R.drawable.ic_share_24,
+                                descriptionRes = R.string.feedback_diagnostic_share_action,
+                                onClick = presentation::share,
                             )
                         }
                     }
-                    else -> Unit
                 }
             },
-            extraBottomPadding = 76.dp,
+            extraBottomPadding = bottomBarHeight + 24.dp,
             contentHorizontalPadding = 20.dp,
         ) {
             diagnosticPageItems(state, presentation)
         }
+    }
+    LaunchedEffect(cacheDialogVisible, presentation) {
+        if (cacheDialogVisible) presentation.refreshCachedPackages()
+    }
+    if (cacheDialogVisible) {
+        DiagnosticPackageCacheDialog(
+            state = state,
+            onDismiss = { cacheDialogVisible = false },
+            onAction = presentation::cachedPackageAction,
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticPackageCacheDialog(
+    state: FeedbackDiagnosticPreparationPresentation.State,
+    onDismiss: () -> Unit,
+    onAction: (DiagnosticPackageCache.Entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction) -> Unit,
+) {
+    val context = LocalContext.current
+    val (currentPackages, otherPackages) = remember(state.cachedPackages, state.packageName) {
+        state.cachedPackages.partition { it.packageName == state.packageName }
+    }
+    val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+    val appLabels by produceState<Map<String, String>>(emptyMap(), state.cachedPackages) {
+        value = withContext(Dispatchers.IO) {
+            state.cachedPackages.asSequence()
+                .map { it.packageName }
+                .distinct()
+                .associateWith { packageName ->
+                    runCatching {
+                        context.packageManager.getApplicationLabel(
+                            context.packageManager.getApplicationInfo(packageName, 0),
+                        ).toString()
+                    }.getOrDefault(packageName)
+                }
+        }
+    }
+    ModalDialog(onDismissRequest = onDismiss) {
+        DialogColumn(
+            title = { DialogTitle(stringResource(R.string.feedback_diagnostic_cache_title)) },
+            actions = {
+                FeedbackTextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.dialog_close_button))
+                }
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.cachedPackages.isEmpty()) {
+                    Text(
+                        stringResource(R.string.feedback_diagnostic_cache_empty),
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    if (currentPackages.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.feedback_diagnostic_cache_current_app),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        currentPackages.forEach { entry ->
+                            DiagnosticCachedPackageRow(entry, dateFormatter, context, appLabels[entry.packageName] ?: entry.packageName, onAction)
+                        }
+                    }
+                    if (otherPackages.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.feedback_diagnostic_cache_other_apps),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        otherPackages.forEach { entry ->
+                            DiagnosticCachedPackageRow(entry, dateFormatter, context, appLabels[entry.packageName] ?: entry.packageName, onAction)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticCachedPackageRow(
+    entry: DiagnosticPackageCache.Entry,
+    dateFormatter: SimpleDateFormat,
+    context: android.content.Context,
+    appLabel: String,
+    onAction: (DiagnosticPackageCache.Entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(appLabel, style = MaterialTheme.typography.titleSmall)
+        Text(entry.packageName, style = MaterialTheme.typography.bodySmall)
+        Text(
+            "${dateFormatter.format(Date(entry.lastModified))} · " +
+                Formatter.formatFileSize(context, entry.sizeBytes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            CacheRowAction(R.drawable.ic_save_24, R.string.feedback_diagnostic_cache_export) {
+                onAction(entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction.SAVE)
+            }
+            CacheRowAction(R.drawable.ic_share_24, R.string.feedback_diagnostic_cache_share) {
+                onAction(entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction.SHARE)
+            }
+            CacheRowAction(R.drawable.ic_delete_24, R.string.feedback_diagnostic_cache_delete) {
+                onAction(entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction.DELETE)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CacheRowAction(iconRes: Int, descriptionRes: Int, onClick: () -> Unit) {
+    FeedbackIconButton(onClick = onClick) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = stringResource(descriptionRes),
+        )
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun CacheRoundAction(
+    iconRes: Int,
+    descriptionRes: Int,
+    onClick: () -> Unit,
+) {
+    val description = stringResource(descriptionRes)
+    val hapticClick = rememberClickAction(onClick)
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(description) } },
+        state = rememberTooltipState(),
+    ) {
+        FilledTonalIconButton(
+            onClick = hapticClick,
+            modifier = Modifier.size(56.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        ) {
+            Icon(painterResource(iconRes), contentDescription = description)
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticPackagingActionButton(modifier: Modifier = Modifier) {
+    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+    FeedbackButton(
+        onClick = {},
+        enabled = false,
+        modifier = modifier.fillMaxWidth().height(56.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) {
+        if (animationsEnabled) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Icon(painterResource(R.drawable.ic_hourglass_check_24), contentDescription = null)
+        }
+        Text(
+            stringResource(R.string.feedback_diagnostic_packaging_button),
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
@@ -338,28 +722,161 @@ private fun DiagnosticActionButton(
     }
 }
 
+
 @Composable
-private fun DiagnosticPrimaryActionButton(
-    onClick: () -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    text: String,
+private fun DiagnosticBottomPrimaryAction(
+    phase: DiagnosticPhase,
+    startEnabled: Boolean,
+    recordingStartedAtMillis: Long,
+    recordingBackAttemptCount: Int,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier,
+    animationsEnabled: Boolean,
 ) {
+    val contentAnimation = if (animationsEnabled) {
+        MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
+    } else {
+        snap()
+    }
+    val animatedModifier = modifier.animateContentSize(animationSpec = contentAnimation)
+    if (phase == DiagnosticPhase.PACKAGING) {
+        DiagnosticPackagingActionButton(modifier = animatedModifier)
+    } else {
+        DiagnosticRecordingActionButton(
+            phase = phase,
+            startEnabled = startEnabled,
+            recordingStartedAtMillis = recordingStartedAtMillis,
+            recordingBackAttemptCount = recordingBackAttemptCount,
+            onStart = onStart,
+            onStop = onStop,
+            modifier = animatedModifier,
+            animationsEnabled = animationsEnabled,
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticRecordingActionButton(
+    phase: DiagnosticPhase,
+    startEnabled: Boolean,
+    recordingStartedAtMillis: Long,
+    recordingBackAttemptCount: Int = 0,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+    animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
+) {
+    var elapsedMillis by remember { mutableLongStateOf(0L) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(phase, recordingStartedAtMillis, lifecycleOwner) {
+        if (phase == DiagnosticPhase.CAPTURING) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    elapsedMillis =
+                        (SystemClock.elapsedRealtime() - recordingStartedAtMillis).coerceAtLeast(0L)
+                    delay(1_000L)
+                }
+            }
+        } else {
+            elapsedMillis = 0L
+        }
+    }
+    val recording = phase == DiagnosticPhase.CAPTURING
+    val stopping = phase == DiagnosticPhase.FINISHING
+    val shake = remember { Animatable(0f) }
+    val shakeSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    LaunchedEffect(recordingBackAttemptCount) {
+        if (recordingBackAttemptCount > 0 && animationsEnabled) {
+            shake.animateTo(-1f, shakeSpec)
+            shake.animateTo(1f, shakeSpec)
+            shake.animateTo(-1f, shakeSpec)
+            shake.animateTo(0f, shakeSpec)
+        }
+    }
+    val active = recording || stopping
+    val containerColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        animationSpec = if (animationsEnabled) {
+            MaterialTheme.motionScheme.defaultEffectsSpec()
+        } else {
+            snap()
+        },
+        label = "diagnostic recording button color",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onPrimary
+        },
+        animationSpec = if (animationsEnabled) {
+            MaterialTheme.motionScheme.defaultEffectsSpec()
+        } else {
+            snap()
+        },
+        label = "diagnostic recording button content color",
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = if (active) 16.dp else 18.dp,
+        animationSpec = if (animationsEnabled) {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        } else {
+            snap()
+        },
+        label = "diagnostic recording button shape",
+    )
     FeedbackButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(48.dp),
-        shape = RoundedCornerShape(18.dp),
+        onClick = if (recording) onStop else onStart,
+        enabled = if (active) recording else startEnabled,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .offset(x = 10.dp * shake.value),
+        shape = RoundedCornerShape(cornerRadius),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = containerColor,
+            contentColor = contentColor,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
-        Text(text)
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (active) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(contentColor, CircleShape),
+                )
+            }
+            Text(
+                text = when {
+                    recording -> stringResource(
+                        R.string.feedback_diagnostic_stop_recording_button,
+                        formatRecordingDuration(elapsedMillis),
+                    )
+                    stopping -> stringResource(R.string.feedback_diagnostic_stopping_button)
+                    phase == DiagnosticPhase.READY ->
+                        stringResource(R.string.feedback_diagnostic_record_again)
+                    else -> stringResource(R.string.feedback_diagnostic_start_recording_button)
+                },
+                modifier = Modifier.padding(start = if (active) 8.dp else 0.dp),
+            )
+        }
     }
+}
+
+private fun formatRecordingDuration(durationMillis: Long): String {
+    val totalSeconds = durationMillis / 1_000L
+    return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
 
 private fun LazyListScope.diagnosticPageItems(
@@ -556,42 +1073,79 @@ private fun DiagnosticSessionSection(
     state: FeedbackDiagnosticPreparationPresentation.State,
     presentation: FeedbackDiagnosticPreparationPresentation,
 ) {
-    val durationItemCount = if (state.durationEnabled) 2 else 1
+    val locked = !state.startEnabled || state.phase == DiagnosticPhase.CAPTURING ||
+        state.phase == DiagnosticPhase.FINISHING || state.phase == DiagnosticPhase.PACKAGING
+    val rowModifier = Modifier.alpha(if (locked) 0.5f else 1f)
+    val durationItemCount = if (state.durationEnabled) 4 else 3
     DiagnosticSection(R.string.feedback_diagnostic_duration_section) {
         SegmentedListItem(
-            onClick = rememberClickAction { presentation.setDurationEnabled(!state.durationEnabled) },
+            onClick = rememberClickAction {
+                if (!locked) presentation.setRestartAppEnabled(!state.restartAppEnabled)
+            },
+            modifier = rowModifier,
             shapes = dpisSegmentedShapes(0, durationItemCount),
             colors = segmentedRowColors(),
             verticalAlignment = Alignment.CenterVertically,
+            leadingContent = { Icon(painterResource(R.drawable.ic_wear_restart_alt_24), null) },
+            content = { Text(stringResource(R.string.feedback_diagnostic_restart_app_title)) },
+            supportingContent = { Text(stringResource(R.string.feedback_diagnostic_restart_app_hint)) },
+            trailingContent = {
+                FeedbackSwitch(
+                    checked = state.restartAppEnabled,
+                    onCheckedChange = presentation::setRestartAppEnabled,
+                    enabled = !locked,
+                )
+            },
+        )
+        SegmentedListItem(
+            onClick = rememberClickAction {
+                if (!locked) presentation.setBackToStopEnabled(!state.backToStopEnabled)
+            },
+            modifier = rowModifier,
+            shapes = dpisSegmentedShapes(1, durationItemCount),
+            colors = segmentedRowColors(),
+            verticalAlignment = Alignment.CenterVertically,
+            leadingContent = { Icon(painterResource(R.drawable.ic_arrow_back_24), null) },
+            content = { Text(stringResource(R.string.feedback_diagnostic_back_to_stop_title)) },
+            supportingContent = { Text(stringResource(R.string.feedback_diagnostic_back_to_stop_hint)) },
+            trailingContent = {
+                FeedbackSwitch(
+                    checked = state.backToStopEnabled,
+                    onCheckedChange = presentation::setBackToStopEnabled,
+                    enabled = !locked,
+                )
+            },
+        )
+        SegmentedListItem(
+            onClick = rememberClickAction {
+                if (!locked) presentation.setDurationEnabled(!state.durationEnabled)
+            },
+            modifier = rowModifier,
+            shapes = dpisSegmentedShapes(2, durationItemCount),
+            colors = segmentedRowColors(),
+            verticalAlignment = Alignment.CenterVertically,
             leadingContent = { Icon(painterResource(R.drawable.ic_hourglass_check_24), null) },
-            content = {
-                Text(
-                    stringResource(R.string.feedback_diagnostic_duration_toggle_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            },
-            supportingContent = {
-                Text(
-                    stringResource(R.string.feedback_diagnostic_duration_toggle_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
+            content = { Text(stringResource(R.string.feedback_diagnostic_duration_toggle_title)) },
+            supportingContent = { Text(stringResource(R.string.feedback_diagnostic_duration_toggle_hint)) },
             trailingContent = {
                 FeedbackSwitch(
                     checked = state.durationEnabled,
                     onCheckedChange = presentation::setDurationEnabled,
+                    enabled = !locked,
                 )
             },
         )
         AnimatedConditionalItem(visible = state.durationEnabled) {
             SegmentedListItem(
                 onClick = {},
-                shapes = dpisSegmentedShapes(1, durationItemCount),
+                modifier = rowModifier,
+                shapes = dpisSegmentedShapes(3, durationItemCount),
                 colors = segmentedRowColors(),
                 content = {
                     DurationChipSelector(
                         selectedSeconds = state.durationSeconds,
-                        onSelect = presentation::selectDuration,
+                        onSelect = if (locked) ({}) else presentation::selectDuration,
+                        enabled = !locked,
                     )
                 },
             )
@@ -605,11 +1159,14 @@ private fun DiagnosticPerfettoSection(
     state: FeedbackDiagnosticPreparationPresentation.State,
     presentation: FeedbackDiagnosticPreparationPresentation,
 ) {
+    val locked = !state.startEnabled || state.phase == DiagnosticPhase.CAPTURING ||
+        state.phase == DiagnosticPhase.FINISHING || state.phase == DiagnosticPhase.PACKAGING
     DiagnosticSection(R.string.feedback_diagnostic_perfetto_section) {
         SegmentedListItem(
             onClick = rememberClickAction {
-                presentation.setPerfettoEnabled(!state.perfettoEnabled)
+                if (!locked) presentation.setPerfettoEnabled(!state.perfettoEnabled)
             },
+            modifier = Modifier.alpha(if (locked) 0.5f else 1f),
             shapes = dpisSegmentedShapes(0, 1),
             colors = segmentedRowColors(),
             verticalAlignment = Alignment.CenterVertically,
@@ -630,6 +1187,7 @@ private fun DiagnosticPerfettoSection(
                 FeedbackSwitch(
                     checked = state.perfettoEnabled,
                     onCheckedChange = presentation::setPerfettoEnabled,
+                    enabled = !locked,
                 )
             },
         )
@@ -640,6 +1198,7 @@ private fun DiagnosticPerfettoSection(
 private fun DurationChipSelector(
     selectedSeconds: Int,
     onSelect: (Int) -> Unit,
+    enabled: Boolean,
 ) {
     var customDialogVisible by rememberSaveable { mutableStateOf(false) }
     val presets = listOf(
@@ -657,7 +1216,8 @@ private fun DurationChipSelector(
     ) {
             FeedbackFilterChip(
                 selected = customSelected,
-                onClick = { customDialogVisible = true },
+                onClick = { if (enabled) customDialogVisible = true },
+                enabled = enabled,
                 label = {
                     Text(
                         if (customSelected) {
@@ -671,13 +1231,14 @@ private fun DurationChipSelector(
             presets.forEach { (seconds, label) ->
                 FeedbackFilterChip(
                     selected = selectedSeconds == seconds,
-                    onClick = { onSelect(seconds) },
+                    onClick = { if (enabled) onSelect(seconds) },
+                    enabled = enabled,
                     label = { Text(label) },
                 )
             }
     }
 
-    if (customDialogVisible) {
+    if (customDialogVisible && enabled) {
         CustomDurationDialog(
             initialSeconds = if (customSelected) selectedSeconds else null,
             onDismiss = { customDialogVisible = false },
@@ -828,20 +1389,22 @@ private fun DiagnosticOutputDetails(
                 text = state.packageFileName,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { presentation.copyPackagePath(state.packagePath) }
-                    .basicMarquee(animationMode = MarqueeAnimationMode.Immediately),
+                    .clickable { presentation.copyPackagePath(state.packagePath) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Clip,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = state.packageMetadata,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            state.outputEntries.forEach { entry ->
+            state.outputEntries.forEachIndexed { index, entry ->
                 DiagnosticOutputFileCard(entry)
+                if (index < state.outputEntries.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
         }
     }
@@ -851,26 +1414,37 @@ private fun DiagnosticOutputDetails(
 private fun DiagnosticOutputFileCard(
     entry: FeedbackDiagnosticPreparationPresentation.OutputEntry,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = entry.fileName,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = entry.metadata,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Icon(
+            painter = painterResource(diagnosticArtifactIcon(entry.fileName)),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = entry.fileName,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp),
+        )
+        Text(
+            text = entry.metadata,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.9f),
+        )
     }
 }
 

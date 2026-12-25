@@ -162,7 +162,7 @@ fun FontLibraryContent(
         onBack = onBack,
         titleRes = R.string.font_library_page_title,
         actions = {
-            Box(modifier = Modifier.padding(end = 16.dp)) {
+            Box {
                 ToolbarIconButton(
                     iconRes = R.drawable.ic_save_24,
                     descriptionRes = R.string.font_library_archive_menu_action,

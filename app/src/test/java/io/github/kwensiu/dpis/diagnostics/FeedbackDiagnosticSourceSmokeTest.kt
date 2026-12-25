@@ -74,6 +74,16 @@ class FeedbackDiagnosticSourceSmokeTest {
     }
 
     @Test
+    fun foregroundServiceStopsBeforePackagingDispatch() {
+        val coordinator = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Coordinator.kt")
+        val finish = coordinator.substringAfter("private fun requestFinish(").substringBefore("private fun failFinish(")
+        val stopIndex = finish.indexOf("host.stopFeedbackDiagnosticForegroundService()")
+        val dispatchIndex = finish.indexOf("packagingExecutor.execute")
+        assertTrue(stopIndex >= 0)
+        assertTrue(dispatchIndex > stopIndex)
+    }
+
+    @Test
     fun foregroundServiceStopFailureIsRecordedWithoutReturningAnUnusedError() {
         val service = read("src/main/java/io/github/kwensiu/dpis/diagnostics/device/DiagnosticForegroundService.kt")
         val stop = service.substringAfter("fun stop(context: Context)").substringBefore("fun postFinishedNotification")
@@ -82,21 +92,14 @@ class FeedbackDiagnosticSourceSmokeTest {
     }
 
     @Test
-    fun diagnosticStopsForegroundServiceBeforePackagingAndNotifiesOnlyAfterSuccess() {
-        val coordinator = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Coordinator.kt")
+    fun diagnosticNotifiesOnlyAfterSuccessfulPackaging() {
         val session = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Session.kt")
-        val finish = coordinator.substringAfter("private fun requestFinish(").substringBefore("private fun failForMissingRoot")
         val buildPackage = session.substringAfter("private fun buildPackage(").substringBefore("private fun appendFinishedNotificationEvent")
         val packageCompletion = buildPackage.substringAfter("mainHandler.post {")
         val failureBranchStart = packageCompletion.indexOf("if (built == null) {")
         val successBranchStart = packageCompletion.indexOf("} else {", failureBranchStart)
         val failureBranch = packageCompletion.substring(failureBranchStart, successBranchStart)
         val successBranch = packageCompletion.substring(successBranchStart)
-        val stopIndex = finish.indexOf("host.stopFeedbackDiagnosticForegroundService()")
-        val packagingIndex = finish.indexOf("packagingFuture = packagingExecutor.submit")
-        assertTrue(stopIndex >= 0)
-        assertTrue(packagingIndex >= 0)
-        assertTrue(stopIndex < packagingIndex)
         assertTrue(failureBranchStart >= 0)
         assertTrue(successBranchStart > failureBranchStart)
         assertTrue(!failureBranch.contains("appendFinishedNotificationEvent(result)"))

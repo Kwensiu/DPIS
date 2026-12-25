@@ -97,6 +97,7 @@ When installing the module/APK to a test device, use the corresponding Gradle in
 
 ## Testing & Verification Gates
 
+- **Verification Scope**: For routine development and review fixes, run only targeted tests that cover the changes and their affected callers. Reserve the full suite for explicitly requested commits. If verifying a specific behavior genuinely requires the full suite outside a commit, explain why targeted tests are insufficient before running it.
 - **Framework & Naming**: JUnit4 (`libs.junit4`), mirroring production package structure, named `*Test.kt` / `*Test.java` with behavior-describing method names (e.g., `usesObservedDefaultDensityWhenNoUserValueExists`).
 - **Test Doubles**: Do not use mocking frameworks. Test pure business logic with JUnit4 and real implementations or in-memory fakes; fakes must follow the same contracts as the production storage interfaces. Use minimal isolation only at system framework, hardware, or third-party service boundaries.
 - **JVM Coverage Directory Contract**:
@@ -110,7 +111,7 @@ When installing the module/APK to a test device, use the corresponding Gradle in
   - Do not use `monkey` to launch target apps in ADB automation or DPIS runtime logic; it can unexpectedly enable auto-rotation. Use an explicit launcher intent or resolved launcher component. For ADB validation, use `adb shell am start` with the target package/component.
   - Compose UI changes: run relevant unit/source smoke tests, build Modern Debug APK, and install/verify on the active device.
   - Shared Java/Kotlin interop, dependency, R8, or flavor changes: validate both `modern` and `legacy` flavors and run the release shrink path when signing configuration is available.
-- **Pre-commit Gate**: Confirm worktree diff is intentional and full `:app:testAllDebugUnitTests` passes after final edits before committing.
+- **Pre-commit Gate**: When explicitly asked to commit, confirm the worktree diff is intentional and run the full `:app:testAllDebugUnitTests` after final edits before committing.
 
 ## Runtime Hook & Diagnostics Discipline
 

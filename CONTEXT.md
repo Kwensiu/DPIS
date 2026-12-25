@@ -334,10 +334,13 @@ Global log output is the feature gate for both the log page and feedback
 diagnostics. If log output is disabled, the UI should offer an enable path
 instead of silently producing empty diagnostics.
 
-Feedback diagnostics start by restarting the target app. The user reproduces the
-issue, returns to DPIS, and DPIS ends collection immediately. Packaging should
-happen at that return point, before the result sheet appears. Save and share
-actions should use the already-built package bytes instead of rebuilding.
+Feedback diagnostics prepare capture before opening the target app. The primary
+start action opens the target without force-stopping its existing process; an
+explicit secondary action restarts it. Target launch strategy and capture finish
+policy are independent session inputs. The default return policy ends collection
+when the user comes back to DPIS after leaving it. Packaging happens at that
+return point, before the result appears. Save and share actions use the
+already-built package bytes instead of rebuilding.
 
 Diagnostic package file roles are distinct:
 

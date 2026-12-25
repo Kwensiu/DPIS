@@ -71,8 +71,8 @@ class QuickConfigActivity : LocalizedActivity() {
         installQuickConfig(presentation!!)
         diagnostics = QuickConfigDiagnosticSession(
             this,
-            persistCurrentConfig = { item -> editor.saveCurrentForDiagnostic(item) },
             syncRuntimeForLaunch = { packageName -> syncRuntimePropertiesForTargetLaunch(packageName) },
+            currentDraft = { if (::editor.isInitialized) editor.currentDraft() else null },
         )
         editor = QuickConfigComposeEditor(
             this,

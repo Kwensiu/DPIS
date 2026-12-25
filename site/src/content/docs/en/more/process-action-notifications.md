@@ -19,6 +19,20 @@ After confirmation, DPIS reads the active scope through the Modern build's libxp
 
 Hook reload progress does not list app names. The result notification stays in the notification shade until dismissed.
 
+## Diagnostic recording actions
+
+Save any unsaved app configuration before opening diagnostics from the app configuration sheet. If changes are unsaved, DPIS keeps the sheet open, displays a reminder, and briefly shakes the Unsaved badge when system animations are enabled. **Start Recording** starts capture using the saved app configuration. The **Save** button in the app configuration sheet saves that configuration.
+
+The three action switches on the diagnostic preparation page are global settings and persist across diagnostic recordings:
+
+- **Restart the app before recording**: On by default. When **Start Recording** is tapped, this switch determines whether DPIS restarts the target app first.
+- **Stop recording when returning to DPIS**: On by default. Returning to DPIS stops recording; when this switch is off, recording does not stop automatically and can be stopped manually on the page.
+- **Set recording duration**: Off by default. When enabled, recording stops automatically after the selected number of seconds; when disabled, it is not stopped by the duration timer.
+
+Changes to these switches and the selected duration are saved immediately as global settings and are retained the next time the diagnostic preparation page is opened.
+
+Diagnostic action settings are locked while recording. After packaging completes, the page shows Save, Record Again, and Share actions. Recording again does not delete earlier diagnostic packages. Packages are kept in DPIS's internal cache by default; Save exports a package to a location accessible to file managers. Use the diagnostic package cache button in the page's top bar to browse packages grouped by the current app and other apps, and to save, share, or delete an individual package.
+
 ## Notification settings
 
 Open **Settings → General → Notifications** to disable optional DPIS notifications or manage **Scope stop results**, **Hook reload progress**, and **Diagnostic capture** separately. Turning off the global switch hides optional operation progress and result notifications and diagnostic completion notices; it does not disable diagnostic capture support. Turning off a process-action category only hides that category's notices; its operation still runs. The **Diagnostic capture** switch controls whether DPIS uses a foreground service notification to improve background reliability during diagnostic capture, even when the global optional-notifications switch is off. Turning it off skips both the foreground service and its wake lock; capture may be less stable if DPIS is backgrounded. Diagnostic completion notices follow the global notification switch. Android notification settings may still affect notification visibility. The preference is checked when a capture starts; changing it does not stop an already-running capture service.

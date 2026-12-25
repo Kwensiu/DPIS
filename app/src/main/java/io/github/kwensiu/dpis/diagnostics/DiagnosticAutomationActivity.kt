@@ -315,6 +315,10 @@ class DiagnosticAutomationActivity : ComponentActivity() {
             writeStatus("restart_target", mapOf("targetPackage" to packageName))
             return launcher.restartForDiagnostic(packageName)
         }
+        override fun launchTargetAppForDiagnostic(packageName: String): Boolean {
+            writeStatus("launch_target", mapOf("targetPackage" to packageName))
+            return launcher.launchForDiagnostic(packageName)
+        }
 
         override fun systemHooksEnabled(): Boolean =
             store?.isSystemServerHooksEnabled() ?: true
@@ -330,7 +334,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
             return hookPlanDiagnosticsCache
         }
 
-        override fun onRecordingStarted() {
+        override fun onRecordingStarted(startedAtElapsedMillis: Long) {
             writeStatus("recording")
         }
 

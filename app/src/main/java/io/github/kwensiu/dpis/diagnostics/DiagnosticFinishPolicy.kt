@@ -1,10 +1,16 @@
 package io.github.kwensiu.dpis.diagnostics
 
-/** Defines when returning to DPIS is allowed to finish a diagnostic session. */
+/** Controls whether returning to DPIS can finish a diagnostic session automatically. */
+enum class DiagnosticFinishMode {
+    ON_RETURN,
+    MANUAL,
+}
+
 object DiagnosticFinishPolicy {
     fun canFinishAfterDpisResume(
         running: Boolean,
-        targetLaunchStarted: Boolean,
+        captureStarted: Boolean,
         finishing: Boolean,
-    ): Boolean = running && targetLaunchStarted && !finishing
+        finishMode: DiagnosticFinishMode = DiagnosticFinishMode.ON_RETURN,
+    ): Boolean = running && captureStarted && !finishing && finishMode == DiagnosticFinishMode.ON_RETURN
 }

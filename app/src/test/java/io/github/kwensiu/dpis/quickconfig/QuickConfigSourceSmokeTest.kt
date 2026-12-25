@@ -121,7 +121,6 @@ class QuickConfigSourceSmokeTest {
         Assert.assertFalse(activity.contains("MaterialAlertDialogBuilder"))
         Assert.assertTrue(diagnostics.contains("showPackagingDialog()"))
         Assert.assertTrue(diagnostics.contains("showResultSheet(built)"))
-        Assert.assertTrue(editor.contains("saveCurrentForDiagnostic"))
         Assert.assertFalse(activity.contains("dialog_feedback_diagnostic_button);\n        if (feedbackDiagnosticButton != null)"))
     }
 

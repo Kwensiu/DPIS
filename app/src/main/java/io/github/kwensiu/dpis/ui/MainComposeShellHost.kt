@@ -259,18 +259,6 @@ class MainComposeShellHost(
         return true
     }
 
-    fun showFeedbackStartConfirm(message: String, confirmLabel: String, onConfirm: Runnable) {
-        dialog = MainShellDialog.FeedbackStart(message, confirmLabel, onConfirm)
-    }
-
-    fun showFeedbackExitConfirm(onConfirm: Runnable) {
-        dialog = MainShellDialog.FeedbackExit(onConfirm)
-    }
-
-    fun showEnableLogsConfirm(onEnabled: Runnable, onCancelled: Runnable?) {
-        dialog = MainShellDialog.EnableLogs(onEnabled, onCancelled)
-    }
-
     fun showProcessActionConfirm(
         actionLabel: String,
         appLabel: String,
@@ -307,19 +295,6 @@ class MainComposeShellHost(
 }
 
 private sealed class MainShellDialog {
-    class FeedbackStart(
-        val message: String,
-        val confirmLabel: String,
-        val onConfirm: Runnable,
-    ) : MainShellDialog()
-
-    class FeedbackExit(val onConfirm: Runnable) : MainShellDialog()
-
-    class EnableLogs(
-        val onEnabled: Runnable,
-        val onCancelled: Runnable?,
-    ) : MainShellDialog()
-
     class ProcessAction(
         val actionLabel: String,
         val appLabel: String,
@@ -348,43 +323,6 @@ private fun MainShellDialogHost(
     onDismiss: () -> Unit,
 ) {
     when (dialog) {
-        is MainShellDialog.FeedbackStart -> ConfirmAlertDialog(
-            onDismissRequest = onDismiss,
-            title = stringResource(R.string.feedback_diagnostic_action),
-            message = dialog.message,
-            cancelLabel = stringResource(android.R.string.cancel),
-            confirmLabel = dialog.confirmLabel,
-            onConfirm = {
-                onDismiss()
-                dialog.onConfirm.run()
-            },
-        )
-        is MainShellDialog.FeedbackExit -> ConfirmAlertDialog(
-            onDismissRequest = onDismiss,
-            title = stringResource(R.string.feedback_diagnostic_action),
-            message = stringResource(R.string.feedback_diagnostic_exit_confirm_message),
-            cancelLabel = stringResource(android.R.string.cancel),
-            confirmLabel = stringResource(R.string.feedback_diagnostic_exit_clear_action),
-            onConfirm = {
-                onDismiss()
-                dialog.onConfirm.run()
-            },
-        )
-        is MainShellDialog.EnableLogs -> ConfirmAlertDialog(
-            onDismissRequest = {
-                val cancelled = dialog.onCancelled
-                onDismiss()
-                cancelled?.run()
-            },
-            title = stringResource(R.string.diagnostic_log_required_title),
-            message = stringResource(R.string.diagnostic_log_required_message),
-            cancelLabel = stringResource(android.R.string.cancel),
-            confirmLabel = stringResource(R.string.diagnostic_log_enable_action),
-            onConfirm = {
-                onDismiss()
-                dialog.onEnabled.run()
-            },
-        )
         is MainShellDialog.ProcessAction -> {
             DisposableEffect(dialog) {
                 onDispose { dialog.cancel() }

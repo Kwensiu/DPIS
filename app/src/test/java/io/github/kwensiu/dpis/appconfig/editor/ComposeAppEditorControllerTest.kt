@@ -180,9 +180,69 @@ class ComposeAppEditorControllerTest {
     }
 
     @Test
+    fun staleDiagnosticActionCannotTargetReplacementPackage() {
+        val viewModel = MainViewModel(emptyState())
+        val host = RecordingHost(hasSaved = true)
+        val controller = controller(viewModel, host)
+        controller.open(ITEM)
+        val staleActions = controller.createState()!!.actions
+
+        controller.open(OTHER)
+        staleActions.startFeedbackDiagnostic()
+
+        assertNull(host.diagnosticDraft)
+        assertEquals(0, host.unsavedFeedbackCount)
+    }
+
+    @Test
+    fun diagnosticEntryBlocksUnsavedDraftAndResumesAfterSave() {
+        val viewModel = MainViewModel(emptyState())
+        val host = RecordingHost(hasSaved = true)
+        val controller = controller(viewModel, host)
+        controller.open(ITEM)
+        controller.updateDraft(editorDraft(ITEM.packageName, "125"))
+
+        val blockedState = controller.createState()!!
+        val initialRefreshCount = host.refreshCount
+        blockedState.actions.startFeedbackDiagnostic()
+        assertNull(host.diagnosticDraft)
+        assertEquals(1, host.unsavedFeedbackCount)
+        assertTrue(host.refreshCount > initialRefreshCount)
+        assertEquals(1, controller.createState()!!.unsavedFeedbackRequest)
+        assertEquals(ConfigEditorDestination.MAIN, viewModel.editingDestination)
+
+        val refreshCountBeforeSecondTap = host.refreshCount
+        blockedState.actions.startFeedbackDiagnostic()
+        assertNull(host.diagnosticDraft)
+        assertEquals(2, host.unsavedFeedbackCount)
+        assertTrue(host.refreshCount > refreshCountBeforeSecondTap)
+        assertEquals(2, controller.createState()!!.unsavedFeedbackRequest)
+        assertEquals(0, host.saveCount)
+
+        host.saveSucceeds = false
+        blockedState.actions.save()
+        assertTrue(controller.createState()!!.dirty)
+        blockedState.actions.startFeedbackDiagnostic()
+        assertNull(host.diagnosticDraft)
+        assertEquals(3, host.unsavedFeedbackCount)
+
+        host.saveSucceeds = true
+        blockedState.actions.save()
+        val savedState = controller.createState()!!
+        assertFalse(savedState.dirty)
+        savedState.actions.startFeedbackDiagnostic()
+
+        assertEquals("125", host.diagnosticDraft!!.fontInput)
+        assertEquals(3, host.unsavedFeedbackCount)
+        assertEquals(2, host.saveCount)
+        controller.updateDraft(editorDraft(ITEM.packageName, "130"))
+        assertEquals(0, controller.createState()!!.unsavedFeedbackRequest)
+    }
+
+    @Test
     fun presentationActionsDelegateSaveCloseNavigateAndSideEffects() {
         val viewModel = MainViewModel(emptyState())
-        val host = RecordingHost()
+        val host = RecordingHost(hasSaved = true)
         val controller = controller(viewModel, host)
         controller.open(ITEM)
         val presented = controller.createState()!!
@@ -204,7 +264,9 @@ class ComposeAppEditorControllerTest {
         assertEquals(AppConfigProcessAction.START, host.processAction)
 
         actions.startFeedbackDiagnostic()
-        assertSame(presented.draft, host.diagnosticDraft)
+        assertNotNull(host.diagnosticDraft)
+        assertFalse(host.diagnosticDraft!!.dpisEnabled)
+        assertEquals(0, host.unsavedFeedbackCount)
 
         host.saveSucceeds = false
         actions.save()
@@ -258,6 +320,7 @@ class ComposeAppEditorControllerTest {
         host,
         ComposeAppEditorSaveWorkflow(
             persister = { _, _, _, _ ->
+                host.saveCount++
                 if (host.saveSucceeds) {
                     AppConfigSaveHandler.Result.success(0)
                 } else {
@@ -297,7 +360,9 @@ class ComposeAppEditorControllerTest {
         var requestedDpisEnabled: Boolean? = null
         var processAction: AppConfigProcessAction? = null
         var diagnosticDraft: EditorDraft? = null
+        var unsavedFeedbackCount = 0
         var saveSucceeds = true
+        var saveCount = 0
         var syncCompletion: ((Boolean) -> Unit)? = null
         val syncWarnings = mutableListOf<String>()
         val delayed = mutableListOf<Runnable>()
@@ -337,6 +402,9 @@ class ComposeAppEditorControllerTest {
         }
         override fun startFeedbackDiagnostic(item: AppListItem, draft: EditorDraft) {
             diagnosticDraft = draft
+        }
+        override fun showUnsavedDiagnosticFeedback() {
+            unsavedFeedbackCount++
         }
         override fun postDelayed(delayMillis: Long, action: Runnable) {
             delayed += action

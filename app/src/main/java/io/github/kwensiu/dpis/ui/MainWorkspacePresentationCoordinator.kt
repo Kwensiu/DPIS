@@ -315,6 +315,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                                 chip = editorState.chip,
                                 compact = false,
                                 modifier = androidx.compose.ui.Modifier.align(Alignment.Center),
+                                unsavedFeedbackRequest = editorState.unsavedFeedbackRequest,
                             )
                         } else {
                             Box(

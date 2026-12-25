@@ -27,8 +27,8 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal class QuickConfigDiagnosticSession(
     private val activity: QuickConfigActivity,
-    private val persistCurrentConfig: (AppListItem) -> AppListItem?,
     private val syncRuntimeForLaunch: (String?) -> String?,
+    private val currentDraft: () -> EditorDraft? = { null },
 ) {
     private val launcher = TargetAppLauncher(activity)
     private val exportBuilder = ExportBuilder(activity)
@@ -52,6 +52,9 @@ internal class QuickConfigDiagnosticSession(
 
     fun onStop() {
         resumed = false
+        if (!activity.isChangingConfigurations) {
+            coordinator.onDpisBackgrounded()
+        }
     }
 
     fun onDestroy() {
@@ -93,22 +96,19 @@ internal class QuickConfigDiagnosticSession(
         activity.presentation?.show(
             QuickConfigDialog.FeedbackStart(
                 activity.getString(R.string.feedback_diagnostic_confirm_message, item.label),
-                activity.getString(R.string.feedback_diagnostic_save_and_start_button),
+                activity.getString(R.string.feedback_diagnostic_start_recording_button),
             ) {
-                val diagnosticItem = persistCurrentConfig(item) ?: return@FeedbackStart
                 runtimeSyncFailure.set(null)
                 val started = coordinator.start(
                     Coordinator.Request.fromPersisted(
-                        diagnosticItem,
-                        draft,
+                        item,
+                        currentDraft()?.takeIf { it.packageName == item.packageName } ?: draft,
                         activity.resolvePackageVersionName(item.packageName),
                         activity.hookConfigStore,
                     ),
                     PerfettoTrace.SAFE_CAPTURE_DURATION_MS,
+                    io.github.kwensiu.dpis.diagnostics.DiagnosticStartMode.RESTART_TARGET,
                 )
-                if (started) {
-                    coordinator.scheduleFinishAfterDelay(PerfettoTrace.SAFE_CAPTURE_DURATION_MS)
-                }
                 if (!started) {
                     activity.showToast(R.string.feedback_diagnostic_unavailable)
                 }
@@ -184,6 +184,12 @@ internal class QuickConfigDiagnosticSession(
                 launch = { launcher.restartForDiagnostic(packageName) },
                 onSyncFailure = runtimeSyncFailure::set,
             )
+        override fun launchTargetAppForDiagnostic(packageName: String?): Boolean =
+            DiagnosticLaunchPolicy.launchAfterRuntimeSync(
+                syncRuntime = { syncRuntimeForLaunch(packageName) },
+                launch = { launcher.launchForDiagnostic(packageName) },
+                onSyncFailure = runtimeSyncFailure::set,
+            )
 
         override fun dpisPackageName(): String? = activity.packageName
 
@@ -197,6 +203,7 @@ internal class QuickConfigDiagnosticSession(
 
         override fun onFeedbackDiagnosticStarted() {
             activity.showToast(R.string.feedback_diagnostic_started)
+            coordinator.scheduleFinishAfterDelay(PerfettoTrace.SAFE_CAPTURE_DURATION_MS)
         }
 
         override fun onFeedbackDiagnosticUnavailable() {

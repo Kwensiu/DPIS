@@ -36,6 +36,27 @@ internal class GlobalConfigStore(
     fun diagnosticForegroundNotificationEnabled(): Boolean =
         getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_FOREGROUND_NOTIFICATION_ENABLED, true)
 
+    fun diagnosticRestartAppEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_RESTART_APP_ENABLED, true)
+    fun setDiagnosticRestartAppEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DIAGNOSTIC_RESTART_APP_ENABLED, enabled)
+    }
+    fun diagnosticBackToStopEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_BACK_TO_STOP_ENABLED, true)
+    fun setDiagnosticBackToStopEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DIAGNOSTIC_BACK_TO_STOP_ENABLED, enabled)
+    }
+    fun diagnosticDurationEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_ENABLED, false)
+    fun setDiagnosticDurationEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_ENABLED, enabled)
+    }
+    fun diagnosticDurationSeconds(): Int =
+        getInt(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_SECONDS, 30).coerceIn(1, 86_400)
+    fun setDiagnosticDurationSeconds(seconds: Int) = commitPrimary {
+        putInt(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_SECONDS, seconds.coerceIn(1, 86_400))
+    }
+
     fun setNotificationsEnabled(enabled: Boolean) = commitPrimary {
         putBoolean(ConfigPreferenceKeys.NOTIFICATIONS_ENABLED, enabled)
     }

@@ -1,5 +1,12 @@
 package io.github.kwensiu.dpis.diagnostics
 
+/** Selects how the target process participates in a diagnostic capture. */
+enum class DiagnosticStartMode {
+    CURRENT_PROCESS,
+    RESTART_TARGET,
+}
+
+
 /**
  * Decides how long Perfetto may run for one diagnostic capture.
  *

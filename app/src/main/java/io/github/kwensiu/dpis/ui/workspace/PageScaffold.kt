@@ -3,6 +3,7 @@ package io.github.kwensiu.dpis.ui.workspace
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -23,6 +24,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -51,7 +53,7 @@ internal fun SecondaryPageScaffold(
     onBack = onBack,
     startCollapsed = true,
     modifier = modifier,
-    actions = actions,
+    actions = { SecondaryPageActions(actions) },
     bottomBar = bottomBar,
     floatingActionButton = floatingActionButton,
     extraBottomPadding = extraBottomPadding,
@@ -76,7 +78,7 @@ internal fun SecondaryPageScaffold(
     onBack = onBack,
     startCollapsed = true,
     modifier = modifier,
-    actions = actions,
+    actions = { SecondaryPageActions(actions) },
     bottomBar = bottomBar,
     floatingActionButton = floatingActionButton,
     extraBottomPadding = extraBottomPadding,
@@ -84,6 +86,16 @@ internal fun SecondaryPageScaffold(
     title = title,
     content = content,
 )
+
+@Composable
+private fun SecondaryPageActions(actions: @Composable RowScope.() -> Unit) {
+    // Mirror the extra start inset in pageTopBarWindowInsets, independent of the body gutter.
+    Row(
+        modifier = Modifier.padding(end = PageChromeTokens.TitleInset),
+        verticalAlignment = Alignment.CenterVertically,
+        content = actions,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
