@@ -215,7 +215,7 @@ class PendingRuntimePropertyClearsTest {
         val recoveries = mutableListOf<Unit>()
         val failingKey = PropertyKeys.name(other, owner, "vp")
         val writer = PackageRuntimeProperties(
-            { command -> runShell(command, failingKey).first == 0 },
+            { command -> failingKey !in command },
             { null },
             { recoveries.add(Unit) },
         )
