@@ -100,6 +100,28 @@ class GlobalSnapshotTest {
     }
 
     @Test
+    fun diagnosticActionSettingsDefaultGloballyAndPersistAfterReload() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+
+        assertTrue(store.diagnosticRestartAppEnabled)
+        assertTrue(store.diagnosticBackToStopEnabled)
+        assertFalse(store.diagnosticDurationEnabled)
+        assertEquals(30, store.diagnosticDurationSeconds)
+
+        assertTrue(store.setDiagnosticRestartAppEnabled(false))
+        assertTrue(store.setDiagnosticBackToStopEnabled(false))
+        assertTrue(store.setDiagnosticDurationEnabled(true))
+        assertTrue(store.setDiagnosticDurationSeconds(120))
+
+        val reloaded = DpisConfigStore(preferences)
+        assertFalse(reloaded.diagnosticRestartAppEnabled)
+        assertFalse(reloaded.diagnosticBackToStopEnabled)
+        assertTrue(reloaded.diagnosticDurationEnabled)
+        assertEquals(120, reloaded.diagnosticDurationSeconds)
+    }
+
+    @Test
     fun startupDisclaimerRequiresExplicitAcceptance() {
         val store = DpisConfigStore(FakePrefs())
 

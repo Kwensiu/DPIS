@@ -19,6 +19,7 @@ class ComposeAppEditorController(
     private val host: Host,
     private val saveWorkflow: ComposeAppEditorSaveWorkflow,
 ) {
+    private var unsavedFeedbackRequest = 0
     interface Host {
         fun resolveEditorItem(packageName: String): AppListItem?
         fun hasSavedPackageConfig(packageName: String): Boolean
@@ -44,6 +45,7 @@ class ComposeAppEditorController(
         fun setDpisEnabled(packageName: String, enabled: Boolean): Boolean
         fun executeProcessAction(item: AppListItem, action: AppConfigProcessAction)
         fun startFeedbackDiagnostic(item: AppListItem, draft: EditorDraft)
+        fun showUnsavedDiagnosticFeedback()
         fun postDelayed(delayMillis: Long, action: Runnable)
     }
 
@@ -66,6 +68,7 @@ class ComposeAppEditorController(
             session.editingDestination,
             createActions(item, draft),
             editorSession,
+            unsavedFeedbackRequest,
         )
     }
 
@@ -76,6 +79,7 @@ class ComposeAppEditorController(
         session.editingDestination = ConfigEditorDestination.MAIN
         val current = session.editorSession
         if (current == null || current.draft.packageName != editorItem.packageName) {
+            unsavedFeedbackRequest = 0
             session.editorSession = openSession(editorItem)
         }
         host.refreshEditor()
@@ -85,12 +89,14 @@ class ComposeAppEditorController(
         draft ?: return
         val current = session.editorSession ?: return
         session.editorSession = current.withDraft(draft)
+        unsavedFeedbackRequest = 0
         host.refreshEditor()
     }
 
     fun resetDraft() {
         val current = session.editorSession ?: return
         session.editorSession = current.reset()
+        unsavedFeedbackRequest = 0
         host.refreshEditor()
     }
 
@@ -100,6 +106,7 @@ class ComposeAppEditorController(
     }
 
     fun close() {
+        unsavedFeedbackRequest = 0
         session.clearEditingDraft()
         session.clearEditingPackageName()
         host.refreshEditor()
@@ -117,6 +124,12 @@ class ComposeAppEditorController(
                 host.refreshEditor()
             }
         })
+    }
+
+    private fun requestUnsavedDiagnosticFeedback() {
+        unsavedFeedbackRequest++
+        host.showUnsavedDiagnosticFeedback()
+        host.refreshEditor()
     }
 
     private fun createActions(item: AppListItem, draft: EditorDraft): EditorPresentation.Actions =
@@ -138,8 +151,15 @@ class ComposeAppEditorController(
                 host.setDpisEnabled(item.packageName, enabled)
             override fun executeProcessAction(action: AppConfigProcessAction) =
                 host.executeProcessAction(item, action)
-            override fun startFeedbackDiagnostic(draft: EditorDraft) =
-                host.startFeedbackDiagnostic(item, draft)
+            override fun startFeedbackDiagnostic(draft: EditorDraft) {
+                val current = session.editorSession ?: return
+                if (current.draft.packageName != item.packageName) return
+                if (FeedbackDiagnosticEntryPolicy.shouldBlockForUnsavedChanges(current.chip)) {
+                    requestUnsavedDiagnosticFeedback()
+                    return
+                }
+                host.startFeedbackDiagnostic(item, current.draft)
+            }
             override fun save(draft: EditorDraft) {
                 if (saveWorkflow.save(item, draft)) markSaved(draft)
             }

@@ -16,6 +16,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import android.animation.ValueAnimator
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
@@ -161,6 +168,7 @@ fun AppConfigEditorContent(
                                 chip = state.chip,
                                 compact = true,
                                 modifier = Modifier.padding(start = 8.dp),
+                                unsavedFeedbackRequest = state.unsavedFeedbackRequest,
                             )
                         }
                     }
@@ -501,7 +509,36 @@ fun AppConfigEditorSessionChip(
     chip: AppConfigEditorChip,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    unsavedFeedbackRequest: Int = 0,
 ) {
+    val shakeOffset = remember { Animatable(0f) }
+    val handledFeedbackRequest = remember { mutableStateOf(0) }
+    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+    LaunchedEffect(chip, unsavedFeedbackRequest, animationsEnabled) {
+        shakeOffset.snapTo(0f)
+        if (unsavedFeedbackRequest <= 0) {
+            handledFeedbackRequest.value = 0
+            return@LaunchedEffect
+        }
+        if (unsavedFeedbackRequest <= handledFeedbackRequest.value) return@LaunchedEffect
+        handledFeedbackRequest.value = unsavedFeedbackRequest
+        if (chip == AppConfigEditorChip.UNSAVED && animationsEnabled) {
+            shakeOffset.animateTo(
+                0f,
+                animationSpec = keyframes {
+                    durationMillis = 260
+                    0f at 0
+                    (-9f) at 35
+                    8f at 75
+                    (-6f) at 115
+                    4f at 155
+                    (-2f) at 195
+                    0f at 235
+                    0f at 260
+                },
+            )
+        }
+    }
     val visibleChip = if (chip == AppConfigEditorChip.NONE) {
         AppConfigEditorChip.UNSAVED
     } else {
@@ -524,7 +561,9 @@ fun AppConfigEditorSessionChip(
         MaterialTheme.colorScheme.primary
     }
     Surface(
-        modifier = modifier.alpha(if (chip == AppConfigEditorChip.NONE) 0f else 1f),
+        modifier = modifier
+            .alpha(if (chip == AppConfigEditorChip.NONE) 0f else 1f)
+            .graphicsLayer { translationX = shakeOffset.value },
         shape = EditorUiTokens.UnsavedBadgeShape,
         color = container,
         contentColor = content,

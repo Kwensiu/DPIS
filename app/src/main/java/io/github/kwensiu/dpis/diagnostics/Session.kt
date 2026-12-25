@@ -4,9 +4,11 @@ import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.diagnostics.device.DiagnosticForegroundService
+import io.github.kwensiu.dpis.diagnostics.device.TargetAppLauncher
 import io.github.kwensiu.dpis.diagnostics.device.PerfettoTrace
 import io.github.kwensiu.dpis.root.RootAccessProbe
 import java.io.IOException
@@ -25,13 +27,17 @@ import java.util.concurrent.TimeUnit
  * attaches after a configuration change, while collection and package construction keep running.
  */
 class Session(context: Context) {
+    private val targetAppLauncher = TargetAppLauncher(context.applicationContext)
     interface Host {
         fun hookPlanDiagnostics(packageName: String?): Coordinator.Host.HookPlanDiagnostics? = null
         fun restartTargetAppForDiagnostic(packageName: String): Boolean
+        fun launchTargetAppForDiagnostic(packageName: String): Boolean
         fun systemHooksEnabled(): Boolean
         fun probeHooksEnabled(): Boolean
         fun notificationPermissionGranted(): Boolean
-        fun onRecordingStarted()
+        fun onTargetAppLaunchSucceeded() {}
+        fun onRecordingStarted(startedAtElapsedMillis: Long)
+        fun onFinishing() {}
         fun onStartUnavailable(rootRequired: Boolean)
         fun onPackagingStarted()
         fun onPackageReady(diagnosticPackage: ExportBuilder.DiagnosticPackage)
@@ -58,6 +64,8 @@ class Session(context: Context) {
     @Volatile
     private var completedPackage: ExportBuilder.DiagnosticPackage? = null
 
+    private var recordingStartedAtElapsedMillis = 0L
+
     private var durationEnabled = false
     private var durationSeconds = 30
 
@@ -70,7 +78,9 @@ class Session(context: Context) {
         override fun restartTargetAppForDiagnostic(packageName: String?): Boolean {
             return packageName?.let { host?.restartTargetAppForDiagnostic(it) } ?: false
         }
-
+        override fun launchTargetAppForDiagnostic(packageName: String?): Boolean {
+            return packageName?.let { host?.launchTargetAppForDiagnostic(it) ?: targetAppLauncher.launchForDiagnostic(it) } ?: false
+        }
         override fun dpisPackageName(): String = applicationContext.packageName
 
             override fun diagnosticCacheDirectory(): String =
@@ -91,11 +101,17 @@ class Session(context: Context) {
         override fun currentTimeMillis(): Long = System.currentTimeMillis()
 
         override fun onFeedbackDiagnosticStarted() {
+            recordingStartedAtElapsedMillis = SystemClock.elapsedRealtime()
             currentPhase = DiagnosticPhase.CAPTURING
             if (durationEnabled) {
                 this@Session.coordinator.scheduleFinishAfterDelay(durationSeconds * 1_000L)
             }
-            notifyHost { it.onRecordingStarted() }
+            host?.onRecordingStarted(recordingStartedAtElapsedMillis)
+        }
+
+        override fun onFeedbackDiagnosticFinishing() {
+            currentPhase = DiagnosticPhase.FINISHING
+            host?.onFinishing()
         }
 
         override fun onFeedbackDiagnosticUnavailable() {
@@ -111,12 +127,16 @@ class Session(context: Context) {
         }
 
         override fun onFeedbackDiagnosticFinished(result: Coordinator.Result?) {
-            result ?: return
+            if (result == null) {
+                currentPhase = DiagnosticPhase.FAILED
+                host?.onPackagingFailed()
+                return
+            }
             currentPhase = DiagnosticPhase.PACKAGING
             appendPhaseEvent(result, "FINISHING -> PACKAGING")
-            notifyHost { it.onPackagingStarted() }
             val generation = sessionGeneration
             packagingFuture = exportExecutor.submit { buildPackage(result, generation) }
+            host?.onPackagingStarted()
         }
 
         override fun onFeedbackDiagnosticAutoFinished() {
@@ -162,6 +182,10 @@ class Session(context: Context) {
         replayCurrentState(host)
     }
 
+    fun onTargetAppLaunchSucceeded() {
+        notifyHost { it.onTargetAppLaunchSucceeded() }
+    }
+
     fun detachHost() {
         host = null
     }
@@ -171,6 +195,8 @@ class Session(context: Context) {
         durationEnabled: Boolean,
         durationSeconds: Int,
         perfettoEnabled: Boolean = false,
+        startMode: DiagnosticStartMode = DiagnosticStartMode.RESTART_TARGET,
+        finishMode: DiagnosticFinishMode = DiagnosticFinishMode.ON_RETURN,
     ): Boolean {
         if (currentPhase != DiagnosticPhase.IDLE &&
             currentPhase != DiagnosticPhase.READY &&
@@ -178,7 +204,6 @@ class Session(context: Context) {
             currentPhase != DiagnosticPhase.CANCELLED
         ) return false
         currentPhase = DiagnosticPhase.PREPARING
-        completedPackage?.deleteZipFile()
         completedPackage = null
         sessionGeneration++
         this.durationEnabled = durationEnabled
@@ -189,7 +214,7 @@ class Session(context: Context) {
             durationSeconds = this.durationSeconds,
             defaultDurationMs = PerfettoTrace.SAFE_CAPTURE_DURATION_MS,
         )
-        val started = coordinator.start(request, perfettoDurationMs)
+        val started = coordinator.start(request, perfettoDurationMs, startMode, finishMode)
         if (!started) {
             currentPhase = DiagnosticPhase.IDLE
         }
@@ -200,22 +225,41 @@ class Session(context: Context) {
 
     fun finishForAutomation(): Boolean = coordinator.finishForAutomation()
 
-    internal fun phase(): DiagnosticPhase = currentPhase
+    fun finishForManualStop(): Boolean = coordinator.finishForManualStop()
+
+    internal fun phase(): DiagnosticPhase {
+        val phase = currentPhase
+        return if (phase == DiagnosticPhase.CAPTURING && coordinator.isFinishing()) {
+            DiagnosticPhase.FINISHING
+        } else {
+            phase
+        }
+    }
 
     fun onDpisResumed() {
         coordinator.onDpisResumed()
+    }
+
+    fun onDpisBackgrounded() {
+        coordinator.onDpisBackgrounded()
     }
 
     fun hasPageState(): Boolean = currentPhase != DiagnosticPhase.IDLE || isRunning() || completedPackage != null
 
     fun diagnosticPackage(): ExportBuilder.DiagnosticPackage? = completedPackage
 
+    fun clearCompletedPackage() {
+        if (!isRunning()) {
+            completedPackage = null
+            currentPhase = DiagnosticPhase.IDLE
+        }
+    }
+
     fun cancel() {
         sessionGeneration++
         packagingFuture?.cancel(true)
         packagingFuture = null
         coordinator.cancel()
-        completedPackage?.deleteZipFile()
         completedPackage = null
         currentPhase = DiagnosticPhase.CANCELLED
         notifyHost { it.onDiagnosticCancelled() }
@@ -226,7 +270,6 @@ class Session(context: Context) {
         sessionGeneration++
         detachHost()
         coordinator.shutdown()
-        completedPackage?.deleteZipFile()
         completedPackage = null
         exportExecutor.shutdownNow()
         backgroundToastThread.quitSafely()
@@ -286,9 +329,10 @@ class Session(context: Context) {
     }
 
     private fun replayCurrentState(host: Host) {
-        when (currentPhase) {
-            DiagnosticPhase.CAPTURING -> host.onRecordingStarted()
-            DiagnosticPhase.FINISHING, DiagnosticPhase.PACKAGING -> host.onPackagingStarted()
+        when (phase()) {
+            DiagnosticPhase.CAPTURING -> host.onRecordingStarted(recordingStartedAtElapsedMillis)
+            DiagnosticPhase.FINISHING -> host.onFinishing()
+            DiagnosticPhase.PACKAGING -> host.onPackagingStarted()
             DiagnosticPhase.READY -> completedPackage?.let(host::onPackageReady)
             DiagnosticPhase.FAILED -> host.onPackagingFailed()
             DiagnosticPhase.IDLE, DiagnosticPhase.PREPARING, DiagnosticPhase.CANCELLED -> Unit

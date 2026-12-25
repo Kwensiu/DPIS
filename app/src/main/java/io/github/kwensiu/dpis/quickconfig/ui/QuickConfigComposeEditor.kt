@@ -6,7 +6,7 @@ import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigPrefillPreview.resolveForEditor
 import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
 import io.github.kwensiu.dpis.appconfig.AppConfigSaveHandler
-import io.github.kwensiu.dpis.appconfig.WechatDpiConfig
+import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorChip
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorPersister
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorSession
 import io.github.kwensiu.dpis.appconfig.editor.ComposeAppEditorSaveWorkflow
@@ -44,6 +44,8 @@ internal class QuickConfigComposeEditor(
 ) {
     var item: AppListItem? = null
         private set
+
+    internal fun currentDraft(): EditorDraft? = editorSession?.draft ?: draft
     private var editorSession: AppConfigEditorSession? = null
     private var draft: EditorDraft? = null
     private var savedDraft: EditorDraft? = null
@@ -104,17 +106,6 @@ internal class QuickConfigComposeEditor(
         )
     }
 
-    fun saveCurrentForDiagnostic(target: AppListItem): AppListItem? {
-        val currentDraft = draft
-        if (currentDraft != null && target.packageName == currentDraft.packageName) {
-            if (!save(target, currentDraft)) {
-                return null
-            }
-            return target.withWechatDpi(readPersistedWechatDpi(target.packageName))
-        }
-        return target
-    }
-
     private fun refresh() {
         val currentItem = item
         val currentDraft = draft
@@ -146,8 +137,17 @@ internal class QuickConfigComposeEditor(
     private fun createActions(
         currentItem: AppListItem,
         currentDraft: EditorDraft,
-    ): EditorPresentation.Actions = create(
-        object : EditorActions.Host {
+    ): EditorPresentation.Actions {
+        val diagnosticEntry = QuickConfigDiagnosticEntry(
+            currentChip = { editorSession?.chip },
+            currentDraft = { editorSession?.draft },
+            currentPackage = { editorSession?.draft?.packageName },
+            expectedPackage = currentItem.packageName,
+            onBlocked = { activity.showToast(R.string.feedback_diagnostic_save_config_first) },
+            onStart = { draft -> onStartDiagnostic(currentItem, draft) },
+        )
+        return create(
+            object : EditorActions.Host {
             override fun updateDraft(draft: EditorDraft) {
                 applyDraft(draft)
             }
@@ -195,7 +195,7 @@ internal class QuickConfigComposeEditor(
             }
 
             override fun startFeedbackDiagnostic(draft: EditorDraft) {
-                onStartDiagnostic(currentItem, draft)
+                diagnosticEntry.start(draft)
             }
 
             override fun save(draft: EditorDraft) {
@@ -205,10 +205,11 @@ internal class QuickConfigComposeEditor(
             override fun close() {
                 activity.finish()
             }
-        },
-        currentItem,
-        currentDraft,
-    )
+            },
+            currentItem,
+            currentDraft,
+        )
+    }
 
     private fun applyDraft(next: EditorDraft) {
         editorSession = editorSession?.withDraft(next)
@@ -294,13 +295,6 @@ internal class QuickConfigComposeEditor(
             savedDraft = editorSession!!.persistedBaseline
         }
         refresh()
-    }
-
-    private fun readPersistedWechatDpi(packageName: String?): Int? {
-        if (!WechatDpiConfig.appliesTo(packageName)) {
-            return null
-        }
-        return activity.hookConfigStore?.getWechatDpi(packageName)
     }
 
     private fun resolveFontHookDomains(

@@ -76,6 +76,7 @@ class MainStartupSession(
         val feedbackDiagnostic = FeedbackDiagnosticActivitySession(
             activity,
             retainedState?.feedbackDiagnostic,
+            savedInstanceState,
         )
         this.feedbackDiagnostic = feedbackDiagnostic
         if (retainedState != null) {
@@ -265,6 +266,7 @@ class MainStartupSession(
     }
 
     fun onStop() {
+        feedbackDiagnostic?.onDpisBackgrounded()
         hostWiringSession.toolsWorkspace?.onStop()
         hostWiringSession.settingsWorkspaceSession?.onStop()
         DpisApplication.removeServiceStateListener(activity)
@@ -309,6 +311,7 @@ class MainStartupSession(
             currentAppListPage.position(),
         )
         ensureWorkspaceSession().saveState(outState)
+        feedbackDiagnostic?.saveInstanceState(outState)
     }
 
     fun onRequestPermissionsResult(requestCode: Int) {

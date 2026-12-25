@@ -55,6 +55,12 @@ internal class AndroidDiagnosticSessionOwner(
             return restarted
         }
 
+        override fun launchTargetAppForDiagnostic(packageName: String): Boolean {
+            val current = synchronized(stateLock) { status }
+            if (current.targetIdentity?.packageName != packageName) return false
+            return targetLauncher.launchForDiagnostic(packageName)
+        }
+
         override fun systemHooksEnabled(): Boolean =
             configStore?.isSystemServerHooksEnabled() ?: true
 
@@ -65,7 +71,7 @@ internal class AndroidDiagnosticSessionOwner(
         override fun hookPlanDiagnostics(packageName: String?): Coordinator.Host.HookPlanDiagnostics? =
             hookPlanDiagnostics
 
-        override fun onRecordingStarted() {
+        override fun onRecordingStarted(startedAtElapsedMillis: Long) {
             updatePhase("capturing")
         }
 

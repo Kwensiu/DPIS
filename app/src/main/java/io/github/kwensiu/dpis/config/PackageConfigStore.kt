@@ -203,6 +203,14 @@ open class PackageConfigStore internal constructor(
         get() = globalConfigStore.hookReloadNotificationsEnabled()
     val diagnosticForegroundNotificationEnabled: Boolean
         get() = globalConfigStore.diagnosticForegroundNotificationEnabled()
+    val diagnosticRestartAppEnabled: Boolean
+        get() = globalConfigStore.diagnosticRestartAppEnabled()
+    val diagnosticBackToStopEnabled: Boolean
+        get() = globalConfigStore.diagnosticBackToStopEnabled()
+    val diagnosticDurationEnabled: Boolean
+        get() = globalConfigStore.diagnosticDurationEnabled()
+    val diagnosticDurationSeconds: Int
+        get() = globalConfigStore.diagnosticDurationSeconds()
 
     fun setNotificationsEnabled(enabled: Boolean): Boolean =
         globalConfigStore.setNotificationsEnabled(enabled)
@@ -212,6 +220,14 @@ open class PackageConfigStore internal constructor(
         globalConfigStore.setHookReloadNotificationsEnabled(enabled)
     fun setDiagnosticForegroundNotificationEnabled(enabled: Boolean): Boolean =
         globalConfigStore.setDiagnosticForegroundNotificationEnabled(enabled)
+    fun setDiagnosticRestartAppEnabled(enabled: Boolean): Boolean =
+        globalConfigStore.setDiagnosticRestartAppEnabled(enabled)
+    fun setDiagnosticBackToStopEnabled(enabled: Boolean): Boolean =
+        globalConfigStore.setDiagnosticBackToStopEnabled(enabled)
+    fun setDiagnosticDurationEnabled(enabled: Boolean): Boolean =
+        globalConfigStore.setDiagnosticDurationEnabled(enabled)
+    fun setDiagnosticDurationSeconds(seconds: Int): Boolean =
+        globalConfigStore.setDiagnosticDurationSeconds(seconds)
 
     val isDebugAgentAdapterEnabled: Boolean
         get() = globalConfigStore.debugAgentAdapterEnabled()

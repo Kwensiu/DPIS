@@ -43,6 +43,7 @@ class EditorPresentation private constructor() {
         automaticFontHookDomains: Set<String>,
         destination: ConfigEditorDestination?,
         @JvmField val actions: Actions,
+        @JvmField val unsavedFeedbackRequest: Int = 0,
     ) {
         @JvmField val versionName: String = versionName ?: ""
         @JvmField val typefaceSelectorText: String = typefaceSelectorText ?: ""

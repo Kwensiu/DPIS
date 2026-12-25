@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.appconfig.ui
 
 import android.content.Context
 import io.github.kwensiu.dpis.MainActivity
+import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigPrefillPreview
 import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
 import io.github.kwensiu.dpis.appconfig.EditorSessionResolver
@@ -107,6 +108,10 @@ class ComposeAppEditorActivityGateway(
 
     override fun startFeedbackDiagnostic(item: AppListItem, draft: EditorDraft) {
         activity.startupSession.feedbackDiagnostic?.showPreparation(item, draft)
+    }
+
+    override fun showUnsavedDiagnosticFeedback() {
+        activity.showToast(R.string.feedback_diagnostic_save_config_first)
     }
 
     override fun postDelayed(delayMillis: Long, action: Runnable) {

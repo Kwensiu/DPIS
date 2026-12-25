@@ -3,9 +3,11 @@ package io.github.kwensiu.dpis.ui.workspace
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -23,6 +25,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -45,8 +48,20 @@ internal fun ToolbarIconButton(
         tooltip = { PlainTooltip { Text(description) } },
         state = rememberTooltipState(),
     ) {
-        IconButton(onClick = rememberClickAction(onClick)) {
-            Icon(painterResource(iconRes), contentDescription = description)
+        Box(
+            modifier = Modifier.size(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconButton(
+                onClick = rememberClickAction(onClick),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    painterResource(iconRes),
+                    contentDescription = description,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
     }
 }
