@@ -6,9 +6,9 @@ import org.junit.Test
 
 class FeedbackDiagnosticEntryPolicyTest {
     @Test
-    fun blocksOnlyUnsavedDraftsForBothEditorEntryPoints() {
+    fun blocksBothUnsavedAndGlobalPrefillDraftsForBothEditorEntryPoints() {
         assertTrue(FeedbackDiagnosticEntryPolicy.shouldBlockForUnsavedChanges(AppConfigEditorChip.UNSAVED))
+        assertTrue(FeedbackDiagnosticEntryPolicy.shouldBlockForUnsavedChanges(AppConfigEditorChip.PREFILL))
         assertFalse(FeedbackDiagnosticEntryPolicy.shouldBlockForUnsavedChanges(AppConfigEditorChip.NONE))
-        assertFalse(FeedbackDiagnosticEntryPolicy.shouldBlockForUnsavedChanges(AppConfigEditorChip.PREFILL))
     }
 }

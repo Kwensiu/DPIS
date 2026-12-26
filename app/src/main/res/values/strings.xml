@@ -121,9 +121,7 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_stop_before_leaving">Please stop recording before leaving</string>
     <string name="feedback_diagnostic_packaging_keep_foreground">Packaging, keep DPIS in the foreground</string>
     <string name="feedback_diagnostic_stop_recording_button">Stop Recording · %1$s</string>
-    <string name="feedback_diagnostic_stopping_button">Stopping...</string>
     <string name="feedback_diagnostic_save_config_first">Please save configuration first</string>
-    <string name="feedback_diagnostic_more_actions">More diagnostic actions</string>
     <string name="feedback_diagnostic_action">Diagnostic</string>
     <string name="feedback_diagnostic_confirm_message">Restart %1$s.\nReturn to DPIS after reproducing the issue to get the diagnostic package.\nLogs do not collect personal privacy.</string>
     <string name="feedback_diagnostic_started">Diagnostic session started</string>

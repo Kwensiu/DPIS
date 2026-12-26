@@ -21,6 +21,7 @@ import io.github.kwensiu.dpis.diagnostics.Session
 import io.github.kwensiu.dpis.diagnostics.device.TargetAppLauncher
 import io.github.kwensiu.dpis.hooks.FontMode
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
 /**
@@ -38,6 +39,7 @@ class FeedbackDiagnosticActivitySession(
         const val SAVE_REQUEST = 10024
 
         private val diagnosticPreferenceExecutor = Executors.newSingleThreadExecutor()
+        private var activeInstance: WeakReference<FeedbackDiagnosticActivitySession>? = null
     }
 
     class State internal constructor(
@@ -68,12 +70,21 @@ class FeedbackDiagnosticActivitySession(
     private var pendingSavePackage: ExportBuilder.DiagnosticPackage? = null
     private var pendingSavePackageFileName = retained?.pendingSavePackageFileName
         ?: savedState?.getString(STATE_PENDING_SAVE_FILENAME)
+    private var shutdownExportExecutorAfterSaveResult = false
 
     fun saveInstanceState(outState: android.os.Bundle) {
         outState.putString(STATE_PENDING_SAVE_FILENAME, pendingSavePackage?.fileName ?: pendingSavePackageFileName)
     }
 
     fun attachHost() {
+        activeInstance = WeakReference(this)
+        // A deletion can finish while the old Activity is being replaced. Do not replay a
+        // retained package whose cache file has already disappeared.
+        session.diagnosticPackage()?.let { diagnosticPackage ->
+            if (diagnosticPackage.zipFile?.exists() != true) {
+                session.clearCompletedPackage()
+            }
+        }
         session.attachHost(host)
     }
 
@@ -114,13 +125,20 @@ class FeedbackDiagnosticActivitySession(
                     .firstOrNull { it.file.name == selectedPackageFileName && it.file.isFile && it.file.length() > 0L }
                     ?.let { entry -> ExportBuilder.DiagnosticPackage(null, entry.file.name, entry.file, entry.file.length(), emptyList()) }
                 activity.runOnUiThread {
-                    if (selectedPackage == null) {
-                        activity.showToast(R.string.feedback_diagnostic_save_failed)
-                    } else {
-                        packageActions.saveFeedbackDiagnosticZip(data?.data, selectedPackage)
+                        if (selectedPackage == null) {
+                            activity.showToast(R.string.feedback_diagnostic_save_failed)
+                        } else {
+                            packageActions.saveFeedbackDiagnosticZip(data?.data, selectedPackage)
+                        }
+                        if (shutdownExportExecutorAfterSaveResult) {
+                            shutdownExportExecutorAfterSaveResult = false
+                            shutdownExportExecutor()
+                        }
                     }
-                }
             }
+        } else if (shutdownExportExecutorAfterSaveResult) {
+            shutdownExportExecutorAfterSaveResult = false
+            shutdownExportExecutor()
         }
         return true
     }
@@ -131,7 +149,26 @@ class FeedbackDiagnosticActivitySession(
             session.detachHost()
         } else {
             session.shutdown()
+            if (pendingSavePackageFileName != null) {
+                // The cache lookup and the actual copy are two executor submissions. Keep
+                // the executor accepting work until the lookup has queued the copy task.
+                shutdownExportExecutorAfterSaveResult = true
+            } else {
+                shutdownExportExecutor()
+            }
+        }
+    }
+
+    private fun shutdownExportExecutor() {
+        if (!exportExecutor.isShutdown) {
             exportExecutor.shutdown()
+        }
+    }
+
+    private fun invalidateDeletedPackage(file: java.io.File) {
+        pageController.presentation()?.invalidatePackageIf(file)
+        if (session.diagnosticPackage()?.zipFile?.absolutePath == file.absolutePath) {
+            session.clearCompletedPackage()
         }
     }
 
@@ -148,9 +185,7 @@ class FeedbackDiagnosticActivitySession(
     fun retainedState() = State(
         session,
         pageRequest,
-        pageController.presentation()?.state?.let { state ->
-            state.copy(phase = presentationPhase(session.phase()))
-        },
+        pageController.presentation()?.state?.copy(phase = presentationPhase(session.phase())),
         pendingSavePackage?.fileName,
     )
 
@@ -437,10 +472,7 @@ class FeedbackDiagnosticActivitySession(
                     (!sharedFile.exists() || sharedFile.delete())
                 activity.runOnUiThread {
                     if (deleted) {
-                        pageController.presentation()?.invalidatePackageIf(entry.file)
-                        if (session.diagnosticPackage()?.zipFile?.absolutePath == entry.file.absolutePath) {
-                            session.clearCompletedPackage()
-                        }
+                        (activeInstance?.get() ?: this@FeedbackDiagnosticActivitySession).invalidateDeletedPackage(entry.file)
                     }
                     if (!deleted) {
                         activity.showToast(R.string.feedback_diagnostic_save_failed)

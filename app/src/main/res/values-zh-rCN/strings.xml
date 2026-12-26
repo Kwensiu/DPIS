@@ -113,9 +113,7 @@
     <string name="feedback_diagnostic_stop_before_leaving">离开前请先结束诊断</string>
     <string name="feedback_diagnostic_packaging_keep_foreground">打包中，保持 DPIS 位于前台</string>
     <string name="feedback_diagnostic_stop_recording_button">停止录制 · %1$s</string>
-    <string name="feedback_diagnostic_stopping_button">正在停止...</string>
     <string name="feedback_diagnostic_save_config_first">请先保存配置</string>
-    <string name="feedback_diagnostic_more_actions">更多诊断操作</string>
     <string name="feedback_diagnostic_action">诊断</string>
     <string name="feedback_diagnostic_confirm_message">将重启 %1$s\n请在复现问题后返回 DPIS 获取诊断包\n日志不会收集个人隐私</string>
     <string name="feedback_diagnostic_started">诊断采集已开始</string>

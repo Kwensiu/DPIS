@@ -335,12 +335,15 @@ diagnostics. If log output is disabled, the UI should offer an enable path
 instead of silently producing empty diagnostics.
 
 Feedback diagnostics prepare capture before opening the target app. The primary
-start action opens the target without force-stopping its existing process; an
-explicit secondary action restarts it. Target launch strategy and capture finish
-policy are independent session inputs. The default return policy ends collection
-when the user comes back to DPIS after leaving it. Packaging happens at that
-return point, before the result appears. Save and share actions use the
-already-built package bytes instead of rebuilding.
+start action follows the global **Restart the app before recording** setting,
+which is on by default: when enabled, it force-stops and starts the target app;
+when disabled, it launches the target without force-stopping its existing
+process. Target launch strategy and capture finish policy are independent
+session inputs. The default return policy ends collection when the user comes
+back to DPIS after leaving it. A configured recording duration also ends
+collection after its selected interval, including when the return policy is
+manual. Packaging happens at the finish point, before the result appears. Save
+and share actions use the already-built package bytes instead of rebuilding.
 
 Diagnostic package file roles are distinct:
 

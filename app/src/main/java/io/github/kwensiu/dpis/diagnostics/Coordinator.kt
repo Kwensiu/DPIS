@@ -395,27 +395,27 @@ class Coordinator private constructor(
             }
             if (!attempt.acceptsPreparation(captureAttempt)) return@execute
             val transportSelfTest = TransportSelfTest.runUiTransportSelfTest(request.packageName, null)
-                activeHandler.post capture@{
-                    val shouldContinue = synchronized(this@Coordinator) {
-                        if (!attempt.acceptsPreparation(captureAttempt)) return@capture
-                        recordTimelineEvent(
-                            if (transportSelfTest.uiWriteReadOk) "transport self-test succeeded"
-                            else "transport self-test failed: ${transportSelfTest.message}",
-                        )
-                        startCapture(request)
-                        attempt.acceptsLaunch(captureAttempt)
-                    }
-                    if (!shouldContinue) return@capture
-
-                    host.onFeedbackDiagnosticStarted()
-
-                    val trace = synchronized(this@Coordinator) {
-                        if (!attempt.acceptsLaunch(captureAttempt)) return@capture
-                        runningPerfettoTrace
-                    }
-                    trace?.let { startPerfettoLivenessPoller(attempt, it) }
-                    launchTarget(attempt, request, startMode)
+            activeHandler.post capture@{
+                val shouldContinue = synchronized(this@Coordinator) {
+                    if (!attempt.acceptsPreparation(captureAttempt)) return@capture
+                    recordTimelineEvent(
+                        if (transportSelfTest.uiWriteReadOk) "transport self-test succeeded"
+                        else "transport self-test failed: ${transportSelfTest.message}",
+                    )
+                    startCapture(request)
+                    attempt.acceptsLaunch(captureAttempt)
                 }
+                if (!shouldContinue) return@capture
+
+                host.onFeedbackDiagnosticStarted()
+
+                val trace = synchronized(this@Coordinator) {
+                    if (!attempt.acceptsLaunch(captureAttempt)) return@capture
+                    runningPerfettoTrace
+                }
+                trace?.let { startPerfettoLivenessPoller(attempt, it) }
+                launchTarget(attempt, request, startMode)
+            }
             } catch (error: RuntimeException) {
                 DpisLog.e("feedback diagnostic preparation failed", error)
                 failPreparation(attempt, rootRequired = false)
@@ -447,7 +447,10 @@ class Coordinator private constructor(
                     false
                 }
                 synchronized(this@Coordinator) {
-                    if (captureAttempt === attempt) runningTargetLaunchStarted = launched
+                    if (captureAttempt === attempt) {
+                        runningTargetLaunchStarted = launched
+                        if (!launched) discardCapture()
+                    }
                 }
                 val outcome = if (launched) "$action succeeded" else "$action failed"
                 DpisLog.i(
@@ -556,7 +559,11 @@ class Coordinator private constructor(
         if (attempt == null) return false
         val onCallbackThread = Looper.myLooper() == activeHandler.looper
         val accepted = synchronized(this) {
-            if (!running || !attempt.beginFinish(captureAttempt)) return@synchronized false
+            if (!running || !attempt.canFinish(runningCaptureStarted, attempt.launchWasStarted) ||
+                !attempt.beginFinish(captureAttempt)
+            ) {
+                return@synchronized false
+            }
             cancelPendingFinish()
             stopPerfettoLivenessPoller()
             recordTimelineEvent(reason)
@@ -783,7 +790,9 @@ class Coordinator private constructor(
                 File(directory).apply { mkdirs() }
                     .resolve("dpis-perfetto-${startedAt}-${request.packageName.hashCode()}.pftrace")
             }
-            perfettoStop = trace.consumeStoppedTrace(perfettoStop, destination)
+            perfettoStop = CaptureAttempt.consumeStoppedTraceOrUnavailable(perfettoStop) {
+                trace.consumeStoppedTrace(perfettoStop, destination)
+            }
             if (Thread.currentThread().isInterrupted) return
             DpisLog.i(
                 "feedback diagnostic finish: perfetto export done " +
@@ -928,7 +937,9 @@ class Coordinator private constructor(
                                 synchronized(this@Coordinator) {
                                     if (captureAttempt === attempt && !attempt.isFinishing) {
                                         recordTimelineEvent("perfetto exited detected (attempt=$finishedAttempts)")
-                                        activeHandler.post { requestFinish(attempt, "perfetto exited") }
+                                        if (attempt.shouldFinishAfterTraceExpiry(runningFinishMode)) {
+                                            activeHandler.post { requestFinish(attempt, "perfetto exited") }
+                                        }
                                     }
                                 }
                                 continuePolling = false
@@ -1019,6 +1030,28 @@ class Coordinator private constructor(
 
         fun beginFinish(current: CaptureAttempt?): Boolean =
             this === current && finishAccepted.compareAndSet(false, true)
+
+        fun canFinish(captureStarted: Boolean, launchStarted: Boolean): Boolean =
+            captureStarted && launchStarted && !isFinishing && !isCancelled
+
+        fun shouldFinishAfterTraceExpiry(finishMode: DiagnosticFinishMode): Boolean =
+            finishMode == DiagnosticFinishMode.ON_RETURN
+
+        companion object {
+            fun consumeStoppedTraceOrUnavailable(
+                stopped: PerfettoTrace.StopResult,
+                consume: () -> PerfettoTrace.StopResult,
+            ): PerfettoTrace.StopResult = try {
+                consume()
+            } catch (error: java.io.IOException) {
+                DpisLog.e("feedback diagnostic perfetto trace export failed", error)
+                PerfettoTrace.StopResult.unavailable(
+                    stopped.sizeBytes,
+                    stopped.truncated,
+                    error.message ?: error::class.java.simpleName,
+                )
+            }
+        }
 
         fun cancelDelivery() {
             shouldDeliver = false

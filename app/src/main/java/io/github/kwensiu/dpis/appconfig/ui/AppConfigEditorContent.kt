@@ -19,7 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import android.animation.ValueAnimator
@@ -512,16 +512,16 @@ fun AppConfigEditorSessionChip(
     unsavedFeedbackRequest: Int = 0,
 ) {
     val shakeOffset = remember { Animatable(0f) }
-    val handledFeedbackRequest = remember { mutableStateOf(0) }
+    val handledFeedbackRequest = remember { mutableIntStateOf(0) }
     val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
     LaunchedEffect(chip, unsavedFeedbackRequest, animationsEnabled) {
         shakeOffset.snapTo(0f)
         if (unsavedFeedbackRequest <= 0) {
-            handledFeedbackRequest.value = 0
+            handledFeedbackRequest.intValue = 0
             return@LaunchedEffect
         }
-        if (unsavedFeedbackRequest <= handledFeedbackRequest.value) return@LaunchedEffect
-        handledFeedbackRequest.value = unsavedFeedbackRequest
+        if (unsavedFeedbackRequest <= handledFeedbackRequest.intValue) return@LaunchedEffect
+        handledFeedbackRequest.intValue = unsavedFeedbackRequest
         if (chip == AppConfigEditorChip.UNSAVED && animationsEnabled) {
             shakeOffset.animateTo(
                 0f,

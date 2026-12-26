@@ -21,12 +21,14 @@ Hook reload progress does not list app names. The result notification stays in t
 
 ## Diagnostic recording actions
 
+After **Start diagnostic recording** is tapped, the button keeps its primary color while preparation is pending; repeated taps do not start another capture. Once capture begins, it smoothly transitions to the red **Stop recording** state. Stopping immediately transitions to the non-red **Packaging** state; after packaging, the button shows **Record again** on success or returns to **Start diagnostic recording** on failure.
+
 Save any unsaved app configuration before opening diagnostics from the app configuration sheet. If changes are unsaved, DPIS keeps the sheet open, displays a reminder, and briefly shakes the Unsaved badge when system animations are enabled. **Start Recording** starts capture using the saved app configuration. The **Save** button in the app configuration sheet saves that configuration.
 
 The three action switches on the diagnostic preparation page are global settings and persist across diagnostic recordings:
 
-- **Restart the app before recording**: On by default. When **Start Recording** is tapped, this switch determines whether DPIS restarts the target app first.
-- **Stop recording when returning to DPIS**: On by default. Returning to DPIS stops recording; when this switch is off, recording does not stop automatically and can be stopped manually on the page.
+- **Restart the app before recording**: On by default. When **Start Recording** is tapped, DPIS force-stops and starts the target app if this switch is on; when off, DPIS launches the target without force-stopping its existing process.
+- **Stop recording when returning to DPIS**: On by default. Returning to DPIS stops recording; when this switch is off, returning to DPIS does not stop recording, but an enabled recording-duration timer can still stop it automatically. Recording can also be stopped manually on the page.
 - **Set recording duration**: Off by default. When enabled, recording stops automatically after the selected number of seconds; when disabled, it is not stopped by the duration timer.
 
 Changes to these switches and the selected duration are saved immediately as global settings and are retained the next time the diagnostic preparation page is opened.

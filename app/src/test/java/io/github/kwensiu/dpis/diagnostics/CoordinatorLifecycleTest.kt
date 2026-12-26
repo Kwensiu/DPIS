@@ -2,7 +2,9 @@ package io.github.kwensiu.dpis.diagnostics
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +27,42 @@ class CoordinatorLifecycleTest {
             releasePoll.countDown()
             workers.shutdown()
         }
+    }
+
+    @Test
+    fun finishIsRejectedUntilCaptureAndLaunchHaveStarted() {
+        val attempt = Coordinator.CaptureAttempt()
+
+        assertFalse(attempt.canFinish(captureStarted = false, launchStarted = false))
+        assertFalse(attempt.canFinish(captureStarted = true, launchStarted = false))
+        assertTrue(attempt.markLaunchStarted())
+        assertTrue(attempt.canFinish(captureStarted = true, launchStarted = attempt.launchWasStarted))
+        assertTrue(attempt.beginFinish(attempt))
+        assertFalse(attempt.canFinish(captureStarted = true, launchStarted = attempt.launchWasStarted))
+    }
+
+    @Test
+    fun stoppedTraceExportFailureBecomesUnavailableResultForPackaging() {
+        val stopped = io.github.kwensiu.dpis.diagnostics.device.PerfettoTrace.StopResult.ready(
+            123L, false, byteArrayOf(1, 2), null, "stopped",
+        )
+
+        val result = Coordinator.CaptureAttempt.consumeStoppedTraceOrUnavailable(stopped) {
+            throw java.io.IOException("export failed")
+        }
+
+        assertFalse(result.available)
+        assertEquals(123L, result.sizeBytes)
+        assertEquals("export failed", result.note)
+        assertNull(result.traceFilePath)
+    }
+
+    @Test
+    fun traceExpiryFinishesOnlyAutomaticReturnSessions() {
+        val attempt = Coordinator.CaptureAttempt()
+
+        assertTrue(attempt.shouldFinishAfterTraceExpiry(DiagnosticFinishMode.ON_RETURN))
+        assertFalse(attempt.shouldFinishAfterTraceExpiry(DiagnosticFinishMode.MANUAL))
     }
 
     @Test

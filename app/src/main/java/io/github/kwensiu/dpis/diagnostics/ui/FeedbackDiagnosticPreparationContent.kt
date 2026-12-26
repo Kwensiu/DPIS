@@ -96,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -146,7 +147,7 @@ class FeedbackDiagnosticPreparationPresentation(
     initialState: State,
     private val onBack: () -> Unit,
     private val onStart: () -> Unit,
-    private val onStop: () -> Unit,
+    private val onStop: () -> Boolean,
     private val onSave: () -> Unit,
     private val onShare: () -> Unit,
     private val onRefreshRootPermission: () -> Unit,
@@ -198,7 +199,11 @@ class FeedbackDiagnosticPreparationPresentation(
         onStart()
     }
 
-    fun stop() = onStop()
+    fun stop(): Boolean {
+        if (state.phase != DiagnosticPhase.CAPTURING || !onStop()) return false
+        state = state.copy(phase = DiagnosticPhase.PACKAGING)
+        return true
+    }
 
     fun save() = onSave()
 
@@ -669,36 +674,6 @@ private fun CacheRoundAction(
 }
 
 @Composable
-private fun DiagnosticPackagingActionButton(modifier: Modifier = Modifier) {
-    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
-    FeedbackButton(
-        onClick = {},
-        enabled = false,
-        modifier = modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-    ) {
-        if (animationsEnabled) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Icon(painterResource(R.drawable.ic_hourglass_check_24), contentDescription = null)
-        }
-        Text(
-            stringResource(R.string.feedback_diagnostic_packaging_button),
-            modifier = Modifier.padding(start = 8.dp),
-        )
-    }
-}
-
-@Composable
 private fun DiagnosticActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -740,31 +715,27 @@ private fun DiagnosticBottomPrimaryAction(
         snap()
     }
     val animatedModifier = modifier.animateContentSize(animationSpec = contentAnimation)
-    if (phase == DiagnosticPhase.PACKAGING) {
-        DiagnosticPackagingActionButton(modifier = animatedModifier)
-    } else {
-        DiagnosticRecordingActionButton(
-            phase = phase,
-            startEnabled = startEnabled,
-            recordingStartedAtMillis = recordingStartedAtMillis,
-            recordingBackAttemptCount = recordingBackAttemptCount,
-            onStart = onStart,
-            onStop = onStop,
-            modifier = animatedModifier,
-            animationsEnabled = animationsEnabled,
-        )
-    }
+    DiagnosticPrimaryActionButton(
+        phase = phase,
+        startEnabled = startEnabled,
+        recordingStartedAtMillis = recordingStartedAtMillis,
+        recordingBackAttemptCount = recordingBackAttemptCount,
+        onStart = onStart,
+        onStop = onStop,
+        modifier = animatedModifier,
+        animationsEnabled = animationsEnabled,
+    )
 }
 
 @Composable
-private fun DiagnosticRecordingActionButton(
+private fun DiagnosticPrimaryActionButton(
     phase: DiagnosticPhase,
     startEnabled: Boolean,
     recordingStartedAtMillis: Long,
+    modifier: Modifier = Modifier,
     recordingBackAttemptCount: Int = 0,
     onStart: () -> Unit,
     onStop: () -> Unit,
-    modifier: Modifier = Modifier,
     animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
 ) {
     var elapsedMillis by remember { mutableLongStateOf(0L) }
@@ -783,7 +754,7 @@ private fun DiagnosticRecordingActionButton(
         }
     }
     val recording = phase == DiagnosticPhase.CAPTURING
-    val stopping = phase == DiagnosticPhase.FINISHING
+    val processing = phase == DiagnosticPhase.FINISHING || phase == DiagnosticPhase.PACKAGING
     val shake = remember { Animatable(0f) }
     val shakeSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     LaunchedEffect(recordingBackAttemptCount) {
@@ -794,12 +765,11 @@ private fun DiagnosticRecordingActionButton(
             shake.animateTo(0f, shakeSpec)
         }
     }
-    val active = recording || stopping
     val containerColor by animateColorAsState(
-        targetValue = if (active) {
-            MaterialTheme.colorScheme.errorContainer
-        } else {
-            MaterialTheme.colorScheme.primary
+        targetValue = when {
+            recording -> MaterialTheme.colorScheme.errorContainer
+            processing -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> MaterialTheme.colorScheme.primary
         },
         animationSpec = if (animationsEnabled) {
             MaterialTheme.motionScheme.defaultEffectsSpec()
@@ -809,10 +779,10 @@ private fun DiagnosticRecordingActionButton(
         label = "diagnostic recording button color",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (active) {
-            MaterialTheme.colorScheme.onErrorContainer
-        } else {
-            MaterialTheme.colorScheme.onPrimary
+        targetValue = when {
+            recording -> MaterialTheme.colorScheme.onErrorContainer
+            processing -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onPrimary
         },
         animationSpec = if (animationsEnabled) {
             MaterialTheme.motionScheme.defaultEffectsSpec()
@@ -822,7 +792,7 @@ private fun DiagnosticRecordingActionButton(
         label = "diagnostic recording button content color",
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (active) 16.dp else 18.dp,
+        targetValue = if (recording) 16.dp else 18.dp,
         animationSpec = if (animationsEnabled) {
             MaterialTheme.motionScheme.fastSpatialSpec()
         } else {
@@ -832,17 +802,17 @@ private fun DiagnosticRecordingActionButton(
     )
     FeedbackButton(
         onClick = if (recording) onStop else onStart,
-        enabled = if (active) recording else startEnabled,
+        enabled = !processing && (recording || startEnabled),
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
-            .offset(x = 10.dp * shake.value),
+            .offset { IntOffset(x = (10.dp * shake.value).roundToPx(), y = 0) },
         shape = RoundedCornerShape(cornerRadius),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledContainerColor = if (processing) containerColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContentColor = if (processing) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
         ),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
@@ -850,12 +820,22 @@ private fun DiagnosticRecordingActionButton(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (active) {
+            if (recording) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
                         .background(contentColor, CircleShape),
                 )
+            } else if (processing) {
+                if (animationsEnabled) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = contentColor,
+                    )
+                } else {
+                    Icon(painterResource(R.drawable.ic_hourglass_check_24), contentDescription = null)
+                }
             }
             Text(
                 text = when {
@@ -863,12 +843,12 @@ private fun DiagnosticRecordingActionButton(
                         R.string.feedback_diagnostic_stop_recording_button,
                         formatRecordingDuration(elapsedMillis),
                     )
-                    stopping -> stringResource(R.string.feedback_diagnostic_stopping_button)
+                    processing -> stringResource(R.string.feedback_diagnostic_packaging_button)
                     phase == DiagnosticPhase.READY ->
                         stringResource(R.string.feedback_diagnostic_record_again)
                     else -> stringResource(R.string.feedback_diagnostic_start_recording_button)
                 },
-                modifier = Modifier.padding(start = if (active) 8.dp else 0.dp),
+                modifier = Modifier.padding(start = if (recording) 8.dp else 0.dp),
             )
         }
     }

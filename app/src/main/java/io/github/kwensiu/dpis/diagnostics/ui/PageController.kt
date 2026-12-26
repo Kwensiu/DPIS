@@ -335,7 +335,6 @@ class PageController(
         if (startupPending) return
         val displayed = current ?: return
         startupPending = true
-        displayed.setStartEnabled(false)
         val started = host.startDiagnostic(
             item,
             draft,
@@ -372,11 +371,11 @@ class PageController(
         presentation?.setStartEnabled(rootAvailable)
     }
 
-    private fun stopDiagnostic() {
-        val host = host ?: return
-        if (host.stopDiagnostic()) {
-            presentation?.markStopping()
-        }
+    private fun stopDiagnostic(): Boolean {
+        val host = host ?: return false
+        if (!host.stopDiagnostic()) return false
+        presentation?.markStopping()
+        return true
     }
 
     private fun feedbackDiagnosticRootStatus(): String {
