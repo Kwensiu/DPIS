@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.ui.appicon
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
@@ -15,6 +16,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -74,7 +76,7 @@ internal object InstalledAppIconCache {
                     withContext(Dispatchers.IO) {
                         val drawable = initialIcon ?: loadDrawable(context, packageName)
                             ?: return@withContext null
-                        val bitmap = rasterize(drawable, sizePx)
+                        val bitmap = rasterize(drawable, sizePx, context.resources)
                             ?: return@withContext null
                         bitmap.prepareToDraw()
                         bitmaps.put(key, bitmap)
@@ -95,13 +97,13 @@ internal object InstalledAppIconCache {
         null
     }
 
-    private fun rasterize(drawable: Drawable, sizePx: Int): Bitmap? {
+    private fun rasterize(drawable: Drawable, sizePx: Int, resources: Resources): Bitmap? {
         val renderDrawable = if (drawable is BitmapDrawable) {
             val source = drawable.bitmap ?: return null
             if (source.isRecycled) return null
             if (source.config == Bitmap.Config.HARDWARE) {
                 val softwareCopy = source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-                BitmapDrawable(null, softwareCopy)
+                softwareCopy.toDrawable(resources)
             } else drawable
         } else drawable
         val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
