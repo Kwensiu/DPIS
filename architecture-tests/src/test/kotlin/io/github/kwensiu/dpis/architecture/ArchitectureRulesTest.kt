@@ -72,7 +72,7 @@ class ArchitectureRulesTest {
     )
 
     private val knownFeatureUiDependencies = mapOf(
-        "main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt" to setOf(
+        "main/java/io/github/kwensiu/dpis/applist/ui/AppCatalogDetailPane.kt" to setOf(
             "io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent",
             "io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage",
             "io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage",
