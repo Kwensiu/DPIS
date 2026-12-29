@@ -306,7 +306,7 @@ private fun AppCatalogList(
                     loadIcons = loadIcons,
                     onClick = { if (selection.active) onToggle(item) else onOpen(item) },
                     onLongClick = if (!selection.active && onBeginSelection != null) ({ onBeginSelection(item) }) else null,
-                    iconDrawModifier = trace?.iconModifier ?: Modifier,
+                    modifier = trace?.iconModifier ?: Modifier,
                 )
             }
         }
