@@ -176,7 +176,7 @@ object StatusFormatter {
         return ranges.toTypedArray()
     }
 
-    private fun labelsFrom(resources: Resources): Labels {
+    internal fun labelsFrom(resources: Resources): Labels {
         val locales = resources.configuration.locales
         val locale = if (locales.isEmpty) Locale.getDefault() else locales[0]
         return Labels(

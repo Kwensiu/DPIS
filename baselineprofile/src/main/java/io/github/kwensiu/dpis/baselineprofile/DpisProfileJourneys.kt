@@ -16,6 +16,7 @@ internal object DpisProfileJourneys {
     const val TAG_DISCLAIMER_AGREEMENT = "startup-disclaimer-agreement"
     const val TAG_DISCLAIMER_ACCEPT = "startup-disclaimer-accept"
     const val TAG_RELOAD_ACK = "runtime-reload-notice-ack"
+    const val TAG_APP_LIST_ROW = "app-list-row"
 
     private const val GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
     private const val LAUNCHER_ACTIVITY = "io.github.kwensiu.dpis.MainActivityLauncher"
@@ -92,11 +93,13 @@ internal object DpisProfileJourneys {
             ?: error("workspace navigation not found after launching $packageName")
     }
 
-    fun MacrobenchmarkScope.openWorkspace(tag: String) {
+    fun MacrobenchmarkScope.openWorkspace(tag: String, settleMs: Long = 300L) {
         val node = firstExisting(listOf(tag), UI_TIMEOUT_MS)
             ?: error("workspace destination not found: $tag")
         node.click()
-        SystemClock.sleep(300)
+        if (settleMs > 0L) {
+            SystemClock.sleep(settleMs)
+        }
     }
 
     fun MacrobenchmarkScope.swipeContentUp() {
@@ -104,6 +107,19 @@ internal object DpisProfileJourneys {
         val height = device.displayHeight
         device.swipe(width / 2, (height * 0.72).toInt(), width / 2, (height * 0.28).toInt(), 18)
         SystemClock.sleep(300)
+    }
+
+    /** Waits for a row that is actually visible, rather than merely present in the UI tree. */
+    fun MacrobenchmarkScope.waitForDisplayedAppListRow(timeoutMs: Long = UI_TIMEOUT_MS) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            val row = runCatching { device.findObject(By.res(TAG_APP_LIST_ROW)) }.getOrNull()
+            if (row != null && row.visibleBounds.width() > 0 && row.visibleBounds.height() > 0) {
+                return
+            }
+            SystemClock.sleep(POLL_MS)
+        }
+        error("displayed app-list row not found after navigating to the app list")
     }
 
     private fun MacrobenchmarkScope.clickIfPresent(

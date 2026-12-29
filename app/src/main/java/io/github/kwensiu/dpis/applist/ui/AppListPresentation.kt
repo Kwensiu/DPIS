@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.applist.ui
 
+import androidx.compose.runtime.Immutable
 import io.github.kwensiu.dpis.applist.AppListFilterState
 import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.applist.AppListPage
@@ -8,7 +9,7 @@ import io.github.kwensiu.dpis.applist.AppListSelectionController
 import io.github.kwensiu.dpis.applist.AppListVisibleSections
 import io.github.kwensiu.dpis.ui.MainUiState
 
-/** Immutable Kotlin/Compose boundary for the app catalogue; [MainUiState] remains authoritative. */
+/** Kotlin/Compose presentation boundary for the app catalogue; [MainUiState] remains authoritative. */
 object AppListPresentation {
     interface Actions {
         fun changeQuery(query: String)
@@ -33,6 +34,7 @@ object AppListPresentation {
         fun resetSelectedConfigs(items: List<AppListItem>)
     }
 
+    @Immutable
     class ScrollPosition(index: Int, scrollOffset: Int) {
         @JvmField val index = index.coerceAtLeast(0)
         @JvmField val scrollOffset = scrollOffset.coerceAtLeast(0)
@@ -67,10 +69,13 @@ object AppListPresentation {
         @JvmField val configuredAppsItems = configuredAppsItems.toList()
 
         @JvmField
-        val selectionAllAppsItems = selectionAllAppsItems.toList()
+        val selectionAllAppsItems =
+            if (selectionAllAppsItems === allAppsItems) this.allAppsItems else selectionAllAppsItems.toList()
 
         @JvmField
-        val selectionConfiguredAppsItems = selectionConfiguredAppsItems.toList()
+        val selectionConfiguredAppsItems =
+            if (selectionConfiguredAppsItems === configuredAppsItems) this.configuredAppsItems
+            else selectionConfiguredAppsItems.toList()
         @JvmField val visibleItems = itemsFor(selectedPage)
         @JvmField val allAppsCount = this.allAppsItems.size
         @JvmField val configuredAppsCount = this.configuredAppsItems.size
@@ -198,13 +203,30 @@ object AppListPresentation {
     ): State {
         val allAppsItems = state.visibleItems(AppListPage.ALL_APPS)
         val configuredAppsItems = state.visibleItems(AppListPage.CONFIGURED_APPS)
-        val selectionAllAppsItems = selectionItemsFor(state, AppListPage.ALL_APPS)
-        val selectionConfiguredAppsItems = selectionItemsFor(state, AppListPage.CONFIGURED_APPS)
         val page = selectedPage ?: AppListPage.ALL_APPS
-        selectionController?.reconcile(
-            page,
-            selectionItemsFor(state, page).map { it.packageName },
-        )
+        val selectionActive = selectionController?.hasSelectionFor(page) == true
+        val selectionAllAppsItems = if (selectionActive) {
+            selectionItemsFor(state, AppListPage.ALL_APPS)
+        } else {
+            allAppsItems
+        }
+        val selectionConfiguredAppsItems = if (selectionActive) {
+            selectionItemsFor(state, AppListPage.CONFIGURED_APPS)
+        } else {
+            configuredAppsItems
+        }
+        if (selectionController != null) {
+            val availablePackages = if (selectionActive) {
+                val selectionItems = when (page) {
+                    AppListPage.ALL_APPS -> selectionAllAppsItems
+                    AppListPage.CONFIGURED_APPS -> selectionConfiguredAppsItems
+                }
+                selectionItems.map { it.packageName }
+            } else {
+                emptyList()
+            }
+            selectionController.reconcile(page, availablePackages)
+        }
         return State(
             query = state.appQuery,
             selectedPage = selectedPage,

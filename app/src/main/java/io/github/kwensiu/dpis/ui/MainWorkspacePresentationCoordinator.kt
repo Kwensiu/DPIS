@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -48,8 +48,8 @@ import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorSessionChip
 import io.github.kwensiu.dpis.ui.editor.EditorUiTokens
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigWizardHint
 import io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage
-import io.github.kwensiu.dpis.applist.ui.AppListContent
 import io.github.kwensiu.dpis.applist.ui.AppListPresentation
+import io.github.kwensiu.dpis.applist.ui.AppListWorkspace
 import io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage
 import io.github.kwensiu.dpis.ui.editor.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.home.HomeWorkspaceState
@@ -102,6 +102,13 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
             PageScrollPositionStore()
         }
         val stateHolder = rememberSaveableStateHolder()
+        if (mode == MainUiState.WorkspaceMode.APP) {
+            stateHolder.SaveableStateProvider(mode.name) {
+                RenderAppWorkspace(padding)
+            }
+            return true
+        }
+
         Surface(
             modifier = androidx.compose.ui.Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -110,8 +117,12 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                 targetState = mode,
                 transitionSpec = {
                     ContentTransform(
-                        targetContentEnter = fadeIn(animationSpec = tween(ComposeMotionTokens.CONTENT_TRANSITION_DURATION_MILLIS)),
-                        initialContentExit = fadeOut(animationSpec = tween(ComposeMotionTokens.PAGE_EXIT_DURATION_MILLIS)),
+                        targetContentEnter = fadeIn(
+                            animationSpec = tween(ComposeMotionTokens.CONTENT_TRANSITION_DURATION_MILLIS)
+                        ),
+                        initialContentExit = fadeOut(
+                            animationSpec = tween(ComposeMotionTokens.PAGE_EXIT_DURATION_MILLIS)
+                        ),
                         sizeTransform = null,
                     )
                 },
@@ -125,6 +136,24 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
         return true
     }
 
+    @Suppress("UNUSED_EXPRESSION") // Snapshot reads observe the Activity-owned presentation.
+    @Composable
+    private fun RenderAppWorkspace(padding: PaddingValues) {
+        appRevision
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            AppListWorkspace(
+                state = content.appState(),
+                padding = padding,
+                editorState = ::readAppEditorState,
+            )
+        }
+    }
+
+    private fun readAppEditorState(): EditorPresentation.State? {
+        appRevision
+        return content.appEditorState()
+    }
+
     @Composable
     private fun RenderWorkspace(
         mode: MainUiState.WorkspaceMode,
@@ -132,16 +161,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
         pageScrollPositions: PageScrollPositionStore,
     ) {
         when (mode) {
-            MainUiState.WorkspaceMode.APP -> {
-                appRevision
-                ComposeWorkspaceSurface {
-                    AppListContent(
-                        state = content.appState(),
-                        padding = padding,
-                        editorState = content.appEditorState()
-                    )
-                }
-            }
+            MainUiState.WorkspaceMode.APP -> Unit
             MainUiState.WorkspaceMode.HOME -> {
                 homeRevision
                 ComposeWorkspaceSurface {
@@ -276,85 +296,82 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
         else -> false
     }
     @Composable fun RenderAppEditorOverlay(mode: MainUiState.WorkspaceMode, wear: Boolean = false) {
-        // The editor session is Java-owned. Reading the same revision as the catalogue makes a
-        // list-row click invalidate this root-level sibling as well as the list itself.
-        appRevision
         if (mode != MainUiState.WorkspaceMode.APP) return
         if (wear) {
-            content.appEditorState()?.let { WearAppConfigEditorContent(it) }
-            return
+            readAppEditorState()?.let { WearAppConfigEditorContent(it) }
+        } else if (LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+            val editorState = readAppEditorState() ?: return
+            RenderPhoneAppEditor(editorState)
         }
-        BoxWithConstraints(androidx.compose.ui.Modifier.fillMaxSize()) {
-            val configuration = LocalConfiguration.current
-            val twoPane = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-                maxWidth >= 600.dp
-            if (twoPane) return@BoxWithConstraints
-            val editorState = content.appEditorState() ?: return@BoxWithConstraints
-            val editorControlHeight = rememberEditorControlHeight()
-            val context = LocalContext.current
-            var showAdvancedHint by remember(editorState.item.packageName) {
-                mutableStateOf(AppConfigWizardStore.shouldShowAdvancedHint(context))
-            }
-            AppConfigEditorOverlay(
-                onDismissRequest = editorState.actions::close,
-                destination = editorState.destination,
-                onReturnToMain = {
-                    editorState.actions.navigate(editorState.destination.backDestination())
-                },
-                topChrome = {
-                    // This is deliberately visual-only chrome. The sheet owns its drag gesture;
-                    // the short bar switches to the legacy unsaved badge without becoming an
-                    // interactive state control.
-                    Box(
-                        modifier = androidx.compose.ui.Modifier
-                            .fillMaxWidth()
-                            .height(EditorUiTokens.TopChromeHeight)
-                    ) {
-                        if (editorState.chip != AppConfigEditorChip.NONE) {
-                            AppConfigEditorSessionChip(
-                                chip = editorState.chip,
-                                compact = false,
-                                modifier = androidx.compose.ui.Modifier.align(Alignment.Center),
-                            )
-                        } else {
-                            Box(
-                                modifier = androidx.compose.ui.Modifier
-                                    .align(Alignment.Center)
-                                    .width(EditorUiTokens.TopChromeIndicatorWidth)
-                                    .height(EditorUiTokens.TopChromeIndicatorHeight)
-                                    .clip(EditorUiTokens.TopChromeIndicatorShape)
-                                    .background(MaterialTheme.colorScheme.onSurfaceVariant)
-                            )
-                        }
-                        if (!editorState.destination.isChildPage) Box(
+    }
+
+    @Composable
+    private fun RenderPhoneAppEditor(editorState: EditorPresentation.State) {
+        val editorControlHeight = rememberEditorControlHeight()
+        val context = LocalContext.current
+        var showAdvancedHint by remember(editorState.item.packageName) {
+            mutableStateOf(AppConfigWizardStore.shouldShowAdvancedHint(context))
+        }
+        AppConfigEditorOverlay(
+            onDismissRequest = editorState.actions::close,
+            destination = editorState.destination,
+            onReturnToMain = {
+                editorState.actions.navigate(editorState.destination.backDestination())
+            },
+            topChrome = {
+                // This is deliberately visual-only chrome. The sheet owns its drag gesture;
+                // the short bar switches to the legacy unsaved badge without becoming an
+                // interactive state control.
+                Box(
+                    modifier = androidx.compose.ui.Modifier
+                        .fillMaxWidth()
+                        .height(EditorUiTokens.TopChromeHeight)
+                ) {
+                    if (editorState.chip != AppConfigEditorChip.NONE) {
+                        AppConfigEditorSessionChip(
+                            chip = editorState.chip,
+                            compact = false,
+                            modifier = androidx.compose.ui.Modifier.align(Alignment.Center),
+                        )
+                    } else {
+                        Box(
                             modifier = androidx.compose.ui.Modifier
-                                // Keep the diagnostic action on the same center line as the
-                                // visual white bar; it is not independently top-aligned chrome.
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 20.dp)
-                                .size(EditorUiTokens.FeedbackActionSize)
-                                .clip(EditorUiTokens.FeedbackActionShape)
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                    EditorUiTokens.FeedbackActionShape
-                                )
-                                .dpisClickable(
-                                    role = Role.Button,
-                                    onClick = editorState.actions::startFeedbackDiagnostic,
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_bug_report_24),
-                                contentDescription = stringResource(R.string.feedback_diagnostic_action),
-                                modifier = androidx.compose.ui.Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
+                                .align(Alignment.Center)
+                                .width(EditorUiTokens.TopChromeIndicatorWidth)
+                                .height(EditorUiTokens.TopChromeIndicatorHeight)
+                                .clip(EditorUiTokens.TopChromeIndicatorShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
                     }
-                },
-                content = { onAdvancedAnchorMeasured, isExpanded, onReturnFromChild ->
+                    if (!editorState.destination.isChildPage) Box(
+                        modifier = androidx.compose.ui.Modifier
+                            // Keep the diagnostic action on the same center line as the
+                            // visual white bar; it is not independently top-aligned chrome.
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 20.dp)
+                            .size(EditorUiTokens.FeedbackActionSize)
+                            .clip(EditorUiTokens.FeedbackActionShape)
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                EditorUiTokens.FeedbackActionShape
+                            )
+                            .dpisClickable(
+                                role = Role.Button,
+                                onClick = editorState.actions::startFeedbackDiagnostic,
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bug_report_24),
+                            contentDescription = stringResource(R.string.feedback_diagnostic_action),
+                            modifier = androidx.compose.ui.Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            },
+            content = { onAdvancedAnchorMeasured, isExpanded, onReturnFromChild ->
                 ConfigEditorAnimatedContent(
                     destination = editorState.destination,
                     // Expanded sheets ignore the peek anchor, so their destination content owns
@@ -423,12 +440,11 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                     )
                 }
             }
-            )
-        }
+        )
     }
     @Composable fun RenderTemplateEditorOverlay(mode: MainUiState.WorkspaceMode, wear: Boolean = false) {
-        templateRevision
         if (mode != MainUiState.WorkspaceMode.TEMPLATE || wear) return
+        templateRevision
         templateEditorOverlayHost.content.value?.invoke()
     }
 }

@@ -8,6 +8,7 @@ import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.applist.AppListFilterState
 import io.github.kwensiu.dpis.applist.AppListFilterStateStore
 import io.github.kwensiu.dpis.applist.AppListItem
+import io.github.kwensiu.dpis.applist.AppListLoadResult
 import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.diagnostics.ui.FeedbackDiagnosticActivitySession
 import io.github.kwensiu.dpis.hooks.SystemScopeCoordinator
@@ -184,11 +185,11 @@ class MainStartupSession(
         dispatch(MainUiAction.requestAppsLoad(forceReload))
     }
 
-    fun dispatchInstalledAppsLoadSnapshot(requestId: Int, loaded: List<AppListItem>?) {
+    fun dispatchInstalledAppsLoadSnapshot(requestId: Int, loaded: AppListLoadResult?) {
         dispatch(MainUiAction.appsLoadSnapshot(requestId, loaded))
     }
 
-    fun dispatchInstalledAppsLoadFinished(requestId: Int, loaded: List<AppListItem>?) {
+    fun dispatchInstalledAppsLoadFinished(requestId: Int, loaded: AppListLoadResult?) {
         dispatch(MainUiAction.appsLoadFinished(requestId, loaded))
     }
 

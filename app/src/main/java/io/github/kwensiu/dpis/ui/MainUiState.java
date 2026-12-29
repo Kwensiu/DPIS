@@ -2,12 +2,13 @@ package io.github.kwensiu.dpis.ui;
 
 import io.github.kwensiu.dpis.applist.AppListFilterState;
 import io.github.kwensiu.dpis.applist.AppListItem;
+import io.github.kwensiu.dpis.applist.AppListLoadResult;
 import io.github.kwensiu.dpis.applist.AppListPage;
 import io.github.kwensiu.dpis.applist.AppListVisibleSections;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumMap;
+import java.util.Map;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -37,7 +38,7 @@ public final class MainUiState {
     public final AppListFilterState filterState;
     public final WorkspaceMode workspaceMode;
     private final List<AppListItem> appsSnapshot;
-    private final EnumMap<AppListPage, List<AppListItem>> visibleSections;
+    private final Map<AppListPage, List<AppListItem>> visibleSections;
     private final EnumSet<AppListPage> refreshingPages;
 
     private MainUiState(String appQuery,
@@ -55,7 +56,7 @@ public final class MainUiState {
                         List<AppListItem> appsSnapshot,
                         Set<AppListPage> refreshingPages,
                         WorkspaceMode workspaceMode,
-                        EnumMap<AppListPage, List<AppListItem>> visibleSections) {
+                        Map<AppListPage, List<AppListItem>> visibleSections) {
         this.appQuery = appQuery != null ? appQuery : "";
         this.templateQuery = templateQuery != null ? templateQuery : "";
         this.filterState = filterState != null ? filterState : AppListFilterState.defaultState();
@@ -66,7 +67,7 @@ public final class MainUiState {
         this.appsSnapshot = Collections.unmodifiableList(safeApps);
         this.visibleSections = visibleSections != null
                 ? visibleSections
-                : buildVisibleSections(this.appsSnapshot, this.appQuery, this.filterState);
+                : AppListVisibleSections.buildPages(this.appsSnapshot, this.appQuery, this.filterState);
         this.refreshingPages = refreshingPages == null || refreshingPages.isEmpty()
                 ? EnumSet.noneOf(AppListPage.class)
                 : EnumSet.copyOf(refreshingPages);
@@ -100,7 +101,7 @@ public final class MainUiState {
     public MainUiState withQuery(String query) {
         if (workspaceMode == WorkspaceMode.TEMPLATE) {
             return new MainUiState(appQuery, query, filterState, appsSnapshot,
-                    refreshingPages, workspaceMode);
+                    refreshingPages, workspaceMode, visibleSections);
         }
         return new MainUiState(query, templateQuery, filterState, appsSnapshot,
                 refreshingPages, workspaceMode);
@@ -114,6 +115,12 @@ public final class MainUiState {
     public MainUiState withApps(List<AppListItem> appsSnapshot) {
         return new MainUiState(appQuery, templateQuery, filterState, appsSnapshot,
                 refreshingPages, workspaceMode);
+    }
+
+    /** Applies a background-prepared catalogue when its query/filter inputs are still current. */
+    MainUiState withLoadedApps(AppListLoadResult loadedResult) {
+        return new MainUiState(appQuery, templateQuery, filterState, loadedResult.apps,
+                refreshingPages, workspaceMode, loadedResult.visibleSectionsFor(appQuery, filterState));
     }
 
     public MainUiState withDpisEnabled(Set<String> packageNames, boolean enabled) {
@@ -159,7 +166,7 @@ public final class MainUiState {
             return this;
         }
         return new MainUiState(appQuery, templateQuery, filterState, appsSnapshot,
-                Collections.emptySet(), workspaceMode);
+                Collections.emptySet(), workspaceMode, visibleSections);
     }
 
     public List<AppListItem> appsSnapshot() {
@@ -183,22 +190,5 @@ public final class MainUiState {
 
     public String currentQuery() {
         return workspaceMode == WorkspaceMode.TEMPLATE ? templateQuery : appQuery;
-    }
-
-    private static EnumMap<AppListPage, List<AppListItem>> buildVisibleSections(
-            List<AppListItem> source,
-            String query,
-            AppListFilterState filterState) {
-        String normalizedQuery = query != null ? query.trim() : "";
-        EnumMap<AppListPage, List<AppListItem>> result = new EnumMap<>(AppListPage.class);
-        for (AppListPage page : AppListPage.values()) {
-            List<AppListItem> visible = AppListVisibleSections.filter(
-                    source,
-                    normalizedQuery,
-                    page,
-                    filterState);
-            result.put(page, Collections.unmodifiableList(visible));
-        }
-        return result;
     }
 }

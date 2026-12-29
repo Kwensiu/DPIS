@@ -11,9 +11,13 @@ import androidx.core.content.ContextCompat
 import io.github.kwensiu.dpis.DpisApplication
 import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.applist.AppListItem
+import io.github.kwensiu.dpis.applist.AppListLoadResult
 import io.github.kwensiu.dpis.applist.InstalledAppCatalog
+import io.github.kwensiu.dpis.applist.InstalledAppCatalogItem
 import io.github.kwensiu.dpis.applist.InstalledAppCatalogPolicy
 import io.github.kwensiu.dpis.applist.ScopeState
+import io.github.kwensiu.dpis.applist.markAppListTrace
+import io.github.kwensiu.dpis.applist.traceAppList
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.ui.MainUiState
 import io.github.kwensiu.dpis.ui.MainViewModel
@@ -25,8 +29,8 @@ import io.github.kwensiu.dpis.ui.MainViewModel
 class InstalledAppsLoadSession(
     private val activity: MainActivity,
     private val dispatchInstalledAppsLoad: (Boolean) -> Unit,
-    private val dispatchInstalledAppsLoadSnapshot: (Int, List<AppListItem>?) -> Unit,
-    private val dispatchInstalledAppsLoadFinished: (Int, List<AppListItem>?) -> Unit,
+    private val dispatchInstalledAppsLoadSnapshot: (Int, AppListLoadResult?) -> Unit,
+    private val dispatchInstalledAppsLoadFinished: (Int, AppListLoadResult?) -> Unit,
 ) {
     private val catalog by lazy {
         InstalledAppCatalog(
@@ -108,19 +112,22 @@ class InstalledAppsLoadSession(
     }
 
     fun start(request: MainViewModel.AppsLoadRequest) {
+        markAppListTrace("DPIS.AppList.request")
         val requestId = request.requestId
         val forceInstalledAppCatalogReload = request.forceInstalledAppCatalogReload
         Thread({
-            var settled: List<AppListItem>? = null
+            var settled: AppListLoadResult? = null
             try {
-                val snapshot = loadInstalledApps(forceInstalledAppCatalogReload)
+                val snapshot = loadInstalledApps(request)
                 if (catalog.labelsResolved()) {
                     settled = snapshot
                 } else {
                     activity.runOnUiThread {
-                        dispatchInstalledAppsLoadSnapshot(requestId, snapshot)
+                        traceAppList("DPIS.AppList.deliver") {
+                            dispatchInstalledAppsLoadSnapshot(requestId, snapshot)
+                        }
                     }
-                    settled = resolveInstalledAppLabels()
+                    settled = resolveInstalledAppLabels(request)
                 }
             } catch (throwable: Throwable) {
                 DpisLog.e("list load failed", throwable)
@@ -128,11 +135,13 @@ class InstalledAppsLoadSession(
             val finalLoaded = settled
             DpisLog.i(
                 "app list load finished: requestId=" + requestId
-                    + ", loaded=" + (finalLoaded?.size ?: "null")
+                    + ", loaded=" + (finalLoaded?.apps?.size ?: "null")
                     + ", forceReload=" + forceInstalledAppCatalogReload,
             )
             activity.runOnUiThread {
-                dispatchInstalledAppsLoadFinished(requestId, finalLoaded)
+                traceAppList("DPIS.AppList.deliver") {
+                    dispatchInstalledAppsLoadFinished(requestId, finalLoaded)
+                }
             }
         }, "dpis-load-apps-$requestId").start()
     }
@@ -165,26 +174,36 @@ class InstalledAppsLoadSession(
                 activity.startupSession.requireUiState().workspaceMode ==
                 MainUiState.WorkspaceMode.APP
 
-    private fun loadInstalledApps(forceInstalledAppCatalogReload: Boolean): List<AppListItem> {
-        val scopeState = loadScopeState()
-        val loadedCatalog = catalog.loadInstalledAppCatalog(forceInstalledAppCatalogReload)
-        return InstalledAppCatalogPolicy.toAppListItems(
-            loadedCatalog,
-            activity.hookConfigStore,
-            scopeState.packages,
-            scopeState.known,
-        )
+    private fun loadInstalledApps(request: MainViewModel.AppsLoadRequest): AppListLoadResult {
+        val scopeState = traceAppList("DPIS.AppList.scope") { loadScopeState() }
+        val loadedCatalog = traceAppList("DPIS.AppList.catalog") {
+            catalog.loadInstalledAppCatalog(request.forceInstalledAppCatalogReload)
+        }
+        return prepareRows(loadedCatalog, scopeState, request)
     }
 
-    private fun resolveInstalledAppLabels(): List<AppListItem> {
-        val scopeState = loadScopeState()
-        val loadedCatalog = catalog.resolveInstalledAppLabels()
-        return InstalledAppCatalogPolicy.toAppListItems(
-            loadedCatalog,
-            activity.hookConfigStore,
-            scopeState.packages,
-            scopeState.known,
-        )
+    private fun resolveInstalledAppLabels(request: MainViewModel.AppsLoadRequest): AppListLoadResult {
+        val scopeState = traceAppList("DPIS.AppList.scope") { loadScopeState() }
+        val loadedCatalog = traceAppList("DPIS.AppList.labels") { catalog.resolveInstalledAppLabels() }
+        return prepareRows(loadedCatalog, scopeState, request)
+    }
+
+    private fun prepareRows(
+        loadedCatalog: List<InstalledAppCatalogItem>,
+        scopeState: ScopeState,
+        request: MainViewModel.AppsLoadRequest,
+    ): AppListLoadResult {
+        val rows = traceAppList("DPIS.AppList.configRows") {
+            InstalledAppCatalogPolicy.toAppListItems(
+                loadedCatalog,
+                activity.hookConfigStore,
+                scopeState.packages,
+                scopeState.known,
+            )
+        }
+        return traceAppList("DPIS.AppList.sections") {
+            AppListLoadResult.from(rows, request.appQuery, request.filterState)
+        }
     }
 
     internal fun hasXiaomiInstalledAppsAccess(): Boolean {
