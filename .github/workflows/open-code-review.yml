@@ -74,6 +74,8 @@ jobs:
         uses: alibaba/open-code-review@e5fa828b46402260be812065b284e84211358f4e # v1.15.2
         with:
           ocr_version: '1.15.2'
+          language: Chinese
+          review_concurrency: '3'
           github_token: ${{ github.token }}
           llm_url: ${{ vars.OCR_LLM_URL }}
           llm_model: ${{ vars.OCR_LLM_MODEL }}
