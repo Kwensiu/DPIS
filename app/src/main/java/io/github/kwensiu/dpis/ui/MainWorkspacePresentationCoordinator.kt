@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import io.github.kwensiu.dpis.appconfig.ui.AppConfigWizardHint
 import io.github.kwensiu.dpis.fonts.ui.AppTypefacePickerPage
 import io.github.kwensiu.dpis.applist.ui.AppListPresentation
 import io.github.kwensiu.dpis.applist.ui.AppListWorkspace
+import io.github.kwensiu.dpis.applist.ui.shouldUseAppListTwoPane
 import io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage
 import io.github.kwensiu.dpis.ui.editor.ConfigEditorAnimatedContent
 import io.github.kwensiu.dpis.home.HomeWorkspaceState
@@ -299,9 +301,13 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
         if (mode != MainUiState.WorkspaceMode.APP) return
         if (wear) {
             readAppEditorState()?.let { WearAppConfigEditorContent(it) }
-        } else if (LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE) {
-            val editorState = readAppEditorState() ?: return
-            RenderPhoneAppEditor(editorState)
+        } else {
+            BoxWithConstraints(androidx.compose.ui.Modifier.fillMaxSize()) {
+                val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                if (shouldUseAppListTwoPane(isLandscape, maxWidth)) return@BoxWithConstraints
+                val editorState = readAppEditorState() ?: return@BoxWithConstraints
+                RenderPhoneAppEditor(editorState)
+            }
         }
     }
 

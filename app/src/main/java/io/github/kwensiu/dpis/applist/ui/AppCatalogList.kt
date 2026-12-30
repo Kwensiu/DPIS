@@ -40,7 +40,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -337,13 +337,20 @@ private fun CatalogTopEdge(listState: LazyListState, modifier: Modifier) {
 
 /** First-row instrumentation exists only during a system trace, not in ordinary scrolling. */
 private class CatalogFirstFrame {
-    private var placed = false
+    private var measured = false
     private var rowsDrawn = false
     private var iconDrawn = false
-    val listModifier = Modifier.onGloballyPositioned {
-        if (!placed) {
-            placed = true
-            markAppListTrace("DPIS.AppList.firstRowsLayout")
+    val listModifier = Modifier.layout { measurable, constraints ->
+        val placeable = if (measured) {
+            measurable.measure(constraints)
+        } else {
+            measured = true
+            traceAppList("DPIS.AppList.firstRowsLayout") {
+                measurable.measure(constraints)
+            }
+        }
+        layout(placeable.width, placeable.height) {
+            placeable.place(0, 0)
         }
     }.drawWithContent {
         if (rowsDrawn) drawContent() else {
