@@ -277,12 +277,6 @@ private fun AppCatalogList(
         StatusFormatter.labelsFrom(resources)
     }
     val iconSizePx = with(LocalDensity.current) { AppCatalogIconSize.roundToPx() }
-    val deferIcons = remember { mutableStateOf(false) }
-    // Keep package-manager and bitmap rasterization off the active scroll frames. The existing
-    // scrollbar drag policy uses the same flag; finger and fling scrolling use LazyListState here.
-    val loadIcons = remember(listState) {
-        { !deferIcons.value && !listState.isScrollInProgress }
-    }
     val trace = remember { if (Build.VERSION.SDK_INT >= 29 && Trace.isEnabled()) CatalogFirstFrame() else null }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -303,7 +297,6 @@ private fun AppCatalogList(
                     selected = item.packageName in selection.packageNames,
                     selecting = selection.active,
                     iconSizePx = iconSizePx,
-                    loadIcons = loadIcons,
                     onClick = { if (selection.active) onToggle(item) else onOpen(item) },
                     onLongClick = if (!selection.active && onBeginSelection != null) ({ onBeginSelection(item) }) else null,
                     modifier = trace?.iconModifier ?: Modifier,
@@ -314,7 +307,6 @@ private fun AppCatalogList(
         AppCatalogScrollbar(
             listState = listState,
             itemCount = entries.size,
-            onIconLoadingDeferredChanged = { deferIcons.value = it },
             modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = bottomPadding),
         )
     }

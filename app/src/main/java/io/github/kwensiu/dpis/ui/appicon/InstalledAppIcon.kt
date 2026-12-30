@@ -138,7 +138,6 @@ internal fun rememberInstalledAppIconBitmap(
     packageName: String,
     initialIcon: Drawable?,
     sizePx: Int,
-    load: Boolean = true,
 ): ImageBitmap? {
     val context = LocalContext.current
     val cached = InstalledAppIconCache.peek(packageName, sizePx)
@@ -146,15 +145,14 @@ internal fun rememberInstalledAppIconBitmap(
         return remember(packageName, sizePx, cached) { cached.asImageBitmap() }
     }
     var bitmap by remember(packageName, sizePx) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(packageName, sizePx, load) {
-        if (bitmap == null && load) {
-            bitmap = InstalledAppIconCache.loadBitmap(
-                context.applicationContext,
-                packageName,
-                initialIcon,
-                sizePx,
-            )
-        }
+    // Load for the lifetime of this icon's composition; the cache already bounds background work.
+    LaunchedEffect(packageName, sizePx) {
+        bitmap = InstalledAppIconCache.loadBitmap(
+            context.applicationContext,
+            packageName,
+            initialIcon,
+            sizePx,
+        )
     }
     return bitmap?.let { remember(packageName, sizePx, it) { it.asImageBitmap() } }
 }
