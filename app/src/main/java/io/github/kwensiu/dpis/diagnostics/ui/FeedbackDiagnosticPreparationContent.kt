@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
@@ -309,7 +308,7 @@ fun FeedbackDiagnosticPreparationContent(
             extraBottomPadding = 76.dp,
             contentHorizontalPadding = 20.dp,
         ) {
-            diagnosticPageItems(state, presentation)
+            DiagnosticPageSections(state, presentation)
         }
     }
 }
@@ -362,23 +361,22 @@ private fun DiagnosticPrimaryActionButton(
     }
 }
 
-private fun LazyListScope.diagnosticPageItems(
+@Composable
+private fun DiagnosticPageSections(
     state: FeedbackDiagnosticPreparationPresentation.State,
     presentation: FeedbackDiagnosticPreparationPresentation,
 ) {
-        item {
-            Text(
-                text = stringResource(R.string.feedback_diagnostic_preparation_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.pageTitleStart(),
-            )
-        }
-        item { DiagnosticSection(R.string.feedback_diagnostic_target_section) { TargetRow(state) } }
-        item { EnvironmentSection(state, presentation) }
-        item { DiagnosticSessionSection(state, presentation) }
-    item { DiagnosticPerfettoSection(state, presentation) }
-        item { DiagnosticPhaseSection(state, presentation) }
+    Text(
+        text = stringResource(R.string.feedback_diagnostic_preparation_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.pageTitleStart(),
+    )
+    DiagnosticSection(R.string.feedback_diagnostic_target_section) { TargetRow(state) }
+    EnvironmentSection(state, presentation)
+    DiagnosticSessionSection(state, presentation)
+    DiagnosticPerfettoSection(state, presentation)
+    DiagnosticPhaseSection(state, presentation)
 }
 
 @Composable

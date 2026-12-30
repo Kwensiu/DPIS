@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
@@ -11,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,11 +26,9 @@ import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.about.TranslationContributorCatalog
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.SettingsUiState
-import io.github.kwensiu.dpis.settings.ThemeModeStore
 import io.github.kwensiu.dpis.ui.design.ChoiceMenu
 import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
-import io.github.kwensiu.dpis.ui.design.ThemeSwatchPreviewCache
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.design.rememberClickValueAction
 import io.github.kwensiu.dpis.ui.editor.DpisSwitch
@@ -38,12 +36,11 @@ import io.github.kwensiu.dpis.ui.workspace.AnimatedConditionalItem
 import io.github.kwensiu.dpis.ui.workspace.PageBarBehavior
 import io.github.kwensiu.dpis.ui.workspace.PageScaffold
 import io.github.kwensiu.dpis.ui.workspace.PageScrollPositionStore
+
 import io.github.kwensiu.dpis.ui.workspace.PageSectionLabel
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
-import io.github.kwensiu.dpis.ui.workspace.rememberRestorableLazyListState
+import io.github.kwensiu.dpis.ui.workspace.rememberRestorableScrollState
 import io.github.kwensiu.dpis.ui.workspace.segmentedRowColors
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Compose rendering only; all settings workflows execute through Java-owned actions. */
 @Composable
@@ -72,18 +69,6 @@ fun SettingsWorkspaceContent(
     var showLanguageMenu by rememberSaveable { mutableStateOf(false) }
     var hideLauncherVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        val appearance = ThemeModeStore.getAppearance(context)
-        if (appearance.dynamicColorEnabled) {
-            return@LaunchedEffect
-        }
-        withContext(Dispatchers.Default) {
-            ThemeSwatchPreviewCache.prefetch(
-                appearance.paletteStyle,
-                appearance.colorSpecification,
-            )
-        }
-    }
     val systemContext = context.applicationContext
     val languageOptions = AppLocaleManager.supportedLanguages().map {
         val label = if (it.tag == AppLocaleManager.TAG_FOLLOW_SYSTEM) {
@@ -108,7 +93,7 @@ fun SettingsWorkspaceContent(
         (if (state?.globalLogEnabled == true) 1 else 0)
     val systemHooksOffset = 1 + (if (systemHooksVisible) 1 else 0)
     val safeModeOffset = if (debugSettingsVisible) 1 else 0
-    val listState = rememberRestorableLazyListState("settings", scrollStore)
+    val scrollState = rememberRestorableScrollState("settings", scrollStore)
     PageScaffold(
         pageBar = PageBarBehavior.Collapsing,
         onBack = null,
@@ -116,15 +101,13 @@ fun SettingsWorkspaceContent(
         scrollStore = scrollStore,
         scrollKey = "settings",
         bodyInsets = padding,
-        listState = listState,
+        scrollState = scrollState,
         extraBottomPadding = LocalSpacing.current.xl,
-    ) {
-            item {
-                SettingsGroup(R.string.system_settings_section_general) {
+        columnContent = {
+            SettingsGroup(R.string.system_settings_section_general) {
                 SettingsEntry(
                     R.drawable.ic_notifications_24,
                     R.string.settings_notifications_title,
-
                     R.string.settings_notifications_hint,
                     enabled = true,
                     index = 0,
@@ -138,8 +121,9 @@ fun SettingsWorkspaceContent(
                         R.string.system_hooks_enabled_hint,
                         state?.systemHooksEnabled == true,
                         state?.storeAvailable == true,
-                        index = 1, total = generalItemCount,
-                        onHooksChanged
+                        index = 1,
+                        total = generalItemCount,
+                        onHooksChanged,
                     )
                 }
                 if (debugSettingsVisible) {
@@ -149,7 +133,8 @@ fun SettingsWorkspaceContent(
                         R.string.system_safe_mode_hint,
                         state?.safeModeEnabled == true,
                         state?.storeAvailable == true,
-                        index = systemHooksOffset, total = generalItemCount,
+                        index = systemHooksOffset,
+                        total = generalItemCount,
                         onSafeModeChanged,
                     )
                 }
@@ -169,8 +154,9 @@ fun SettingsWorkspaceContent(
                     R.string.global_log_enabled_hint,
                     state?.globalLogEnabled == true,
                     state?.storeAvailable == true,
-                    index = systemHooksOffset + safeModeOffset + 1, total = generalItemCount,
-                    onGlobalLogChanged
+                    index = systemHooksOffset + safeModeOffset + 1,
+                    total = generalItemCount,
+                    onGlobalLogChanged,
                 )
                 AnimatedConditionalItem(visible = state?.globalLogEnabled == true) {
                     SettingsEntry(
@@ -178,8 +164,9 @@ fun SettingsWorkspaceContent(
                         R.string.tools_log_title,
                         R.string.tools_log_subtitle,
                         state?.storeAvailable == true,
-                        index = systemHooksOffset + safeModeOffset + 2, total = generalItemCount,
-                        onOpenLogs
+                        index = systemHooksOffset + safeModeOffset + 2,
+                        total = generalItemCount,
+                        onOpenLogs,
                     )
                 }
                 SettingsEntry(
@@ -190,7 +177,7 @@ fun SettingsWorkspaceContent(
                     index = systemHooksOffset + safeModeOffset + 2 +
                         (if (state?.globalLogEnabled == true) 1 else 0),
                     total = generalItemCount,
-                    onFontLibrary
+                    onFontLibrary,
                 )
                 SettingsEntry(
                     R.drawable.ic_experiment_24,
@@ -200,11 +187,9 @@ fun SettingsWorkspaceContent(
                     index = systemHooksOffset + safeModeOffset + 3 +
                         (if (state?.globalLogEnabled == true) 1 else 0),
                     total = generalItemCount,
-                    onExperimental
+                    onExperimental,
                 )
             }
-        }
-        item {
             SettingsGroup(R.string.settings_section_theme) {
                 val themeItemCount = 3 + translationContributors.size
                 SettingsEntry(
@@ -212,8 +197,9 @@ fun SettingsWorkspaceContent(
                     R.string.settings_theme_settings_title,
                     R.string.settings_theme_settings_hint,
                     enabled = true,
-                    index = 0, total = themeItemCount,
-                    onThemeSettings
+                    index = 0,
+                    total = themeItemCount,
+                    onThemeSettings,
                 )
                 SettingsSwitchRow(
                     R.drawable.ic_hide_image_24,
@@ -233,7 +219,6 @@ fun SettingsWorkspaceContent(
                     selected = selectedLanguageTag,
                     onDismiss = { showLanguageMenu = false },
                     onSelected = { selectedTag ->
-                        // Dismiss before the locale change recreates the host activity.
                         showLanguageMenu = false
                         onLanguageSelected(selectedTag)
                     },
@@ -254,62 +239,64 @@ fun SettingsWorkspaceContent(
                         contributor.labelRes,
                         contributor.nameRes,
                         enabled = true,
-                        index = index + 3, total = themeItemCount,
+                        index = index + 3,
+                        total = themeItemCount,
                         onClick = {},
                         showTrailingIcon = false,
                     )
                 }
             }
-        }
-        item {
             SettingsGroup(R.string.settings_section_other) {
                 SettingsEntry(
                     R.drawable.ic_save_24,
                     R.string.settings_config_backup_label,
                     R.string.settings_config_backup_hint,
                     state?.storeAvailable == true,
-                    index = 0, total = 3,
-                    onBackup
+                    index = 0,
+                    total = 3,
+                    onBackup,
                 )
                 SettingsEntry(
                     R.drawable.ic_mop_24,
                     R.string.settings_clear_cache_label,
                     state?.cacheUsage ?: stringResource(R.string.settings_clear_cache_size, "0 B"),
                     enabled = state?.storeAvailable == true && state.cacheClearInProgress != true,
-                    index = 1, total = 3,
-                    onClearCache
+                    index = 1,
+                    total = 3,
+                    onClearCache,
                 )
                 SettingsEntry(
                     R.drawable.ic_refresh_24,
                     R.string.settings_restart_onboarding_label,
                     R.string.settings_restart_onboarding_hint,
-                    enabled = state?.storeAvailable == true,
-                    index = 2, total = 3,
+                    state?.storeAvailable == true,
+                    index = 2,
+                    total = 3,
                     onRestartOnboarding,
                 )
             }
-        }
-        item {
             SettingsGroup(R.string.settings_section_about) {
                 SettingsEntry(
                     R.drawable.ic_info_24,
                     R.string.settings_about_label,
                     R.string.settings_about_hint,
                     enabled = true,
-                    index = 0, total = 2,
-                    onAbout
+                    index = 0,
+                    total = 2,
+                    onAbout,
                 )
                 SettingsEntry(
                     R.drawable.ic_volunteer_24,
                     R.string.settings_donate_label,
                     R.string.settings_donate_hint,
                     enabled = true,
-                    index = 1, total = 2,
-                    onDonate
+                    index = 1,
+                    total = 2,
+                    onDonate,
                 )
             }
-        }
-    }
+        },
+    )
     SettingsWorkspaceConfirmDialogs(
         hideLauncherVisible = hideLauncherVisible,
         onDismissHideLauncher = { hideLauncherVisible = false },

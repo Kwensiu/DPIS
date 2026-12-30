@@ -43,28 +43,26 @@ fun ExperimentalSettingsContent(
         onBack = onBack,
         modifier = modifier,
     ) {
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AdapterToggle(
-                    title = R.string.settings_debug_agent_adapter_label,
-                    summary = R.string.settings_debug_agent_adapter_summary,
-                    checked = debugEnabled,
-                    onChanged = { enabled ->
-                        if (onDebugAdapterChanged(enabled)) debugEnabled = enabled
-                    },
-                )
-                AdapterToggle(
-                    title = R.string.settings_mcp_agent_adapter_label,
-                    summary = R.string.settings_mcp_agent_adapter_summary,
-                    checked = mcpEnabled,
-                    onChanged = { enabled ->
-                        if (onMcpAdapterChanged(enabled)) mcpEnabled = enabled
-                    },
-                )
-            }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AdapterToggle(
+                title = R.string.settings_debug_agent_adapter_label,
+                summary = R.string.settings_debug_agent_adapter_summary,
+                checked = debugEnabled,
+                onChanged = { enabled ->
+                    if (onDebugAdapterChanged(enabled)) debugEnabled = enabled
+                },
+            )
+            AdapterToggle(
+                title = R.string.settings_mcp_agent_adapter_label,
+                summary = R.string.settings_mcp_agent_adapter_summary,
+                checked = mcpEnabled,
+                onChanged = { enabled ->
+                    if (onMcpAdapterChanged(enabled)) mcpEnabled = enabled
+                },
+            )
         }
     }
 }

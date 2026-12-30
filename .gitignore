@@ -8,6 +8,7 @@ captures/
 
 # IDE / OS
 /.pi/
+/.openidea/
 .idea/
 *.iml
 .DS_Store

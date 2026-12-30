@@ -26,13 +26,24 @@ internal object ColorSchemeFactory {
         requestedSpecification: String,
     ): ColorScheme? = schemes[key(seedColor, darkTheme, paletteStyle, requestedSpecification)]
 
+    /** Creates a requested scheme on the caller thread while retaining the shared cache. */
+    fun prewarm(
+        seedColor: Color,
+        darkTheme: Boolean,
+        paletteStyle: String,
+        requestedSpecification: String,
+    ) {
+        create(seedColor, darkTheme, paletteStyle, requestedSpecification)
+    }
     fun create(
         seedColor: Color,
         darkTheme: Boolean,
         paletteStyle: String,
         requestedSpecification: String,
     ): ColorScheme {
-        return schemes.getOrPut(key(seedColor, darkTheme, paletteStyle, requestedSpecification)) {
+        return schemes.computeIfAbsent(
+            key(seedColor, darkTheme, paletteStyle, requestedSpecification)
+        ) {
             dynamicColorScheme(
                 seedColor = seedColor,
                 isDark = darkTheme,

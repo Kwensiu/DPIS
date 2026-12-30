@@ -56,57 +56,49 @@ fun DonateSupportPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val wall = remember(context) { DonationCatalogLoader.loadWall(context) }
     SecondaryPageScaffold(titleRes = R.string.donate_title, onBack = onBack) {
-            item {
-                SupportCard {
-                    Text(stringResource(R.string.donate_message), style = MaterialTheme.typography.bodyLarge)
+        SupportCard {
+            Text(stringResource(R.string.donate_message), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.donate_trust_note),
+                modifier = Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        SupportCard(
+            modifier = Modifier.dpisClickable(onClick = { supportersVisible = true }),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.donate_trust_note),
-                        modifier = Modifier.padding(top = 12.dp),
+                        stringResource(R.string.donate_supporters_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        stringResource(R.string.donate_supporters_summary),
+                        modifier = Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            item {
-                SupportCard(
-                    modifier = Modifier.dpisClickable(onClick = { supportersVisible = true }),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.donate_supporters_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                stringResource(R.string.donate_supporters_summary),
-                                modifier = Modifier.padding(top = 4.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_right_24),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            item {
-                DonationQrCard(
-                    R.drawable.donate_wechat,
-                    R.string.donate_wechat_title,
-                    R.string.donate_wechat_qr_description,
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right_24),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            item {
-                DonationQrCard(
-                    R.drawable.donate_alipay,
-                    R.string.donate_alipay_title,
-                    R.string.donate_alipay_qr_description,
-                )
-            }
+        }
+        DonationQrCard(
+            R.drawable.donate_wechat,
+            R.string.donate_wechat_title,
+            R.string.donate_wechat_qr_description,
+        )
+        DonationQrCard(
+            R.drawable.donate_alipay,
+            R.string.donate_alipay_title,
+            R.string.donate_alipay_qr_description,
+        )
     }
     if (supportersVisible) {
         ModalBottomSheet(

@@ -1,7 +1,9 @@
 package io.github.kwensiu.dpis.ui.workspace
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FabPosition
@@ -44,7 +48,7 @@ internal fun SecondaryPageScaffold(
     extraBottomPadding: Dp = edgeToEdgeContentBottomPadding(24.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PageChromeTokens.ItemSpacing),
     contentHorizontalPadding: Dp = PageChromeTokens.ContentInset,
-    content: LazyListScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) = PageScaffold(
     titleRes = titleRes,
     pageBar = PageBarBehavior.Collapsing,
@@ -57,21 +61,22 @@ internal fun SecondaryPageScaffold(
     extraBottomPadding = extraBottomPadding,
     verticalArrangement = verticalArrangement,
     contentHorizontalPadding = contentHorizontalPadding,
-    content = content,
+    columnContent = content,
 )
 
 @Composable
-internal fun SecondaryPageScaffold(
-    onBack: (() -> Unit)?,
+internal fun LazySecondaryPageScaffold(
+    @StringRes titleRes: Int,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     extraBottomPadding: Dp = edgeToEdgeContentBottomPadding(24.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PageChromeTokens.ItemSpacing),
-    title: @Composable () -> Unit,
     content: LazyListScope.() -> Unit,
 ) = PageScaffold(
+    titleRes = titleRes,
     pageBar = PageBarBehavior.Collapsing,
     onBack = onBack,
     startCollapsed = true,
@@ -81,7 +86,6 @@ internal fun SecondaryPageScaffold(
     floatingActionButton = floatingActionButton,
     extraBottomPadding = extraBottomPadding,
     verticalArrangement = verticalArrangement,
-    title = title,
     content = content,
 )
 
@@ -101,12 +105,14 @@ internal fun PageScaffold(
     scrollKey: String? = null,
     bodyInsets: PaddingValues = PaddingValues(),
     listState: LazyListState? = null,
+    scrollState: ScrollState? = null,
+    columnContent: (@Composable () -> Unit)? = null,
     extraBottomPadding: Dp = 0.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PageChromeTokens.ItemSpacing),
     contentHorizontalPadding: Dp = PageChromeTokens.ContentInset,
     alignActionsWithContent: Boolean = false,
     subtitle: @Composable (() -> Unit)? = null,
-    content: LazyListScope.() -> Unit,
+    content: LazyListScope.() -> Unit = {},
 ) {
     PageScaffold(
         pageBar = pageBar,
@@ -121,6 +127,8 @@ internal fun PageScaffold(
         scrollKey = scrollKey,
         bodyInsets = bodyInsets,
         listState = listState,
+        scrollState = scrollState,
+        columnContent = columnContent,
         extraBottomPadding = extraBottomPadding,
         verticalArrangement = verticalArrangement,
         contentHorizontalPadding = contentHorizontalPadding,
@@ -146,15 +154,16 @@ internal fun PageScaffold(
     scrollKey: String? = null,
     bodyInsets: PaddingValues = PaddingValues(),
     listState: LazyListState? = null,
+    scrollState: ScrollState? = null,
+    columnContent: (@Composable () -> Unit)? = null,
     extraBottomPadding: Dp = 0.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PageChromeTokens.ItemSpacing),
     contentHorizontalPadding: Dp = PageChromeTokens.ContentInset,
     alignActionsWithContent: Boolean = false,
     title: @Composable () -> Unit,
     subtitle: @Composable (() -> Unit)? = null,
-    content: LazyListScope.() -> Unit,
+    content: LazyListScope.() -> Unit = {},
 ) {
-    val resolvedListState = listState ?: rememberLazyListState()
     val collapsing = pageBar == PageBarBehavior.Collapsing
     val storedCollapsed = if (scrollStore != null && scrollKey != null) {
         scrollStore.storedTopBarCollapsed(scrollKey)
@@ -221,25 +230,42 @@ internal fun PageScaffold(
         floatingActionButton = floatingActionButton,
         floatingActionButtonPosition = FabPosition.End,
     ) { scaffoldPadding ->
-        LazyColumn(
-            state = resolvedListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = bodyInsets.calculateStartPadding(layoutDirection)
-                        + horizontalSafe.calculateStartPadding(layoutDirection),
-                    end = bodyEndPadding + horizontalSafe.calculateEndPadding(layoutDirection),
-                    bottom = bodyInsets.calculateBottomPadding(),
+        val bodyModifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = bodyInsets.calculateStartPadding(layoutDirection)
+                    + horizontalSafe.calculateStartPadding(layoutDirection),
+                end = bodyEndPadding + horizontalSafe.calculateEndPadding(layoutDirection),
+                bottom = bodyInsets.calculateBottomPadding(),
+            )
+        if (columnContent != null) {
+            Column(
+                modifier = bodyModifier
+                    .verticalScroll(scrollState ?: rememberScrollState())
+                    .padding(
+                        start = contentHorizontalPadding,
+                        top = scaffoldPadding.calculateTopPadding(),
+                        end = contentHorizontalPadding,
+                        bottom = extraBottomPadding,
+                    ),
+                verticalArrangement = verticalArrangement,
+            ) {
+                columnContent()
+            }
+        } else {
+            LazyColumn(
+                state = listState ?: rememberLazyListState(),
+                modifier = bodyModifier,
+                contentPadding = PaddingValues(
+                    start = contentHorizontalPadding,
+                    top = scaffoldPadding.calculateTopPadding(),
+                    end = contentHorizontalPadding,
+                    bottom = extraBottomPadding,
                 ),
-            contentPadding = PaddingValues(
-                start = contentHorizontalPadding,
-                top = scaffoldPadding.calculateTopPadding(),
-                end = contentHorizontalPadding,
-                bottom = extraBottomPadding,
-            ),
-            verticalArrangement = verticalArrangement,
-        ) {
-            content()
+                verticalArrangement = verticalArrangement,
+            ) {
+                content()
+            }
         }
     }
 }

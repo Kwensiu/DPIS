@@ -340,7 +340,7 @@ internal fun WearOpenSourceLicenseContent(
     WearWorkspaceList(title = R.string.open_source_license) {
         items.forEach { item ->
             wearButton(
-                key = "${item.name}\u0000${item.website}",
+                key = item.listKey ?: "${item.name}\u0000${item.website}",
                 label = item.name,
                 secondaryLabel = item.summary,
                 icon = R.drawable.ic_license_24,

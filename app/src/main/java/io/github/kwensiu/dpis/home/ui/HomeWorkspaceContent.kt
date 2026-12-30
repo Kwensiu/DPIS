@@ -64,7 +64,7 @@ import io.github.kwensiu.dpis.ui.workspace.PageScaffold
 import io.github.kwensiu.dpis.ui.workspace.ToolbarIconButton
 import io.github.kwensiu.dpis.ui.workspace.ToolbarOverflowMenu
 import io.github.kwensiu.dpis.ui.workspace.ToolbarOverflowMenuItem
-import io.github.kwensiu.dpis.ui.workspace.rememberRestorableLazyListState
+import io.github.kwensiu.dpis.ui.workspace.rememberRestorableScrollState
 
 private data class HomeCountItem(
     val item: HomeWorkspaceLayout.Item,
@@ -93,7 +93,7 @@ fun HomeWorkspaceContent(
         }
     }
     val restoreAll = rememberClickAction { draftLayout = HomeWorkspaceLayout.defaults() }
-    val listState = rememberRestorableLazyListState("home", scrollStore)
+    val scrollState = rememberRestorableScrollState("home", scrollStore)
     val visibleCountItems = listOf(
         HomeCountItem(
             HomeWorkspaceLayout.Item.CONFIGURED_APPS,
@@ -120,7 +120,7 @@ fun HomeWorkspaceContent(
         scrollStore = scrollStore,
         scrollKey = "home",
         bodyInsets = padding,
-        listState = listState,
+        scrollState = scrollState,
         extraBottomPadding = LocalSpacing.current.xl,
         alignActionsWithContent = true,
         actions = {
@@ -135,9 +135,9 @@ fun HomeWorkspaceContent(
             HomeRestartMenu(state)
         },
         titleRes = R.string.app_name,
-    ) {
-            item { HomePrimaryStatus(state) }
-            if (visibleCountItems.isNotEmpty()) item {
+        columnContent = {
+            HomePrimaryStatus(state)
+            if (visibleCountItems.isNotEmpty()) {
                 Row(
                     Modifier.height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -165,7 +165,7 @@ fun HomeWorkspaceContent(
                     }
                 }
             }
-            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.BASIC_INFO)) item {
+            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.BASIC_INFO)) {
                 HomeInfoCard(
                     state = state,
                     editing = editing,
@@ -179,7 +179,7 @@ fun HomeWorkspaceContent(
                     onRootAccessRefresh = state.actions::refreshRootAccess,
                 )
             }
-            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.MODE_HELP)) item {
+            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.MODE_HELP)) {
                 HomeNavigationEntry(
                     titleRes = R.string.home_mode_help_entry_title,
                     summaryRes = R.string.home_mode_help_entry_summary,
@@ -197,7 +197,7 @@ fun HomeWorkspaceContent(
                     },
                 )
             }
-            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.FEEDBACK)) item {
+            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.FEEDBACK)) {
                 HomeFeedbackEntry(
                     context = context,
                     editing = editing,
@@ -210,7 +210,7 @@ fun HomeWorkspaceContent(
                     },
                 )
             }
-            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.DONATE)) item {
+            if (editing || draftLayout.isVisible(HomeWorkspaceLayout.Item.DONATE)) {
                 HomeNavigationEntry(
                     titleRes = R.string.home_donate_title,
                     summaryRes = R.string.home_donate_summary,
@@ -228,7 +228,7 @@ fun HomeWorkspaceContent(
                     },
                 )
             }
-            if (editing) item {
+            if (editing) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -244,7 +244,8 @@ fun HomeWorkspaceContent(
                     }
                 }
             }
-    }
+        },
+    )
 }
 
 @Composable

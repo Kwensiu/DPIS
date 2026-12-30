@@ -37,6 +37,7 @@ class ColorSchemeFactoryTest {
         )
     }
 
+
     @Test
     fun differentSeedsGenerateDifferentCompleteSchemes() {
         val purple = ColorSchemeFactory.create(
@@ -58,6 +59,7 @@ class ColorSchemeFactoryTest {
         assertNotEquals(purple.surface, green.surface)
         assertNotEquals(purple.surfaceContainer, green.surfaceContainer)
     }
+
 
     @Test
     fun defaultStaticThemeColorUsesPurpleSeed() {

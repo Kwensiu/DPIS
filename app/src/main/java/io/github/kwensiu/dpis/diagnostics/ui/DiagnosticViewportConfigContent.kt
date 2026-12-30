@@ -33,43 +33,41 @@ internal fun DiagnosticViewportConfigContent(
         titleRes = R.string.diagnostic_viewport_config_title_debug_only,
         onBack = onBack,
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedTextField(
-                    value = packageName,
-                    onValueChange = { packageName = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text(stringResource(R.string.diagnostic_viewport_config_package_debug_only))
-                    },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = scalePercent,
-                    onValueChange = { scalePercent = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text(stringResource(R.string.diagnostic_viewport_config_scale_debug_only))
-                    },
-                    singleLine = true,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { result = onGet(packageName) }) {
-                        Text(stringResource(R.string.diagnostic_viewport_config_get_debug_only))
-                    }
-                    Button(onClick = {
-                        result = onSet(packageName, scalePercent.toIntOrNull())
-                    }) {
-                        Text(stringResource(R.string.diagnostic_viewport_config_set_debug_only))
-                    }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedTextField(
+                value = packageName,
+                onValueChange = { packageName = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text(stringResource(R.string.diagnostic_viewport_config_package_debug_only))
+                },
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = scalePercent,
+                onValueChange = { scalePercent = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text(stringResource(R.string.diagnostic_viewport_config_scale_debug_only))
+                },
+                singleLine = true,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { result = onGet(packageName) }) {
+                    Text(stringResource(R.string.diagnostic_viewport_config_get_debug_only))
                 }
-                result?.let { Text(it) }
+                Button(onClick = {
+                    result = onSet(packageName, scalePercent.toIntOrNull())
+                }) {
+                    Text(stringResource(R.string.diagnostic_viewport_config_set_debug_only))
+                }
             }
+            result?.let { Text(it) }
         }
     }
 }

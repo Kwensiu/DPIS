@@ -6,25 +6,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -32,67 +25,53 @@ import androidx.compose.ui.unit.dp
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
 
-import io.github.kwensiu.dpis.ui.workspace.edgeToEdgeContentBottomPadding
 import io.github.kwensiu.dpis.ui.design.setFeatureContent
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModeGuidePage(onBack: () -> Unit) {
     SecondaryPageScaffold(
         titleRes = R.string.mode_guide_title,
         onBack = onBack,
     ) {
-            item {
-                Text(
-                    stringResource(R.string.mode_guide_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            item { GuideSection(R.string.mode_help_font_routes_title) }
-            item {
-                GuideCard(
-                    R.string.help_tutorial_system_title,
-                    R.string.help_tutorial_system_badge,
-                    R.string.help_tutorial_system_summary,
-                    R.string.help_tutorial_system_points,
-                )
-            }
-            item {
-                GuideCard(
-                    R.string.help_tutorial_compat_title,
-                    R.string.help_tutorial_compat_badge,
-                    R.string.help_tutorial_compat_summary,
-                    R.string.help_tutorial_compat_points,
-                )
-            }
-            item { GuideSection(R.string.mode_help_viewport_types_title, topPadding = true) }
-            item {
-                GuideCard(
-                    R.string.help_tutorial_scale_title,
-                    R.string.help_tutorial_scale_badge,
-                    R.string.help_tutorial_scale_summary,
-                    R.string.help_tutorial_scale_points,
-                )
-            }
-            item {
-                GuideCard(
-                    R.string.help_tutorial_width_title,
-                    null,
-                    R.string.help_tutorial_width_summary,
-                    R.string.help_tutorial_width_points,
-                )
-            }
-            item { GuideSection(R.string.mode_help_font_features_title, topPadding = true) }
-            item { FontHooksGuideCard() }
-            item {
-                GuideCard(
-                    R.string.help_tutorial_typeface_title,
-                    null,
-                    R.string.help_tutorial_typeface_summary,
-                    R.string.help_tutorial_typeface_points,
-                )
-            }
+        Text(
+            stringResource(R.string.mode_guide_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        GuideSection(R.string.mode_help_font_routes_title)
+        GuideCard(
+            R.string.help_tutorial_system_title,
+            R.string.help_tutorial_system_badge,
+            R.string.help_tutorial_system_summary,
+            R.string.help_tutorial_system_points,
+        )
+        GuideCard(
+            R.string.help_tutorial_compat_title,
+            R.string.help_tutorial_compat_badge,
+            R.string.help_tutorial_compat_summary,
+            R.string.help_tutorial_compat_points,
+        )
+        GuideSection(R.string.mode_help_viewport_types_title, topPadding = true)
+        GuideCard(
+            R.string.help_tutorial_scale_title,
+            R.string.help_tutorial_scale_badge,
+            R.string.help_tutorial_scale_summary,
+            R.string.help_tutorial_scale_points,
+        )
+        GuideCard(
+            R.string.help_tutorial_width_title,
+            null,
+            R.string.help_tutorial_width_summary,
+            R.string.help_tutorial_width_points,
+        )
+        GuideSection(R.string.mode_help_font_features_title, topPadding = true)
+        FontHooksGuideCard()
+        GuideCard(
+            R.string.help_tutorial_typeface_title,
+            null,
+            R.string.help_tutorial_typeface_summary,
+            R.string.help_tutorial_typeface_points,
+        )
     }
 }
 

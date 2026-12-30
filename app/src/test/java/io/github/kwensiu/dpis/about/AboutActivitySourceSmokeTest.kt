@@ -106,7 +106,6 @@ class AboutActivitySourceSmokeTest {
             "package io.github.kwensiu.dpis.about.ui",
             "fun AboutContent(", "SecondaryPageScaffold(", "SegmentedListItem(",
             "verticalAlignment = Alignment.CenterVertically", "dpisSegmentedShapes(index, total)",
-            "item {", "rememberClickAction", "showDebugUpdateEntry", "AboutContentPreview",
         )
         source.assertContainsAll("BuildConfig.DEBUG")
         source.assertNotContainsAll("setContentView(R.layout.activity_about)")

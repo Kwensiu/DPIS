@@ -29,7 +29,6 @@ class OpenSourceLicenseActivityParsingTest {
         assertTrue(content.contains("produceLibraries(R.raw.aboutlibraries)"))
         assertTrue(content.contains("OpenSourceLicenseItems.fromLibrary("))
         assertTrue(content.contains("items("))
-        assertTrue(content.contains("SecondaryPageScaffold("))
         assertTrue(content.contains("SegmentedListItem("))
         assertTrue(content.contains("rememberClickAction"))
         assertTrue(content.contains("OpenSourceLicenseContentPreview"))

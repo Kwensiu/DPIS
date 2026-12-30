@@ -70,6 +70,44 @@ class OpenSourceLicenseItemsTest {
     }
 
     @Test
+    fun libraryRowsWithIdenticalDisplayMetadataStillHaveDistinctKeys() {
+        val bom = library(
+            uniqueId = "com.highcapable.betterandroid:android-bom",
+            name = "BetterAndroid",
+            version = "1.1.6",
+            website = "https://github.com/BetterAndroid/BetterAndroid",
+        )
+        val libraries = listOf(
+            bom,
+            library(
+                uniqueId = "com.highcapable.betterandroid:system-extension",
+                name = "BetterAndroid",
+                version = "1.1.6",
+                website = "https://github.com/BetterAndroid/BetterAndroid",
+            ),
+            library(
+                uniqueId = "com.highcapable.betterandroid:ui-extension",
+                name = "BetterAndroid",
+                version = "1.1.6",
+                website = "https://github.com/BetterAndroid/BetterAndroid",
+            ),
+            library(
+                uniqueId = "com.highcapable.betterandroid:android-bom",
+                name = "BetterAndroid",
+                version = "1.1.5",
+                website = "https://github.com/BetterAndroid/BetterAndroid",
+            ),
+        )
+
+        val keys = libraries.map { OpenSourceLicenseItems.fromLibrary(it, labels).listKey }
+
+        assertTrue(keys.all { !it.isNullOrBlank() })
+        assertEquals(libraries.size, keys.toSet().size)
+        val renamed = bom.copy(name = "Renamed library", website = "https://example.com")
+        assertEquals(keys.first(), OpenSourceLicenseItems.fromLibrary(renamed, labels).listKey)
+    }
+
+    @Test
     fun fromLibraryFallsBackWhenNameAndLicensesAreBlank() {
         val item = OpenSourceLicenseItems.fromLibrary(
             library(name = "  ", licenseName = "  "),
@@ -81,6 +119,7 @@ class OpenSourceLicenseItemsTest {
     }
 
     private fun library(
+        uniqueId: String = "com.example:lib",
         name: String = "Example",
         version: String? = null,
         website: String? = null,
@@ -91,7 +130,7 @@ class OpenSourceLicenseItemsTest {
         licenseContent: String? = null,
     ): Library {
         return Library(
-            uniqueId = "com.example:lib",
+            uniqueId = uniqueId,
             artifactVersion = version,
             name = name,
             description = null,
