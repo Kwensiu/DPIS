@@ -114,7 +114,7 @@ internal fun TemplateWorkspaceListPane(
                 store = scrollStore,
                 enabled = !state.searching,
             )
-        val listScrolled by remember {
+        val listScrolled by remember(listState) {
             derivedStateOf {
                 listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
             }

@@ -226,10 +226,17 @@ class MainComposeShellHost(
             if (isCompactUi) {
                 workspacePresentation.renderWear(mode, padding)
             } else {
-                workspacePresentation.render(mode, padding)
+                // Keep phone/tablet editor overlays inside the same content viewport as the
+                // workspace. This makes adaptive decisions use the width left after navigation.
+                Box(Modifier.fillMaxSize()) {
+                    workspacePresentation.render(mode, padding)
+                    workspacePresentation.RenderAppEditorOverlay(mode)
+                }
             }
         }
-        workspacePresentation.RenderAppEditorOverlay(mode, isCompactUi)
+        if (isCompactUi) {
+            workspacePresentation.RenderAppEditorOverlay(mode, true)
+        }
         workspacePresentation.RenderTemplateEditorOverlay(mode, isCompactUi)
     }
 
