@@ -1,7 +1,8 @@
 package io.github.kwensiu.dpis.ui
 
 import io.github.kwensiu.dpis.applist.AppListFilterState
-import io.github.kwensiu.dpis.applist.AppListItem
+
+import io.github.kwensiu.dpis.applist.AppListLoadResult
 import io.github.kwensiu.dpis.applist.AppListPage
 
 sealed class MainUiAction {
@@ -13,7 +14,7 @@ sealed class MainUiAction {
 
     class AppsLoadFinished(
         val requestId: Int,
-        val loadedApps: List<AppListItem>?,
+        val loadedResult: AppListLoadResult?,
         val settled: Boolean,
     ) : MainUiAction()
 
@@ -38,12 +39,12 @@ sealed class MainUiAction {
             RequestAppsLoad(forceInstalledAppCatalogReload)
 
         @JvmStatic
-        fun appsLoadFinished(requestId: Int, loadedApps: List<AppListItem>?): MainUiAction =
-            AppsLoadFinished(requestId, loadedApps, true)
+        fun appsLoadFinished(requestId: Int, loadedResult: AppListLoadResult?): MainUiAction =
+            AppsLoadFinished(requestId, loadedResult, true)
 
         @JvmStatic
-        fun appsLoadSnapshot(requestId: Int, loadedApps: List<AppListItem>?): MainUiAction =
-            AppsLoadFinished(requestId, loadedApps, false)
+        fun appsLoadSnapshot(requestId: Int, loadedResult: AppListLoadResult?): MainUiAction =
+            AppsLoadFinished(requestId, loadedResult, false)
 
         @JvmStatic
         fun markPageRefreshing(page: AppListPage): MainUiAction = MarkPageRefreshing(page)

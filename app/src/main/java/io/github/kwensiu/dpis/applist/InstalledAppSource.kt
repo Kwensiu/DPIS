@@ -10,7 +10,13 @@ import android.os.Build
 import android.os.Process
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.root.RootInstalledPackageProvider
+import io.github.kwensiu.dpis.root.RootInstalledPackageResolver
 import io.github.kwensiu.dpis.root.RootShellInstalledPackageProvider
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlin.concurrent.thread
 
 interface InstalledAppSource {
     fun load(): List<PackageInfo>
@@ -25,19 +31,46 @@ class RootPreferredInstalledAppSource(
     private val selfPackageName: String,
     private val userId: Int,
     private val rootPackageProvider: RootInstalledPackageProvider =
-        RootShellInstalledPackageProvider(packageManager),
+        RootShellInstalledPackageProvider(),
 ) : InstalledAppSource {
     override fun load(): List<PackageInfo> {
-        val rootPackages = rootPackageProvider.query(userId)
-        if (rootPackages != null) {
+        val rootPackageNames = FutureTask {
+            traceAppList("DPIS.AppList.rootPackages") { rootPackageProvider.queryPackageNames(userId) }
+        }
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ROOT_QUERY_TIMEOUT_MILLIS)
+        thread(isDaemon = true, name = "dpis-root-package-names-$userId") { rootPackageNames.run() }
+
+        val packageManagerPackages: List<PackageInfo>
+        val rootNames = try {
+            packageManagerPackages = traceAppList("DPIS.AppList.packageManager") {
+                queryPackageManager()
+            }
+            try {
+                val remainingNanos = (deadline - System.nanoTime()).coerceAtLeast(0L)
+                rootPackageNames.get(remainingNanos, TimeUnit.NANOSECONDS)
+            } catch (_: TimeoutException) {
+                DpisLog.w("installed package root provider timed out: user=$userId")
+                null
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                null
+            } catch (exception: ExecutionException) {
+                DpisLog.e("installed package root provider failed: user=$userId", exception.cause)
+                null
+            }
+        } finally {
+            rootPackageNames.cancel(true)
+        }
+        if (rootNames != null) {
+            val packageMetadata = packageManagerPackages.associateBy(PackageInfo::packageName)
+            val rootPackages = rootNames.mapNotNull(packageMetadata::get)
             DpisLog.i(
                 "installed packages loaded from root provider: user=$userId, " +
-                        "result=${rootPackages.size}",
+                    "result=${rootPackages.size}",
             )
             return rootPackages
         }
-
-        var packages = queryPackageManager()
+        var packages = packageManagerPackages
         DpisLog.i("installed packages root user set unavailable: user=$userId")
         if (InstalledAppCatalogPolicy.shouldUseLauncherVisibilityFallback(
                 packages.map { it.packageName },
@@ -114,6 +147,8 @@ class RootPreferredInstalledAppSource(
                 Process.myUid() / USER_ID_RANGE,
             )
 
+        private const val ROOT_QUERY_TIMEOUT_MILLIS =
+            RootInstalledPackageResolver.COMMAND_TIMEOUT_MILLIS + 250L
         private const val USER_ID_RANGE = 100000
     }
 }

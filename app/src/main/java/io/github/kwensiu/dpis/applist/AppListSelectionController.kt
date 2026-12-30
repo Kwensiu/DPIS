@@ -21,6 +21,10 @@ class AppListSelectionController {
         selectedPackageNames.retainAll(availablePackageNames.toSet())
     }
 
+    /** Checks selection activity without allocating a snapshot or copying package names. */
+    fun hasSelectionFor(page: AppListPage): Boolean =
+        selectedPage == page && selectedPackageNames.isNotEmpty()
+
     /** Returns the current selection projected onto [page] without changing the controller. */
     fun snapshotFor(page: AppListPage): State {
         val onRequestedPage = selectedPage == page

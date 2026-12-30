@@ -3,6 +3,7 @@ package io.github.kwensiu.dpis.ui
 import java.util.concurrent.atomic.AtomicBoolean
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -39,9 +41,6 @@ import io.github.kwensiu.dpis.onboarding.ui.OnboardingGate
 import io.github.kwensiu.dpis.onboarding.ui.OnboardingScreen
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.ThemeModeStore
-import io.github.kwensiu.dpis.ui.MainComposeWorkspaceShell
-import io.github.kwensiu.dpis.ui.MainUiAction
-import io.github.kwensiu.dpis.ui.MainUiState
 import io.github.kwensiu.dpis.ui.dialog.ConfirmAlertDialog
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 import io.github.kwensiu.dpis.ui.dialog.MessageAlertDialog
@@ -59,7 +58,7 @@ class MainComposeShellHost(
     private val activity: MainActivity,
     private val dispatch: (MainUiAction) -> Unit
 ) {
-    private var state by mutableStateOf(initialState)
+    private var workspaceMode by mutableStateOf(initialState.workspaceMode)
     private var diagnosticPreparation by mutableStateOf<FeedbackDiagnosticPreparationPresentation?>(null)
     private var onboardingRequest by mutableStateOf<OnboardingGate.Request?>(null)
     private var startupReady by mutableStateOf(false)
@@ -163,54 +162,7 @@ class MainComposeShellHost(
                             .imeWindowPan(inputFocusBoundary)
                     ) {
                         if (startupReady) {
-                            val preparation = diagnosticPreparation
-                            BackHandler(enabled = preparation != null) {
-                                preparation?.back()
-                            }
-                            AnimatedContent(
-                                targetState = preparation,
-                                transitionSpec = {
-                                    (fadeIn() + slideInHorizontally { it / 4 }) togetherWith
-                                            (fadeOut() + slideOutHorizontally { -it / 6 })
-                                },
-                                label = "diagnostic-page-transition",
-                                modifier = Modifier.fillMaxSize(),
-                            ) { currentPreparation ->
-                                if (currentPreparation != null) {
-                                    FeedbackDiagnosticPreparationContent(currentPreparation)
-                                } else {
-                                    MainComposeWorkspaceShell(
-                                        state = state,
-                                        isCompactUi = isCompactUi,
-                                        showCompactNavigation = !isCompactUi ||
-                                                !workspacePresentation.hasWearDetail(state.workspaceMode),
-                                        dispatch = dispatch,
-                                    ) { padding ->
-                                        if (isCompactUi) {
-                                            workspacePresentation.renderWear(
-                                                state.workspaceMode,
-                                                padding
-                                            )
-                                            // Wear screens own their ScreenScaffold padding and round-screen shape.
-                                        } else {
-                                            workspacePresentation.render(
-                                                state.workspaceMode,
-                                                padding
-                                            )
-                                            // Home domain state lives in MainActivity. This revision only invalidates
-                                            // the Compose presentation after its existing coordinator updates it.
-                                        }
-                                    }
-                                    workspacePresentation.RenderAppEditorOverlay(
-                                        state.workspaceMode,
-                                        isCompactUi
-                                    )
-                                    workspacePresentation.RenderTemplateEditorOverlay(
-                                        state.workspaceMode,
-                                        isCompactUi
-                                    )
-                                }
-                            }
+                            RenderMainDestination()
                             onboardingRequest?.let { request ->
                                 val epoch = onboardingEpoch
                                 androidx.compose.runtime.key(epoch) {
@@ -230,6 +182,57 @@ class MainComposeShellHost(
         }
     }
 
+    @Composable
+    private fun RenderMainDestination() {
+        val preparation = diagnosticPreparation
+        if (!isCompactUi) {
+            val stateHolder = rememberSaveableStateHolder()
+            if (preparation == null) {
+                stateHolder.SaveableStateProvider("workspaces") {
+                    RenderActiveWorkspace(workspaceMode)
+                }
+            }
+        }
+        BackHandler(enabled = preparation != null) {
+            preparation?.back()
+        }
+        val diagnosticTransition = updateTransition(preparation, label = "diagnostic-page-transition")
+        // The phone/tablet workspace has its own viewport. Keep the diagnostic viewport
+        // mounted through its exit animation, then drop the empty full-screen layout.
+        if (!isCompactUi && preparation == null && diagnosticTransition.currentState == null) return
+        diagnosticTransition.AnimatedContent(
+            transitionSpec = {
+                (fadeIn() + slideInHorizontally { it / 4 }) togetherWith
+                    (fadeOut() + slideOutHorizontally { -it / 6 })
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { currentPreparation ->
+            if (currentPreparation != null) {
+                FeedbackDiagnosticPreparationContent(currentPreparation)
+            } else if (isCompactUi) {
+                RenderActiveWorkspace(workspaceMode)
+            }
+        }
+    }
+
+    @Composable
+    private fun RenderActiveWorkspace(mode: MainUiState.WorkspaceMode) {
+        MainComposeWorkspaceShell(
+            mode = mode,
+            isCompactUi = isCompactUi,
+            showCompactNavigation = !isCompactUi || !workspacePresentation.hasWearDetail(mode),
+            dispatch = dispatch,
+        ) { padding ->
+            if (isCompactUi) {
+                workspacePresentation.renderWear(mode, padding)
+            } else {
+                workspacePresentation.render(mode, padding)
+            }
+        }
+        workspacePresentation.RenderAppEditorOverlay(mode, isCompactUi)
+        workspacePresentation.RenderTemplateEditorOverlay(mode, isCompactUi)
+    }
+
     fun applyConfigurationInPlace() {
         activity.markLocaleAppliedInPlace()
         activity.markInterfaceScaleAppliedInPlace()
@@ -242,7 +245,7 @@ class MainComposeShellHost(
     }
 
     fun render(nextState: MainUiState) {
-        state = nextState
+        workspaceMode = nextState.workspaceMode
     }
 
     fun showDiagnosticPreparation(presentation: FeedbackDiagnosticPreparationPresentation) {

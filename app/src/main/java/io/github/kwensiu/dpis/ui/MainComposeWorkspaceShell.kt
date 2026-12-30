@@ -1,16 +1,19 @@
 package io.github.kwensiu.dpis.ui
 
+import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import io.github.kwensiu.dpis.ui.workspace.WorkspaceShell
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.getDefaultStartupPage
-import io.github.kwensiu.dpis.settings.getHiddenWorkspaces
-import io.github.kwensiu.dpis.settings.getWorkspaceOrder
 import io.github.kwensiu.dpis.ui.workspace.WorkspaceDestination
+import io.github.kwensiu.dpis.ui.workspace.WorkspaceShell
 
 /**
  * Main-state-aware Compose entry point. The Activity supplies dispatch so
@@ -18,23 +21,15 @@ import io.github.kwensiu.dpis.ui.workspace.WorkspaceDestination
  */
 @Composable
 internal fun MainComposeWorkspaceShell(
-    state: MainUiState,
+    mode: MainUiState.WorkspaceMode,
     isCompactUi: Boolean,
     dispatch: (MainUiAction) -> Unit,
     modifier: Modifier = Modifier,
     showCompactNavigation: Boolean = true,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val context = LocalContext.current
-    val hidden = PageSettingsStore.getHiddenWorkspaces(context)
-    val destinations = PageSettingsStore.getWorkspaceOrder(context).mapNotNull { name ->
-        WorkspaceDestination.entries.firstOrNull { it.name == name }
-    }.filterNot { it.name in hidden }
-    val selectedDestination = MainComposeWorkspaceAdapter.destinationFor(state.workspaceMode)
-    val homeDestination = workspaceHomeDestination(
-        PageSettingsStore.getDefaultStartupPage(context),
-        destinations,
-    )
+    val (destinations, homeDestination) = rememberWorkspaceNavigation()
+    val selectedDestination = MainComposeWorkspaceAdapter.destinationFor(mode)
     BackHandler(enabled = homeDestination != null && selectedDestination != homeDestination) {
         val destination = homeDestination ?: return@BackHandler
         dispatch(
@@ -57,6 +52,38 @@ internal fun MainComposeWorkspaceShell(
         destinations = destinations,
         modifier = modifier,
         content = content
+    )
+}
+
+private data class WorkspaceNavigation(
+    val destinations: List<WorkspaceDestination>,
+    val homeDestination: WorkspaceDestination?,
+)
+
+@Composable
+private fun rememberWorkspaceNavigation(): WorkspaceNavigation {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences(PageSettingsStore.PREFS_NAME, 0) }
+    var navigation by remember(prefs) { mutableStateOf(readWorkspaceNavigation(prefs)) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changedPrefs, _ ->
+            navigation = readWorkspaceNavigation(changedPrefs)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        navigation = readWorkspaceNavigation(prefs)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return navigation
+}
+
+private fun readWorkspaceNavigation(prefs: SharedPreferences): WorkspaceNavigation {
+    val hidden = PageSettingsStore.getHiddenWorkspaces(prefs)
+    val destinations = PageSettingsStore.getWorkspaceOrder(prefs).mapNotNull { name ->
+        WorkspaceDestination.entries.firstOrNull { it.name == name && it.name !in hidden }
+    }
+    return WorkspaceNavigation(
+        destinations,
+        workspaceHomeDestination(PageSettingsStore.getDefaultStartupPage(prefs), destinations),
     )
 }
 

@@ -1,8 +1,23 @@
 package io.github.kwensiu.dpis.applist
 
+import java.util.Collections
+import java.util.EnumMap
 import java.util.Locale
 
 object AppListVisibleSections {
+    @JvmStatic
+    fun buildPages(
+        source: List<AppListItem>,
+        query: String,
+        state: AppListFilterState,
+    ): Map<AppListPage, List<AppListItem>> {
+        val pages = EnumMap<AppListPage, List<AppListItem>>(AppListPage::class.java)
+        val normalizedQuery = query.trim()
+        for (page in AppListPage.entries) {
+            pages[page] = Collections.unmodifiableList(filter(source, normalizedQuery, page, state))
+        }
+        return Collections.unmodifiableMap(pages)
+    }
     @JvmStatic
     fun filter(
         source: List<AppListItem>,

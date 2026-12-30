@@ -3,6 +3,7 @@ package io.github.kwensiu.dpis.shell
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.applist.AppListFilterState
 import io.github.kwensiu.dpis.applist.AppListItem
+import io.github.kwensiu.dpis.applist.AppListLoadResult
 import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
@@ -211,7 +212,7 @@ class MainViewModelTest {
 
         val followUp = viewModel.dispatch(MainUiAction.appsLoadFinished(
             firstRequest.requestId,
-            listOf(app("Old", "com.example.old", true, false)),
+            prepare(firstRequest, app("Old", "com.example.old", true, false)),
         ))
         assertEquals(1, followUp.size)
         val secondRequest = followUp.single()
@@ -221,7 +222,7 @@ class MainViewModelTest {
 
         assertTrue(viewModel.dispatch(MainUiAction.appsLoadFinished(
             secondRequest.requestId,
-            listOf(app("Latest", "com.example.latest", true, false)),
+            prepare(secondRequest, app("Latest", "com.example.latest", true, false)),
         )).isEmpty())
         assertEquals(1, viewModel.state.appsSnapshot().size)
         assertEquals("com.example.latest", viewModel.state.appsSnapshot()[0].packageName)
@@ -256,6 +257,33 @@ class MainViewModelTest {
         val filtered = viewModel.state.visibleItems(AppListPage.ALL_APPS)
         assertEquals(1, filtered.size)
         assertEquals("com.example.alpha", filtered[0].packageName)
+    }
+
+
+    @Test
+    fun backgroundPreparedSectionsRecomputeAfterQueryChangesDuringLoad() {
+        val filterState = AppListFilterState.defaultState()
+        val viewModel = MainViewModel(
+            MainUiState.initial("", filterState, emptyList(), emptySet())
+        )
+        val request = viewModel.dispatch(MainUiAction.requestAppsLoad(false)).single()
+        val result = AppListLoadResult.from(
+            listOf(
+                app("Alpha", "com.example.alpha", true, false),
+                app("Beta", "com.example.beta", true, false),
+            ),
+            request.appQuery,
+            request.filterState,
+        )
+
+        viewModel.dispatch(MainUiAction.queryChanged("beta"))
+        viewModel.dispatch(MainUiAction.appsLoadFinished(request.requestId, result))
+
+        assertEquals(
+            listOf("com.example.beta"),
+            viewModel.state.visibleItems(AppListPage.ALL_APPS).map { it.packageName },
+        )
+
     }
 
     @Test
@@ -305,7 +333,7 @@ class MainViewModelTest {
         val request = viewModel.dispatch(MainUiAction.requestAppsLoad(true)).single()
         assertTrue(viewModel.state.isRefreshing(AppListPage.ALL_APPS))
 
-        viewModel.dispatch(MainUiAction.appsLoadFinished(request.requestId, emptyList()))
+        viewModel.dispatch(MainUiAction.appsLoadFinished(request.requestId, prepare(request)))
         assertFalse(viewModel.state.isRefreshing(AppListPage.ALL_APPS))
     }
 
@@ -318,7 +346,7 @@ class MainViewModelTest {
         viewModel.dispatch(
             MainUiAction.appsLoadSnapshot(
                 request.requestId,
-                listOf(app("com.example.camera", "com.example.camera", true, false)),
+                prepare(request, app("com.example.camera", "com.example.camera", true, false)),
             ),
         )
         assertEquals("com.example.camera", viewModel.state.appsSnapshot()[0].label)
@@ -328,7 +356,7 @@ class MainViewModelTest {
             viewModel.dispatch(
                 MainUiAction.appsLoadFinished(
                     request.requestId,
-                    listOf(app("Camera", "com.example.camera", true, false)),
+                    prepare(request, app("Camera", "com.example.camera", true, false)),
                 ),
             ).isEmpty(),
         )
@@ -344,11 +372,14 @@ class MainViewModelTest {
         viewModel.dispatch(
             MainUiAction.appsLoadSnapshot(
                 firstRequest.requestId,
-                listOf(app("Stale", "com.example.stale", true, false)),
+                prepare(firstRequest, app("Stale", "com.example.stale", true, false)),
             ),
         )
         assertTrue(viewModel.state.appsSnapshot().isEmpty())
     }
+
+    private fun prepare(request: MainViewModel.AppsLoadRequest, vararg apps: AppListItem) =
+        AppListLoadResult.from(apps.toList(), request.appQuery, request.filterState)
 
     private fun editorDraft(packageName: String, viewportInput: String) = EditorDraft(
         packageName, viewportInput, viewportInput, "", "relative_scale", "",
