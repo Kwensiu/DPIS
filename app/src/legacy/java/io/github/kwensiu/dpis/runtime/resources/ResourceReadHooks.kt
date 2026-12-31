@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.config.DpisConfigStore
+import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.hooks.ResourcesReadHookPolicy
 import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
 import io.github.kwensiu.dpis.runtime.legacy.Xposed82HookRegistration
@@ -132,6 +133,11 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
                             }
                             return@after
                         }
+                        val beforeDpi = result.densityDpi
+                        val isolation = route.isolation
+                        val generation = isolation?.let {
+                            ProcessRuntimeSnapshotRegistry.forPackage(activePackage)?.generation
+                        }
                         val decision = ResourcesReadHooker.projectionDecisionFor(
                             thisObject,
                             activePackage,
@@ -143,15 +149,19 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
                                 result,
                                 config?.fontScale ?: thisObject.configuration.fontScale,
                             )
-                            return@after
+                        } else {
+                            ResourcesReadHooker.applyMetricsOverride(
+                                thisObject, result, config, activePackage, activeStore,
+                            )
                         }
-                        ResourcesReadHooker.applyMetricsOverride(
-                            thisObject,
-                            result,
-                            config,
-                            activePackage,
-                            activeStore,
-                        )
+                        if (isolation != null && config != null && generation != null) {
+                            val returned = isolation.afterRead(
+                                thisObject, result, config, beforeDpi, activePackage, generation, decision,
+                            )
+                            if (returned !== result) param.result = returned
+                        } else {
+                            isolation?.forget(result)
+                        }
                     } finally {
                         RESOURCES_READ_INTERNAL_UPDATE.remove()
                     }

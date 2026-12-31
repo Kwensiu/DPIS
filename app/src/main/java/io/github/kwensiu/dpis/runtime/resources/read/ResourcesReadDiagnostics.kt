@@ -1,10 +1,11 @@
 package io.github.kwensiu.dpis.runtime.resources.read
 
 import android.content.res.Configuration
-import android.util.DisplayMetrics
+import android.content.res.Resources
 import android.os.Process
 import android.os.SystemClock
 import android.os.Trace
+import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.BuildConfig
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.RuntimeBridgeEvents
@@ -27,6 +28,28 @@ internal object ResourcesReadDiagnostics {
     private val diagnosticCorrelationSamples = AtomicInteger()
     private val decisionProbeCounts = Array(4) { AtomicInteger() }
     private val decisionProbeComplete = Array(4) { AtomicBoolean() }
+
+    /** Capture the source once so both events describe the fields before the write. */
+    internal fun recordBeforeMetricsWrite(
+        packageName: String?,
+        resources: Resources,
+        result: DisplayMetrics,
+        config: Configuration,
+        decision: ResourceProjectionDecision,
+    ): String? {
+        if (!RuntimeTransport.isCaptureActive) return null
+        val stored = ResourcesImplStoredMetrics.peek(resources)
+        if (stored !== result && result.densityDpi != 441 && decision.metricsDensityDpi() != 441) return null
+        val details = "resultIdentity=${System.identityHashCode(result)}, storedIdentity=${stored?.let(System::identityHashCode)}" +
+                ", liveStoredMetrics=${stored === result}, beforeDpi=${result.densityDpi}" +
+                ", beforePixels=${result.widthPixels}x${result.heightPixels}" +
+                ", config=${config.screenWidthDp}x${config.screenHeightDp}/sw${config.smallestScreenWidthDp}@${config.densityDpi}"
+        RuntimeHotPathEvents.event(
+            packageName, "viewport", "resources_read.metrics_live_writer", "before_apply",
+            "$details, targetDpi=${decision.metricsDensityDpi()}, scope=${decision.scope}, reason=${decision.reason}",
+        )
+        return details
+    }
 
     @Suppress("DEPRECATION")
     internal fun recordInvalidMetrics(
