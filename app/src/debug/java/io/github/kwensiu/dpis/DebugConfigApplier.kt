@@ -7,6 +7,7 @@ import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.root.RootAppProcessLauncher
 import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
+import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
 
@@ -90,6 +91,10 @@ internal object DebugConfigApplier {
             saved = store.setFontDebugOverlayEnabled(
                 intent.getBooleanExtra(EXTRA_FONT_DEBUG_OVERLAY_ENABLED, false),
             ) && saved
+        }
+        if (editViewport || editFontScale) {
+            // Clearing the last property makes Modern consult its remote snapshot on the next install.
+            RuntimeConfigDelivery.publishLocalSnapshotAfterSave()
         }
         val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
         val appContext = context.applicationContext
