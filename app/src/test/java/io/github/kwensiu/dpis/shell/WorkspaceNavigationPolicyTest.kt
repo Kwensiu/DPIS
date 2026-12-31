@@ -8,6 +8,7 @@ import io.github.kwensiu.dpis.ui.workspace.WorkspaceRailMinWindowWidth
 import io.github.kwensiu.dpis.ui.workspace.WorkspaceRailWidth
 import io.github.kwensiu.dpis.ui.workspace.WorkspaceTwoPaneMinWidth
 import io.github.kwensiu.dpis.ui.workspace.resolveWorkspaceNavigationLayout
+import io.github.kwensiu.dpis.applist.ui.shouldUseAppListTwoPane
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -58,5 +59,12 @@ class DpisWorkspaceNavigationPolicyTest {
             WorkspaceNavigationLayout.BOTTOM_BAR,
             resolveWorkspaceNavigationLayout(500.dp, 800.dp, false)
         )
+    }
+
+    @Test
+    fun appListKeepsOverlayForNarrowLandscape() {
+        assertEquals(false, shouldUseAppListTwoPane(true, 599.dp))
+        assertEquals(true, shouldUseAppListTwoPane(true, WorkspaceTwoPaneMinWidth))
+        assertEquals(false, shouldUseAppListTwoPane(false, 800.dp))
     }
 }

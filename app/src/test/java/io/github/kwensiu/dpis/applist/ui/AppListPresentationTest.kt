@@ -146,21 +146,20 @@ class AppListPresentationTest {
         assertEquals(setOf(selected.packageName), state.selection.packageNames)
     }
 
+
     @Test
-    fun createReconcilesAgainstFullDirectoryWhenQueryHidesSelectedPackage() {
-        val selected = app("All", "com.example.all", false)
-        val matching = app("Configured", "com.example.configured", true)
+    fun createClearsSelectionWhenTheSelectedPackageDisappears() {
+        val selection = AppListSelectionController().apply {
+            begin(AppListPage.ALL_APPS, "com.example.removed")
+        }
         val mainState = MainUiState.initial(
-            "configured",
+            "",
             AppListFilterState.noAdditionalConstraints(),
-            listOf(selected, matching),
+            listOf(app("Remaining", "com.example.remaining", false)),
             emptySet(),
         )
-        val selection = AppListSelectionController().apply {
-            begin(AppListPage.ALL_APPS, selected.packageName)
-        }
 
-        AppListPresentation.create(
+        val state = AppListPresentation.create(
             mainState,
             AppListPage.ALL_APPS,
             false,
@@ -171,10 +170,8 @@ class AppListPresentationTest {
             false,
         )
 
-        assertEquals(
-            setOf(selected.packageName),
-            selection.snapshotFor(AppListPage.ALL_APPS).packageNames,
-        )
+        assertFalse(state.selection.active)
+        assertTrue(state.selection.packageNames.isEmpty())
     }
 
     private fun app(label: String, packageName: String, configured: Boolean) = AppListItem(

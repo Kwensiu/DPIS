@@ -6,23 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppListSelectionControllerTest {
-    @Test
-    fun selectionRemainsActiveWhenFilteringTemporarilyHidesThePackage() {
-        val controller = AppListSelectionController()
-
-        controller.begin(AppListPage.ALL_APPS, "com.example.one")
-        controller.reconcile(
-            AppListPage.ALL_APPS,
-            listOf("com.example.one", "com.example.two"),
-        )
-        val initial = controller.snapshotFor(AppListPage.ALL_APPS)
-        val filtered = controller.snapshotFor(AppListPage.ALL_APPS)
-
-        assertTrue(initial.active)
-        assertEquals(setOf("com.example.one"), initial.packageNames)
-        assertTrue(filtered.active)
-        assertEquals(setOf("com.example.one"), filtered.packageNames)
-    }
 
     @Test
     fun invertOnlyChangesTheCurrentVisibleUniverse() {

@@ -8,6 +8,7 @@ import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
 import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.applist.ui.AppListPresentation
 import io.github.kwensiu.dpis.applist.RestoreScopePromptPolicy
+import io.github.kwensiu.dpis.applist.traceAppList
 import io.github.kwensiu.dpis.home.HomeWorkspaceState
 import io.github.kwensiu.dpis.ui.MainUiAction
 import io.github.kwensiu.dpis.ui.MainUiState
@@ -45,22 +46,22 @@ class MainWorkspaceSession(
                 override fun homeState(): HomeWorkspaceState =
                     activity.homeWorkspaceSession.createState()
 
-                override fun appState(): AppListPresentation.State {
+                override fun appState(): AppListPresentation.State = traceAppList("DPIS.AppList.presentation") {
                     val uiState = activity.startupSession.requireUiState()
                     val selectedPage = activity.startupSession.currentAppListPage
-                    val snapshot = uiState.appsSnapshot()
-                    val pending = hostWiring.restoreScopePromptStore.isPending()
                     val modern = BuildConfig.FLAVOR == "modern"
-                    val scopeReadable = RestoreScopePromptPolicy.restoredScopeReadable(
-                        snapshot,
-                        hostWiring.restoreScopePromptStore.scopePackages(),
-                    )
+                    val pending = modern && hostWiring.restoreScopePromptStore.isPending()
                     val catalogSettled = !uiState.isRefreshing(AppListPage.CONFIGURED_APPS)
-                    val hasCandidates = RestoreScopePromptPolicy.candidatePackages(
-                        snapshot,
-                        hostWiring.restoreScopePromptStore.scopePackages(),
-                    ).isNotEmpty()
-                    return AppListPresentation.create(
+                    var scopeReadable = false
+                    var hasCandidates = false
+                    if (pending && catalogSettled) {
+                        val snapshot = uiState.appsSnapshot()
+                        val restoredScope = hostWiring.restoreScopePromptStore.scopePackages()
+                        scopeReadable = RestoreScopePromptPolicy.restoredScopeReadable(snapshot, restoredScope)
+                        hasCandidates = scopeReadable &&
+                            RestoreScopePromptPolicy.candidatePackages(snapshot, restoredScope).isNotEmpty()
+                    }
+                    AppListPresentation.create(
                         uiState,
                         selectedPage,
                         activity.startupSession.isSystemHookEnabledFromStore,

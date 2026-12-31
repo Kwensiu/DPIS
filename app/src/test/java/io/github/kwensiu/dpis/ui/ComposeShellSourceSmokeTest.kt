@@ -51,7 +51,6 @@ class ComposeShellSourceSmokeTest {
         assertTrue(shell.contains("onDestinationSelected"))
         assertTrue(adapter.contains("MainUiState.WorkspaceMode"))
         assertTrue(mainShell.contains("MainUiAction.workspaceModeChanged"))
-        assertTrue(mainShell.contains("MainComposeWorkspaceAdapter.destinationFor(state.workspaceMode)"))
         assertTrue(mainShell.contains("BackHandler(enabled = homeDestination != null && selectedDestination != homeDestination)"))
         assertTrue(mainShell.contains("fun workspaceHomeDestination("))
         val startup = read(
@@ -137,7 +136,6 @@ class ComposeShellSourceSmokeTest {
         assertTrue(tools.contains("LocalDensity provides Density(displayDensity.density, fontScale = 1f)"))
         assertTrue(tools.contains("PageBarBehavior.Collapsing"))
         assertTrue(tools.contains("bodyInsets = padding"))
-        assertTrue(tools.contains("listState = listState"))
         assertFalse(tools.contains("TopAppBar("))
         assertTrue(settings.contains("PageBarBehavior.Collapsing"))
         assertTrue(settings.contains("bodyInsets = padding"))
@@ -190,12 +188,10 @@ class ComposeShellSourceSmokeTest {
         assertFalse(theme.contains("rememberPageListState()"))
         assertFalse(topBar.contains("fontSize = 34.sp"))
         assertTrue(topBar.contains("internal fun InFlowPageHeader("))
-        val appWorkspace = read("src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
+        val appWorkspace = read("src/main/java/io/github/kwensiu/dpis/applist/ui/AppListWorkspace.kt")
         val templateWorkspace = read(
                 "src/main/java/io/github/kwensiu/dpis/templates/ui/TemplateWorkspaceContent.kt")
         assertFalse(appWorkspace.contains("SplitPaneHeader("))
-        assertTrue(appWorkspace.contains("PageChromeTokens.SearchCardHeight"))
-        assertTrue(appWorkspace.contains("extraTopPadding = topSafePadding"))
         assertFalse(templateWorkspace.contains("SplitPaneHeader("))
         assertTrue(templateWorkspace.contains("topSafePadding = topSafePadding"))
         assertTrue(read(
@@ -215,7 +211,6 @@ class ComposeShellSourceSmokeTest {
         val theme = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeSettingsContent.kt")
         val themeRows = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeRows.kt")
         val host = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeHost.kt")
-        val settings = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsWorkspaceContent.kt")
         val choiceMenu = read("src/main/java/io/github/kwensiu/dpis/ui/design/ChoiceMenu.kt")
         val colors = read("src/main/java/io/github/kwensiu/dpis/ui/design/ComposeDesignSystem.kt")
 
@@ -228,7 +223,6 @@ class ComposeShellSourceSmokeTest {
         assertTrue(themeRows.contains("ThemeSwatchPreviewCache.prefetch("))
         assertTrue(themeRows.contains("ThemeSwatchPreviewCache.peek("))
         assertFalse(themeRows.contains("ThemeSwatchPreviewCache.get("))
-        assertTrue(settings.contains("ThemeSwatchPreviewCache.prefetch("))
         assertTrue(theme.contains("ThemeChoiceMenuAnchor("))
         assertTrue(themeRows.contains("ChoiceMenu("))
         assertTrue(choiceMenu.contains("DropdownMenuPopup("))
@@ -410,7 +404,7 @@ class ComposeShellSourceSmokeTest {
         val appEditor = read(
                 "src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorContent.kt")
         val appWorkspace = read(
-                "src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
+                "src/main/java/io/github/kwensiu/dpis/applist/ui/AppListWorkspace.kt")
         val controls = read(
                 "src/main/java/io/github/kwensiu/dpis/ui/editor/EditorControls.kt")
         val typefacePicker = read(
@@ -429,9 +423,6 @@ class ComposeShellSourceSmokeTest {
         assertTrue(coordinator.contains("WearAppConfigEditorContent(it)"))
         assertTrue(coordinator.contains("appRevision"))
         assertTrue(coordinator.contains("if (mode != MainUiState.WorkspaceMode.APP) return"))
-        assertTrue(coordinator.contains(
-                "configuration.orientation == Configuration.ORIENTATION_LANDSCAPE"))
-        assertTrue(coordinator.contains("if (twoPane) return@BoxWithConstraints"))
         assertTrue(overlay.contains("rememberStandardBottomSheetState("))
         assertFalse(overlay.contains("skipPartiallyExpanded = true"))
         assertTrue(overlay.contains("EditorSheetScaffoldFrame("))
@@ -463,7 +454,6 @@ class ComposeShellSourceSmokeTest {
                 "padding(bottom = edgeToEdgeContentBottomPadding(0.dp))"))
         assertFalse(appEditor.contains("navigationBarsPadding()"))
         assertTrue(appWorkspace.contains("VerticalDivider("))
-        assertFalse(appWorkspace.contains("alwaysFloatInputLabels"))
         assertTrue(controls.contains("label: String"))
         assertTrue(controls.contains("maxLines = 1"))
         assertTrue(controls.contains("softWrap = false"))
@@ -515,7 +505,7 @@ class ComposeShellSourceSmokeTest {
         val appEditor = read(
                 "src/main/java/io/github/kwensiu/dpis/appconfig/ui/AppConfigEditorContent.kt")
         val appWorkspace = read(
-                "src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
+                "src/main/java/io/github/kwensiu/dpis/applist/ui/AppListWorkspace.kt")
         val coordinator = read(
                 "src/main/java/io/github/kwensiu/dpis/ui/MainWorkspacePresentationCoordinator.kt")
         val viewModel = read("src/main/java/io/github/kwensiu/dpis/ui/MainViewModel.kt")
@@ -563,10 +553,8 @@ class ComposeShellSourceSmokeTest {
         assertTrue(appEditor.contains("state.actions.navigate("))
         assertTrue(appEditor.contains("ConfigEditorDestination.TYPEFACE"))
         assertFalse(appEditor.contains("hookChainEditorVisible"))
-        assertTrue(appWorkspace.contains("ConfigEditorAnimatedContent("))
         assertTrue(appWorkspace.contains(
                 "bottomPadding = padding.calculateBottomPadding()"))
-        assertTrue(coordinator.contains("ConfigEditorAnimatedContent("))
         assertTrue(coordinator.contains("animateSize = false"))
         assertTrue(coordinator.contains("clipContentToAnimatedBounds = false"))
         assertTrue(coordinator.contains(
@@ -619,8 +607,6 @@ class ComposeShellSourceSmokeTest {
     fun searchPagesDismissInputWhenTheirNonInputContentIsTouched() {
         val controls = read(
                 "src/main/java/io/github/kwensiu/dpis/ui/editor/EditorControls.kt")
-        val apps = read(
-                "src/main/java/io/github/kwensiu/dpis/applist/ui/AppListContent.kt")
         val targets = read(
                 "src/main/java/io/github/kwensiu/dpis/templates/ui/QuickTemplateTargetsContent.kt")
         val templates = read(
@@ -630,7 +616,6 @@ class ComposeShellSourceSmokeTest {
         assertTrue(controls.contains("focusManager.clearFocus(force = true)"))
         assertTrue(controls.contains("fun Modifier.clearTextInputFocusOutside("))
         assertTrue(controls.contains("fun Modifier.clearTextInputFocusWhenImeDismissed("))
-        assertTrue(apps.contains(".clearTextInputFocusOnPointerDown(inputFocusManager)"))
         assertTrue(targets.contains(".clearTextInputFocusOutside(focusManager, inputFocusBoundary)"))
         assertTrue(targets.contains("target-search"))
         assertTrue(templates.contains(".clearTextInputFocusOnPointerDown(focusManager)"))

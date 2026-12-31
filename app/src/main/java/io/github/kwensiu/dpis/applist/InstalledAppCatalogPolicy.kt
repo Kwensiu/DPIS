@@ -159,14 +159,8 @@ object InstalledAppCatalogPolicy {
          * every ordinary installed application.
          */
         @JvmStatic
-        fun userVisibleConfiguredPackages(store: DpisConfigStore?): Set<String> {
-            if (store == null) return emptySet()
-            return store.getConfiguredPackages().filterNotNull().toSet()
-                .filterTo(HashSet()) {
-                    !SystemFrameworkScope.isFrameworkScopePackage(it) &&
-                            store.hasUserVisiblePackageConfig(store.packageIdentity(it))
-                }
-        }
+        fun userVisibleConfiguredPackages(store: DpisConfigStore?): Set<String> =
+            collectUserVisibleConfiguredPackages(store, null, false, store?.getConfiguredPackages().orEmpty())
 
         /**
          * Keeps scope-only packages aligned with the home configured-app count.
@@ -178,8 +172,30 @@ object InstalledAppCatalogPolicy {
             store: DpisConfigStore?,
             scopePackages: Set<String>?,
             scopeKnown: Boolean,
+        ): Set<String> = collectUserVisibleConfiguredPackages(
+            store,
+            scopePackages,
+            scopeKnown,
+            store?.getConfiguredPackages().orEmpty(),
+        )
+
+        private fun collectUserVisibleConfiguredPackages(
+            store: DpisConfigStore?,
+            scopePackages: Set<String>?,
+            scopeKnown: Boolean,
+            storedCandidates: Set<String?>,
         ): Set<String> {
-            val configured = userVisibleConfiguredPackages(store).toMutableSet()
+            val configured = HashSet<String>()
+            if (store != null) {
+                for (packageName in storedCandidates) {
+                    if (packageName != null &&
+                        !SystemFrameworkScope.isFrameworkScopePackage(packageName) &&
+                        store.hasUserVisiblePackageConfig(store.packageIdentity(packageName))
+                    ) {
+                        configured += packageName
+                    }
+                }
+            }
             if (scopeKnown) {
                 scopePackages.orEmpty()
                     .filterNotTo(configured) { SystemFrameworkScope.isFrameworkScopePackage(it) }
@@ -301,22 +317,22 @@ object InstalledAppCatalogPolicy {
             scopePackages: Set<String>?,
             scopeKnown: Boolean,
         ): List<AppListItem> {
-            val configuredPackages = userVisibleConfiguredPackages(
+            val storedCandidates = store?.getConfiguredPackages().orEmpty()
+            val configuredPackages = collectUserVisibleConfiguredPackages(
                 store,
                 scopePackages,
                 scopeKnown,
+                storedCandidates,
             )
             val result = ArrayList<AppListItem>(catalog.size)
             for (item in catalog) {
                 val inScope = scopePackages?.contains(item.packageName) == true
-                // A disabled-only override is intentionally omitted from the configured-app
-                // page, but it still carries the user's effective enable state. Decode every
-                // real package record here so the All Apps page can offer Enable correctly.
-                val identity = store?.packageIdentity(item.packageName)
-                val hasStoredPackageState =
-                    identity != null && store.hasRealPackageConfig(identity)
+                // Disabled-only packages can still offer Enable on All Apps.
                 val listItem =
-                    if (item.packageName in configuredPackages || hasStoredPackageState) {
+                    if (item.packageName in configuredPackages ||
+                        (item.packageName in storedCandidates &&
+                            store?.hasRealPackageConfig(item.packageName) == true)
+                    ) {
                     createAppListItem(
                         store,
                         scopePackages,

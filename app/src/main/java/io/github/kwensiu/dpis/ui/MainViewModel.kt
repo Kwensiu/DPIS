@@ -3,7 +3,7 @@ package io.github.kwensiu.dpis.ui
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorSession
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.applist.AppListFilterState
-import io.github.kwensiu.dpis.applist.AppListItem
+import io.github.kwensiu.dpis.applist.AppListLoadResult
 import io.github.kwensiu.dpis.applist.AppListPage
 import io.github.kwensiu.dpis.applist.AppLoadCoordinator
 
@@ -18,6 +18,8 @@ class MainViewModel(initialState: MainUiState?) {
     class AppsLoadRequest(
         @JvmField val requestId: Int,
         @JvmField val forceInstalledAppCatalogReload: Boolean,
+        @JvmField val appQuery: String,
+        @JvmField val filterState: AppListFilterState,
     )
 
     private val loadCoordinator = AppLoadCoordinator()
@@ -155,10 +157,10 @@ class MainViewModel(initialState: MainUiState?) {
         is MainUiAction.RequestAppsLoad -> requestAppsLoad(action.forceInstalledAppCatalogReload)
         is MainUiAction.AppsLoadFinished -> {
             if (!action.settled) {
-                applyInFlightSnapshot(action.requestId, action.loadedApps)
+                applyInFlightSnapshot(action.requestId, action.loadedResult)
                 emptyList()
             } else {
-                onAppsLoadFinished(action.requestId, action.loadedApps)
+                onAppsLoadFinished(action.requestId, action.loadedResult)
             }
         }
     }
@@ -179,23 +181,25 @@ class MainViewModel(initialState: MainUiState?) {
 
     private fun applyInFlightSnapshot(
         requestId: Int,
-        loadedApps: List<AppListItem>?,
+        loadedResult: AppListLoadResult?,
     ) {
-        if (!loadCoordinator.shouldApplyInFlightResult(requestId) || loadedApps == null) {
+        if (!loadCoordinator.shouldApplyInFlightResult(requestId) || loadedResult == null) {
             return
         }
-        state = state.withApps(loadedApps).clearRefreshingPages()
+        state = state.withLoadedApps(loadedResult).clearRefreshingPages()
     }
 
     private fun onAppsLoadFinished(
         requestId: Int,
-        loadedApps: List<AppListItem>?,
+        loadedResult: AppListLoadResult?,
     ): List<AppsLoadRequest> {
         val completion = loadCoordinator.onLoadFinished(requestId)
-        if (completion.shouldApplyResult && loadedApps != null) {
-            state = state.withApps(loadedApps)
+        if (completion.shouldApplyResult && loadedResult != null) {
+            state = state.withLoadedApps(loadedResult)
             val lastClosedPackageName = lastClosedEditingPackageName
-            if (lastClosedPackageName != null && loadedApps.any { it.packageName == lastClosedPackageName }) {
+            if (lastClosedPackageName != null && loadedResult.apps.any {
+                    it.packageName == lastClosedPackageName
+                }) {
                 lastClosedEditingPackageName = null
                 lastClosedEditingDraft = null
             }
@@ -210,6 +214,8 @@ class MainViewModel(initialState: MainUiState?) {
     private fun createAppsLoadRequest(requestId: Int) = AppsLoadRequest(
         requestId,
         consumeForceInstalledAppCatalogReloadRequested(),
+        state.appQuery,
+        state.filterState,
     )
 
     private fun consumeForceInstalledAppCatalogReloadRequested(): Boolean =
