@@ -145,6 +145,11 @@ proof that the current task is a small window. A future system_server adapter
 may supply task state and geometry through this contract without making common
 app-process code depend on vendor controller classes.
 
+Each call evaluates current evidence against one snapshot of detector order.
+New custom detectors take priority. Re-registering a detector keeps its place.
+If custom detectors and actual bounds are inconclusive, the same snapshot
+runs in full (custom, ColorOS, generic), with `UNKNOWN` as the final fallback.
+
 ```text
 Viewport mode
   auto
@@ -315,6 +320,20 @@ The shared app-process resource route uses the same terminal gate: a rejected vi
 cannot publish or write a viewport result, while font-only work remains independent. QQ COMPAT is
 package-aware and keeps the viewport `ResourcesRead` hook disabled because `ResourcesImpl` owns the
 projection.
+Legacy keeps repeated-write isolation on the current `ReadRoute` binding.
+Its Xposed82 after-hook replaces the getter result only after a repeated
+correction of the same live stored metrics under a current DISPLAY decision
+or a confirmed settled or published target. Eligible stable reads then return
+fresh copies. System resources, windows, unknown scopes and font-only routes
+retain their original objects. Rebinding drops the repair history while the
+process registration remains installed. Modern reload and marker recovery
+stay outside this callback.
+
+The Legacy `getSystem` after-hook handles a disabled viewport directly
+through its font policy. When viewport handling is enabled it still uses
+the shared viewport-enabled metrics path. The Modern callback's explicit
+viewport opt-out for system resources does not change this Legacy choice.
+
 The rejected state must still reach the `ResourcesImpl.updateConfiguration` after-hook when a
 system-marker mismatch clears the selected result; otherwise a cached decision can restore viewport
 metrics after the framework update.

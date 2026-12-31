@@ -40,6 +40,12 @@ preparation is required before restarting a configured candidate app. A metadata
 query failure is reported and cancels the restart; a confirmed non-candidate or an
 app without active stored configuration does not require preparation.
 
+Debug package edits use the same local snapshot publication as interactive saves,
+alongside the package property sync. A successful property clear leaves no active
+target in the property store. Module load and hot reload can then consult the
+owner's remote preferences, which must also reflect the clear. A saved value or
+successful reload callback alone cannot establish which route was installed.
+
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 
 ModernHookEntry requests min/target API102 and AUTO reload, registers official Yuki framework
@@ -48,6 +54,10 @@ ModuleMain and API101 fallback are removed; shared installers consume framework-
 HookBackend/HookCapabilities. `runtime.modern.ModernRuntime` converts lifecycle events while shared
 `runtime.installation` owns configuration, pure install selection, execution and package-ready
 supplements. `runtime.modern.ModernReloadSession` owns saved-state conversion and old-handle handoff.
+The replay owner is the last package that completed app hook installation.
+A matching package-ready event can supply its missing loader and application
+info. Skipping a secondary package or failing to install a replacement loader
+preserves the original owner. Reset and replay discard the previous binding.
 Typeface package-ready and hot-reload supplements publish a capture-gated attempt separate from
 the flavor-resolved viewport installation intent, after their process and config gates. Modern
 viewport intent records resource, read-policy, system Display/WindowMetrics, compat density, and
@@ -299,6 +309,33 @@ QQ viewport `ResourcesRead` hook.
 
 ### Reuse the resolved Resources viewport route
 
+After replay, an attached Activity can keep its Configuration without another
+resource creation callback. On a settled DISPLAY miss with different metrics
+and configuration densities, a relative SYSTEM route may import a fresh
+system-server DISPLAY marker for the current target and generation. The
+stored object, configuration dimensions, density and pixel geometry must
+match. The getter retries the settled path without calculating a new scale.
+Marker checks are rate limited per binding. Removing app hooks does not
+retroactively replace an Activity's system-delivered Configuration.
+
+For a current DISPLAY projection, `DisplayMetricsReadIsolation` tracks repairs
+by weak identity of the live stored metrics. The first correction returns the
+original. A second correction from the same foreign dpi to the same target at
+unchanged pixel dimensions in that generation enables a fresh copy on each
+eligible read, including stable reads. If an invalid scratch result falls
+back to current stored metrics, preserve their existing isolation without
+counting a repair. System resources, windows, unknown scopes and font-only routes
+are excluded. A new binding starts with no repair history.
+
+The Modern `getSystem` callback disables viewport handling for its explicit
+configuration and metrics reads even when the app has a viewport target.
+With that gate closed, the metrics fallback skips app window bounds, stored
+and published display projections, and generation target lookups. During
+capture the configuration detector still reports window-scope misses and
+lifecycle diagnostics can read display state. Owner resolution, transient
+input checks and font scheduling remain active, including per-Resources
+suppression when no target font override is selected.
+
 ResourcesMetricsRead already obtains the process viewport snapshot before checking a system-server
 relative-result marker. Marker-probe eligibility now comes from that same immutable route decision;
 only callbacks before snapshot publication resolve the route from the backing store. This removes a
@@ -392,6 +429,11 @@ ColorOS `FlexibleWindowUtils.isSupportFlexibleWindow` must not be treated as
 proof that the current task is a small window. A future system_server adapter
 may supply task state and geometry through this contract without making common
 app-process code depend on vendor controller classes.
+
+Each call evaluates current evidence against one snapshot of detector order.
+New custom detectors take priority. Re-registering a detector keeps its place.
+If custom detectors and actual bounds are inconclusive, the same snapshot
+runs in full (custom, ColorOS, generic), with `UNKNOWN` as the final fallback.
 
 ### Modern API 102 baseline
 
