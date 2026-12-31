@@ -50,11 +50,13 @@ class ViewportTargetSpec private constructor(
         isRelativeScale -> scaleMilliPercent; isAbsoluteDp -> absoluteWidthDp; else -> 0
     }
 
-    fun fingerprint() = when {
+    private val fingerprint = when {
         isRelativeScale -> "r" + scaleMilliPercent.toString(36)
         isAbsoluteDp -> "a" + absoluteWidthDp.toString(36)
         else -> "off"
     }
+
+    fun fingerprint() = fingerprint
 
     override fun equals(other: Any?) = other is ViewportTargetSpec &&
             type == other.type && scaleMilliPercent == other.scaleMilliPercent && absoluteWidthDp == other.absoluteWidthDp

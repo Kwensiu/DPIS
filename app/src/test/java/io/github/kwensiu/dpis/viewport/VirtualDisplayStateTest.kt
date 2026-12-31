@@ -12,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -142,6 +143,20 @@ class VirtualDisplayStateTest {
             null,
             VirtualDisplayState.getForTarget("package.missing", target, null, ROUTE_GENERATION),
         )
+    }
+
+    @Test
+    fun displayReadsMatchEquivalentTargetsOnlyWithinThePublishingGeneration() {
+        val relative = VirtualDisplayOverride.Result(360, 792, 360, 480, 1080, 2376)
+        val absolute = VirtualDisplayOverride.Result(540, 1188, 540, 320, 1080, 2376)
+        publishState(relative, targetSpec = ViewportTargetSpec.relativeScale(120000))
+        publishState(absolute, targetSpec = ViewportTargetSpec.absoluteDp(540))
+
+        val query = ViewportTargetSpec.relativeScale(120000)
+        assertEquals(relative, currentResult(targetSpec = query))
+        assertEquals(absolute, currentResult(targetSpec = ViewportTargetSpec.absoluteDp(540)))
+        assertNull(currentResult(targetSpec = ViewportTargetSpec.relativeScale(120001)))
+        assertNull(currentResult(targetSpec = query, routeGeneration = ROUTE_GENERATION + 1))
     }
 
     @Test

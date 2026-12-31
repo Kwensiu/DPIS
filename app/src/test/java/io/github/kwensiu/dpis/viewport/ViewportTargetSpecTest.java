@@ -1,7 +1,5 @@
 package io.github.kwensiu.dpis.viewport;
 
-import io.github.kwensiu.dpis.viewport.ViewportTargetSpec;
-
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -29,14 +27,24 @@ public class ViewportTargetSpecTest {
 
     @Test
     public void rejectsOutOfRangeRelativeScale() {
-        assertFalse(ViewportTargetSpec.relativeScale(29900).isEnabled());
-        assertFalse(ViewportTargetSpec.relativeScale(300001).isEnabled());
+        ViewportTargetSpec below = ViewportTargetSpec.relativeScale(29999);
+        ViewportTargetSpec above = ViewportTargetSpec.relativeScale(300001);
+
+        assertFalse(below.isEnabled());
+        assertFalse(above.isEnabled());
+        assertEquals("off", below.fingerprint());
+        assertEquals("off", above.fingerprint());
     }
 
     @Test
-    public void acceptsUpdatedRelativeScaleRange() {
-        assertTrue(ViewportTargetSpec.relativeScale(30000).isEnabled());
-        assertTrue(ViewportTargetSpec.relativeScale(300000).isEnabled());
+    public void relativeScaleBoundsKeepTheirMilliPercentFingerprints() {
+        ViewportTargetSpec minimum = ViewportTargetSpec.relativeScale(30000);
+        ViewportTargetSpec maximum = ViewportTargetSpec.relativeScale(300000);
+
+        assertTrue(minimum.isEnabled());
+        assertTrue(maximum.isEnabled());
+        assertEquals("rn5c", minimum.fingerprint());
+        assertEquals("r6fhc", maximum.fingerprint());
     }
 
     @Test
@@ -47,8 +55,8 @@ public class ViewportTargetSpecTest {
         assertEquals(0, off.activeValue());
         assertEquals("off", off.fingerprint());
         assertEquals("off", off.toString());
-        assertFalse(ViewportTargetSpec.absoluteDp(0).isEnabled());
-        assertFalse(ViewportTargetSpec.absoluteDp(-1).isEnabled());
+        assertEquals(off, ViewportTargetSpec.absoluteDp(0));
+        assertEquals(off, ViewportTargetSpec.absoluteDp(-1));
     }
 
     @Test
