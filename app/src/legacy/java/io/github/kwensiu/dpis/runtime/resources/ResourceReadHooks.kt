@@ -134,6 +134,7 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
                             return@after
                         }
                         val beforeDpi = result.densityDpi
+                        val beforeDensity = result.density
                         val isolation = route.isolation
                         val generation = isolation?.let {
                             ProcessRuntimeSnapshotRegistry.forPackage(activePackage)?.generation
@@ -156,7 +157,7 @@ internal class ResourceReadHooks(private val registration: Xposed82HookRegistrat
                         }
                         if (isolation != null && config != null && generation != null) {
                             val returned = isolation.afterRead(
-                                thisObject, result, config, beforeDpi, activePackage, generation, decision,
+                                thisObject, result, config, beforeDpi, beforeDensity, activePackage, generation, decision,
                             )
                             if (returned !== result) param.result = returned
                         } else {

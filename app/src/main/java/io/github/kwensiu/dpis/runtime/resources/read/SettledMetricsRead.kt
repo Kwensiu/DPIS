@@ -104,7 +104,12 @@ internal object SettledMetricsRead {
                             metrics.densityDpi == stored.densityDpi &&
                             metrics.density.toBits() == stored.density.toBits() &&
                             metrics.scaledDensity.toBits() == stored.scaledDensity.toBits()
-                if (alreadyMatches) {
+                // A live getter can alias the stored object. Comparing it to itself
+                // cannot detect a density-only write at the settled DPI.
+                val liveDensityDrift = metrics === stored && store != null && !windowScoped &&
+                        viewportScope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                        stored.density != DensityOverride.densityFromDpi(fastPath.densityDpi)
+                if (alreadyMatches && !liveDensityDrift) {
                     // The steady state: the getter object already carries the stored projection,
                     // so returning without any write or font resolution keeps this read free.
                     return Authority(handled = true)

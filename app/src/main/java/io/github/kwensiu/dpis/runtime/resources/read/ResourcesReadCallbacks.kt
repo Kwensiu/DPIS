@@ -16,11 +16,11 @@ import io.github.kwensiu.dpis.runtime.resources.AppProcessDensityProjection
 import io.github.kwensiu.dpis.runtime.resources.FontMetricsRead
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionApplier
 import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
+import io.github.kwensiu.dpis.viewport.DensityOverride
 import io.github.kwensiu.dpis.viewport.RelativeViewportOwnership
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportConfigurationScope
 import io.github.kwensiu.dpis.viewport.ViewportRuntimeMarkerBridge
-import io.github.kwensiu.dpis.viewport.ViewportRuntimeRecord
 import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
 import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
 import io.github.kwensiu.dpis.viewport.state.ResourcesMetricsReadReuse
@@ -46,6 +46,10 @@ internal class ResourcesReadCallbacks(
 
     @Volatile
     private var nextMarkerCheckNs = 0L
+
+    // A getter confirms geometry for this binding, not a package-wide display projection.
+    @Volatile
+    private var recoveredDisplay: RelativeViewportOwnership.OwnershipContext? = null
 
     fun configuration(chain: HookBackend.Chain): Any? {
         val result = chain.proceed()
@@ -159,12 +163,13 @@ internal class ResourcesReadCallbacks(
         if (thisObject !is Resources) {
             return result
         }
-        val beforeDensity = result.densityDpi
+        val beforeDpi = result.densityDpi
+        val beforeDensity = result.density
 
         fun displayResult(config: Configuration, decision: ResourceProjectionDecision? = null): DisplayMetrics {
             val route = frozenRoute ?: return result
             return isolation?.afterRead(
-                thisObject, result, config, beforeDensity, route.packageName, route.generation, decision,
+                thisObject, result, config, beforeDpi, beforeDensity, route.packageName, route.generation, decision,
                 settledDisplayRead = decision == null,
             ) ?: result
         }
@@ -243,8 +248,10 @@ internal class ResourcesReadCallbacks(
                 // already earned by the live display object that is about to escape.
                 val route = frozenRoute ?: return storedFallback
                 return isolation?.afterRead(
-                    thisObject, storedFallback, config, storedFallback.densityDpi,
+                    thisObject, storedFallback, config, storedFallback.densityDpi, storedFallback.density,
                     route.packageName, route.generation, decision = null,
+                    settledDisplayRead = resolvedScope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                            recoveredDisplay?.matchesDisplay(config, storedFallback) == true,
                 ) ?: storedFallback
             }
             ResourcesReadDiagnostics.recordMetricsSkip(
@@ -343,7 +350,7 @@ internal class ResourcesReadCallbacks(
         if (viewportReadHandlingEnabled &&
             resolvedScope == ViewportSourceSnapshot.SCOPE_DISPLAY
         ) {
-            fun applyDisplay() = ResourcesReadFallback.applySettledOnly(
+            val settled = ResourcesReadFallback.applySettledOnly(
                 thisObject,
                 result,
                 config,
@@ -355,9 +362,7 @@ internal class ResourcesReadCallbacks(
                 policy = runtimePolicy,
                 viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
             )
-            val settled = applyDisplay() ||
-                    (recoverSystemDisplay(thisObject, result, config) && applyDisplay())
-            if (settled) return displayResult(config)
+            if (settled || recoverSystemDisplay(thisObject, result, config)) return displayResult(config)
 
             isolation?.forget(result)
             if (metricsTargetFontOverrideEnabled) {
@@ -392,40 +397,55 @@ internal class ResourcesReadCallbacks(
     }
 
     // A replay clears loader-local projections, but an already running Activity may never
-    // receive another configuration callback. Import only the system's matching DISPLAY
-    // result. Never derive a target from a getter or reuse the previous loader's decision.
+    // receive another configuration callback. Use the system result only while its
+    // configuration and pixels still match. Independently published targets take priority.
     private fun recoverSystemDisplay(
         resources: Resources,
         metrics: DisplayMetrics,
         config: Configuration,
     ): Boolean {
         val route = frozenRoute ?: return false
-        if (isolation == null || route.mode != ViewportApplyMode.SYSTEM ||
-            !route.targetSpec.isRelativeScale || metrics.densityDpi == config.densityDpi
-        ) return false
-        val now = System.nanoTime()
-        if (now < nextMarkerCheckNs || !isolation.isLiveDisplay(resources, metrics, config, route.packageName) ||
+        if (isolation == null || store == null || route.mode != ViewportApplyMode.SYSTEM ||
+            !route.targetSpec.isRelativeScale ||
             ProcessRuntimeSnapshotRegistry.forPackage(route.packageName)?.generation != route.generation
         ) return false
-        // A missing marker must not turn a hot getter into a property polling loop.
-        nextMarkerCheckNs = now + 1_000_000_000L
-        val marker = ViewportRuntimeMarkerBridge.read(
-            route.packageName, route.targetSpec.fingerprint(), RuntimeClock.crossProcessMarkerMillis(),
-        )
-        val record = marker.record ?: return false
-        if (record.provenance != ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER ||
-            record.scope != ViewportSourceSnapshot.SCOPE_DISPLAY ||
-            record.resultWidthDp != config.screenWidthDp || record.resultHeightDp != config.screenHeightDp ||
-            record.resultSmallestWidthDp != config.smallestScreenWidthDp ||
-            record.resultDensityDpi != config.densityDpi ||
-            !RelativeViewportOwnership.metricsCarryRelativeResult(
-                RelativeViewportOwnership.OwnershipContext(record),
-                config.densityDpi, metrics.widthPixels, metrics.heightPixels,
-            )
+        val recovered = recoveredDisplay?.matchesDisplay(config, metrics) == true
+        if (!recovered && metrics.densityDpi == config.densityDpi &&
+            metrics.density == DensityOverride.densityFromDpi(config.densityDpi)
         ) return false
-        return VirtualDisplayState.importMarker(
-            route.packageName, route.targetSpec, marker, route.generation,
-        ) != null
+        if (!isolation.isLiveDisplay(resources, metrics, config, route.packageName)) return false
+        if (!recovered) {
+            val now = System.nanoTime()
+            if (now < nextMarkerCheckNs) return false
+            // A missing marker must not turn a hot getter into a property polling loop.
+            nextMarkerCheckNs = now + 1_000_000_000L
+            val marker = ViewportRuntimeMarkerBridge.read(
+                route.packageName, route.targetSpec.fingerprint(), RuntimeClock.crossProcessMarkerMillis(),
+            )
+            if (!marker.hit || marker.record?.sourceSignature == null) return false
+            val context = RelativeViewportOwnership.OwnershipContext(marker.record)
+            if (!context.matchesDisplay(config, metrics)) return false
+            recoveredDisplay = context
+        }
+        SettledMetricsRead.apply(
+            resources, metrics, config, route.packageName, store, config.densityDpi,
+            displayResult = null, preserveOwnPixels = true,
+            metricsTargetFontOverrideEnabled = metricsTargetFontOverrideEnabled, compatRead = false,
+        )
+        return true
+    }
+
+    private fun RelativeViewportOwnership.OwnershipContext.matchesDisplay(
+        config: Configuration,
+        metrics: DisplayMetrics,
+    ): Boolean {
+        val marker = record ?: return false
+        return marker.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+            marker.resultWidthDp == config.screenWidthDp && marker.resultHeightDp == config.screenHeightDp &&
+            marker.resultSmallestWidthDp == config.smallestScreenWidthDp &&
+            RelativeViewportOwnership.metricsCarryRelativeResult(
+                this, config.densityDpi, metrics.widthPixels, metrics.heightPixels,
+            )
     }
 
     fun system(chain: HookBackend.Chain): Any? {

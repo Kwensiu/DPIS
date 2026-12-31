@@ -35,6 +35,7 @@ internal class DisplayMetricsReadIsolation(
     private class Repair(
         val generation: Long,
         val foreignDpi: Int,
+        val foreignDensity: Float,
         val targetDpi: Int,
         val width: Int,
         val height: Int,
@@ -42,10 +43,14 @@ internal class DisplayMetricsReadIsolation(
         @Volatile
         var repeated = false
 
-        fun matches(metrics: DisplayMetrics, currentGeneration: Long, beforeDpi: Int): Boolean =
+        fun matchesTarget(metrics: DisplayMetrics, currentGeneration: Long): Boolean =
             generation == currentGeneration && targetDpi == metrics.densityDpi &&
-                    width == metrics.widthPixels && height == metrics.heightPixels &&
-                    (beforeDpi == targetDpi || beforeDpi == foreignDpi)
+                    width == metrics.widthPixels && height == metrics.heightPixels
+
+        // For a DPI correction the integer is the signal. Only a density-only repair
+        // needs the incoming float to repeat before we stop returning the live object.
+        fun matchesWrite(beforeDpi: Int, beforeDensity: Float): Boolean =
+            beforeDpi == foreignDpi && (foreignDpi != targetDpi || beforeDensity == foreignDensity)
     }
 
     // DisplayMetrics equality and hashCode depend on the very fields being rewritten.
@@ -74,13 +79,15 @@ internal class DisplayMetricsReadIsolation(
         metrics: DisplayMetrics,
         config: Configuration,
         beforeDpi: Int,
+        beforeDensity: Float,
         packageName: String,
         generation: Long,
         decision: ResourceProjectionDecision?,
         settledDisplayRead: Boolean = false,
     ): DisplayMetrics {
         val dpi = metrics.densityDpi
-        val repaired = beforeDpi > 0 && beforeDpi != dpi
+        val repaired = beforeDpi > 0 && (beforeDpi != dpi ||
+                (beforeDensity.isFinite() && beforeDensity > 0f && beforeDensity != metrics.density))
         if (!repaired && !observedRepair) return metrics
         val previous = repairs[metrics]
         if (!repaired && previous == null) return metrics
@@ -93,10 +100,14 @@ internal class DisplayMetricsReadIsolation(
             if (previous != null) repairs.remove(metrics)
             return metrics
         }
-        if (previous == null || !previous.matches(metrics, generation, beforeDpi)) {
+        if (previous == null || !previous.matchesTarget(metrics, generation) ||
+            (!previous.repeated && repaired && !previous.matchesWrite(beforeDpi, beforeDensity))
+        ) {
             // A single repair can be ordinary framework initialization or a configuration change.
             if (repaired) {
-                repairs[metrics] = Repair(generation, beforeDpi, dpi, metrics.widthPixels, metrics.heightPixels)
+                repairs[metrics] = Repair(
+                    generation, beforeDpi, beforeDensity, dpi, metrics.widthPixels, metrics.heightPixels,
+                )
                 observedRepair = true
             } else if (previous != null) {
                 repairs.remove(metrics)
@@ -108,7 +119,7 @@ internal class DisplayMetricsReadIsolation(
             previous.repeated = true
             RuntimeHotPathEvents.event(
                 packageName, "viewport", "resources_read_display_metrics_override",
-                "isolated_repeated_write", "from=$beforeDpi, target=$dpi, generation=$generation",
+                "isolated_repeated_write", "from=$beforeDpi, density=$beforeDensity, target=$dpi, generation=$generation",
             )
         }
         // Never reuse an escaped mutable copy. Each read starts from the current font and pixels.

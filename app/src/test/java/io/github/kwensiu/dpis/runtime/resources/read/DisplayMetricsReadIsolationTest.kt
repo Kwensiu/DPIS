@@ -116,7 +116,7 @@ class DisplayMetricsReadIsolationTest {
         owner: TestResources = resources,
         result: DisplayMetrics = owner.mMetrics,
         before: Int = 512,
-    ) = isolation.afterRead(owner, result, owner.configuration, before, PACKAGE_NAME, generation, null)
+    ) = isolation.afterRead(owner, result, owner.configuration, before, result.density, PACKAGE_NAME, generation, null)
 
     @Suppress("DEPRECATION")
     private class TestResources : Resources(null, null, null), HookBackend.Chain {
@@ -155,6 +155,59 @@ class DisplayMetricsReadIsolationTest {
     }
 
     @Test
+    fun aDifferentForeignDpiCannotExposeAnAlreadyIsolatedLiveObject() {
+        publish()
+        val reader = callbacks()
+        overwrite(live)
+        assertSame(live, reader.metrics(resources))
+        overwrite(live)
+        val firstCopy = reader.metrics(resources)
+        assertNotSame(live, firstCopy)
+
+        live.densityDpi = 524
+        live.density = 3.275f
+        val repaired = reader.metrics(resources) as DisplayMetrics
+        assertNotSame(live, repaired)
+        assertNotSame(firstCopy, repaired)
+        assertEquals(480, repaired.densityDpi)
+        assertNotSame(live, reader.metrics(resources))
+    }
+
+    @Test
+    fun repeatedDensityOnlyCorrectionsIsolateTheLiveSettledObjectAtUnchangedDpi() {
+        SettledResourceState.recordSettledTarget(PACKAGE_NAME, generation, ViewportOverride.Result(360, 736, 360, 480))
+        val reader = callbacks()
+        fun read() = reader.metrics(resources) as DisplayMetrics
+        live.density = 3.2f
+        assertSame(live, read())
+        assertEquals(3f, live.density, 0f)
+        live.density = 3.25f
+        assertSame(live, read())
+        assertSame(live, read())
+        live.density = 3.25f
+        val copy = read()
+        assertNotSame(live, copy)
+        assertEquals(480, copy.densityDpi)
+        assertEquals(3f, copy.density, 0f)
+        copy.density = 4f
+        assertEquals(3f, live.density, 0f)
+        assertNotSame(live, read())
+    }
+
+    @Test
+    fun fontAndPixelCorrectionsAloneDoNotTriggerDensityIsolation() {
+        publish()
+        val reader = callbacks()
+        repeat(3) {
+            live.writeScaledDensity(3.25f)
+            live.heightPixels = 2200
+            assertSame(live, reader.metrics(resources))
+            assertEquals(3f, live.readScaledDensity(), 0f)
+            assertEquals(2208, live.heightPixels)
+        }
+    }
+
+    @Test
     fun invalidScratchFallbackPreservesIsolationWithoutCountingAsAnotherRepair() {
         publish()
         val reader = callbacks()
@@ -185,37 +238,71 @@ class DisplayMetricsReadIsolationTest {
         assertNotSame(live, read())
     }
 
-    @Test
-    fun reenabledReaderRequiresTheCurrentSystemDisplayBeforeRepairingCallerWrites() {
+    private fun installSystemRoute(): ViewportTargetSpec {
         val spec = ViewportTargetSpec.relativeScale(120000)
         ProcessRuntimeSnapshotRegistry.installLegacy(
             PACKAGE_NAME, spec, ViewportApplyMode.SYSTEM, null, null,
             viewportEnabled = true, systemHooksEnabled = true,
         )
-        fun publishSystemDisplay(height: Int) {
-            ViewportRuntimeMarkerBridge.publish(
-                PACKAGE_NAME,
-                ViewportRuntimeMarkerBridge.createRecord(
-                    PACKAGE_NAME, spec, 360,
-                    ViewportSourceSnapshot.systemDisplayInfo(300, 613, 300, 576, 1080, 2208),
-                    ViewportOverride.Result(360, height, 360, 480),
-                    ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
-                    RuntimeClock.crossProcessMarkerMillis(),
-                ),
-            )
-        }
+        return spec
+    }
 
+    private fun publishSystemDisplay(spec: ViewportTargetSpec, height: Int) {
+        ViewportRuntimeMarkerBridge.publish(
+            PACKAGE_NAME,
+            ViewportRuntimeMarkerBridge.createRecord(
+                PACKAGE_NAME, spec, 360,
+                ViewportSourceSnapshot.systemDisplayInfo(300, 613, 300, 576, 1080, 2208),
+                ViewportOverride.Result(360, height, 360, 480),
+                ViewportRuntimeRecord.PROVENANCE_SYSTEM_SERVER,
+                RuntimeClock.crossProcessMarkerMillis(),
+            ),
+        )
+    }
+
+    @Test
+    fun reenabledReaderRequiresTheCurrentSystemDisplayBeforeRepairingCallerWrites() {
+        val spec = installSystemRoute()
         overwrite(live)
-        publishSystemDisplay(600)
+        publishSystemDisplay(spec, 600)
         assertSame(live, callbacks().metrics(resources))
         assertEquals(512, live.densityDpi)
-        publishSystemDisplay(736)
+        publishSystemDisplay(spec, 736)
         val reader = callbacks()
         assertSame(live, reader.metrics(resources))
         assertEquals(480, live.densityDpi)
         overwrite(live)
         overwrite(reader.metrics(resources) as DisplayMetrics)
         assertEquals(480, live.densityDpi)
+    }
+
+    @Test
+    fun recoveredSystemDisplayCannotOverwriteAnotherConfigurationOrPixelGeometry() {
+        publishSystemDisplay(installSystemRoute(), 736)
+        val reader = callbacks()
+        overwrite(live)
+        reader.metrics(resources)
+        assertEquals(480, live.densityDpi)
+
+        val other = TestResources()
+        overwrite(other.mMetrics)
+        other.mMetrics.heightPixels = 1800
+        assertSame(other.mMetrics, reader.metrics(other))
+        assertEquals(512, other.mMetrics.densityDpi)
+        assertEquals(1800, other.mMetrics.heightPixels)
+        other.mMetrics.heightPixels = 2208
+        other.configuration.screenHeightDp = 600
+        reader.metrics(other)
+        assertEquals(512, other.mMetrics.densityDpi)
+        other.configuration.screenHeightDp = 736
+        other.configuration.densityDpi = 420
+        reader.metrics(other)
+        assertEquals(512, other.mMetrics.densityDpi)
+
+        overwrite(live)
+        assertNotSame(live, reader.metrics(resources))
+        assertEquals(480, live.densityDpi)
+        assertNotSame(live, reader.metrics(resources))
     }
 
     @Test
