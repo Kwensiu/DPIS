@@ -148,14 +148,11 @@ internal object ResourcesReadDiagnostics {
      * these low-volume DPIS log lines in the diagnostic package.
      */
     fun recordDiagnosticCorrelation(packageName: String?, path: String) {
-        if (Process.myTid() != Process.myPid()) {
+        if (!RuntimeTransport.isCaptureActive || Process.myTid() != Process.myPid()) {
             return
         }
         val sample = diagnosticCorrelationSamples.incrementAndGet()
         if (sample % DIAGNOSTIC_CORRELATION_STRIDE != 0) {
-            return
-        }
-        if (!RuntimeTransport.isCaptureActive) {
             return
         }
         RuntimeBridgeEvents.emitDiagnosticHotPath(
@@ -174,8 +171,8 @@ internal object ResourcesReadDiagnostics {
      * diagnostic evidence only; it does not write transport records or alter
      * the metrics decision.
      */
-    fun shouldBeginPerfettoRouteSection(): Boolean {
-        if (!RuntimeTransport.isCaptureActive) {
+    fun shouldBeginPerfettoRouteSection(captureActive: Boolean): Boolean {
+        if (!captureActive) {
             return false
         }
         if (Process.myTid() != Process.myPid()) {

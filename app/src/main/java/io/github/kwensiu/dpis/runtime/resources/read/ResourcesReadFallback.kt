@@ -88,7 +88,19 @@ internal object ResourcesReadFallback {
             )
             return
         }
-        if (viewportHandlingEnabled && viewportScope == ViewportSourceSnapshot.SCOPE_DISPLAY) {
+        // Font suppression and skip diagnostics still apply even without a target override.
+        if (!viewportHandlingEnabled) {
+            FontMetricsRead.apply(
+                resourceScope,
+                metrics,
+                config,
+                packageName,
+                store,
+                metricsTargetFontOverrideEnabled,
+            )
+            return
+        }
+        if (viewportScope == ViewportSourceSnapshot.SCOPE_DISPLAY) {
             if (metricsTargetFontOverrideEnabled) {
                 FontMetricsRead.apply(
                     resourceScope,
@@ -159,9 +171,7 @@ internal object ResourcesReadFallback {
          * WHEN TO OVERTURN. Remove the absent-result shortcut when callbacks receive a frozen
          * owner/scope outcome that avoids repeated resolution without changing window behavior.
          */
-        if (viewportHandlingEnabled && settled == null &&
-            viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN
-        ) {
+        if (settled == null && viewportScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) {
             val skipReason = "no_settled_target"
             ResourcesReadHooker.recordMetricsSkip(
                 packageName,
@@ -173,26 +183,6 @@ internal object ResourcesReadFallback {
             )
             // The font projection keeps its own full path; only the viewport resolver is
             // skipped, because this generation settled on nothing to project.
-            FontMetricsRead.apply(
-                resourceScope,
-                metrics,
-                config,
-                packageName,
-                store,
-                metricsTargetFontOverrideEnabled,
-            )
-            return
-        }
-        if (!viewportHandlingEnabled) {
-            /**
-             * Only a route without viewport work enters the font-only projection.
-             *
-             * This used to be the only gate, so a system-mode viewport route (whose read
-             * side was disabled to avoid repeated ownership resolution) fell into
-             * the font-only writer, which returns immediately when the font target factor is
-             * zero. That left `getDisplayMetrics` unscaled in the system mode: the
-             * configuration was projected but the layout never saw it.
-             */
             FontMetricsRead.apply(
                 resourceScope,
                 metrics,
