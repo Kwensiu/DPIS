@@ -211,7 +211,7 @@ class RuntimeCoordinator {
             // Installation can finish at module-loaded, before the app loader exists.
             // A replacement loader must earn its own successful install.
             val owner = installedApp
-            if (event.host == RuntimeHost.APP_PROCESS && state.appProcessInstallAttempted &&
+            if (event.host == RuntimeHost.APP_PROCESS &&
                 owner != null && owner.processName == event.processName && owner.packageName == event.packageName &&
                 (owner.packageClassLoader == null || owner.packageClassLoader == event.classLoader)
             ) {

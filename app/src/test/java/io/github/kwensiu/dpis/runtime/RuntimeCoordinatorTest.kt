@@ -46,6 +46,36 @@ class RuntimeCoordinatorTest {
     }
 
     @Test
+    fun hostReadyAfterSkippedPackageSuppliesReplayLoaderEvenIfReinstallFails() {
+        val coordinator = RuntimeCoordinator()
+        val host = RuntimeHost.APP_PROCESS
+        val process = "com.example:remote"
+        val loader = RuntimeClassLoaderRef(Any())
+        val info = RuntimeApplicationInfoRef(Any())
+        coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.MODULE_LOADED, host, process))
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.COMPLETE)
+        coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.PACKAGE_LOADED, host, process, "com.library"))
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.SKIPPED)
+
+        val ready = coordinator.handle(
+            RuntimeLifecycleEvent(
+                RuntimePhase.PACKAGE_READY, host, process, "com.example",
+                classLoader = loader, applicationInfo = info,
+            ),
+        )
+        assertTrue(ready.decisions.any { it is RuntimeDecision.InstallAppProcess })
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.RETRYABLE_FAILURE)
+        val saved = coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.HOT_RELOADING, host, process))
+        val replay = RuntimeCoordinator().handle(
+            RuntimeLifecycleEvent(RuntimePhase.HOT_RELOADED, host, process, replayState = saved.replayState),
+        )
+        val supplements = replay.decisions.filterIsInstance<RuntimeDecision.PackageReadySupplements>().single()
+        assertEquals("com.example", supplements.request.packageName)
+        assertEquals(loader, supplements.request.classLoader)
+        assertEquals(info, supplements.request.applicationInfo)
+    }
+
+    @Test
     fun matchingPackageReadyCanCompleteReplayInfoWithoutLosingItOnLaterCallbacks() {
         val coordinator = RuntimeCoordinator()
         val host = RuntimeHost.APP_PROCESS
