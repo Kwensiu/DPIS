@@ -74,16 +74,6 @@ class FeedbackDiagnosticSourceSmokeTest {
     }
 
     @Test
-    fun foregroundServiceStopsBeforePackagingDispatch() {
-        val coordinator = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Coordinator.kt")
-        val finish = coordinator.substringAfter("private fun requestFinish(").substringBefore("private fun failFinish(")
-        val stopIndex = finish.indexOf("host.stopFeedbackDiagnosticForegroundService()")
-        val dispatchIndex = finish.indexOf("packagingExecutor.execute")
-        assertTrue(stopIndex >= 0)
-        assertTrue(dispatchIndex > stopIndex)
-    }
-
-    @Test
     fun foregroundServiceStopFailureIsRecordedWithoutReturningAnUnusedError() {
         val service = read("src/main/java/io/github/kwensiu/dpis/diagnostics/device/DiagnosticForegroundService.kt")
         val stop = service.substringAfter("fun stop(context: Context)").substringBefore("fun postFinishedNotification")

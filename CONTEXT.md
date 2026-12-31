@@ -342,8 +342,11 @@ process. Target launch strategy and capture finish policy are independent
 session inputs. The default return policy ends collection when the user comes
 back to DPIS after leaving it. A configured recording duration also ends
 collection after its selected interval, including when the return policy is
-manual. Packaging happens at the finish point, before the result appears. Save
-and share actions use the already-built package bytes instead of rebuilding.
+manual. Keep the duration deadline active across target launch dispatch, and
+bind delayed failure delivery and foreground-service cleanup to the owning
+capture attempt so a canceled attempt cannot interfere with a replacement.
+Packaging happens at the finish point, before the result appears. Save and share
+actions use the already-built package bytes instead of rebuilding.
 
 Diagnostic package file roles are distinct:
 
