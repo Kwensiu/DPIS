@@ -11,11 +11,8 @@ class SettingsUiState(
     @JvmField val homeActivationDetectionEnabled: Boolean,
     @JvmField val launcherIconHidden: Boolean,
     @JvmField val interfaceScalePercent: Int,
-    @JvmField val cacheClearInProgress: Boolean,
-    cacheUsage: String?,
     languageLabel: String?,
     @JvmField val pendingImportUri: Uri?,
 ) {
-    @JvmField val cacheUsage: String = cacheUsage ?: ""
     @JvmField val languageLabel: String = languageLabel ?: ""
 }

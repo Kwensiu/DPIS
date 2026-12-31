@@ -31,9 +31,13 @@ The three action switches on the diagnostic preparation page are global settings
 - **Stop recording when returning to DPIS**: On by default. Returning to DPIS stops recording; when this switch is off, returning to DPIS does not stop recording, but an enabled recording-duration timer can still stop it automatically. Recording can also be stopped manually on the page.
 - **Set recording duration**: Off by default. When enabled, recording stops automatically after the selected number of seconds; when disabled, it is not stopped by the duration timer.
 
-Changes to these switches and the selected duration are saved immediately as global settings and are retained the next time the diagnostic preparation page is opened.
+Changes to these switches and the selected duration are saved immediately as global settings and are retained the next time the diagnostic preparation page is opened. Once recording starts, the diagnostic action settings are locked for that session.
 
-Diagnostic action settings are locked while recording. After packaging completes, the page shows Save, Record Again, and Share actions. Recording again does not delete earlier diagnostic packages. Packages are kept in DPIS's internal cache by default; Save exports a package to a location accessible to file managers. Use the diagnostic package cache button in the page's top bar to browse packages grouped by the current app and other apps, and to save, share, or delete an individual package.
+Diagnostic packages are kept in DPIS's internal cache for 7 days by default. The **Automatic cleanup** menu offers **3 days**, **7 days**, **30 days**, or **Never**. Changing the retention period does not delete files immediately. DPIS clears expired packages on a cold start. If a package has a shared copy, both files are kept until both expire.
+
+The history button at the top of the diagnostic preparation page and **Settings → Other → Cache management** open the same page. Cached packages are grouped by app and sorted by total size, largest first. An installed app shows its icon and app name; if it is no longer installed, the row shows its package name and a placeholder icon. Tap a row to open a sheet listing all diagnostic packages for that app or package, also sorted largest first. Each card shows the filename first, followed by the recording date and duration together (for example, `2026/12/27 · 3s`) and the file size on the right. Use **Save** or **Share** on the right, or the trash button on the left. Sharing updates the displayed usage after preparing the copy. If you delete the current diagnostic result, you can start a new recording when you return to the diagnostic preparation page.
+
+Cache usage includes diagnostic packages, downloaded updates, release notes, font debug files, and other DPIS cache files. **Clear cache** refreshes the total and package list when it finishes. If the cache fails to load, reopen the page. If clearing fails, try again. If DPIS reports old font debug files in `Download/DPIS`, delete them manually.
 
 ## Notification settings
 

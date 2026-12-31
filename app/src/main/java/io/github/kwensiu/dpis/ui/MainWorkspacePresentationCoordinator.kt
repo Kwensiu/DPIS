@@ -184,7 +184,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                         settings::openTheme,
                         settings::setLanguage,
                         settings::openBackup,
-                        settings::clearCache,
+                        settings::openCacheManagement,
                         settings::restartOnboarding,
                         settings::openAbout,
                         settings::openDonate,
@@ -243,7 +243,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                 settings::openTheme,
                 settings::openLanguage,
                 settings::openBackup,
-                settings::clearCache,
+                settings::openCacheManagement,
                 settings::openAbout
             )
             true

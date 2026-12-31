@@ -29,6 +29,29 @@ class FeedbackDiagnosticPreparationPresentationTest {
         assertEquals(DiagnosticPhase.CAPTURING, presentation.state.phase)
     }
 
+    @Test
+    fun resettingReadyResultClearsItsFileActionsWithoutLosingRecordingSettings() {
+        val presentation = presentation(DiagnosticPhase.PREPARING) { false }
+        presentation.setPerfettoEnabled(true)
+        presentation.showReady(
+            "result.zip",
+            "/cache/shared/result.zip",
+            "12 KB",
+            listOf(FeedbackDiagnosticPreparationPresentation.OutputEntry("diagnostic.txt", "10 KB")),
+        )
+
+        presentation.resetForRestart()
+
+        val state = presentation.state
+        assertEquals(DiagnosticPhase.PREPARING, state.phase)
+        assertTrue(state.packageFileName.isEmpty())
+        assertTrue(state.packagePath.isEmpty())
+        assertTrue(state.packageMetadata.isEmpty())
+        assertTrue(state.outputEntries.isEmpty())
+        assertTrue(state.perfettoEnabled)
+        assertTrue(state.startEnabled)
+    }
+
     private fun presentation(
         phase: DiagnosticPhase,
         onStop: () -> Boolean,
@@ -59,5 +82,6 @@ class FeedbackDiagnosticPreparationPresentationTest {
         onBackToStopChanged = {},
         onDurationEnabledChanged = {},
         onDurationSecondsChanged = {},
+        onOpenCacheManagement = {},
     )
 }

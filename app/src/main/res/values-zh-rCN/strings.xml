@@ -791,7 +791,7 @@
     <string name="settings_clear_cache_size">缓存占用：%1$s</string>
     <string name="settings_clear_cache_cleaning">正在清理缓存…</string>
     <string name="settings_clear_cache_done">缓存清理完成</string>
-    <string name="settings_clear_cache_legacy_public_file_blocked">旧版本的调试文件遗留在Download/DPIS目录需要手动删除</string>
+    <string name="settings_clear_cache_legacy_public_file_blocked">请手动删除 Download/DPIS 中的旧版调试文件</string>
     <string name="settings_restart_onboarding_label">重启引导</string>
     <string name="settings_restart_onboarding_hint">重新进行引导页配置</string>
     <string name="about_title">关于</string>
@@ -891,4 +891,26 @@
     <string name="app_filter_reset">重置筛选器</string>
     <string name="app_filter_title">筛选器</string>
     <string name="reset_filters_button">重置筛选器</string>
+    <string name="feedback_diagnostic_cache_retention_hint">清理缓存，设置诊断包保留期</string>
+    <string name="cache_management_title">缓存管理</string>
+    <string name="cache_management_usage">缓存占用</string>
+    <string name="cache_management_usage_unavailable">暂不可用</string>
+    <string name="cache_management_usage_hint">含诊断包、更新包、更新日志、字体调试文件等</string>
+    <string name="cache_management_retention">自动清理</string>
+    <string name="cache_management_days_3">3 天</string>
+    <string name="cache_management_days_7">7 天</string>
+    <string name="cache_management_days_30">30 天</string>
+    <string name="cache_management_days_forever">从不</string>
+    <string name="cache_management_packages">诊断包</string>
+    <string name="cache_management_empty">暂无缓存诊断包</string>
+    <string name="cache_management_save">保存</string>
+    <string name="cache_management_share">分享</string>
+    <string name="cache_management_delete">删除</string>
+    <string name="cache_management_clear">清理缓存</string>
+    <string name="cache_management_loading">正在加载缓存…</string>
+    <string name="cache_management_retention_hint">冷启动时清理过期诊断包</string>
+    <string name="cache_management_load_failed">缓存读取失败，重新打开页面再试</string>
+    <string name="cache_management_delete_failed">诊断包未完全删除</string>
+    <string name="cache_management_clear_failed">清理缓存失败，请重试</string>
+    <string name="cache_management_retention_save_failed">保留期保存失败，请重试</string>
 </resources>

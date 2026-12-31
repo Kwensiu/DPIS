@@ -348,6 +348,14 @@ capture attempt so a canceled attempt cannot interfere with a replacement.
 Packaging happens at the finish point, before the result appears. Save and share
 actions use the already-built package bytes instead of rebuilding.
 
+Serialize diagnostic ZIP copying and deletion in the app process. At cold
+start, apply the configured retention to the original ZIP and its matching
+shared copy. Keep both until both have expired. A retention change saves the
+setting for the next cold start, and explicit cache cleanup can still remove
+the files immediately. Order cache page snapshots after queued maintenance.
+When feedback diagnostics return to the foreground, check the completed ZIP
+after queued deletions and discard the result if its ZIP is gone.
+
 Diagnostic package file roles are distinct:
 
 - `diagnostic.txt` is the DPIS semantic analysis entry point. It should include

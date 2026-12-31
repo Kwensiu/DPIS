@@ -3,7 +3,6 @@ package io.github.kwensiu.dpis.ui.design
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -38,7 +37,8 @@ internal fun ChoiceMenu(
     content: @Composable () -> Unit,
 ) {
     val selectOption = rememberClickValueAction(onSelected)
-    Box(Modifier.fillMaxWidth()) {
+    // Match the anchor's width so a trailing button leaves room for the row's text.
+    Box {
         content()
         // Anchor below the setting's trailing edge. Starting at the row's top edge lets the
         // opening tap land on the first item after the popup is composed.

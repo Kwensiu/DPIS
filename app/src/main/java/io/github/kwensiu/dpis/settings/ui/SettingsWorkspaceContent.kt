@@ -63,7 +63,7 @@ fun SettingsWorkspaceContent(
     onThemeSettings: () -> Unit,
     onLanguageSelected: (String) -> Unit,
     onBackup: () -> Unit,
-    onClearCache: () -> Unit,
+    onCacheManagement: () -> Unit,
     onRestartOnboarding: () -> Unit,
     onAbout: () -> Unit,
     onDonate: () -> Unit,
@@ -273,11 +273,11 @@ fun SettingsWorkspaceContent(
                 )
                 SettingsEntry(
                     R.drawable.ic_mop_24,
-                    R.string.settings_clear_cache_label,
-                    state?.cacheUsage ?: stringResource(R.string.settings_clear_cache_size, "0 B"),
-                    enabled = state?.storeAvailable == true && state.cacheClearInProgress != true,
+                    R.string.cache_management_title,
+                    R.string.feedback_diagnostic_cache_retention_hint,
+                    enabled = state?.storeAvailable == true,
                     index = 1, total = 3,
-                    onClearCache
+                    onCacheManagement
                 )
                 SettingsEntry(
                     R.drawable.ic_refresh_24,
@@ -371,13 +371,14 @@ internal fun SettingsSwitchRow(
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun SettingsChoiceRow(
+internal fun SettingsChoiceRow(
     @androidx.annotation.DrawableRes iconRes: Int,
     title: Int,
     value: String,
     enabled: Boolean,
     index: Int,
     total: Int,
+    @androidx.annotation.StringRes supportingText: Int? = null,
     onClick: () -> Unit,
 ) {
     val hapticClick = rememberClickAction(onClick)
@@ -389,6 +390,9 @@ private fun SettingsChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
         leadingContent = { Icon(painterResource(iconRes), contentDescription = null) },
         content = { Text(stringResource(title)) },
+        supportingContent = supportingText?.let { textRes ->
+            { Text(stringResource(textRes)) }
+        },
         trailingContent = {
             Text(
                 value,

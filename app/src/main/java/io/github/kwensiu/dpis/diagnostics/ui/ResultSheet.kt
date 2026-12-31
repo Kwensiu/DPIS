@@ -114,6 +114,39 @@ class ResultSheet(
 internal data class DiagnosticEntryUi(val name: String, val metadata: String)
 
 @Composable
+internal fun DiagnosticEntryRow(entry: DiagnosticEntryUi) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(diagnosticArtifactIcon(entry.name)),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = entry.name,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Text(
+            text = entry.metadata,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 128.dp),
+        )
+    }
+}
+
+@Composable
 internal fun FeedbackDiagnosticResultContent(
     title: String,
     packageLine: String,
@@ -154,37 +187,7 @@ internal fun FeedbackDiagnosticResultContent(
         Spacer(Modifier.height(16.dp))
         Column {
             entries.forEachIndexed { index, entry ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            diagnosticArtifactIcon(entry.name),
-                        ),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = entry.name,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-                    )
-                    Text(
-                        text = entry.metadata,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 128.dp),
-                    )
-                }
+                DiagnosticEntryRow(entry)
                 if (index < entries.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }

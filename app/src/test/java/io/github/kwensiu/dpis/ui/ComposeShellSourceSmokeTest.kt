@@ -119,8 +119,6 @@ class ComposeShellSourceSmokeTest {
         assertFalse(settings.contains("LanguageDialogContent("))
         assertTrue(settings.contains("val systemContext = context.applicationContext"))
         assertTrue(settings.contains("it.tag == AppLocaleManager.TAG_FOLLOW_SYSTEM"))
-        assertTrue(settings.contains(
-                "enabled = state?.storeAvailable == true && state.cacheClearInProgress != true"))
         assertTrue(home.contains("rememberClickAction"))
         assertTrue(home.contains(".clip(CircleShape)"))
         assertTrue(home.contains("PageBarBehavior.Collapsing"))

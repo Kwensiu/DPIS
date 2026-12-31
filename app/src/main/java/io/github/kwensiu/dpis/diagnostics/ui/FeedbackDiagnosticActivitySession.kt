@@ -21,7 +21,7 @@ import io.github.kwensiu.dpis.diagnostics.Session
 import io.github.kwensiu.dpis.diagnostics.device.TargetAppLauncher
 import io.github.kwensiu.dpis.hooks.FontMode
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
-import java.lang.ref.WeakReference
+import io.github.kwensiu.dpis.ui.SecondaryDestination
 import java.util.concurrent.Executors
 
 /**
@@ -39,7 +39,6 @@ class FeedbackDiagnosticActivitySession(
         const val SAVE_REQUEST = 10024
 
         private val diagnosticPreferenceExecutor = Executors.newSingleThreadExecutor()
-        private var activeInstance: WeakReference<FeedbackDiagnosticActivitySession>? = null
     }
 
     class State internal constructor(
@@ -77,13 +76,10 @@ class FeedbackDiagnosticActivitySession(
     }
 
     fun attachHost() {
-        activeInstance = WeakReference(this)
-        // A deletion can finish while the old Activity is being replaced. Do not replay a
-        // retained package whose cache file has already disappeared.
-        session.diagnosticPackage()?.let { diagnosticPackage ->
-            if (diagnosticPackage.zipFile?.exists() != true) {
-                session.clearCompletedPackage()
-            }
+        // Do not replay a retained result whose ZIP was removed while replacing the Activity.
+        val completed = session.diagnosticPackage()
+        if (completed != null && completed.zipFile?.isFile != true) {
+            discardCompletedPackage(completed)
         }
         session.attachHost(host)
     }
@@ -165,17 +161,24 @@ class FeedbackDiagnosticActivitySession(
         }
     }
 
-    private fun invalidateDeletedPackage(file: java.io.File) {
-        pageController.presentation()?.invalidatePackageIf(file)
-        if (session.diagnosticPackage()?.zipFile?.absolutePath == file.absolutePath) {
-            session.clearCompletedPackage()
-        }
-    }
-
     fun onDpisForegroundResumed() {
         if (session.isRunning()) {
             session.onDpisResumed()
         }
+        val completed = session.diagnosticPackage() ?: return
+        // A user can leave cache management before a queued deletion finishes.
+        DiagnosticPackageCache.fileOperationsExecutor.execute {
+            if (completed.zipFile?.isFile == true) return@execute
+            activity.runOnUiThread {
+                if (!activity.isFinishing && !activity.isDestroyed) discardCompletedPackage(completed)
+            }
+        }
+    }
+
+    private fun discardCompletedPackage(completed: ExportBuilder.DiagnosticPackage) {
+        if (session.diagnosticPackage() !== completed) return
+        session.clearCompletedPackage()
+        pageController.presentation()?.resetForRestart()
     }
 
     fun onDpisBackgrounded() {
@@ -413,6 +416,9 @@ class FeedbackDiagnosticActivitySession(
             }
         }
 
+        override fun openCacheManagement() {
+            activity.secondaryNavigation.open(SecondaryDestination.CacheManagement)
+        }
 
         override fun startDiagnostic(
             item: AppListItem,
@@ -439,50 +445,6 @@ class FeedbackDiagnosticActivitySession(
 
         override fun stopDiagnostic(): Boolean = session.finishForManualStop()
 
-        override fun cachedDiagnosticPackages(): List<DiagnosticPackageCache.Entry> =
-            DiagnosticPackageCache().list(activity.cacheDir)
-
-        override fun saveCachedDiagnosticPackage(entry: DiagnosticPackageCache.Entry) {
-            val diagnosticPackage = ExportBuilder.DiagnosticPackage(
-                result = null,
-                fileName = entry.file.name,
-                zipFile = entry.file,
-                zipSizeBytes = entry.file.length(),
-                entries = emptyList(),
-            )
-            launchSavePicker(diagnosticPackage)
-        }
-
-        override fun shareCachedDiagnosticPackage(entry: DiagnosticPackageCache.Entry) {
-            packageActions.shareCachedDiagnosticPackage(entry.file)
-        }
-
-        override fun deleteCachedDiagnosticPackage(entry: DiagnosticPackageCache.Entry) {
-            val requestingPresentation = pageController.presentation()
-            val sharedPackage = ExportBuilder.DiagnosticPackage(
-                result = null,
-                fileName = entry.file.name,
-                zipFile = entry.file,
-                zipSizeBytes = entry.file.length(),
-                entries = emptyList(),
-            )
-            val sharedFile = java.io.File(packageActions.feedbackDiagnosticSharedCachePath(sharedPackage))
-            exportExecutor.execute {
-                val deleted = (!entry.file.exists() || entry.file.delete()) &&
-                    (!sharedFile.exists() || sharedFile.delete())
-                activity.runOnUiThread {
-                    if (deleted) {
-                        (activeInstance?.get() ?: this@FeedbackDiagnosticActivitySession).invalidateDeletedPackage(entry.file)
-                    }
-                    if (!deleted) {
-                        activity.showToast(R.string.feedback_diagnostic_save_failed)
-                    } else if (pageController.presentation() !== requestingPresentation) {
-                        // The retained session may now be attached to a replacement Activity.
-                        pageController.presentation()?.invalidatePackageIf(entry.file)
-                    }
-                }
-            }
-        }
 
         override fun diagnosticPackage(): ExportBuilder.DiagnosticPackage? =
             session.diagnosticPackage()

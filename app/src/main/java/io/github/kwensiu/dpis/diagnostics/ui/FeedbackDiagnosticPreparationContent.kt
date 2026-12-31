@@ -74,7 +74,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,7 +90,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -101,20 +99,15 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.kwensiu.dpis.R
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import android.text.format.Formatter
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import io.github.kwensiu.dpis.ui.appicon.rememberInstalledAppIcon
 
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPhase
-import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
 import io.github.kwensiu.dpis.ui.dialog.DialogColumn
 import io.github.kwensiu.dpis.ui.dialog.DialogTitle
 import io.github.kwensiu.dpis.ui.dialog.ModalDialog
+import io.github.kwensiu.dpis.ui.design.ChoiceMenu
+import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.editor.FeedbackButton
 import io.github.kwensiu.dpis.ui.editor.FeedbackFilterChip
@@ -158,8 +151,7 @@ class FeedbackDiagnosticPreparationPresentation(
     private val onBackToStopChanged: (Boolean) -> Unit,
     private val onDurationEnabledChanged: (Boolean) -> Unit,
     private val onDurationSecondsChanged: (Int) -> Unit,
-    private val onRefreshCachedPackages: (((List<DiagnosticPackageCache.Entry>) -> Unit) -> Unit) = {},
-    private val onCachedPackageAction: (DiagnosticPackageCache.Entry, CachedPackageAction) -> Unit = { _, _ -> },
+    private val onOpenCacheManagement: () -> Unit,
 ) {
     var state: State by mutableStateOf(initialState)
         private set
@@ -196,6 +188,7 @@ class FeedbackDiagnosticPreparationPresentation(
 
     fun start() {
         resetForRestart()
+        state = state.copy(startEnabled = false)
         onStart()
     }
 
@@ -209,16 +202,7 @@ class FeedbackDiagnosticPreparationPresentation(
 
     fun share() = onShare()
 
-    fun refreshCachedPackages() {
-        onRefreshCachedPackages.invoke { packages ->
-            state = state.copy(cachedPackages = packages)
-        }
-    }
-
-    fun cachedPackageAction(entry: DiagnosticPackageCache.Entry, action: CachedPackageAction) {
-        onCachedPackageAction(entry, action)
-        if (action == CachedPackageAction.DELETE) refreshCachedPackages()
-    }
+    fun openCacheManagement() = onOpenCacheManagement()
 
     fun refreshRootPermission() = onRefreshRootPermission()
 
@@ -243,14 +227,6 @@ class FeedbackDiagnosticPreparationPresentation(
     }
 
     fun copyPackagePath(path: String) = onCopyPackagePath(path)
-
-    fun invalidatePackageIf(file: java.io.File) {
-        if (state.phase == DiagnosticPhase.READY &&
-            (state.packagePath == file.absolutePath || state.packageFileName == file.name)
-        ) {
-            resetForRestart()
-        }
-    }
 
     fun setRestartAppEnabled(enabled: Boolean) {
         state = state.copy(restartAppEnabled = enabled)
@@ -280,6 +256,7 @@ class FeedbackDiagnosticPreparationPresentation(
             onDurationSecondsChanged(seconds)
         }
     }
+
 
     fun markRecording(startedAtElapsedMillis: Long = SystemClock.elapsedRealtime()) {
         state = state.copy(
@@ -355,10 +332,7 @@ class FeedbackDiagnosticPreparationPresentation(
         val restartAppEnabled: Boolean = true,
         val backToStopEnabled: Boolean = true,
         val recordingStartedAtMillis: Long = 0L,
-        val cachedPackages: List<DiagnosticPackageCache.Entry> = emptyList(),
     )
-
-    enum class CachedPackageAction { SAVE, SHARE, DELETE }
 
     data class OutputEntry(
         val fileName: String,
@@ -372,14 +346,13 @@ fun FeedbackDiagnosticPreparationContent(
     presentation: FeedbackDiagnosticPreparationPresentation,
 ) {
     val state = presentation.state
-    var cacheDialogVisible by rememberSaveable { mutableStateOf(false) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
     Surface(
-        modifier = Modifier.fillMaxSize(),
-        // Keep diagnostics on the same page surface as the other secondary pages.
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
+            modifier = Modifier.fillMaxSize(),
+            // Keep diagnostics on the same page surface as the other secondary pages.
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
         SecondaryPageScaffold(
             titleRes = R.string.feedback_diagnostic_action,
             onBack = presentation::back,
@@ -387,9 +360,8 @@ fun FeedbackDiagnosticPreparationContent(
                 ToolbarIconButton(
                     iconRes = R.drawable.ic_history_24,
                     descriptionRes = R.string.feedback_diagnostic_cache_action,
-                ) {
-                    cacheDialogVisible = true
-                }
+                    onClick = presentation::openCacheManagement,
+                )
             },
             bottomBar = {
                 val completed = state.phase == DiagnosticPhase.READY
@@ -510,138 +482,6 @@ fun FeedbackDiagnosticPreparationContent(
         ) {
             diagnosticPageItems(state, presentation)
         }
-    }
-    LaunchedEffect(cacheDialogVisible, presentation) {
-        if (cacheDialogVisible) presentation.refreshCachedPackages()
-    }
-    if (cacheDialogVisible) {
-        DiagnosticPackageCacheDialog(
-            state = state,
-            onDismiss = { cacheDialogVisible = false },
-            onAction = presentation::cachedPackageAction,
-        )
-    }
-}
-
-@Composable
-private fun DiagnosticPackageCacheDialog(
-    state: FeedbackDiagnosticPreparationPresentation.State,
-    onDismiss: () -> Unit,
-    onAction: (DiagnosticPackageCache.Entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction) -> Unit,
-) {
-    val context = LocalContext.current
-    val (currentPackages, otherPackages) = remember(state.cachedPackages, state.packageName) {
-        state.cachedPackages.partition { it.packageName == state.packageName }
-    }
-    val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
-    val appLabels by produceState<Map<String, String>>(emptyMap(), state.cachedPackages) {
-        value = withContext(Dispatchers.IO) {
-            state.cachedPackages.asSequence()
-                .map { it.packageName }
-                .distinct()
-                .associateWith { packageName ->
-                    runCatching {
-                        context.packageManager.getApplicationLabel(
-                            context.packageManager.getApplicationInfo(packageName, 0),
-                        ).toString()
-                    }.getOrDefault(packageName)
-                }
-        }
-    }
-    ModalDialog(onDismissRequest = onDismiss) {
-        DialogColumn(
-            title = { DialogTitle(stringResource(R.string.feedback_diagnostic_cache_title)) },
-            actions = {
-                FeedbackTextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.dialog_close_button))
-                }
-            },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (state.cachedPackages.isEmpty()) {
-                    Text(
-                        stringResource(R.string.feedback_diagnostic_cache_empty),
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                } else {
-                    if (currentPackages.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.feedback_diagnostic_cache_current_app),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        currentPackages.forEach { entry ->
-                            DiagnosticCachedPackageRow(entry, dateFormatter, context, appLabels[entry.packageName] ?: entry.packageName, onAction)
-                        }
-                    }
-                    if (otherPackages.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.feedback_diagnostic_cache_other_apps),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        otherPackages.forEach { entry ->
-                            DiagnosticCachedPackageRow(entry, dateFormatter, context, appLabels[entry.packageName] ?: entry.packageName, onAction)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiagnosticCachedPackageRow(
-    entry: DiagnosticPackageCache.Entry,
-    dateFormatter: SimpleDateFormat,
-    context: android.content.Context,
-    appLabel: String,
-    onAction: (DiagnosticPackageCache.Entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(appLabel, style = MaterialTheme.typography.titleSmall)
-        Text(entry.packageName, style = MaterialTheme.typography.bodySmall)
-        Text(
-            "${dateFormatter.format(Date(entry.lastModified))} · " +
-                Formatter.formatFileSize(context, entry.sizeBytes),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            CacheRowAction(R.drawable.ic_save_24, R.string.feedback_diagnostic_cache_export) {
-                onAction(entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction.SAVE)
-            }
-            CacheRowAction(R.drawable.ic_share_24, R.string.feedback_diagnostic_cache_share) {
-                onAction(entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction.SHARE)
-            }
-            CacheRowAction(R.drawable.ic_delete_24, R.string.feedback_diagnostic_cache_delete) {
-                onAction(entry, FeedbackDiagnosticPreparationPresentation.CachedPackageAction.DELETE)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CacheRowAction(iconRes: Int, descriptionRes: Int, onClick: () -> Unit) {
-    FeedbackIconButton(onClick = onClick) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = stringResource(descriptionRes),
-        )
     }
 }
 

@@ -672,7 +672,7 @@ internal fun WearSettingsWorkspaceContent(
     onThemeSettings: () -> Unit,
     onLanguage: () -> Unit,
     onBackup: () -> Unit,
-    onClearCache: () -> Unit,
+    onCacheManagement: () -> Unit,
     onAbout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -722,8 +722,8 @@ internal fun WearSettingsWorkspaceContent(
         wearButton("language", context.getString(R.string.settings_language_label), state?.languageLabel, R.drawable.ic_language_24, state?.storeAvailable == true, onLanguage)
         wearSectionHeader(R.string.settings_section_other)
         wearButton("backup", context.getString(R.string.settings_config_backup_label), icon = R.drawable.ic_save_24, enabled = state?.storeAvailable == true, onClick = onBackup)
-        wearButton("cache", context.getString(R.string.settings_clear_cache_label), state?.cacheUsage, R.drawable.ic_mop_24,
-            state?.storeAvailable == true && !state.cacheClearInProgress, onClearCache)
+        wearButton("cache", context.getString(R.string.cache_management_title), context.getString(R.string.feedback_diagnostic_cache_retention_hint), R.drawable.ic_mop_24,
+            state?.storeAvailable == true, onCacheManagement)
         wearSectionHeader(R.string.settings_section_about)
         wearButton("about", context.getString(R.string.settings_about_label), icon = R.drawable.ic_info_24, onClick = onAbout)
     }

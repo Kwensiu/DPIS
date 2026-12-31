@@ -779,7 +779,7 @@ Mini Programs are not supported yet.</string>
     <string name="settings_clear_cache_size">Cache used: %1$s</string>
     <string name="settings_clear_cache_cleaning">Clearing cache…</string>
     <string name="settings_clear_cache_done">Cache cleared</string>
-    <string name="settings_clear_cache_legacy_public_file_blocked">Debug files from older versions remain in Download/DPIS and need to be deleted manually.</string>
+    <string name="settings_clear_cache_legacy_public_file_blocked">Manually delete old debug files in Download/DPIS</string>
     <string name="settings_restart_onboarding_label">Restart onboarding</string>
     <string name="settings_restart_onboarding_hint">Run the setup flow again</string>
     <string name="about_title">About</string>
@@ -945,4 +945,26 @@ Mini Programs are not supported yet.</string>
         <item quantity="one">Requested LSPosed scope for %1$d app. Approve it in LSPosed.</item>
         <item quantity="other">Requested LSPosed scope for %1$d apps. Approve them in LSPosed.</item>
     </plurals>
+    <string name="feedback_diagnostic_cache_retention_hint">Clear cache and set diagnostic package retention</string>
+    <string name="cache_management_title">Cache management</string>
+    <string name="cache_management_usage">Cache used</string>
+    <string name="cache_management_usage_unavailable">Unavailable</string>
+    <string name="cache_management_usage_hint">Includes diagnostic packages, downloaded updates, release notes, font debug files, and more</string>
+    <string name="cache_management_retention">Automatic cleanup</string>
+    <string name="cache_management_days_3">3 days</string>
+    <string name="cache_management_days_7">7 days</string>
+    <string name="cache_management_days_30">30 days</string>
+    <string name="cache_management_days_forever">Never</string>
+    <string name="cache_management_packages">Diagnostic packages</string>
+    <string name="cache_management_empty">No cached diagnostic packages</string>
+    <string name="cache_management_save">Save</string>
+    <string name="cache_management_share">Share</string>
+    <string name="cache_management_delete">Delete</string>
+    <string name="cache_management_clear">Clear cache</string>
+    <string name="cache_management_loading">Loading cache…</string>
+    <string name="cache_management_retention_hint">Clears expired diagnostic packages on cold start</string>
+    <string name="cache_management_load_failed">Could not load the cache; reopen this page to try again</string>
+    <string name="cache_management_delete_failed">Could not fully delete the diagnostic package</string>
+    <string name="cache_management_clear_failed">Could not clear the cache; try again</string>
+    <string name="cache_management_retention_save_failed">Could not save the retention period; try again</string>
 </resources>

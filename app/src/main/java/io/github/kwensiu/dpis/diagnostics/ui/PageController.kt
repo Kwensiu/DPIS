@@ -4,7 +4,6 @@ import android.content.Context
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.diagnostics.DiagnosticFinishMode
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPhase
-import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
 import io.github.kwensiu.dpis.diagnostics.DiagnosticStartMode
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.applist.AppListItem
@@ -54,6 +53,8 @@ class PageController(
 
         fun setDiagnosticDurationSeconds(seconds: Int)
 
+        fun openCacheManagement()
+
         fun startDiagnostic(
             item: AppListItem,
             draft: EditorDraft,
@@ -68,10 +69,6 @@ class PageController(
         fun stopDiagnostic(): Boolean
 
         fun diagnosticPackage(): ExportBuilder.DiagnosticPackage?
-        fun cachedDiagnosticPackages(): List<DiagnosticPackageCache.Entry>
-        fun saveCachedDiagnosticPackage(entry: DiagnosticPackageCache.Entry)
-        fun shareCachedDiagnosticPackage(entry: DiagnosticPackageCache.Entry)
-        fun deleteCachedDiagnosticPackage(entry: DiagnosticPackageCache.Entry)
 
         fun saveDiagnosticPackage(
             diagnosticPackage: ExportBuilder.DiagnosticPackage,
@@ -176,27 +173,7 @@ class PageController(
             onBackToStopChanged = host::setDiagnosticBackToStopEnabled,
             onDurationEnabledChanged = host::setDiagnosticDurationEnabled,
             onDurationSecondsChanged = host::setDiagnosticDurationSeconds,
-            onRefreshCachedPackages = { deliver ->
-                val requestingPage = presentation
-                executor.execute {
-                    val packages = host.cachedDiagnosticPackages()
-                    host.runOnUiThread(Runnable {
-                        if (this.host === host && presentation === requestingPage) {
-                            deliver(packages)
-                        }
-                    })
-                }
-            },
-            onCachedPackageAction = { entry, action ->
-                when (action) {
-                    FeedbackDiagnosticPreparationPresentation.CachedPackageAction.SAVE ->
-                        host.saveCachedDiagnosticPackage(entry)
-                    FeedbackDiagnosticPreparationPresentation.CachedPackageAction.SHARE ->
-                        host.shareCachedDiagnosticPackage(entry)
-                    FeedbackDiagnosticPreparationPresentation.CachedPackageAction.DELETE ->
-                        host.deleteCachedDiagnosticPackage(entry)
-                }
-            },
+            onOpenCacheManagement = host::openCacheManagement,
         )
         presentation = created
         created.setStartEnabled(rootAvailable && !startupPending)
