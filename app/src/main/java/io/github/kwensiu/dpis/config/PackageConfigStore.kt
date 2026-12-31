@@ -211,6 +211,8 @@ open class PackageConfigStore internal constructor(
         get() = globalConfigStore.diagnosticDurationEnabled()
     val diagnosticDurationSeconds: Int
         get() = globalConfigStore.diagnosticDurationSeconds()
+    val diagnosticCacheRetentionDays: Int
+        get() = globalConfigStore.diagnosticCacheRetentionDays()
 
     fun setNotificationsEnabled(enabled: Boolean): Boolean =
         globalConfigStore.setNotificationsEnabled(enabled)
@@ -228,6 +230,8 @@ open class PackageConfigStore internal constructor(
         globalConfigStore.setDiagnosticDurationEnabled(enabled)
     fun setDiagnosticDurationSeconds(seconds: Int): Boolean =
         globalConfigStore.setDiagnosticDurationSeconds(seconds)
+    fun setDiagnosticCacheRetentionDays(days: Int): Boolean =
+        globalConfigStore.setDiagnosticCacheRetentionDays(days)
 
     val isDebugAgentAdapterEnabled: Boolean
         get() = globalConfigStore.debugAgentAdapterEnabled()

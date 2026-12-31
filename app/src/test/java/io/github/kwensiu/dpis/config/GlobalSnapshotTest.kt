@@ -122,6 +122,38 @@ class GlobalSnapshotTest {
     }
 
     @Test
+    fun diagnosticCacheRetentionPersistsEachSupportedOption() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+
+        assertEquals(7, store.diagnosticCacheRetentionDays)
+        for (days in listOf(0, 3, 7, 30)) {
+            assertTrue(store.setDiagnosticCacheRetentionDays(days))
+            assertEquals(days, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+        }
+    }
+
+    @Test
+    fun unsupportedDiagnosticCacheRetentionDoesNotReplaceSavedValue() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+        assertTrue(store.setDiagnosticCacheRetentionDays(3))
+
+        for (days in listOf(14, -1, 31)) {
+            assertFalse("Unsupported retention: $days", store.setDiagnosticCacheRetentionDays(days))
+            assertEquals(3, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+        }
+    }
+
+    @Test
+    fun diagnosticCacheRetentionFallsBackWhenStoredValueIsUnsupported() {
+        val preferences = FakePrefs()
+        preferences.edit().putInt(ConfigPreferenceKeys.DIAGNOSTIC_CACHE_RETENTION_DAYS, 14).commit()
+
+        assertEquals(7, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+    }
+
+    @Test
     fun startupDisclaimerRequiresExplicitAcceptance() {
         val store = DpisConfigStore(FakePrefs())
 

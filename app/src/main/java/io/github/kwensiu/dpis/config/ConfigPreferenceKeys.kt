@@ -13,6 +13,7 @@ object ConfigPreferenceKeys {
     @JvmField val DIAGNOSTIC_BACK_TO_STOP_ENABLED = "diagnostics.back_to_stop_enabled"
     @JvmField val DIAGNOSTIC_DURATION_ENABLED = "diagnostics.duration_enabled"
     @JvmField val DIAGNOSTIC_DURATION_SECONDS = "diagnostics.duration_seconds"
+    @JvmField val DIAGNOSTIC_CACHE_RETENTION_DAYS = "diagnostics.cache_retention_days"
     @JvmField val FONT_DEBUG_OVERLAY_ENABLED = "font.debug.overlay_enabled"
 
     @JvmField val DEBUG_AGENT_ADAPTER_ENABLED = "agent.debug_adapter_enabled"
