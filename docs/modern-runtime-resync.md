@@ -40,11 +40,13 @@ preparation is required before restarting a configured candidate app. A metadata
 query failure is reported and cancels the restart; a confirmed non-candidate or an
 app without active stored configuration does not require preparation.
 
-Debug package edits use the same local snapshot publication as interactive saves,
-alongside the package property sync. A successful property clear leaves no active
-target in the property store. Module load and hot reload can then consult the
-owner's remote preferences, which must also reflect the clear. A saved value or
-successful reload callback alone cannot establish which route was installed.
+Both debug configuration entry points require `android.permission.DUMP`.
+Debug viewport and font-scale edits publish the committed store to remote
+preferences and sync the package properties. Clearing the last property can
+make module load and hot reload consult the remote snapshot. A requested
+automatic restart requires a successful save and both deliveries. Failure
+keeps the local edit and logs the failed stage. A restart-only request
+requires no publication.
 
 ### API 102 Yuki entry migration (debug build and partial device evidence)
 
@@ -56,8 +58,9 @@ HookBackend/HookCapabilities. `runtime.modern.ModernRuntime` converts lifecycle 
 supplements. `runtime.modern.ModernReloadSession` owns saved-state conversion and old-handle handoff.
 The replay owner is the last package that completed app hook installation.
 A matching package-ready event can supply its missing loader and application
-info. Skipping a secondary package or failing to install a replacement loader
-preserves the original owner. Reset and replay discard the previous binding.
+info even after a skipped secondary package cleared the current install attempt.
+A replacement loader needs a successful install to take ownership. Reset and
+replay discard the previous binding.
 Typeface package-ready and hot-reload supplements publish a capture-gated attempt separate from
 the flavor-resolved viewport installation intent, after their process and config gates. Modern
 viewport intent records resource, read-policy, system Display/WindowMetrics, compat density, and
@@ -310,19 +313,22 @@ QQ viewport `ResourcesRead` hook.
 ### Reuse the resolved Resources viewport route
 
 After replay, an attached Activity can keep its Configuration without another
-resource creation callback. On a settled DISPLAY miss with different metrics
-and configuration densities, a relative SYSTEM route may import a fresh
-system-server DISPLAY marker for the current target and generation. The
-stored object, configuration dimensions, density and pixel geometry must
-match. The getter retries the settled path without calculating a new scale.
-Marker checks are rate limited per binding. Removing app hooks does not
+resource creation callback. On a settled DISPLAY miss with density drift,
+a relative SYSTEM route may recover a fresh system-server DISPLAY marker
+for the current target and generation. Recovery stays local to the getter
+binding. Each reuse checks the live stored object, configuration dimensions,
+density and pixel geometry, preserving the resource's own pixels. Independently
+published targets retain their existing precedence and compatibility rules.
+Marker reads are rate limited per binding. Removing app hooks does not
 retroactively replace an Activity's system-delivered Configuration.
 
 For a current DISPLAY projection, `DisplayMetricsReadIsolation` tracks repairs
 by weak identity of the live stored metrics. The first correction returns the
-original. A second correction from the same foreign dpi to the same target at
-unchanged pixel dimensions in that generation enables a fresh copy on each
-eligible read, including stable reads. If an invalid scratch result falls
+original. A second correction from the same foreign DPI, or the same float
+`density` at unchanged DPI, enables fresh copies while the target, generation,
+scope and pixel dimensions remain valid. Later writes with another density
+and stable reads keep that isolation. Font and pixel corrections alone never
+establish it. If an invalid scratch result falls
 back to current stored metrics, preserve their existing isolation without
 counting a repair. System resources, windows, unknown scopes and font-only routes
 are excluded. A new binding starts with no repair history.
