@@ -14,17 +14,47 @@ import org.junit.Test
 
 class WindowScopeResolverTest {
     @Test
-    fun additionalDetectorCanBeRegisteredWithoutChangingResolverApi() {
+    fun registeringAnOlderDetectorAgainKeepsTheNewestDetectorFirst() {
+        val older = object : WindowScopeDetector {
+            override fun detect(input: WindowScopeInput): WindowScopeDecision =
+                WindowScopeDecision(WindowScopeKind.DISPLAY)
+        }
         try {
+            WindowScopeResolver.register(older)
             WindowScopeResolver.register(object : WindowScopeDetector {
                 override fun detect(input: WindowScopeInput): WindowScopeDecision =
                     WindowScopeDecision(WindowScopeKind.WINDOW, WindowScopeEvidence.PLATFORM_BOUNDS)
             })
+            WindowScopeResolver.register(older)
 
             val decision = WindowScopeResolver.resolve(null)
 
             assertEquals(WindowScopeKind.WINDOW, decision.kind)
             assertEquals(WindowScopeEvidence.PLATFORM_BOUNDS, decision.evidence)
+        } finally {
+            WindowScopeResolver.resetForTest()
+        }
+    }
+
+    @Test
+    fun resetDuringDetectionOnlyAffectsTheNextResolution() {
+        val task = ColorOsTask()
+        try {
+            WindowScopeResolver.register(object : WindowScopeDetector {
+                private var firstPass = true
+
+                override fun detect(input: WindowScopeInput): WindowScopeDecision? {
+                    if (firstPass) {
+                        firstPass = false
+                        WindowScopeResolver.resetForTest()
+                        return null
+                    }
+                    return WindowScopeDecision(WindowScopeKind.DISPLAY)
+                }
+            })
+
+            assertEquals(WindowScopeKind.DISPLAY, WindowScopeResolver.resolve(null, task).kind)
+            assertEquals(WindowScopeEvidence.COLOROS_TASK_UTILS, WindowScopeResolver.resolve(null, task).evidence)
         } finally {
             WindowScopeResolver.resetForTest()
         }
