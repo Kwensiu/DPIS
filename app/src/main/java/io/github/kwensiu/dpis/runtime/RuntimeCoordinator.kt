@@ -86,6 +86,10 @@ class RuntimeCoordinator {
     private val lock = Any()
     private var state = RuntimeReplayState()
 
+    // A later package in the same process may be inspected and skipped. Its loader must
+    // not replace the package that actually installed the hooks we are about to remove.
+    private var installedApp: RuntimeReplayState? = null
+
     fun handle(event: RuntimeLifecycleEvent): RuntimeDispatch = synchronized(lock) {
         if (event.processName.isNotBlank()) state = state.copy(processName = event.processName)
         if (event.host == RuntimeHost.APP_PROCESS &&
@@ -135,13 +139,12 @@ class RuntimeCoordinator {
             }
 
             RuntimePhase.PACKAGE_READY -> packageReady(event)
-            RuntimePhase.HOT_RELOADING -> RuntimeDispatch(
-                listOf(
-                    RuntimeDecision.CaptureReplayState(
-                        state
-                    )
-                ), state
-            )
+            RuntimePhase.HOT_RELOADING -> {
+                val replay = installedApp?.takeIf {
+                    event.host == RuntimeHost.APP_PROCESS && it.processName == event.processName
+                } ?: state
+                RuntimeDispatch(listOf(RuntimeDecision.CaptureReplayState(replay)), replay)
+            }
 
             RuntimePhase.HOT_RELOADED -> hotReloaded(event)
         }
@@ -158,11 +161,14 @@ class RuntimeCoordinator {
                     systemServerReconciliationPending = false,
                 )
             } else {
-                state.copy(appProcessInstallAttempted = complete)
+                state.copy(appProcessInstallAttempted = complete).also {
+                    if (complete) installedApp = it
+                }
             }
         }
 
     fun reset(reason: RuntimeResetReason) = synchronized(lock) {
+        installedApp = null
         state = if (reason == RuntimeResetReason.HOT_RELOAD) {
             state.copy(appProcessInstallAttempted = false)
         } else {
@@ -202,6 +208,18 @@ class RuntimeCoordinator {
                 packageClassLoader = event.classLoader,
                 applicationInfo = event.applicationInfo
             )
+            // Installation can finish at module-loaded, before the app loader exists.
+            // A replacement loader must earn its own successful install.
+            val owner = installedApp
+            if (event.host == RuntimeHost.APP_PROCESS && state.appProcessInstallAttempted &&
+                owner != null && owner.processName == event.processName && owner.packageName == event.packageName &&
+                (owner.packageClassLoader == null || owner.packageClassLoader == event.classLoader)
+            ) {
+                installedApp = owner.copy(
+                    packageClassLoader = event.classLoader,
+                    applicationInfo = event.applicationInfo ?: owner.applicationInfo,
+                )
+            }
         }
         val decisions = mutableListOf<RuntimeDecision>()
         if (event.packageName != null && event.classLoader != null) {
@@ -228,6 +246,7 @@ class RuntimeCoordinator {
     }
 
     private fun hotReloaded(event: RuntimeLifecycleEvent): RuntimeDispatch {
+        installedApp = null
         event.replayState?.let { restored ->
             state = restored.copy(
                 processName = restored.processName ?: state.processName,

@@ -2,10 +2,99 @@ package io.github.kwensiu.dpis.runtime
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuntimeCoordinatorTest {
+    @Test
+    fun skippedSecondaryPackageDoesNotReplaceInstalledAppDuringReload() {
+        val coordinator = RuntimeCoordinator()
+        val host = RuntimeHost.APP_PROCESS
+        val process = "com.example:remote"
+        val loader = RuntimeClassLoaderRef(Any())
+        val info = RuntimeApplicationInfoRef(Any())
+        coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.MODULE_LOADED, host, process))
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.COMPLETE)
+        coordinator.handle(
+            RuntimeLifecycleEvent(
+                RuntimePhase.PACKAGE_READY, host, process, "com.example",
+                classLoader = loader, applicationInfo = info,
+            ),
+        )
+        coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.PACKAGE_LOADED, host, process, "com.library"))
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.SKIPPED)
+        coordinator.handle(
+            RuntimeLifecycleEvent(
+                RuntimePhase.PACKAGE_READY, host, process, "com.library",
+                classLoader = RuntimeClassLoaderRef(Any()),
+            ),
+        )
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.SKIPPED)
+
+        val saved = coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.HOT_RELOADING, host, process))
+            .decisions.filterIsInstance<RuntimeDecision.CaptureReplayState>().single().state
+        val replay = RuntimeCoordinator().handle(
+            RuntimeLifecycleEvent(RuntimePhase.HOT_RELOADED, host, process, replayState = saved),
+        )
+        val install = replay.decisions.filterIsInstance<RuntimeDecision.InstallAppProcess>().single()
+        val supplements = replay.decisions.filterIsInstance<RuntimeDecision.PackageReadySupplements>().single()
+        assertEquals("com.example", install.request.packageName)
+        assertEquals("com.example", supplements.request.packageName)
+        assertEquals(loader, supplements.request.classLoader)
+        assertEquals(info, supplements.request.applicationInfo)
+    }
+
+    @Test
+    fun matchingPackageReadyCanCompleteReplayInfoWithoutLosingItOnLaterCallbacks() {
+        val coordinator = RuntimeCoordinator()
+        val host = RuntimeHost.APP_PROCESS
+        val process = "com.example"
+        val loader = RuntimeClassLoaderRef(Any())
+        val ready = RuntimeLifecycleEvent(RuntimePhase.PACKAGE_READY, host, process, process, classLoader = loader)
+        val info = RuntimeApplicationInfoRef(Any())
+        coordinator.handle(ready)
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.COMPLETE)
+        coordinator.handle(ready.copy(applicationInfo = info))
+        coordinator.handle(ready)
+
+        val captured = coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.HOT_RELOADING, host, process))
+        assertEquals(info, captured.replayState.applicationInfo)
+        assertEquals(loader, captured.replayState.packageClassLoader)
+    }
+
+    @Test
+    fun failedReplacementKeepsTheLastSuccessfulLoaderUntilProcessReset() {
+        val coordinator = RuntimeCoordinator()
+        val host = RuntimeHost.APP_PROCESS
+        val process = "shared.process"
+        fun install(name: String, loader: RuntimeClassLoaderRef) {
+            coordinator.handle(
+                RuntimeLifecycleEvent(RuntimePhase.PACKAGE_READY, host, process, name, classLoader = loader),
+            )
+            coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.COMPLETE)
+        }
+        fun capture() = coordinator.handle(RuntimeLifecycleEvent(RuntimePhase.HOT_RELOADING, host, process))
+            .decisions.filterIsInstance<RuntimeDecision.CaptureReplayState>().single().state
+
+        install("com.first", RuntimeClassLoaderRef(Any()))
+        val loader = RuntimeClassLoaderRef(Any())
+        install("com.second", loader)
+        val replacement = capture()
+        assertEquals("com.second", replacement.packageName)
+        assertEquals(loader, replacement.packageClassLoader)
+        coordinator.handle(
+            RuntimeLifecycleEvent(
+                RuntimePhase.PACKAGE_READY, host, process, "com.second",
+                classLoader = RuntimeClassLoaderRef(Any()),
+            ),
+        )
+        coordinator.reportInstallOutcome(host, RuntimeInstallOutcome.RETRYABLE_FAILURE)
+        assertEquals(loader, capture().packageClassLoader)
+        coordinator.reset(RuntimeResetReason.PROCESS_END)
+        assertNull(capture().packageClassLoader)
+    }
+
     @Test
     fun systemServerAndAppProcessAttemptsRemainIndependent() {
         val coordinator = RuntimeCoordinator()
