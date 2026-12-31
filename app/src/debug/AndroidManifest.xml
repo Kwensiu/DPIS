@@ -37,6 +37,7 @@
             android:name=".DebugConfigActivity"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:permission="android.permission.DUMP"
             android:finishOnTaskLaunch="true"
             android:noHistory="true"
             android:theme="@style/Theme.Dpis.Ingest" />
