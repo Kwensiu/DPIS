@@ -1,8 +1,9 @@
 package io.github.kwensiu.dpis.settings.ui
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -11,14 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -35,17 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
@@ -56,13 +52,10 @@ import io.github.kwensiu.dpis.ui.design.ChoiceMenu
 import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
-import io.github.kwensiu.dpis.ui.editor.EditorBottomSheet
 import io.github.kwensiu.dpis.ui.workspace.PageSectionLabel
 import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
 import io.github.kwensiu.dpis.ui.workspace.segmentedRowColors
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -121,19 +114,14 @@ internal fun CacheManagementContent(
         item(key = "diagnostic_packages") {
             CacheManagementSection(stringResource(R.string.cache_management_packages)) {
                 if (state.loading) return@CacheManagementSection
-                val status = when {
-                    state.loadFailed -> R.string.cache_management_load_failed
-                    entries.isEmpty() -> R.string.cache_management_empty
-                    else -> null
-                }
-                if (status != null) {
-                    Text(
-                        stringResource(status),
+                when {
+                    state.loadFailed -> Text(
+                        stringResource(R.string.cache_management_load_failed),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    groups.forEach { group ->
+                    entries.isEmpty() -> EmptyDiagnosticPackagesCard()
+                    else -> groups.forEach { group ->
                         DiagnosticPackageGroupRow(
                             group = group,
                             label = appLabels[group.packageName] ?: group.packageName,
@@ -147,56 +135,15 @@ internal fun CacheManagementContent(
 
     // A hidden modal sheet retains its dialog window until it leaves composition.
     selectedGroup?.let { group ->
-        val context = LocalContext.current
-        val configuration = LocalConfiguration.current
-        val locale = configuration.locales[0]
-        val dateFormatter = remember(context, configuration) {
-            val pattern = DateFormat.getDateFormatOrder(context).joinToString("/") { field ->
-                when (field) {
-                    'y' -> "yyyy"
-                    'M' -> "MM"
-                    'd' -> "dd"
-                    else -> field.toString()
-                }
-            }
-            SimpleDateFormat(pattern, locale)
-        }
-        EditorBottomSheet(
-            visible = true,
-            onDismissRequest = { selectedPackageName = null },
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(
-                    start = spacing.md,
-                    end = spacing.md,
-                    bottom = spacing.md,
-                ),
-                verticalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                item {
-                    Text(
-                        appLabels[group.packageName] ?: group.packageName,
-                        modifier = Modifier.fillMaxWidth().semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                items(group.entries, key = { it.file.name }) { entry ->
-                    PackageRow(
-                        entry = entry,
-                        dateFormatter = dateFormatter,
-                        locale = locale,
-                        enabled = state.fileActionsEnabled,
-                        onSave = { onSave(entry) },
-                        onShare = { onShare(entry) },
-                        onDelete = { onDelete(entry) },
-                    )
-                }
-            }
-        }
+        CachedRecordingSheet(
+            group = group,
+            label = appLabels[group.packageName] ?: group.packageName,
+            enabled = state.fileActionsEnabled,
+            onDismiss = { selectedPackageName = null },
+            onSave = onSave,
+            onShare = onShare,
+            onDelete = onDelete,
+        )
     }
 }
 
@@ -211,6 +158,26 @@ private fun CacheManagementSection(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             content = content,
+        )
+    }
+}
+
+@Composable
+private fun EmptyDiagnosticPackagesCard() {
+    val spacing = LocalSpacing.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
+            .padding(spacing.md),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(R.string.cache_management_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -346,10 +313,8 @@ private fun DiagnosticPackageGroupRow(
     onClick: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
-    val size = remember(group.totalSizeBytes) { formatBytesForUi(group.totalSizeBytes) }
-    val iconSize = 32.dp
-    val iconSizePx = with(LocalDensity.current) { iconSize.roundToPx() }
-    val icon = rememberInstalledAppIconBitmap(group.packageName, initialIcon = null, sizePx = iconSizePx)
+    val locale = LocalConfiguration.current.locales[0]
+    val size = remember(group.totalSizeBytes, locale) { formatBytesForUi(group.totalSizeBytes, locale) }
 
     SegmentedListItem(
         onClick = rememberClickAction(onClick),
@@ -357,22 +322,7 @@ private fun DiagnosticPackageGroupRow(
         shapes = dpisSegmentedShapes(index = 0, count = 1),
         colors = segmentedRowColors(),
         verticalAlignment = Alignment.CenterVertically,
-        leadingContent = {
-            if (icon != null) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(iconSize),
-                )
-            } else {
-                Icon(
-                    painterResource(R.drawable.ic_apps_24),
-                    contentDescription = null,
-                    modifier = Modifier.size(iconSize),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
+        leadingContent = { CachedAppIcon(group.packageName, 32.dp) },
         content = {
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
@@ -397,116 +347,22 @@ private fun DiagnosticPackageGroupRow(
 }
 
 @Composable
-private fun PackageRow(
-    entry: DiagnosticPackageCache.Entry,
-    dateFormatter: SimpleDateFormat,
-    locale: Locale,
-    enabled: Boolean,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val spacing = LocalSpacing.current
-    val size = remember(entry.sizeBytes, locale) { formatBytesForUi(entry.sizeBytes, locale) }
-    val recordingDetails = remember(entry.recordingDate, entry.durationSeconds, dateFormatter) {
-        val date = entry.recordingDate?.let { dateFormatter.format(Date(it)) }
-        val duration = entry.durationSeconds?.let(::formatCachedRecordingDuration)
-        if (date != null && duration != null) "$date · $duration" else date ?: duration ?: "—"
-    }
-    val actionSize = Modifier.defaultMinSize(minHeight = ButtonDefaults.ExtraSmallContainerHeight)
-    val actionShape = ButtonDefaults.shape
-    val actionPadding = PaddingValues(horizontal = spacing.md, vertical = spacing.xs)
-    val deleteColors = ButtonDefaults.buttonColors(
-        containerColor = MaterialTheme.colorScheme.error,
-        contentColor = MaterialTheme.colorScheme.onError,
-    )
-    val saveClick = rememberClickAction(onSave)
-    val shareClick = rememberClickAction(onShare)
-    val deleteClick = rememberClickAction(onDelete)
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceBright,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
-        ) {
-            Text(
-                text = entry.file.name,
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.MiddleEllipsis,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                Text(
-                    text = recordingDetails,
-                    modifier = Modifier.weight(1f).alignByBaseline(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = size,
-                    modifier = Modifier.alignByBaseline(),
-                    style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.End,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                Button(
-                    enabled = enabled,
-                    onClick = deleteClick,
-                    modifier = actionSize.width(48.dp),
-                    shape = actionShape,
-                    colors = deleteColors,
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_delete_24),
-                        contentDescription = stringResource(R.string.cache_management_delete),
-                    )
-                }
-                FlowRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        enabled = enabled,
-                        onClick = saveClick,
-                        modifier = actionSize,
-                        shape = actionShape,
-                        contentPadding = actionPadding,
-                    ) {
-                        Text(stringResource(R.string.cache_management_save))
-                    }
-                    FilledTonalButton(
-                        enabled = enabled,
-                        onClick = shareClick,
-                        modifier = actionSize,
-                        shape = actionShape,
-                        contentPadding = actionPadding,
-                    ) {
-                        Text(stringResource(R.string.cache_management_share))
-                    }
-                }
-            }
-        }
+internal fun CachedAppIcon(packageName: String, size: Dp) {
+    val sizePx = with(LocalDensity.current) { size.roundToPx() }
+    val icon = rememberInstalledAppIconBitmap(packageName, initialIcon = null, sizePx = sizePx)
+    if (icon != null) {
+        Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(size))
+    } else {
+        Icon(
+            painterResource(R.drawable.ic_apps_24),
+            contentDescription = null,
+            modifier = Modifier.size(size),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
-private fun formatBytesForUi(bytes: Long, locale: Locale = Locale.US): String = when {
+internal fun formatBytesForUi(bytes: Long, locale: Locale): String = when {
     bytes < 1024 * 1024 -> String.format(locale, "%.1f KB", bytes / 1024.0)
     bytes < 1024L * 1024 * 1024 -> String.format(locale, "%.1f MB", bytes / (1024.0 * 1024.0))
     else -> String.format(locale, "%.1f GB", bytes / (1024.0 * 1024 * 1024))

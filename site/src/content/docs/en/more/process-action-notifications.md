@@ -55,7 +55,15 @@ DPIS stores diagnostic packages in its internal cache. The default automatic cle
 
 Even if you select **Never**, Android may clear cached files early when storage is low. To keep a diagnostic package, tap **Save** in **Cache management** and choose where to save the ZIP file.
 
-The history button at the top of the diagnostic preparation page and **Settings → Other → Cache management** open the same page. Cached packages are grouped by app and sorted by total size, largest first. An installed app shows its icon and app name; if it is no longer installed, the row shows its package name and a placeholder icon. Tap a row to open a sheet listing all diagnostic packages for that app or package, also sorted largest first. Each card shows the filename first, followed by the recording date and duration together (for example, `2026/12/27 · 3s`) and the file size on the right. Use **Save** or **Share** on the right, or the trash button on the left. Sharing updates the displayed usage after preparing the copy. If you delete the current diagnostic result, you can start a new recording when you return to the diagnostic preparation page.
+Open the same page from the history button on the diagnostic preparation page or from **Settings → Other → Cache management**. Apps are listed by total cache size, largest first. An installed app shows its icon and name. If the app is no longer installed, its package name and a placeholder icon appear instead.
+
+Tap an app to see the number and total size of its diagnostic packages. Recordings are grouped by date, newest first. Tap the sort button in the upper right to switch from **By time** to **By size**, largest first. Tap again to show the newest recordings first. When space is limited, the button shows only the sort icon.
+
+Each row shows the start time next to a ZIP icon, with the recording duration and file size underneath. When you sort by size, the date appears above the start time. Tap the row to see the full ZIP filename.
+
+The button group on the right contains **Delete**, **Save**, and **Share**, from left to right. Touch and hold a button to see its label. If space is limited, tap **More** to find the remaining actions. Sharing updates the displayed usage after preparing the copy. If you delete the current diagnostic result, you can start a new recording when you return to the diagnostic preparation page.
+
+If the card under **Diagnostic packages** says “No cached diagnostic packages”, other cached files may still take up space.
 
 Cache usage includes diagnostic packages, downloaded updates, release notes, font debug files, and other DPIS cache files. **Clear cache** refreshes the total and package list when it finishes. If the cache fails to load, reopen the page. If clearing fails, try again. If DPIS reports old font debug files in `Download/DPIS`, delete them manually.
 

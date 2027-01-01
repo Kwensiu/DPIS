@@ -947,6 +947,17 @@ Mini Programs are not supported yet.</string>
     <string name="cache_management_days_30">30 days</string>
     <string name="cache_management_days_forever">Never</string>
     <string name="cache_management_packages">Diagnostic packages</string>
+    <plurals name="cache_management_package_summary">
+        <item quantity="one">%1$d package · %2$s</item>
+        <item quantity="other">%1$d packages · %2$s</item>
+    </plurals>
+    <string name="cache_management_by_time">By time</string>
+    <string name="cache_management_by_size">By size</string>
+    <string name="cache_management_today">Today</string>
+    <string name="cache_management_yesterday">Yesterday</string>
+    <string name="cache_management_unknown_time">Unknown recording time</string>
+    <string name="cache_management_show_filename">Show filename</string>
+    <string name="cache_management_hide_filename">Hide filename</string>
     <string name="cache_management_empty">No cached diagnostic packages</string>
     <string name="cache_management_save">Save</string>
     <string name="cache_management_share">Share</string>

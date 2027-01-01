@@ -1,9 +1,18 @@
 package io.github.kwensiu.dpis.settings.ui
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CacheManagementFormattingTest {
+    @Test
+    fun usesSelectedLocaleForCacheSizeDecimals() {
+        val bytes = 1536L * 1024
+
+        assertEquals("1.5 MB", formatBytesForUi(bytes, Locale.US))
+        assertEquals("1,5 MB", formatBytesForUi(bytes, Locale.forLanguageTag("ru")))
+    }
+
     @Test
     fun formatsRecordingDurationAtUnitBoundaries() {
         assertEquals("3s", formatCachedRecordingDuration(3))

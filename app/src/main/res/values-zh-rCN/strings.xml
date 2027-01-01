@@ -893,6 +893,16 @@
     <string name="cache_management_days_30">30 天</string>
     <string name="cache_management_days_forever">从不</string>
     <string name="cache_management_packages">诊断包</string>
+    <plurals name="cache_management_package_summary">
+        <item quantity="other">%1$d 个诊断包 · %2$s</item>
+    </plurals>
+    <string name="cache_management_by_time">按时间</string>
+    <string name="cache_management_by_size">按大小</string>
+    <string name="cache_management_today">今天</string>
+    <string name="cache_management_yesterday">昨天</string>
+    <string name="cache_management_unknown_time">录制时间未知</string>
+    <string name="cache_management_show_filename">显示文件名</string>
+    <string name="cache_management_hide_filename">收起文件名</string>
     <string name="cache_management_empty">暂无缓存诊断包</string>
     <string name="cache_management_save">保存</string>
     <string name="cache_management_share">分享</string>
