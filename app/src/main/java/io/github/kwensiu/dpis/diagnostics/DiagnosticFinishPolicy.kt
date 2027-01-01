@@ -6,6 +6,18 @@ enum class DiagnosticFinishMode {
     MANUAL,
 }
 
+/** Switching between DPIS pages starts the next Activity before stopping the previous one. */
+internal class DiagnosticActivityVisibility<T : Any> {
+    private val started = mutableSetOf<T>()
+
+    fun onStarted(activity: T) {
+        started.add(activity)
+    }
+
+    fun onStopped(activity: T, changingConfigurations: Boolean): Boolean =
+        started.remove(activity) && started.isEmpty() && !changingConfigurations
+}
+
 object DiagnosticFinishPolicy {
     fun canFinishAfterDpisResume(
         running: Boolean,

@@ -57,7 +57,7 @@ class QuickConfigSourceSmokeTest {
         Assert.assertTrue(content.contains("SheetVisualChrome()"))
         Assert.assertFalse(content.contains("extraTopPadding = 12.dp"))
         Assert.assertTrue(content.contains("AppHookChainEditorPage(state = state)"))
-        Assert.assertFalse(content.contains("startFeedbackDiagnostic"))
+        Assert.assertTrue(content.contains("showInlineHeaderControls = true"))
         Assert.assertTrue(content.contains("contentAlignment = Alignment.BottomCenter"))
         Assert.assertTrue(content.contains("RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)"))
         Assert.assertTrue(styles.contains("Theme.Dpis.QuickConfig"))
@@ -100,28 +100,6 @@ class QuickConfigSourceSmokeTest {
         Assert.assertTrue(activity.contains("executeDialogProcessAction(item, action)"))
         Assert.assertFalse(activity.contains("quick_config_open_main_for_advanced"))
         Assert.assertFalse(activity.contains("showMainAppToast"))
-    }
-
-    @Test
-    @Throws(IOException::class)
-    fun quickConfigKeepsFeedbackDiagnosticSemanticsAvailable() {
-        val activity: String = read("src/main/java/io/github/kwensiu/dpis/quickconfig/QuickConfigActivity.kt")
-        val editor: String =
-            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigComposeEditor.kt")
-        val diagnostics: String =
-            read("src/main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigDiagnosticSession.kt")
-
-        Assert.assertTrue(diagnostics.contains("Coordinator(createHost())"))
-        Assert.assertTrue(diagnostics.contains("DiagnosticLaunchPolicy.launchAfterRuntimeSync("))
-        Assert.assertTrue(editor.contains("onStartDiagnostic(currentItem, draft)"))
-        Assert.assertTrue(diagnostics.contains("Coordinator.Request.fromPersisted("))
-        Assert.assertTrue(diagnostics.contains("QuickConfigDialog.FeedbackStart("))
-        Assert.assertTrue(diagnostics.contains("QuickConfigDialog.EnableLogs"))
-        Assert.assertTrue(editor.contains("QuickConfigDialog.Message("))
-        Assert.assertFalse(activity.contains("MaterialAlertDialogBuilder"))
-        Assert.assertTrue(diagnostics.contains("showPackagingDialog()"))
-        Assert.assertTrue(diagnostics.contains("showResultSheet(built)"))
-        Assert.assertFalse(activity.contains("dialog_feedback_diagnostic_button);\n        if (feedbackDiagnosticButton != null)"))
     }
 
     @Test

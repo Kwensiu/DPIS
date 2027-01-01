@@ -6,12 +6,10 @@ import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigPrefillPreview.resolveForEditor
 import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
 import io.github.kwensiu.dpis.appconfig.AppConfigSaveHandler
-import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorChip
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorPersister
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorSession
 import io.github.kwensiu.dpis.appconfig.editor.ComposeAppEditorSaveWorkflow
 import io.github.kwensiu.dpis.appconfig.editor.EditorActions
-import io.github.kwensiu.dpis.appconfig.editor.EditorActions.create
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentationFactory
@@ -40,12 +38,10 @@ internal class QuickConfigComposeEditor(
     private val scopeCoordinator: SystemScopeCoordinator,
     private val runtimeHost: QuickConfigRuntimeHost,
     private val onProcessAction: (AppListItem, AppConfigProcessAction) -> Unit,
-    private val onStartDiagnostic: (AppListItem, EditorDraft) -> Unit,
 ) {
     var item: AppListItem? = null
         private set
 
-    internal fun currentDraft(): EditorDraft? = editorSession?.draft ?: draft
     private var editorSession: AppConfigEditorSession? = null
     private var draft: EditorDraft? = null
     private var savedDraft: EditorDraft? = null
@@ -137,17 +133,8 @@ internal class QuickConfigComposeEditor(
     private fun createActions(
         currentItem: AppListItem,
         currentDraft: EditorDraft,
-    ): EditorPresentation.Actions {
-        val diagnosticEntry = QuickConfigDiagnosticEntry(
-            currentChip = { editorSession?.chip },
-            currentDraft = { editorSession?.draft },
-            currentPackage = { editorSession?.draft?.packageName },
-            expectedPackage = currentItem.packageName,
-            onBlocked = { activity.showToast(R.string.feedback_diagnostic_save_config_first) },
-            onStart = { draft -> onStartDiagnostic(currentItem, draft) },
-        )
-        return create(
-            object : EditorActions.Host {
+    ): EditorPresentation.Actions =
+        EditorActions.create(object : EditorActions.Host {
             override fun updateDraft(draft: EditorDraft) {
                 applyDraft(draft)
             }
@@ -194,10 +181,6 @@ internal class QuickConfigComposeEditor(
                 onProcessAction(currentItem, action)
             }
 
-            override fun startFeedbackDiagnostic(draft: EditorDraft) {
-                diagnosticEntry.start(draft)
-            }
-
             override fun save(draft: EditorDraft) {
                 save(currentItem, draft)
             }
@@ -205,11 +188,7 @@ internal class QuickConfigComposeEditor(
             override fun close() {
                 activity.finish()
             }
-            },
-            currentItem,
-            currentDraft,
-        )
-    }
+        }, currentDraft)
 
     private fun applyDraft(next: EditorDraft) {
         editorSession = editorSession?.withDraft(next)

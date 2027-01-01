@@ -151,22 +151,23 @@ class ComposeAppEditorController(
                 host.setDpisEnabled(item.packageName, enabled)
             override fun executeProcessAction(action: AppConfigProcessAction) =
                 host.executeProcessAction(item, action)
-            override fun startFeedbackDiagnostic(draft: EditorDraft) {
-                val current = session.editorSession ?: return
-                if (current.draft.packageName != item.packageName) return
-                if (FeedbackDiagnosticEntryPolicy.shouldBlockForUnsavedChanges(current.chip)) {
-                    requestUnsavedDiagnosticFeedback()
-                    return
-                }
-                host.startFeedbackDiagnostic(item, current.draft)
-            }
             override fun save(draft: EditorDraft) {
                 if (saveWorkflow.save(item, draft)) markSaved(draft)
             }
             override fun close() {
                 this@ComposeAppEditorController.close()
             }
-        }, item, draft)
+        }, draft) { startFeedbackDiagnostic(item) }
+
+    private fun startFeedbackDiagnostic(item: AppListItem) {
+        val current = session.editorSession ?: return
+        if (current.draft.packageName != item.packageName) return
+        if (FeedbackDiagnosticEntryPolicy.shouldBlockForUnsavedChanges(current.chip)) {
+            requestUnsavedDiagnosticFeedback()
+            return
+        }
+        host.startFeedbackDiagnostic(item, current.draft)
+    }
 
     private fun openSession(editorItem: AppListItem): AppConfigEditorSession {
         val hasSaved = host.hasSavedPackageConfig(editorItem.packageName)

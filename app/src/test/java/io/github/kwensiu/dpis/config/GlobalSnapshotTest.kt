@@ -134,6 +134,34 @@ class GlobalSnapshotTest {
     }
 
     @Test
+    fun failedRetentionWriteRestoresTheLastSavedValueBeforeAnotherSettingCommits() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+        assertTrue(store.setDiagnosticCacheRetentionDays(3))
+        preferences.setCommitResultsApplyingBeforeFailure(false, false)
+
+        assertFalse(store.setDiagnosticCacheRetentionDays(30))
+        assertEquals(3, store.diagnosticCacheRetentionDays)
+        assertTrue(store.setDiagnosticDurationEnabled(true))
+        assertEquals(3, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+    }
+
+    @Test
+    fun rejectedRetentionDoesNotOverrideTheDefaultOrFallbackOnReopen() {
+        val preferences = FakePrefs()
+        val fallback = FakePrefs()
+        val store = DpisConfigStore(preferences, fallback)
+        preferences.setCommitResultsApplyingBeforeFailure(false, true)
+
+        assertFalse(store.setDiagnosticCacheRetentionDays(30))
+        assertEquals(7, store.diagnosticCacheRetentionDays)
+        assertTrue(DpisConfigStore(fallback).setDiagnosticCacheRetentionDays(0))
+        assertEquals(0, DpisConfigStore(preferences, fallback).diagnosticCacheRetentionDays)
+        assertTrue(store.setDiagnosticCacheRetentionDays(30))
+        assertEquals(30, store.diagnosticCacheRetentionDays)
+    }
+
+    @Test
     fun unsupportedDiagnosticCacheRetentionDoesNotReplaceSavedValue() {
         val preferences = FakePrefs()
         val store = DpisConfigStore(preferences)

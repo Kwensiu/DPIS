@@ -61,7 +61,13 @@ internal fun AppCatalogDetailPane(
         } else {
             ConfigEditorAnimatedContent(
                 destination = editor.destination,
-                mainContent = { AppConfigEditorContent(editor, extraTopPadding = topSafePadding) },
+                mainContent = {
+                    AppConfigEditorContent(
+                        state = editor,
+                        showInlineHeaderControls = true,
+                        extraTopPadding = topSafePadding,
+                    )
+                },
                 hookContent = {
                     AppHookChainEditorPage(
                         state = editor,

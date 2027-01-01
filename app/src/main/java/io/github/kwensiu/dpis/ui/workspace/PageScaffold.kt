@@ -46,6 +46,7 @@ internal fun SecondaryPageScaffold(
     extraBottomPadding: Dp = edgeToEdgeContentBottomPadding(24.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PageChromeTokens.ItemSpacing),
     contentHorizontalPadding: Dp = PageChromeTokens.ContentInset,
+    listState: LazyListState? = null,
     content: LazyListScope.() -> Unit,
 ) = PageScaffold(
     titleRes = titleRes,
@@ -59,6 +60,7 @@ internal fun SecondaryPageScaffold(
     extraBottomPadding = extraBottomPadding,
     verticalArrangement = verticalArrangement,
     contentHorizontalPadding = contentHorizontalPadding,
+    listState = listState,
     content = content,
 )
 

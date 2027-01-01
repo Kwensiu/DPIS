@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
+import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.PackageActions
 import io.github.kwensiu.dpis.settings.SafeCacheCleaner
 
@@ -21,11 +22,11 @@ internal data class CacheManagementState(
     val cleaning: Boolean = false,
     val fileOperationRunning: Boolean = false,
     val retentionDays: Int? = null,
-    val pendingSaveFileName: String? = null,
+    val pendingSave: DiagnosticPackageCache.Selection? = null,
     val shareChooserPending: Boolean = false,
 ) {
     val fileActionsEnabled: Boolean
-        get() = !loading && !fileOperationRunning && pendingSaveFileName == null && !shareChooserPending
+        get() = !loading && !fileOperationRunning && pendingSave == null && !shareChooserPending
 }
 
 internal data class CacheSnapshot(
@@ -39,7 +40,8 @@ internal class CacheManagementSession(
     createConfigStore: () -> DpisConfigStore,
     launchSavePicker: (Intent) -> Unit,
     private val launchShareChooser: (Intent) -> Unit,
-    pendingSaveFileName: String?,
+    private val share: CacheShareViewModel,
+    pendingSave: DiagnosticPackageCache.Selection?,
     shareChooserPending: Boolean,
 ) {
     private val context = activity.applicationContext
@@ -52,7 +54,8 @@ internal class CacheManagementSession(
 
     var state by mutableStateOf(
         CacheManagementState(
-            pendingSaveFileName = pendingSaveFileName,
+            fileOperationRunning = share.pending,
+            pendingSave = pendingSave,
             shareChooserPending = shareChooserPending,
         ),
     )
@@ -60,7 +63,7 @@ internal class CacheManagementSession(
 
     init {
         executor.execute {
-            val days = runCatching { config.diagnosticCacheRetentionDays }
+            val days = cacheOperation("read retention") { config.diagnosticCacheRetentionDays }
                 .getOrDefault(DiagnosticPackageCache.DEFAULT_RETENTION_DAYS)
             updateUi {
                 savedRetentionDays = days
@@ -69,7 +72,18 @@ internal class CacheManagementSession(
         }
     }
 
-    fun refresh() = queueSnapshot()
+    fun onResume() {
+        if (!share.pending) queueSnapshot()
+        share.resume { intent ->
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                val launched = packageActions.launchPreparedShare(intent, launchShareChooser)
+                state = state.copy(shareChooserPending = launched)
+                queueSnapshot(finishFileOperation = true)
+            }
+        }
+    }
+
+    fun onPause() = share.pause()
 
     fun saveRetentionDays(days: Int) {
         if (state.retentionDays == null || state.retentionDays == days) return
@@ -77,14 +91,16 @@ internal class CacheManagementSession(
         pendingRetentionWrites++
         // Accepted writes stay queued ahead of a replacement session's initial read.
         executor.execute {
-            val saved = runCatching { config.setDiagnosticCacheRetentionDays(days) }.getOrDefault(false)
+            val saveResult = cacheOperation("save retention") { config.setDiagnosticCacheRetentionDays(days) }
+            if (saveResult.getOrNull() == false) DpisLog.w("cache management save retention returned false")
+            val saved = saveResult.getOrDefault(false)
+            val storedDays = if (saved) days else cacheOperation("reload retention") {
+                config.diagnosticCacheRetentionDays
+            }.getOrNull()
             updateUi {
                 pendingRetentionWrites--
-                if (saved) {
-                    savedRetentionDays = days
-                } else {
-                    showToast(R.string.cache_management_retention_save_failed)
-                }
+                if (storedDays != null) savedRetentionDays = storedDays
+                if (!saved) showToast(R.string.cache_management_retention_save_failed)
                 if (pendingRetentionWrites == 0) state = state.copy(retentionDays = savedRetentionDays)
             }
         }
@@ -92,18 +108,18 @@ internal class CacheManagementSession(
 
     fun launchSave(entry: DiagnosticPackageCache.Entry) {
         if (!state.fileActionsEnabled) return
-        val fileName = entry.file.name
-        state = state.copy(pendingSaveFileName = fileName)
-        if (!packageActions.launchSaveCachedDiagnosticPackage(fileName)) {
-            state = state.copy(pendingSaveFileName = null)
+        val selection = entry.selection
+        state = state.copy(pendingSave = selection)
+        if (!packageActions.launchSaveCachedDiagnosticPackage(selection)) {
+            state = state.copy(pendingSave = null)
         }
     }
 
     fun onSaveResult(accepted: Boolean, uri: Uri?) {
-        val fileName = state.pendingSaveFileName
-        state = state.copy(pendingSaveFileName = null, fileOperationRunning = accepted || state.fileOperationRunning)
+        val selection = state.pendingSave
+        state = state.copy(pendingSave = null, fileOperationRunning = accepted || state.fileOperationRunning)
         if (accepted) {
-            packageActions.saveCachedDiagnosticPackage(uri, fileName) {
+            packageActions.saveCachedDiagnosticPackage(uri, selection) {
                 updateUi { queueSnapshot(finishFileOperation = true) }
             }
         }
@@ -112,17 +128,8 @@ internal class CacheManagementSession(
     fun sharePackage(entry: DiagnosticPackageCache.Entry) {
         if (!state.fileActionsEnabled) return
         state = state.copy(fileOperationRunning = true)
-        packageActions.shareCachedDiagnosticPackage(
-            fileName = entry.file.name,
-            launchChooser = {
-                state = state.copy(shareChooserPending = true)
-                launchShareChooser(it)
-            },
-        ) { chooserLaunched ->
-            updateUi {
-                if (!chooserLaunched) state = state.copy(shareChooserPending = false)
-                queueSnapshot(finishFileOperation = true)
-            }
+        share.start { onPrepared ->
+            packageActions.prepareCachedDiagnosticShare(entry.selection, onPrepared)
         }
     }
 
@@ -130,25 +137,24 @@ internal class CacheManagementSession(
         state = state.copy(shareChooserPending = false)
     }
 
-    fun clearCache() = changeCache(R.string.cache_management_clear_failed, cleaning = true) {
+    fun clearCache() = changeCache("clear", R.string.cache_management_clear_failed, cleaning = true) {
         DiagnosticPackageCache.withFileOperations {
-            SafeCacheCleaner.clearAll(context)
-            if (SafeCacheCleaner.hasLegacyPublicFontDebugCache()) {
-                R.string.settings_clear_cache_legacy_public_file_blocked
-            } else {
-                R.string.settings_clear_cache_done
-            }
+            val cleared = SafeCacheCleaner.clearAll(context)
+            cacheClearMessage(cleared, SafeCacheCleaner.hasLegacyPublicFontDebugCache())
         }
     }
 
-    fun deletePackage(entry: DiagnosticPackageCache.Entry) = changeCache(R.string.cache_management_delete_failed) {
-        if (cache.delete(context.cacheDir, entry.file.name)) null else R.string.cache_management_delete_failed
-    }
+    fun deletePackage(entry: DiagnosticPackageCache.Entry) =
+        changeCache("delete package", R.string.cache_management_delete_failed) {
+            if (cache.delete(context.cacheDir, entry.selection)) return@changeCache null
+            DpisLog.w("cache management delete package returned false")
+            R.string.cache_management_delete_failed
+        }
 
-    private fun changeCache(failureMessage: Int, cleaning: Boolean = false, change: () -> Int?) {
+    private fun changeCache(operation: String, failureMessage: Int, cleaning: Boolean = false, change: () -> Int?) {
         if (!state.fileActionsEnabled) return
         state = state.copy(fileOperationRunning = true, cleaning = cleaning)
-        queueSnapshot(finishFileOperation = true) { runCatching(change).getOrElse { failureMessage } }
+        queueSnapshot(finishFileOperation = true) { cacheOperation(operation, change).getOrElse { failureMessage } }
     }
 
     private fun queueSnapshot(
@@ -157,7 +163,7 @@ internal class CacheManagementSession(
     ) {
         executor.execute {
             val message = change()
-            val snapshot = runCatching(::readSnapshot)
+            val snapshot = cacheOperation("read snapshot", ::readSnapshot)
             updateUi {
                 state = state.copy(
                     snapshot = snapshot.getOrDefault(state.snapshot),
@@ -203,4 +209,17 @@ internal class CacheManagementSession(
     private fun showToast(message: Int) {
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
     }
+}
+
+internal inline fun <T> cacheOperation(operation: String, block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (failure: Exception) {
+    DpisLog.e("cache management $operation failed", failure)
+    Result.failure(failure)
+}
+
+internal fun cacheClearMessage(cleared: Boolean, hasLegacyPublicFontDebugCache: Boolean): Int = when {
+    !cleared -> R.string.cache_management_clear_failed
+    hasLegacyPublicFontDebugCache -> R.string.settings_clear_cache_legacy_public_file_blocked
+    else -> R.string.settings_clear_cache_done
 }

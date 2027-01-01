@@ -4,9 +4,12 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.lifecycle.ViewModelProvider
+import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
 import io.github.kwensiu.dpis.runtime.ConfigStoreFactory
 import io.github.kwensiu.dpis.settings.ui.CacheManagementContent
 import io.github.kwensiu.dpis.settings.ui.CacheManagementSession
+import io.github.kwensiu.dpis.settings.ui.CacheShareViewModel
 import io.github.kwensiu.dpis.ui.WatchUiMode
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 
@@ -30,7 +33,8 @@ class CacheManagementActivity : LocalizedActivity() {
             createConfigStore = { ConfigStoreFactory.createLocalModuleConfigStore(applicationContext) },
             launchSavePicker = { saveLauncher.launch(it) },
             launchShareChooser = { shareLauncher.launch(it) },
-            pendingSaveFileName = savedInstanceState?.getString(KEY_PENDING_SAVE_FILE_NAME),
+            share = ViewModelProvider(this)[CacheShareViewModel::class.java],
+            pendingSave = DiagnosticPackageCache.Selection.restore(savedInstanceState?.getStringArray(KEY_PENDING_SAVE)),
             shareChooserPending = savedInstanceState?.getBoolean(KEY_SHARE_CHOOSER_PENDING) == true,
         )
         setContent {
@@ -58,18 +62,23 @@ class CacheManagementActivity : LocalizedActivity() {
 
     override fun onResume() {
         super.onResume()
-        session.refresh()
+        session.onResume()
+    }
+
+    override fun onPause() {
+        session.onPause()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val state = session.state
-        outState.putString(KEY_PENDING_SAVE_FILE_NAME, state.pendingSaveFileName)
+        outState.putStringArray(KEY_PENDING_SAVE, state.pendingSave?.savedState())
         outState.putBoolean(KEY_SHARE_CHOOSER_PENDING, state.shareChooserPending)
     }
 
     private companion object {
-        const val KEY_PENDING_SAVE_FILE_NAME = "pending_save_file_name"
+        const val KEY_PENDING_SAVE = "pending_save"
         const val KEY_SHARE_CHOOSER_PENDING = "share_chooser_pending"
     }
 }

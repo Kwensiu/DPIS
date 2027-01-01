@@ -11,6 +11,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,6 +42,47 @@ class CoordinatorServiceLifecycleTest {
 
         assertNull(fixture.host.result)
         assertEquals(1, fixture.host.stopCountWhenPackaging)
+        assertEquals(1, fixture.host.stopCount.get())
+    }
+
+    @Test
+    fun manualStopDuringAFailedLaunchReportsStartupFailureWithoutPackaging() = Fixture().use { fixture ->
+        val release = CountDownLatch(1)
+        fixture.host.launchSucceeds = false
+        fixture.host.onLaunch = { await(release) }
+        try {
+            fixture.start()
+            await(fixture.host.launchCalled)
+            assertTrue(fixture.coordinator.finishForManualStop())
+            await(fixture.host.stopped)
+        } finally {
+            release.countDown()
+        }
+        await(fixture.host.unavailable)
+        assertFalse(fixture.coordinator.isRunning())
+        assertEquals(1L, fixture.host.finished.count)
+        assertEquals(1L, fixture.host.launchAccepted.count)
+        assertEquals(0, fixture.host.stopCountWhenPackaging)
+        assertEquals(1, fixture.host.stopCount.get())
+    }
+
+    @Test
+    fun automaticStopDuringAFailedLaunchDoesNotAnnounceAReport() = Fixture().use { fixture ->
+        val release = CountDownLatch(1)
+        fixture.host.launchSucceeds = false
+        fixture.host.onLaunch = { await(release) }
+        try {
+            fixture.start()
+            await(fixture.host.launchCalled)
+            assertTrue(fixture.coordinator.finishForAutomation())
+            await(fixture.host.stopped)
+        } finally {
+            release.countDown()
+        }
+        await(fixture.host.unavailable)
+        assertEquals(0, fixture.host.autoFinishNotices.get())
+        assertEquals(0, fixture.host.stopCountWhenPackaging)
+        assertEquals(1L, fixture.host.finished.count)
         assertEquals(1, fixture.host.stopCount.get())
     }
 
@@ -76,28 +118,69 @@ class CoordinatorServiceLifecycleTest {
     }
 
     @Test
-    fun elapsedDeadlineStillFinishesManualModeAfterDelayedLaunch() = Fixture().use { fixture ->
+    fun expiredDeadlineBeforeDispatchDoesNotLaunchOrPublishAnEmptyPackage() = Fixture().use { fixture ->
         fixture.host.onStarted = {
             fixture.coordinator.scheduleFinishAfterDelay(1)
-            // Drain scheduled work well past the deadline before allowing target launch.
-            fixture.scheduler.schedule({}, 30, TimeUnit.MILLISECONDS).get(5, TimeUnit.SECONDS)
+            await(fixture.host.stopped)
         }
         fixture.start()
+        await(fixture.host.unavailable)
+
+        assertEquals(1L, fixture.host.launchCalled.count)
+        assertEquals(1L, fixture.host.finished.count)
+        assertEquals(1, fixture.host.stopCount.get())
+    }
+
+    @Test
+    fun manualModeDeadlineDiscardsCaptureWhileTargetLaunchIsBlocked() = Fixture().use { fixture ->
+        val release = CountDownLatch(1)
+        fixture.host.onLaunch = { await(release) }
+        try {
+            fixture.start()
+            await(fixture.host.launchCalled)
+            RuntimeEvents.recordStructured("io.github.kwensiu.dpis.test.capture", "test", "event", "I", "before deadline")
+            assertTrue(RuntimeEvents.snapshotForTest().any { "before deadline" in it })
+            assertTrue(fixture.coordinator.scheduleFinishAfterDelay(1))
+            await(fixture.host.unavailable)
+
+            assertFalse(fixture.coordinator.isRunning())
+            RuntimeEvents.recordStructured("io.github.kwensiu.dpis.test.capture", "test", "event", "I", "after deadline")
+            assertTrue(RuntimeEvents.snapshotForTest().isEmpty())
+            assertEquals(1, fixture.host.stopCount.get())
+        } finally {
+            release.countDown()
+        }
+        fixture.probes.submit {}.get(5, TimeUnit.SECONDS)
+        val drained = CountDownLatch(1)
+        fixture.handler.post { drained.countDown() }
+        await(drained)
+        assertEquals(1L, fixture.host.finished.count)
+        assertEquals(1L, fixture.host.launchAccepted.count)
+        assertEquals(1, fixture.host.stopCount.get())
+    }
+
+    @Test
+    fun manualModeDeadlinePackagesAnAlreadyLaunchedTarget() = Fixture().use { fixture ->
+        fixture.start()
+        await(fixture.host.launchAccepted)
+        assertTrue(fixture.coordinator.scheduleFinishAfterDelay(1))
         await(fixture.host.finished)
 
         assertNotNull(fixture.host.result)
+        assertEquals(1, fixture.host.autoFinishNotices.get())
         assertEquals(1, fixture.host.stopCount.get())
     }
 
     private class Fixture : AutoCloseable {
         private val callbackThread = HandlerThread("diagnostic-test-callback").apply { start() }
         val handler = Handler(callbackThread.looper)
+        val probes = Executors.newSingleThreadExecutor()
         val scheduler = ScheduledThreadPoolExecutor(1)
         val host = CountingHost()
         val coordinator = Coordinator(
             host,
             handler,
-            Executors.newSingleThreadExecutor(),
+            probes,
             scheduler,
             SummaryBuilder(),
             probeRoot = { RootAccessProbe.Result.available("test") },
@@ -137,14 +220,17 @@ class CoordinatorServiceLifecycleTest {
 
     private class CountingHost : Coordinator.Host {
         val launchCalled = CountDownLatch(1)
+        val launchAccepted = CountDownLatch(1)
         val stopped = CountDownLatch(1)
         val finished = CountDownLatch(1)
         val unavailable = CountDownLatch(1)
         val stopCount = AtomicInteger()
+        val autoFinishNotices = AtomicInteger()
         var stopCountWhenPackaging = 0
         var launchSucceeds = true
         var failPackaging = false
         var onStarted: () -> Unit = {}
+        var onLaunch: () -> Unit = {}
         var result: Coordinator.Result? = null
 
         override fun restartTargetAppForDiagnostic(packageName: String?): Boolean =
@@ -152,6 +238,7 @@ class CoordinatorServiceLifecycleTest {
 
         override fun launchTargetAppForDiagnostic(packageName: String?): Boolean {
             launchCalled.countDown()
+            onLaunch()
             return launchSucceeds
         }
 
@@ -165,8 +252,14 @@ class CoordinatorServiceLifecycleTest {
         override fun systemHooksEnabled(): Boolean = false
         override fun currentTimeMillis(): Long = System.currentTimeMillis()
         override fun onFeedbackDiagnosticStarted() = onStarted()
+        override fun onTargetAppLaunchSucceeded() = launchAccepted.countDown()
         override fun onFeedbackDiagnosticUnavailable() = unavailable.countDown()
         override fun onFeedbackDiagnosticRootRequired() = error("Unexpected root request")
+
+        override fun showFeedbackDiagnosticAutoFinishedToastInBackground(): Throwable? {
+            autoFinishNotices.incrementAndGet()
+            return null
+        }
 
         override fun onFeedbackDiagnosticFinished(result: Coordinator.Result?) {
             this.result = result

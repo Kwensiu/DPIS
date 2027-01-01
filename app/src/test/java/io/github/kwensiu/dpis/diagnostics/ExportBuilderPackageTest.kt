@@ -1,8 +1,9 @@
 package io.github.kwensiu.dpis.diagnostics
 
-import android.content.ContextWrapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -11,27 +12,43 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.time.Instant
+import java.util.TimeZone
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 class ExportBuilderPackageTest {
     @Test
+    fun historyShowsElapsedSecondsAcrossTheRepeatedDaylightSavingHour() {
+        val builder = ExportBuilderFixtures.builder()
+        val base = ExportBuilderFixtures.result()
+        val directory = Files.createTempDirectory("dpis-export-fallback").toFile()
+        val originalZone = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+            val startedAt = Instant.parse("2024-11-03T05:59:55Z").toEpochMilli()
+            val finishedAt = Instant.parse("2024-11-03T06:00:05Z").toEpochMilli()
+            val result = Coordinator.Result(
+                base.request, startedAt, finishedAt, finishedAt - startedAt, true, base.rootAccess,
+                true, base.summary, emptyList(),
+            )
+            val file = File(directory, builder.buildFileName(result))
+            assertTrue(file.name.endsWith("-20241103-015955-20241103-010005.zip"))
+            file.writeBytes(builder.buildZip(result))
+
+            assertEquals(10L, DiagnosticPackageCache().list(directory).single().durationSeconds)
+        } finally {
+            TimeZone.setDefault(originalZone)
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun publisherPreservesExistingPackagesAndRetriesNameCollisions() {
         val directory = Files.createTempDirectory("dpis-export-no-clobber").toFile()
         try {
-            val context = object : ContextWrapper(null) {
-                override fun getCacheDir(): File = directory
-                override fun getPackageName(): String = "io.github.kwensiu.dpis"
-                override fun getApplicationInfo(): android.content.pm.ApplicationInfo =
-                    android.content.pm.ApplicationInfo()
-            }
-            val builder = ExportBuilder(
-                ExportBuilder.DpisLogReader { emptyList() },
-                ExportBuilder.RawLogReader { LogReadResult(0, "test", "", "") },
-                ExportBuilder.MarkerStreamReader { "" },
-                context,
-            )
+            val builder = ExportBuilderFixtures.cacheBuilder(directory)
             val result = ExportBuilderFixtures.result()
             val base = File(directory, builder.buildFileName(result)).apply { writeText("base") }
             val firstSuffix = File(
@@ -42,6 +59,10 @@ class ExportBuilderPackageTest {
             val published = builder.buildPackage(result)
 
             assertEquals("${base.name.removeSuffix(".zip")}-2.zip", published.fileName)
+            val cache = DiagnosticPackageCache()
+            val selected = cache.list(directory).single { it.file == published.zipFile }.selection
+            assertEquals(published.zipFile, cache.find(directory, selected))
+            assertEquals(published.zipFile, cache.find(directory, published.selection))
             assertEquals("base", base.readText())
             assertEquals("suffix one", firstSuffix.readText())
             published.zipFile?.let { file ->
@@ -52,21 +73,48 @@ class ExportBuilderPackageTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test
+    fun aReusedNameDoesNotLetAnOldResultReadOrDeleteTheNewPackage() {
+        val directory = Files.createTempDirectory("dpis-export-reuse").toFile()
+        try {
+            val builder = ExportBuilderFixtures.cacheBuilder(directory)
+            val cache = DiagnosticPackageCache()
+            val result = ExportBuilderFixtures.result()
+            val original = builder.buildPackage(result)
+            val history = cache.list(directory).single()
+            assertTrue(cache.delete(directory, history.selection))
+
+            val replacement = builder.buildPackage(result)
+            val file = checkNotNull(replacement.zipFile)
+            assertEquals(history.file, file)
+            assertEquals(history.sizeBytes, file.length())
+            assertTrue(file.setLastModified(history.lastModified))
+            val shared = File(directory, DiagnosticPackageCache.SHARED_DIRECTORY_NAME).apply { mkdir() }
+            val copy = file.copyTo(File(shared, file.name))
+
+            assertNull(cache.find(directory, original.selection))
+            assertFalse(cache.delete(directory, history.selection))
+            original.deleteZipFile()
+            assertEquals(file, cache.find(directory, replacement.selection))
+            assertTrue(copy.isFile)
+
+            assertTrue(file.delete())
+            assertFalse(cache.delete(directory, history.selection))
+            assertTrue(copy.isFile)
+            assertTrue(cache.delete(directory, replacement.selection))
+            assertFalse(copy.exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun cachePublishesOnlyAfterArchiveCloses() {
         val directory = Files.createTempDirectory("dpis-export-cache").toFile()
-        val context = object : ContextWrapper(null) {
-            override fun getCacheDir(): File = directory
-            override fun getPackageName(): String = "io.github.kwensiu.dpis"
-            override fun getApplicationInfo(): android.content.pm.ApplicationInfo =
-                android.content.pm.ApplicationInfo()
+        val builder = ExportBuilderFixtures.cacheBuilder(directory) {
+            assertTrue(DiagnosticPackageCache().list(directory).isEmpty())
         }
-        val builder = ExportBuilder(
-            ExportBuilder.DpisLogReader { emptyList() },
-            ExportBuilder.RawLogReader { LogReadResult(0, "test", "", "") },
-            ExportBuilder.MarkerStreamReader { "" },
-            context,
-        ) { assertTrue(DiagnosticPackageCache().list(directory).isEmpty()) }
 
         val diagnosticPackage = builder.buildPackage(ExportBuilderFixtures.result())
         val entries = DiagnosticPackageCache().list(directory)
@@ -80,20 +128,30 @@ class ExportBuilderPackageTest {
     }
 
     @Test
+    fun failureBeforeOpeningTheZipReleasesOnlyTheTraceForThisExport() {
+        val directory = Files.createTempDirectory("dpis-export-no-directory").toFile()
+        try {
+            val trace = DiagnosticPackageCache.traceDestination(directory).apply { writeText("finished") }
+            val recording = DiagnosticPackageCache.traceDestination(directory).apply { writeText("recording") }
+            val blockedCache = File(directory, "cache").apply { writeText("occupied") }
+            val builder = ExportBuilderFixtures.cacheBuilder(blockedCache)
+
+            assertThrows(IOException::class.java) {
+                builder.buildPackage(ExportBuilderFixtures.result(perfettoTrace = trace))
+            }
+
+            assertFalse(trace.exists())
+            assertEquals("recording", recording.readText())
+            assertEquals("occupied", blockedCache.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun failedArchiveBuildRemovesUnpublishedTemporaryFile() {
         val directory = Files.createTempDirectory("dpis-export-cache-failure").toFile()
-        val context = object : ContextWrapper(null) {
-            override fun getCacheDir(): File = directory
-            override fun getPackageName(): String = "io.github.kwensiu.dpis"
-            override fun getApplicationInfo(): android.content.pm.ApplicationInfo =
-                android.content.pm.ApplicationInfo()
-        }
-        val builder = ExportBuilder(
-            ExportBuilder.DpisLogReader { emptyList() },
-            ExportBuilder.RawLogReader { LogReadResult(0, "test", "", "") },
-            ExportBuilder.MarkerStreamReader { "" },
-            context,
-        )
+        val builder = ExportBuilderFixtures.cacheBuilder(directory)
 
         Thread.currentThread().interrupt()
         try {

@@ -84,16 +84,15 @@ The current UI-to-runtime map contains three owners (six imports):
 `QuickConfigProcessActionHost`. These are focused workflow adapters for font
 library configuration/synchronization, Quick Config runtime snapshot/property
 updates, and optional HyperOS restart preparation. The former direct edges from
-startup, settings, Quick Config editor/diagnostic sessions, and font sessions
+startup, settings, the Quick Config editor, and font sessions
 now delegate through callbacks or feature-owned coordinators instead of having
 screen owners import runtime APIs directly.
 
-The current feature-UI map contains ten owners (20 imports). These are retained
-as composition and host boundaries: app-list/template/Quick Config editor
-surfaces compose feature-owned editors and pickers; onboarding reuses settings
-sections and backup UI; Quick Config diagnostic and process hosts delegate to
-the corresponding feature UI; System Settings uses backup and font-debug UI;
-and MainUpdate uses onboarding presentation. `FontDebugComposeSheet` and
+The feature-UI map contains nine owners (17 imports). App-list, template and
+Quick Config surfaces compose feature-owned editors and pickers. Quick Config
+delegates process actions to the process UI. Onboarding reuses settings
+sections and backup UI. System Settings uses backup and font-debug UI.
+MainUpdate uses onboarding presentation. `FontDebugComposeSheet` and
 `.show` remain valid settings-to-fonts edges. `MainUpdateSession` now requests
 installed-app access through callbacks rather than importing the app-list
 session. The installed-app catalog remains owned by `applist`, while the

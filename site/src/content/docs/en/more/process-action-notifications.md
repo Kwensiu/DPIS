@@ -21,19 +21,39 @@ Hook reload progress does not list app names. The result notification stays in t
 
 ## Diagnostic recording actions
 
-After **Start diagnostic recording** is tapped, the button keeps its primary color while preparation is pending; repeated taps do not start another capture. Once capture begins, it smoothly transitions to the red **Stop recording** state. Stopping immediately transitions to the non-red **Packaging** state; after packaging, the button shows **Record again** on success or returns to **Start diagnostic recording** on failure.
+The **DPIS quick config** panel has no diagnostic button. If you changed settings through the tile, tap **Save** first, then open the main DPIS app.
 
-Save any unsaved app configuration before opening diagnostics from the app configuration sheet. If changes are unsaved, DPIS keeps the sheet open, displays a reminder, and briefly shakes the Unsaved badge when system animations are enabled. **Start Recording** starts capture using the saved app configuration. The **Save** button in the app configuration sheet saves that configuration.
+Select the target app in the app list. If you’re editing a hook chain or choosing a font, return to the app’s main configuration page.
 
-The three action switches on the diagnostic preparation page are global settings and persist across diagnostic recordings:
+Diagnostics use the saved configuration. If you see **Unsaved** or **Prefill**, tap **Save** first. If you tap **Diagnostic** before saving, DPIS keeps the page open and prompts you to save. The **Unsaved** badge shakes briefly when system animations are on.
 
-- **Restart the app before recording**: On by default. When **Start Recording** is tapped, DPIS force-stops and starts the target app if this switch is on; when off, DPIS launches the target without force-stopping its existing process.
-- **Stop recording when returning to DPIS**: On by default. Returning to DPIS stops recording; when this switch is off, returning to DPIS does not stop recording, but an enabled recording-duration timer can still stop it automatically. Recording can also be stopped manually on the page.
-- **Set recording duration**: Off by default. When enabled, recording stops automatically after the selected number of seconds; when disabled, it is not stopped by the duration timer.
+Where to find **Diagnostic** depends on the layout.
 
-Changes to these switches and the selected duration are saved immediately as global settings and are retained the next time the diagnostic preparation page is opened. Once recording starts, the diagnostic action settings are locked for that session.
+- In a single pane, tap the bug icon at the top right of the sheet.
+- In landscape with two panes, tap the bug icon next to the app details on the right.
+- On Wear, tap **Diagnostic** below **Save**.
 
-Diagnostic packages are kept in DPIS's internal cache for 7 days by default. The **Automatic cleanup** menu offers **3 days**, **7 days**, **30 days**, or **Never**. Changing the retention period does not delete files immediately. DPIS clears expired packages on a cold start. If a package has a shared copy, both files are kept until both expire.
+Tap **Start Recording** on the diagnostic preparation page. Repeated taps during setup start only one recording. Once recording starts, the button turns red and shows **Stop Recording** with the elapsed time.
+
+After you stop, the button shows **Packaging…**. If the target app is still starting, DPIS stops collecting data immediately and waits for the app to launch before creating the package. If launch fails or the recording timer expires before DPIS confirms the launch, you’ll see “Unable to start diagnostic session” and DPIS won’t create a ZIP. Tap **Start Recording** to try again.
+
+Once the package is ready, **Record Again** appears at the bottom, with **Save diagnostic** on the left and **Share diagnostic** on the right. On narrow screens such as watches, DPIS scrolls back to the top of the list to show **Save diagnostic** and **Share diagnostic**. Only **Record Again** stays at the bottom. If packaging fails, tap **Start Recording** to retry.
+
+Once packaging finishes, tap the ZIP filename to copy the path to a shared copy. You can do this before sharing. Creating the first copy can take a moment and uses cache space. Stay on the page until you see “Diagnostic path copied” before pasting. Starting a new recording or leaving the page cancels the pending copy. The path points to the private DPIS cache and stops working when the file is cleared. Use **Share** to give another app access to the ZIP.
+
+After tapping **Share** on the diagnostic preparation page, wait for the system share menu to open. Repeated taps open it only once. Starting a new recording, leaving the page, or switching away from DPIS before the menu opens cancels the request.
+
+If you see “Could not prepare the diagnostic package for sharing” on the diagnostic preparation page or in **Cache management**, check that the ZIP is still listed in **Cache management** before trying again.
+
+DPIS saves these settings immediately for all apps. Adjust them before tapping **Start Recording** or **Record Again**. They lock as soon as you tap the button and stay locked through setup, recording, stopping, and packaging. You can change them again once the package is ready or the attempt fails.
+
+- **Restart App** is on by default. DPIS force-stops the target app before launching it. Turn this off to open the app without stopping it first.
+- **Back to Stop** is on by default. Recording stops when you leave DPIS and return. Turn this off to keep recording until you stop manually or the timer expires.
+- **Duration** is off by default. Turn it on to stop recording after the selected number of seconds, even when **Back to Stop** is off.
+
+DPIS stores diagnostic packages in its internal cache. The default automatic cleanup period is **7 days**. Under **Cache management → Automatic cleanup**, choose **3 days**, **7 days**, **30 days**, or **Never**. Changing this setting does not delete files immediately. On the next cold start, DPIS checks for expired packages in the background using the new setting. DPIS waits until the original ZIP and all its shared copies have expired before removing them automatically.
+
+Even if you select **Never**, Android may clear cached files early when storage is low. To keep a diagnostic package, tap **Save** in **Cache management** and choose where to save the ZIP file.
 
 The history button at the top of the diagnostic preparation page and **Settings → Other → Cache management** open the same page. Cached packages are grouped by app and sorted by total size, largest first. An installed app shows its icon and app name; if it is no longer installed, the row shows its package name and a placeholder icon. Tap a row to open a sheet listing all diagnostic packages for that app or package, also sorted largest first. Each card shows the filename first, followed by the recording date and duration together (for example, `2026/12/27 · 3s`) and the file size on the right. Use **Save** or **Share** on the right, or the trash button on the left. Sharing updates the displayed usage after preparing the copy. If you delete the current diagnostic result, you can start a new recording when you return to the diagnostic preparation page.
 

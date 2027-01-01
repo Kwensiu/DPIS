@@ -66,5 +66,6 @@ class DiagnosticPackageGroupTest {
             sizeBytes = sizeBytes,
             recordingDate = null,
             durationSeconds = null,
+            version = "test",
         )
 }

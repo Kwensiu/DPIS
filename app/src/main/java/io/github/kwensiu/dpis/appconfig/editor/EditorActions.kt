@@ -1,7 +1,6 @@
 package io.github.kwensiu.dpis.appconfig.editor
 
 import io.github.kwensiu.dpis.appconfig.AppConfigProcessAction
-import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 
 /** Builds immutable-draft actions without owning Activity state or side effects. */
@@ -14,13 +13,15 @@ object EditorActions {
         fun toggleScope(currentlySelected: Boolean, onSelected: Runnable, onDeselected: Runnable)
         fun setDpisEnabled(enabled: Boolean): Boolean
         fun executeProcessAction(action: AppConfigProcessAction)
-        fun startFeedbackDiagnostic(draft: EditorDraft)
         fun save(draft: EditorDraft)
         fun close()
     }
 
-    @JvmStatic
-    fun create(host: Host, item: AppListItem, draft: EditorDraft): EditorPresentation.Actions =
+    fun create(
+        host: Host,
+        draft: EditorDraft,
+        onStartDiagnostic: (() -> Unit)? = null,
+    ): EditorPresentation.Actions =
         object : EditorPresentation.Actions {
             override fun updateViewportInput(value: String) =
                 host.updateDraft(draft.withViewportInput(draft.viewportMode, value))
@@ -63,7 +64,7 @@ object EditorActions {
             override fun startProcess() = host.executeProcessAction(AppConfigProcessAction.START)
             override fun restartProcess() = host.executeProcessAction(AppConfigProcessAction.RESTART)
             override fun stopProcess() = host.executeProcessAction(AppConfigProcessAction.STOP)
-            override fun startFeedbackDiagnostic() = host.startFeedbackDiagnostic(draft)
+            override val startFeedbackDiagnostic = onStartDiagnostic
             override fun save() = host.save(draft)
             override fun close() = host.close()
         }

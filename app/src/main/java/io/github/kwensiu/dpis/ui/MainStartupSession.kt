@@ -263,11 +263,10 @@ class MainStartupSession(
     fun onResume() {
         hostWiringSession.toolsWorkspace?.onResume()
         hostWiringSession.settingsWorkspaceSession?.onResume()
-        feedbackDiagnostic?.onDpisForegroundResumed()
+        feedbackDiagnostic?.onMainResumed()
     }
 
     fun onStop() {
-        feedbackDiagnostic?.onDpisBackgrounded()
         hostWiringSession.toolsWorkspace?.onStop()
         hostWiringSession.settingsWorkspaceSession?.onStop()
         DpisApplication.removeServiceStateListener(activity)

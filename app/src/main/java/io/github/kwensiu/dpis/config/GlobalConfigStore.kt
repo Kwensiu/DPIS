@@ -63,10 +63,23 @@ internal class GlobalConfigStore(
         return days.takeIf { it in DIAGNOSTIC_CACHE_RETENTION_OPTIONS } ?: DEFAULT_RETENTION_DAYS
     }
 
-    fun setDiagnosticCacheRetentionDays(days: Int): Boolean =
-        days in DIAGNOSTIC_CACHE_RETENTION_OPTIONS && commitPrimary {
-            putInt(ConfigPreferenceKeys.DIAGNOSTIC_CACHE_RETENTION_DAYS, days)
+    fun setDiagnosticCacheRetentionDays(days: Int): Boolean {
+        if (days !in DIAGNOSTIC_CACHE_RETENTION_OPTIONS) return false
+        val key = ConfigPreferenceKeys.DIAGNOSTIC_CACHE_RETENTION_DAYS
+        val previous = if (containsPrimary(key)) getInt(key, DEFAULT_RETENTION_DAYS) else null
+        var saved = false
+        try {
+            saved = commitPrimary { putInt(key, days) }
+            return saved
+        } finally {
+            // SharedPreferences updates memory before disk. Restore absence too, so fallback still wins.
+            if (!saved && containsPrimary(key) && getInt(key, -1) == days) {
+                commitPrimary {
+                    if (previous == null) remove(key) else putInt(key, previous)
+                }
+            }
         }
+    }
 
     fun setNotificationsEnabled(enabled: Boolean) = commitPrimary {
         putBoolean(ConfigPreferenceKeys.NOTIFICATIONS_ENABLED, enabled)

@@ -271,7 +271,9 @@ internal fun WearAppConfigEditorContent(state: EditorPresentation.State) {
                 onRestart = state.actions::restartProcess
             )
             wearButton("save", context.getString(R.string.status_save_button), icon = R.drawable.ic_save_24, enabled = state.saveEnabled, onClick = state.actions::save)
-            wearButton("diagnostic", context.getString(R.string.feedback_diagnostic_action), icon = R.drawable.ic_bug_report_24, onClick = state.actions::startFeedbackDiagnostic)
+            state.actions.startFeedbackDiagnostic?.let { startDiagnostic ->
+                wearButton("diagnostic", context.getString(R.string.feedback_diagnostic_action), icon = R.drawable.ic_bug_report_24, onClick = startDiagnostic)
+            }
             wearButton("reset", context.getString(R.string.dialog_disable_button), icon = R.drawable.ic_refresh_24, onClick = state.actions::reset)
         }
     }

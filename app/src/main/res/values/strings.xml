@@ -110,20 +110,12 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_start_recording_button">Start Recording</string>
     <string name="feedback_diagnostic_record_again">Record Again</string>
     <string name="feedback_diagnostic_cache_action">Diagnostic package cache</string>
-    <string name="feedback_diagnostic_cache_title">Diagnostic packages</string>
-    <string name="feedback_diagnostic_cache_current_app">Current app</string>
-    <string name="feedback_diagnostic_cache_other_apps">Other diagnostic packages</string>
-    <string name="feedback_diagnostic_cache_empty">No cached diagnostic packages</string>
-    <string name="feedback_diagnostic_cache_export">Save package</string>
-    <string name="feedback_diagnostic_cache_share">Share package</string>
-    <string name="feedback_diagnostic_cache_delete">Delete package</string>
     <string name="feedback_diagnostic_packaging_button">Packaging…</string>
     <string name="feedback_diagnostic_stop_before_leaving">Please stop recording before leaving</string>
     <string name="feedback_diagnostic_packaging_keep_foreground">Packaging, keep DPIS in the foreground</string>
     <string name="feedback_diagnostic_stop_recording_button">Stop Recording · %1$s</string>
     <string name="feedback_diagnostic_save_config_first">Please save configuration first</string>
     <string name="feedback_diagnostic_action">Diagnostic</string>
-    <string name="feedback_diagnostic_confirm_message">Restart %1$s.\nReturn to DPIS after reproducing the issue to get the diagnostic package.\nLogs do not collect personal privacy.</string>
     <string name="feedback_diagnostic_started">Diagnostic session started</string>
     <string name="feedback_diagnostic_auto_finished">Diagnostic ended automatically. Return to DPIS to get the report</string>
     <string name="feedback_diagnostic_notification_channel">Diagnostic</string>
@@ -143,12 +135,12 @@ Mini Programs are not supported yet.</string>
         <item quantity="other">%1$d lines · %2$s</item>
     </plurals>
     <string name="feedback_diagnostic_result_unknown">unknown</string>
-    <string name="feedback_diagnostic_packaging_title">Packaging diagnostic</string>
     <string name="feedback_diagnostic_packaging_message">Preparing the diagnostic package…</string>
     <string name="feedback_diagnostic_share_action">Share diagnostic</string>
     <string name="feedback_diagnostic_save_action">Save diagnostic</string>
     <string name="feedback_diagnostic_save_success">Diagnostic saved</string>
     <string name="feedback_diagnostic_save_failed">Failed to save diagnostic</string>
+    <string name="feedback_diagnostic_share_preparation_failed">Could not prepare the diagnostic package for sharing</string>
     <string name="feedback_diagnostic_share_failed">No app available to share the diagnostic</string>
     <string name="feedback_diagnostic_preparation_hint">Record how viewports and fonts are handled at runtime.</string>
     <string name="feedback_diagnostic_target_section">Target app</string>
@@ -195,6 +187,7 @@ Mini Programs are not supported yet.</string>
     <string name="feedback_diagnostic_ready_message">Diagnostic package is ready.</string>
     <string name="feedback_diagnostic_package_metadata">%1$s | %2$s</string>
     <string name="feedback_diagnostic_path_copied">Diagnostic path copied</string>
+    <string name="feedback_diagnostic_path_copy_failed">Failed to copy diagnostic path</string>
     <string name="workspace_app">Apps</string>
     <string name="workspace_home">Home</string>
     <string name="workspace_template">Templates</string>
@@ -775,8 +768,6 @@ Mini Programs are not supported yet.</string>
     <string name="settings_hide_launcher_icon_confirm_title">Hide launcher icon</string>
     <string name="settings_hide_launcher_icon_confirm_message">Icon hidden but still accessible via LSPosed. Continue?</string>
     <string name="settings_hide_launcher_icon_apply_failed">Failed to hide launcher icon.</string>
-    <string name="settings_clear_cache_label">Clear cache</string>
-    <string name="settings_clear_cache_size">Cache used: %1$s</string>
     <string name="settings_clear_cache_cleaning">Clearing cache…</string>
     <string name="settings_clear_cache_done">Cache cleared</string>
     <string name="settings_clear_cache_legacy_public_file_blocked">Manually delete old debug files in Download/DPIS</string>

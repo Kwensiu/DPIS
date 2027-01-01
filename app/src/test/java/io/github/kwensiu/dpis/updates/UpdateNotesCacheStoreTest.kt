@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis.updates
 
 import io.github.kwensiu.dpis.FakePrefs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,8 +66,19 @@ class UpdateNotesCacheStoreTest {
         store.put("1.7.0", "body", 1_000L)
 
         assertTrue(store.estimateCacheBytes() > 0L)
-        store.clear()
+        assertTrue(store.clear())
         assertEquals(0L, store.estimateCacheBytes())
+        assertNull(store.getValidBody("1.7.0", 2_000L))
+    }
+
+    @Test
+    fun clearReportsRejectedStorageWritesAndCanBeRetried() {
+        val prefs = FakePrefs()
+        val store = ReleaseNotesCacheStore(prefs, DAY_MS)
+        store.put("1.7.0", "body", 1_000L)
+        prefs.setCommitResults(false, true)
+        assertFalse(store.clear())
+        assertTrue(store.clear())
         assertNull(store.getValidBody("1.7.0", 2_000L))
     }
 

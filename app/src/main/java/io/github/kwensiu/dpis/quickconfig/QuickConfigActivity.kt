@@ -21,11 +21,9 @@ import io.github.kwensiu.dpis.runtime.hyperos.HyperOsNativeAppDetector
 import io.github.kwensiu.dpis.runtime.hyperos.HyperOsNativeProxyFacade
 import io.github.kwensiu.dpis.process.ui.ProcessActionHandler
 import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigComposeEditor
-import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigDiagnosticSession
 import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigDialog
 import io.github.kwensiu.dpis.quickconfig.ui.QuickConfigPresentation
 import io.github.kwensiu.dpis.quickconfig.ui.installQuickConfig
-import io.github.kwensiu.dpis.root.RootAccessProbe
 import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
 import io.github.kwensiu.dpis.runtime.delivery.RuntimeConfigDelivery
 import io.github.kwensiu.dpis.settings.LocalizedActivity
@@ -63,24 +61,17 @@ class QuickConfigActivity : LocalizedActivity() {
     )
     internal var presentation: QuickConfigPresentation? = null
     private lateinit var editor: QuickConfigComposeEditor
-    private lateinit var diagnostics: QuickConfigDiagnosticSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         presentation = QuickConfigPresentation()
         installQuickConfig(presentation!!)
-        diagnostics = QuickConfigDiagnosticSession(
-            this,
-            syncRuntimeForLaunch = { packageName -> syncRuntimePropertiesForTargetLaunch(packageName) },
-            currentDraft = { if (::editor.isInitialized) editor.currentDraft() else null },
-        )
         editor = QuickConfigComposeEditor(
             this,
             appConfigSaveHandler,
             systemScopeCoordinator,
             runtimeHost,
             onProcessAction = { item, action -> executeDialogProcessAction(item, action) },
-            onStartDiagnostic = { item, draft -> diagnostics.start(item, draft) },
         )
 
         @Suppress("DEPRECATION")
@@ -131,29 +122,6 @@ class QuickConfigActivity : LocalizedActivity() {
                     .show()
             }
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        RootAccessProbe.refreshAsync(null)
-        diagnostics.onResume()
-    }
-
-    override fun onStop() {
-        diagnostics.onStop()
-        super.onStop()
-    }
-
-    override fun onDestroy() {
-        diagnostics.onDestroy()
-        super.onDestroy()
-    }
-
-    @Deprecated("Use Activity Result APIs for type-safe result handling.")
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        diagnostics.handleActivityResult(requestCode, resultCode, data)
     }
 
     private fun createItem(packageName: String): AppListItem? {
@@ -277,10 +245,6 @@ class QuickConfigActivity : LocalizedActivity() {
 
     internal fun showToast(messageResId: Int, vararg formatArgs: Any?) {
         val message = if (formatArgs.isEmpty()) getText(messageResId) else getString(messageResId, *formatArgs)
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-    }
-
-    internal fun showToastMessage(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 

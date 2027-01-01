@@ -49,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -117,6 +118,23 @@ fun resolveWorkspaceNavigationLayout(
     maxWidth < WorkspaceRailMinWindowWidth -> WorkspaceNavigationLayout.BOTTOM_BAR
     maxWidth < WorkspaceDrawerMinWindowWidth -> WorkspaceNavigationLayout.NAVIGATION_RAIL
     else -> WorkspaceNavigationLayout.NAVIGATION_DRAWER
+}
+
+@Composable
+internal fun workspaceStartInset(): Dp =
+    safeDrawingInsets().asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
+
+private fun railWidthWithInset(startInset: Dp) = WorkspaceRailWidth + startInset
+
+// The root sheet spans the window, but the list is measured after side navigation.
+// Match the Row's pixel rounding before comparing its remaining width with the pane breakpoint.
+internal fun Density.workspaceContentWidth(windowWidth: Dp, windowHeight: Dp, startInset: Dp): Dp {
+    val navigationWidth = when (resolveWorkspaceNavigationLayout(windowWidth, windowHeight, isCompactUi = false)) {
+        WorkspaceNavigationLayout.NAVIGATION_RAIL -> railWidthWithInset(startInset)
+        WorkspaceNavigationLayout.NAVIGATION_DRAWER -> WorkspaceDrawerWidth
+        WorkspaceNavigationLayout.BOTTOM_BAR, WorkspaceNavigationLayout.COMPACT_RADIAL -> 0.dp
+    }
+    return (windowWidth.roundToPx() - navigationWidth.roundToPx()).coerceAtLeast(0).toDp()
 }
 
 /**
@@ -194,16 +212,14 @@ fun WorkspaceShell(
             )
 
             WorkspaceNavigationLayout.NAVIGATION_RAIL -> {
-                val layoutDirection = LocalLayoutDirection.current
-                val startCutout = safeDrawingInsets().asPaddingValues()
-                    .calculateStartPadding(layoutDirection)
+                val startCutout = workspaceStartInset()
                 Row(Modifier.fillMaxSize()) {
                     // Keep the cutout outside the rail's fixed content width. Applying it as
                     // NavigationRail windowInsets shrinks the icon slot and clips the camera-side
                     // navigation icons on landscape devices.
                     Box(
                         modifier = Modifier
-                            .width(WorkspaceRailWidth + startCutout)
+                            .width(railWidthWithInset(startCutout))
                             .fillMaxHeight()
                             .background(navigationContainerColor)
                     ) {

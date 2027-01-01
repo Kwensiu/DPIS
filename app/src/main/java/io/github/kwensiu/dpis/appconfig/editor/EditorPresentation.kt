@@ -25,7 +25,7 @@ class EditorPresentation private constructor() {
         fun startProcess()
         fun restartProcess()
         fun stopProcess()
-        fun startFeedbackDiagnostic()
+        val startFeedbackDiagnostic: (() -> Unit)?
         fun save()
         fun close()
     }

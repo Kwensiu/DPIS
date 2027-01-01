@@ -2,7 +2,6 @@ package io.github.kwensiu.dpis.quickconfig.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,14 +37,6 @@ import io.github.kwensiu.dpis.ui.dialog.ConfirmAlertDialog
 import io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage
 
 sealed class QuickConfigDialog {
-    class FeedbackStart(
-        val message: String,
-        val confirmLabel: String,
-        val onConfirm: () -> Unit,
-    ) : QuickConfigDialog()
-
-    class EnableLogs(val onEnabled: () -> Unit) : QuickConfigDialog()
-
     class ProcessAction(
         val actionLabel: String,
         val appLabel: String,
@@ -119,7 +110,7 @@ fun QuickConfigContent(
                 // Keep the same visual-only sheet indicator and header spacing as the main editor.
                 SheetVisualChrome()
                 if (state.destination == ConfigEditorDestination.MAIN) {
-                    AppConfigEditorContent(state = state)
+                    AppConfigEditorContent(state = state, showInlineHeaderControls = true)
                 } else {
                     AppHookChainEditorPage(state = state)
                 }
@@ -132,28 +123,6 @@ fun QuickConfigContent(
 @Composable
 private fun QuickConfigDialogHost(presentation: QuickConfigPresentation) {
     when (val dialog = presentation.dialog) {
-        is QuickConfigDialog.FeedbackStart -> ConfirmAlertDialog(
-            onDismissRequest = presentation::dismiss,
-            title = stringResource(R.string.feedback_diagnostic_action),
-            message = dialog.message,
-            cancelLabel = stringResource(android.R.string.cancel),
-            confirmLabel = dialog.confirmLabel,
-            onConfirm = {
-                presentation.dismiss()
-                dialog.onConfirm()
-            },
-        )
-        is QuickConfigDialog.EnableLogs -> ConfirmAlertDialog(
-            onDismissRequest = presentation::dismiss,
-            title = stringResource(R.string.diagnostic_log_required_title),
-            message = stringResource(R.string.diagnostic_log_required_message),
-            cancelLabel = stringResource(android.R.string.cancel),
-            confirmLabel = stringResource(R.string.diagnostic_log_enable_action),
-            onConfirm = {
-                presentation.dismiss()
-                dialog.onEnabled()
-            },
-        )
         is QuickConfigDialog.ProcessAction -> {
             DisposableEffect(dialog) {
                 onDispose { dialog.cancel() }

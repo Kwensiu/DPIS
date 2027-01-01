@@ -93,6 +93,7 @@ class Coordinator private constructor(
         fun hookPlanDiagnostics(packageName: String?): HookPlanDiagnostics? = null
         fun currentTimeMillis(): Long
         fun onFeedbackDiagnosticStarted()
+        fun onTargetAppLaunchSucceeded() {}
         fun onFeedbackDiagnosticFinishing() {}
         fun onFeedbackDiagnosticUnavailable()
         fun onFeedbackDiagnosticRootRequired()
@@ -291,7 +292,6 @@ class Coordinator private constructor(
     @Volatile private var captureAttempt: CaptureAttempt? = null
     private var runningStartedAtMillis = 0L
     @Volatile private var runningCaptureStarted = false
-    @Volatile private var runningTargetLaunchStarted = false
     @Volatile private var runningDpisDeparted = false
     @Volatile private var runningFinishMode = DiagnosticFinishMode.ON_RETURN
     private val finishing: Boolean get() = captureAttempt?.isFinishing == true
@@ -307,8 +307,6 @@ class Coordinator private constructor(
     private val activeHandler: Handler get() = handler
     private val activeFinishScheduler: ScheduledExecutorService get() = finishScheduler
     private val activeSummaryBuilder: SummaryBuilder get() = summaryBuilder
-    private var pendingFinish: ScheduledFuture<*>? = null
-    private var finishDeadlineElapsedMs: Long? = null
     private var pendingStartFailure: CaptureAttempt? = null
     @Volatile private var livenessPollerActive = false
     private var livenessPollerFuture: Future<*>? = null
@@ -354,10 +352,10 @@ class Coordinator private constructor(
             // Serialize the request check and service start with cancel(), which stops it.
             synchronized(this@Coordinator) {
                 if (!attempt.acceptsPreparation(captureAttempt)) {
-                    // Preparation is serial; no later attempt can have started transport yet.
-                    RuntimeTransport.cancel(runtimeShellRunner)
+                    RuntimeTransport.cancel(transportStatus, runtimeShellRunner, ::enqueueCleanup)
                     return@execute
                 }
+                attempt.transport = transportStatus
                 recordTimelineEvent(if (transportStatus.available) "runtime transport prepared" else transportStatus.message)
                 when (val startResult = host.startFeedbackDiagnosticForegroundService(perfettoDurationMs)) {
                     Host.ForegroundServiceStartResult.Requested ->
@@ -436,17 +434,18 @@ class Coordinator private constructor(
 
     private fun launchTarget(attempt: CaptureAttempt, request: Request, startMode: DiagnosticStartMode) {
         captureWorkers.probes.execute launch@{
-            val launchAccepted = synchronized(this@Coordinator) {
-                if (!attempt.acceptsLaunch(captureAttempt)) false else attempt.markLaunchStarted()
-            }
-            if (!launchAccepted) return@launch
             val restarting = startMode == DiagnosticStartMode.RESTART_TARGET
             val action = if (restarting) "root force-stop/start" else "target app launch"
-            try {
-                synchronized(this@Coordinator) {
-                    if (!attempt.acceptsLaunch(captureAttempt)) return@launch
-                    recordTimelineEvent("$action requested")
+            synchronized(this@Coordinator) {
+                if (!attempt.acceptsLaunch(captureAttempt)) return@launch
+                if (attempt.launchTimedOut(SystemClock.elapsedRealtime())) {
+                    failStart(attempt, rootRequired = false)
+                    return@launch
                 }
+                if (!attempt.markLaunchStarted()) return@launch
+                recordTimelineEvent("$action requested")
+            }
+            try {
                 val launched = try {
                     if (restarting) host.restartTargetAppForDiagnostic(request.packageName)
                     else host.launchTargetAppForDiagnostic(request.packageName)
@@ -454,20 +453,22 @@ class Coordinator private constructor(
                     DpisLog.e("feedback diagnostic $action failed", error)
                     false
                 }
-                val outcome = if (launched) "$action succeeded" else "$action failed"
-                DpisLog.i(
-                    "feedback diagnostic $outcome: " +
-                        "package=${request.packageName}, targetRestarted=${restarting && launched}",
-                )
                 synchronized(this@Coordinator) {
                     if (captureAttempt !== attempt) return@launch
-                    runningTargetLaunchStarted = launched
+                    val accepted = launched && attempt.confirmLaunch(SystemClock.elapsedRealtime())
+                    val outcome = if (accepted) "$action succeeded" else "$action failed"
+                    DpisLog.i(
+                        "feedback diagnostic $outcome: " +
+                            "package=${request.packageName}, targetRestarted=${restarting && accepted}",
+                    )
                     recordTimelineEvent(outcome)
                     if (attempt.isFinishing) return@launch
-                    if (launched) {
-                        finishDeadlineElapsedMs?.let { scheduleDeadline(attempt, it) }
-                    } else {
+                    if (!accepted) {
                         failStart(attempt, rootRequired = false)
+                        return@launch
+                    }
+                    activeHandler.post {
+                        if (captureAttempt === attempt && attempt.shouldDeliver) host.onTargetAppLaunchSucceeded()
                     }
                 }
             } finally {
@@ -531,34 +532,36 @@ class Coordinator private constructor(
     fun scheduleFinishAfterDelay(delayMs: Long): Boolean {
         val attempt = captureAttempt ?: return false
         if (!runningCaptureStarted || finishing || delayMs <= 0L) return false
-        cancelPendingFinish()
-        val started = traceStartedElapsedMs.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        val started = traceStartedElapsedMs.takeIf { it > 0L } ?: now
         val deadline = started + delayMs
-        // Keep the original deadline while the target launch is queued.
-        finishDeadlineElapsedMs = deadline
-        if (runningTargetLaunchStarted) scheduleDeadline(attempt, deadline)
+        attempt.scheduleDeadline(activeFinishScheduler, deadline, now) {
+            requestFinish(attempt, "diagnostic timer elapsed", deadline)
+        }
         return true
     }
 
-    private fun scheduleDeadline(attempt: CaptureAttempt, deadline: Long) {
-        val remaining = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-        pendingFinish = activeFinishScheduler.schedule(
-            { requestFinish(attempt, "diagnostic timer elapsed") },
-            remaining,
-            TimeUnit.MILLISECONDS,
-        )
-    }
-
-    private fun requestFinish(attempt: CaptureAttempt?, reason: String): Boolean {
+    private fun requestFinish(attempt: CaptureAttempt?, reason: String, deadline: Long? = null): Boolean {
         if (attempt == null) return false
         val onCallbackThread = Looper.myLooper() == activeHandler.looper
         val accepted = synchronized(this) {
-            if (!running || !attempt.canFinish(runningCaptureStarted, attempt.launchWasStarted) ||
+            if (deadline != null) {
+                when (attempt.deadlineAction(captureAttempt, deadline)) {
+                    CaptureAttempt.DeadlineAction.IGNORE -> return@synchronized false
+                    CaptureAttempt.DeadlineAction.FAIL_START -> {
+                        DpisLog.w("feedback diagnostic target launch timed out")
+                        failStart(attempt, rootRequired = false)
+                        return@synchronized false
+                    }
+                    CaptureAttempt.DeadlineAction.FINISH -> Unit
+                }
+            }
+            if (!running || !attempt.canFinish(runningCaptureStarted) ||
                 !attempt.beginFinish(captureAttempt)
             ) {
                 return@synchronized false
             }
-            cancelPendingFinish()
+            attempt.cancelDeadline()
             stopPerfettoLivenessPoller()
             recordTimelineEvent(reason)
             recordTimelineEvent("diagnostic phase: CAPTURING -> FINISHING (reason=$reason)")
@@ -647,16 +650,17 @@ class Coordinator private constructor(
 
     private fun discardCapture() {
         RuntimeEvents.cancel()
-        RuntimeTransport.cancel(runtimeShellRunner)
-        runningPerfettoTrace?.let(::discardTraceAsynchronously)
+        captureAttempt?.transport?.let { RuntimeTransport.cancel(it, runtimeShellRunner, ::enqueueCleanup) }
+        runningPerfettoTrace?.let { enqueueCleanup(it::discard) }
         clearRunningState()
     }
 
-    private fun discardTraceAsynchronously(trace: PerfettoTrace) {
+    private fun enqueueCleanup(task: Runnable) {
         try {
-            cleanupExecutor.execute(trace::discard)
+            cleanupExecutor.execute(task)
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            Thread({ trace.discard() }, "dpis-trace-cleanup").start()
+            // Preparation can finish after shutdown has closed the cleanup executor.
+            Thread(task, "dpis-capture-cleanup").start()
         }
     }
 
@@ -671,7 +675,6 @@ class Coordinator private constructor(
                 "versionName=${valueOrEmpty(request.versionName)}",
         )
         runningCaptureStarted = true
-        runningTargetLaunchStarted = false
         runningDpisDeparted = false
         lastObservedForegroundPackage = null
         captureAttempt?.let(::scheduleForegroundCheck)
@@ -732,11 +735,8 @@ class Coordinator private constructor(
         attempt.awaitPreparationSettled()
         if (Thread.currentThread().isInterrupted || captureAttempt !== attempt) return
         val request = runningRequest ?: return
-        if (attempt.launchWasStarted) attempt.awaitLaunchSettled()
-        if (attempt.shouldDeliver) notifyAutoFinish(attempt, reason)
-        if (Thread.currentThread().isInterrupted || captureAttempt !== attempt) return
         val startedAt = runningStartedAtMillis
-        val launched = runningTargetLaunchStarted
+        val finishedAt = host.currentTimeMillis()
         recordTimelineEvent("session finished")
         // Every step below can block on root shell work or byte copies, and the timeline is only
         // flushed into the package at the end. Persist the boundaries so a packaging phase that
@@ -746,7 +746,7 @@ class Coordinator private constructor(
         if (Thread.currentThread().isInterrupted) return
         val runtimeEvents = RuntimeEvents.stopSnapshot()
         if (Thread.currentThread().isInterrupted) return
-        val transportSnapshot = RuntimeTransport.stopSnapshot(runtimeShellRunner)
+        val transportSnapshot = RuntimeTransport.stopSnapshot(checkNotNull(attempt.transport), runtimeShellRunner)
         if (Thread.currentThread().isInterrupted) return
         val trace = runningPerfettoTrace
         recordTimelineEvent("trace stop requested")
@@ -778,8 +778,7 @@ class Coordinator private constructor(
         if (trace != null && perfettoStop.available) {
             if (Thread.currentThread().isInterrupted) return
             val destination = host.diagnosticCacheDirectory()?.let { directory ->
-                File(directory).apply { mkdirs() }
-                    .resolve("dpis-perfetto-${startedAt}-${request.packageName.hashCode()}.pftrace")
+                DiagnosticPackageCache.traceDestination(File(directory))
             }
             perfettoStop = CaptureAttempt.consumeStoppedTraceOrUnavailable(perfettoStop) {
                 trace.consumeStoppedTrace(perfettoStop, destination)
@@ -791,6 +790,16 @@ class Coordinator private constructor(
                     "path=${perfettoStop.traceFilePath ?: "none"})"
             )
         }
+        // Stop collection immediately, but don't promise a report before launch succeeds.
+        val launched = attempt.awaitLaunchSettled()
+        if (!launched) {
+            perfettoStop.traceFilePath?.let { File(it).delete() }
+            activeHandler.post {
+                if (finishDelivery(attempt)) host.onFeedbackDiagnosticUnavailable()
+            }
+            return
+        }
+        if (attempt.shouldDeliver) notifyAutoFinish(attempt, reason)
         val timelineEvents = synchronized(timelineLock) { ArrayList(runningTimelineEvents) }
         timelineEvents.addAll(DiagnosticForegroundService.drainLifecycleEvents())
         timelineEvents.addAll(runtimeEvents)
@@ -824,7 +833,6 @@ class Coordinator private constructor(
             timelineEvents.add("${formatTime(host.currentTimeMillis())} source=perfetto stage=stop_failed message=${valueOrEmpty(perfettoStop.note)}")
         }
         timelineEvents.sort()
-        val finishedAt = host.currentTimeMillis()
         val durationMs = (finishedAt - startedAt).coerceAtLeast(0L)
         val rootAccess = host.rootAccess()
         val systemHooksEnabled = host.systemHooksEnabled()
@@ -844,25 +852,26 @@ class Coordinator private constructor(
             notificationPermissionGranted, hookPlanDiagnostics,
         )
         activeHandler.post {
-            val deliver = synchronized(this@Coordinator) {
-                if (captureAttempt !== attempt) return@synchronized false
-                clearRunningState()
-                attempt.shouldDeliver
-            }
-            if (deliver) host.onFeedbackDiagnosticFinished(result)
+            if (finishDelivery(attempt)) host.onFeedbackDiagnosticFinished(result)
             else result.perfettoTraceFilePath?.let { File(it).delete() }
         }
     }
 
+    @Synchronized
+    private fun finishDelivery(attempt: CaptureAttempt): Boolean {
+        if (captureAttempt !== attempt) return false
+        clearRunningState()
+        return attempt.shouldDeliver
+    }
+
     private fun clearRunningState() {
-        cancelPendingFinish()
+        captureAttempt?.cancelDeadline()
         stopPerfettoLivenessPoller()
         running = false
         runningRequest = null
         captureAttempt = null
         runningStartedAtMillis = 0L
         runningCaptureStarted = false
-        runningTargetLaunchStarted = false
         runningDpisDeparted = false
         runningFinishMode = DiagnosticFinishMode.ON_RETURN
         requestedPerfettoDurationMs = 0L
@@ -871,12 +880,6 @@ class Coordinator private constructor(
         foregroundCheckSeq.set(0)
         synchronized(timelineLock) { runningTimelineEvents.clear() }
         runningPerfettoTrace = null
-    }
-
-    private fun cancelPendingFinish() {
-        pendingFinish?.cancel(false)
-        pendingFinish = null
-        finishDeadlineElapsedMs = null
     }
 
     @Synchronized
@@ -996,24 +999,66 @@ class Coordinator private constructor(
     internal class CaptureAttempt {
         private val finishAccepted = AtomicBoolean()
         private val cancelled = AtomicBoolean()
-        private val launchStarted = AtomicBoolean()
+        private var deadlineElapsedMs: Long? = null
+        private var pendingFinish: ScheduledFuture<*>? = null
+        var launchSucceeded = false
+            private set
         private val launchSettled = CountDownLatch(1)
         private val preparationSettled = CountDownLatch(1)
         private val foregroundServiceStopIssued = AtomicBoolean()
-        @Volatile var launchWasStarted = false
-            private set
+        var transport: RuntimeTransport.Status? = null
+
+        private var launchWasStarted = false
         val isFinishing: Boolean get() = finishAccepted.get()
         val isCancelled: Boolean get() = cancelled.get()
         fun cancel() { cancelled.set(true) }
         fun acceptsPreparation(current: CaptureAttempt?): Boolean =
             this === current && !isFinishing && !isCancelled
         fun markLaunchStarted(): Boolean {
-            if (isFinishing) return false
+            if (isFinishing || isCancelled || launchWasStarted) return false
             launchWasStarted = true
-            return launchStarted.compareAndSet(false, true)
+            return true
         }
+
+        // The coordinator serializes deadline changes and launch confirmation under its lock.
+        fun scheduleDeadline(
+            scheduler: ScheduledExecutorService,
+            deadline: Long,
+            now: Long,
+            elapsed: () -> Unit,
+        ) {
+            cancelDeadline()
+            deadlineElapsedMs = deadline
+            pendingFinish = scheduler.schedule(elapsed, (deadline - now).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+        }
+
+        fun cancelDeadline() {
+            pendingFinish?.cancel(false)
+            pendingFinish = null
+            deadlineElapsedMs = null
+        }
+
+        enum class DeadlineAction { IGNORE, FAIL_START, FINISH }
+
+        fun deadlineAction(current: CaptureAttempt?, deadline: Long): DeadlineAction = when {
+            !acceptsLaunch(current) || deadline != deadlineElapsedMs -> DeadlineAction.IGNORE
+            launchSucceeded -> DeadlineAction.FINISH
+            else -> DeadlineAction.FAIL_START
+        }
+
+        fun launchTimedOut(now: Long): Boolean = deadlineElapsedMs?.let { now >= it } == true
+
+        fun confirmLaunch(now: Long): Boolean {
+            if (!launchWasStarted || isCancelled || launchTimedOut(now)) return false
+            launchSucceeded = true
+            return true
+        }
+
         fun markLaunchSettled() { launchSettled.countDown() }
-        fun awaitLaunchSettled() { launchSettled.await() }
+        fun awaitLaunchSettled(): Boolean {
+            launchSettled.await()
+            return launchSucceeded
+        }
         fun markPreparationSettled() { preparationSettled.countDown() }
         fun awaitPreparationSettled() { preparationSettled.await() }
         @Volatile var shouldDeliver = true
@@ -1024,8 +1069,8 @@ class Coordinator private constructor(
         fun beginFinish(current: CaptureAttempt?): Boolean =
             this === current && finishAccepted.compareAndSet(false, true)
 
-        fun canFinish(captureStarted: Boolean, launchStarted: Boolean): Boolean =
-            captureStarted && launchStarted && !isFinishing && !isCancelled
+        fun canFinish(captureStarted: Boolean): Boolean =
+            captureStarted && launchWasStarted && !isFinishing && !isCancelled
 
         fun shouldFinishAfterTraceExpiry(finishMode: DiagnosticFinishMode): Boolean =
             finishMode == DiagnosticFinishMode.ON_RETURN

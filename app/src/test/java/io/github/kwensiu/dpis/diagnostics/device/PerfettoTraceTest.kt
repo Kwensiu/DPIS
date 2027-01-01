@@ -4,9 +4,12 @@ import io.github.kwensiu.dpis.root.RootAppProcessLauncher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 
 class PerfettoTraceTest {
     @Test
@@ -229,6 +232,29 @@ class PerfettoTraceTest {
     }
 
     @Test
+    fun anUnopenableDestinationStillReleasesTheStoppedTraceAndPreservesTheDirectory() {
+        val destination = Files.createTempDirectory("dpis-trace-occupied").toFile()
+        try {
+            val commands = mutableListOf<String>()
+            val trace = checkNotNull(startedWith { command ->
+                commands += command
+                val output = if ("available:size" in command) "available:size=3" else ""
+                RootAppProcessLauncher.ShellResult(0, output)
+            }.trace)
+            val stopped = trace.stop()
+            assertTrue(stopped.available)
+            commands.clear()
+
+            assertThrows(IOException::class.java) { trace.consumeStoppedTrace(stopped, destination) }
+
+            assertTrue(destination.isDirectory)
+            assertTrue(commands.single().startsWith("rm -f "))
+        } finally {
+            destination.delete()
+        }
+    }
+
+    @Test
     fun exportRejectsFailedOrMismatchedRootCopy() {
         val failedDestination = File.createTempFile("dpis-invalid", ".pftrace")
         val mismatchDestination = File.createTempFile("dpis-mismatch", ".pftrace")
@@ -269,6 +295,8 @@ class PerfettoTraceTest {
                 mismatchTrace.consumeStoppedTrace(mismatchTrace.stop(), mismatchDestination)
                     .note.contains("copied=3")
             )
+            assertFalse(failedDestination.exists())
+            assertFalse(mismatchDestination.exists())
         } finally {
             failedDestination.delete()
             mismatchDestination.delete()

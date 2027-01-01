@@ -188,7 +188,7 @@ class ComposeAppEditorControllerTest {
         val staleActions = controller.createState()!!.actions
 
         controller.open(OTHER)
-        staleActions.startFeedbackDiagnostic()
+        checkNotNull(staleActions.startFeedbackDiagnostic).invoke()
 
         assertNull(host.diagnosticDraft)
         assertEquals(0, host.unsavedFeedbackCount)
@@ -203,8 +203,9 @@ class ComposeAppEditorControllerTest {
         controller.updateDraft(editorDraft(ITEM.packageName, "125"))
 
         val blockedState = controller.createState()!!
+        val startDiagnostic = checkNotNull(blockedState.actions.startFeedbackDiagnostic)
         val initialRefreshCount = host.refreshCount
-        blockedState.actions.startFeedbackDiagnostic()
+        startDiagnostic()
         assertNull(host.diagnosticDraft)
         assertEquals(1, host.unsavedFeedbackCount)
         assertTrue(host.refreshCount > initialRefreshCount)
@@ -212,7 +213,7 @@ class ComposeAppEditorControllerTest {
         assertEquals(ConfigEditorDestination.MAIN, viewModel.editingDestination)
 
         val refreshCountBeforeSecondTap = host.refreshCount
-        blockedState.actions.startFeedbackDiagnostic()
+        startDiagnostic()
         assertNull(host.diagnosticDraft)
         assertEquals(2, host.unsavedFeedbackCount)
         assertTrue(host.refreshCount > refreshCountBeforeSecondTap)
@@ -222,7 +223,7 @@ class ComposeAppEditorControllerTest {
         host.saveSucceeds = false
         blockedState.actions.save()
         assertTrue(controller.createState()!!.dirty)
-        blockedState.actions.startFeedbackDiagnostic()
+        startDiagnostic()
         assertNull(host.diagnosticDraft)
         assertEquals(3, host.unsavedFeedbackCount)
 
@@ -230,7 +231,7 @@ class ComposeAppEditorControllerTest {
         blockedState.actions.save()
         val savedState = controller.createState()!!
         assertFalse(savedState.dirty)
-        savedState.actions.startFeedbackDiagnostic()
+        checkNotNull(savedState.actions.startFeedbackDiagnostic).invoke()
 
         assertEquals("125", host.diagnosticDraft!!.fontInput)
         assertEquals(3, host.unsavedFeedbackCount)
@@ -263,7 +264,7 @@ class ComposeAppEditorControllerTest {
         actions.startProcess()
         assertEquals(AppConfigProcessAction.START, host.processAction)
 
-        actions.startFeedbackDiagnostic()
+        checkNotNull(actions.startFeedbackDiagnostic).invoke()
         assertNotNull(host.diagnosticDraft)
         assertFalse(host.diagnosticDraft!!.dpisEnabled)
         assertEquals(0, host.unsavedFeedbackCount)

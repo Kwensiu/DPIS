@@ -82,10 +82,10 @@ import io.github.kwensiu.dpis.viewport.ViewportTargetType
 @Composable
 fun AppConfigEditorContent(
     state: EditorPresentation.State,
+    showInlineHeaderControls: Boolean,
     contentPadding: PaddingValues = EditorUiTokens.ContentPadding,
     onAdvancedAnchorMeasured: ((androidx.compose.ui.unit.Dp) -> Unit)? = null,
-    showInlineUnsavedBadge: Boolean = true,
-    extraTopPadding: androidx.compose.ui.unit.Dp = 0.dp
+    extraTopPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val draft = state.draft
     val appIcon = rememberInstalledAppIcon(state.item.packageName, state.item.icon)
@@ -163,7 +163,7 @@ fun AppConfigEditorContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (showInlineUnsavedBadge) {
+                        if (showInlineHeaderControls) {
                             AppConfigEditorSessionChip(
                                 chip = state.chip,
                                 compact = true,
@@ -172,6 +172,9 @@ fun AppConfigEditorContent(
                             )
                         }
                     }
+                }
+                if (showInlineHeaderControls) {
+                    AppConfigDiagnosticButton(state, Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -501,6 +504,31 @@ fun AppConfigEditorContent(
             Text(stringResource(R.string.dialog_disable_button), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+internal fun AppConfigDiagnosticButton(
+    state: EditorPresentation.State,
+    modifier: Modifier = Modifier,
+) {
+    // AnimatedContent may retain the main page while a child page is entering.
+    if (state.destination.isChildPage) return
+    val onClick = state.actions.startFeedbackDiagnostic ?: return
+    Box(
+        modifier = modifier
+            .size(EditorUiTokens.FeedbackActionSize)
+            .clip(EditorUiTokens.FeedbackActionShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, EditorUiTokens.FeedbackActionShape)
+            .dpisClickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_bug_report_24),
+            contentDescription = stringResource(R.string.feedback_diagnostic_action),
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
     }
 }
 

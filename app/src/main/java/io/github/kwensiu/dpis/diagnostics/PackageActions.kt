@@ -4,16 +4,16 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import io.github.kwensiu.dpis.R
-import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache.Companion.SHARED_DIRECTORY_NAME
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.ExecutorService
 
 /** Owns the user-facing file actions for an already-created diagnostic package. */
@@ -22,11 +22,11 @@ class PackageActions(
     private val executor: ExecutorService,
     private val launchActivityForResult: (Intent) -> Unit,
 ) {
-    internal fun launchSaveCachedDiagnosticPackage(fileName: String): Boolean {
+    internal fun launchSaveCachedDiagnosticPackage(selection: DiagnosticPackageCache.Selection): Boolean {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(ExportBuilder.MIME_TYPE)
-            .putExtra(Intent.EXTRA_TITLE, fileName)
+            .putExtra(Intent.EXTRA_TITLE, selection.fileName)
         return try {
             launchActivityForResult(intent)
             true
@@ -39,172 +39,151 @@ class PackageActions(
         }
     }
 
-    fun launchSaveFeedbackDiagnosticPicker(diagnosticPackage: ExportBuilder.DiagnosticPackage?) {
-        if (diagnosticPackage != null) {
-            launchSaveCachedDiagnosticPackage(diagnosticPackage.fileName)
-        }
-    }
-
-    internal fun saveCachedDiagnosticPackage(uri: Uri?, fileName: String?, onComplete: () -> Unit) {
-        saveDiagnosticZip(uri, onComplete) {
-            fileName?.let { DiagnosticPackageCache().find(activity.cacheDir, it)?.file }
-        }
-    }
-
-    fun saveFeedbackDiagnosticZip(uri: Uri?, diagnosticPackage: ExportBuilder.DiagnosticPackage?) {
-        if (diagnosticPackage == null) {
-            showToast(R.string.feedback_diagnostic_save_failed)
-            return
-        }
-        saveDiagnosticZip(uri) { diagnosticPackage.zipFile }
-    }
-
-    private fun saveDiagnosticZip(
+    internal fun saveCachedDiagnosticPackage(
         uri: Uri?,
-        onComplete: (() -> Unit)? = null,
-        sourceFile: () -> File?,
+        selection: DiagnosticPackageCache.Selection?,
+        onComplete: () -> Unit = {},
     ) {
-        if (uri == null) {
+        if (uri == null || selection == null) {
             showToast(R.string.feedback_diagnostic_save_failed)
-            onComplete?.invoke()
+            onComplete()
             return
         }
-        executor.execute {
-            val success = try {
-                DiagnosticPackageCache.withFileOperations {
-                    val source = sourceFile() ?: throw IOException("Diagnostic ZIP file is unavailable")
-                    source.inputStream().use { input ->
-                        val output = activity.contentResolver.openOutputStream(uri)
-                            ?: throw IOException("Unable to open diagnostic output")
-                        output.use { input.copyTo(it) }
-                    }
-                }
-                true
-            } catch (_: IOException) {
-                false
-            } catch (_: RuntimeException) {
-                false
-            }
+        val context = activity.applicationContext
+        val resources = activity.resources
+        DiagnosticPackageCache().save(
+            context.cacheDir,
+            selection,
+            openDestination = { context.contentResolver.openOutputStream(uri) },
+        ) { success ->
             activity.runOnUiThread {
-                if (onComplete == null || (!activity.isDestroyed && !activity.isFinishing)) {
-                    showToast(
-                        if (success) {
-                            R.string.feedback_diagnostic_save_success
-                        } else {
-                            R.string.feedback_diagnostic_save_failed
-                        },
-                    )
+                val message = diagnosticSaveResultMessage(
+                    success = success,
+                    finishing = activity.isFinishing,
+                    destroyed = activity.isDestroyed,
+                    changingConfigurations = activity.isChangingConfigurations,
+                )
+                if (message != null) {
+                    // Keep the app language without using the old Activity as the toast context.
+                    Toast.makeText(context, resources.getText(message), Toast.LENGTH_SHORT).show()
                 }
-                onComplete?.invoke()
+                onComplete()
             }
         }
     }
 
-    internal fun shareCachedDiagnosticPackage(
-        fileName: String,
-        launchChooser: (Intent) -> Unit,
-        onComplete: (Boolean) -> Unit,
+    internal fun prepareCachedDiagnosticShare(
+        selection: DiagnosticPackageCache.Selection,
+        onPrepared: (Intent?) -> Unit,
     ) {
-        shareDiagnosticZip(fileName, launchChooser, onComplete) {
-            DiagnosticPackageCache().find(activity.cacheDir, fileName)?.file
+        val context = activity.applicationContext
+        prepareSharedCopy(selection, onPrepared) { file ->
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            Intent(Intent.ACTION_SEND)
+                .setType(ExportBuilder.MIME_TYPE)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
-    fun shareFeedbackDiagnostic(diagnosticPackage: ExportBuilder.DiagnosticPackage?) {
-        if (diagnosticPackage != null) {
-            shareDiagnosticZip(diagnosticPackage.fileName) { diagnosticPackage.zipFile }
-        }
-    }
-
-    private fun shareDiagnosticZip(
-        fileName: String,
-        launchChooser: (Intent) -> Unit = { activity.startActivity(it) },
-        onComplete: ((Boolean) -> Unit)? = null,
-        sourceFile: () -> File?,
+    private fun <T> prepareSharedCopy(
+        selection: DiagnosticPackageCache.Selection,
+        onPrepared: (T?) -> Unit,
+        result: (File) -> T,
     ) {
+        val context = activity.applicationContext
+        val main = Handler(Looper.getMainLooper())
         executor.execute {
-            val uri = try {
-                DiagnosticPackageCache.withFileOperations {
-                    val source = sourceFile() ?: throw IOException("Diagnostic ZIP file is unavailable")
-                    val file = writeSharedFeedbackDiagnosticZip(fileName, source)
-                    FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", file)
-                }
-            } catch (_: IOException) {
-                null
-            } catch (_: RuntimeException) {
-                null
-            }
-            activity.runOnUiThread {
-                val chooserLaunched = when {
-                    onComplete != null && (activity.isDestroyed || activity.isFinishing) -> false
-                    uri == null -> {
-                        showToast(R.string.feedback_diagnostic_share_failed)
-                        false
-                    }
-                    else -> launchFeedbackDiagnosticShareSheet(uri, launchChooser)
-                }
-                onComplete?.invoke(chooserLaunched)
-            }
+            val prepared = prepareDiagnosticShare(context, selection, result)
+            main.post { onPrepared(prepared) }
         }
     }
 
-    fun feedbackDiagnosticSharedCachePath(
-        diagnosticPackage: ExportBuilder.DiagnosticPackage,
-    ): String = File(
-        activity.cacheDir,
-        "$SHARED_DIRECTORY_NAME/${diagnosticPackage.fileName}",
-    ).absolutePath
-
-    fun copyFeedbackDiagnosticPath(path: String?) {
-        if (path.isNullOrBlank()) {
-            return
-        }
-        val clipboard = activity.getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(
-            ClipData.newPlainText(
-                activity.getString(R.string.feedback_diagnostic_action),
-                path,
-            ),
+    internal fun copyFeedbackDiagnosticPath(
+        selection: DiagnosticPackageCache.Selection,
+        isCurrent: () -> Boolean,
+    ) {
+        prepareSharedCopy(
+            selection,
+            onPrepared = { path ->
+                deliverDiagnosticPath(path, isCurrent(), ::copyToClipboard)?.let(::showToast)
+            },
+            result = { it.absolutePath },
         )
-        showToast(R.string.feedback_diagnostic_path_copied)
     }
 
-    private fun writeSharedFeedbackDiagnosticZip(fileName: String, source: File): File {
-        val directory = File(activity.cacheDir, SHARED_DIRECTORY_NAME)
-        if (!directory.isDirectory && !directory.mkdirs()) {
-            throw IOException("Unable to create diagnostic share directory")
-        }
-        val file = File(directory, fileName)
-        val temporary = File.createTempFile("diagnostic-share-", ".tmp", directory)
-        try {
-            source.inputStream().use { input ->
-                temporary.outputStream().use { input.copyTo(it) }
-            }
-            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            temporary.delete()
-        }
-        return file
-    }
-
-    private fun launchFeedbackDiagnosticShareSheet(uri: Uri, launchChooser: (Intent) -> Unit): Boolean {
-        val intent = Intent(Intent.ACTION_SEND)
-            .setType(ExportBuilder.MIME_TYPE)
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun copyToClipboard(path: String): Boolean {
         return try {
-            launchChooser(Intent.createChooser(intent, activity.getString(R.string.feedback_diagnostic_share_action)))
+            val clipboard = activity.getSystemService(ClipboardManager::class.java) ?: return false
+            clipboard.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.feedback_diagnostic_action), path))
             true
-        } catch (_: ActivityNotFoundException) {
-            showToast(R.string.feedback_diagnostic_share_failed)
-            false
-        } catch (_: SecurityException) {
-            showToast(R.string.feedback_diagnostic_share_failed)
+        } catch (failure: RuntimeException) {
+            DpisLog.e("diagnostic path copy failed", failure)
             false
         }
     }
+
+    internal fun launchPreparedShare(intent: Intent?, launchChooser: (Intent) -> Unit): Boolean =
+        deliverDiagnosticShare(intent, ::showToast) { prepared ->
+            launchChooser(Intent.createChooser(prepared, activity.getString(R.string.feedback_diagnostic_share_action)))
+        }
 
     private fun showToast(messageResId: Int) {
         Toast.makeText(activity, messageResId, Toast.LENGTH_SHORT).show()
     }
+}
+
+internal fun <T> prepareDiagnosticShare(
+    context: Context,
+    selection: DiagnosticPackageCache.Selection,
+    result: (File) -> T,
+): T? = try {
+    DiagnosticPackageCache().prepareSharedCopy(context.cacheDir, selection)?.let(result)
+} catch (failure: IOException) {
+    DpisLog.e("diagnostic share copy failed", failure)
+    null
+} catch (failure: RuntimeException) {
+    DpisLog.e("diagnostic share preparation failed", failure)
+    null
+}
+
+internal fun deliverDiagnosticShare(
+    intent: Intent?,
+    showFailure: (Int) -> Unit,
+    launch: (Intent) -> Unit,
+): Boolean {
+    if (intent == null) {
+        showFailure(R.string.feedback_diagnostic_share_preparation_failed)
+        return false
+    }
+    return try {
+        launch(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        showFailure(R.string.feedback_diagnostic_share_failed)
+        false
+    } catch (_: SecurityException) {
+        showFailure(R.string.feedback_diagnostic_share_failed)
+        false
+    }
+}
+
+internal fun deliverDiagnosticPath(path: String?, isCurrent: Boolean, copyToClipboard: (String) -> Boolean): Int? {
+    if (!isCurrent) return null
+    return if (path != null && copyToClipboard(path)) {
+        R.string.feedback_diagnostic_path_copied
+    } else {
+        R.string.feedback_diagnostic_path_copy_failed
+    }
+}
+
+internal fun diagnosticSaveResultMessage(
+    success: Boolean,
+    finishing: Boolean,
+    destroyed: Boolean,
+    changingConfigurations: Boolean,
+): Int? = when {
+    finishing || (destroyed && !changingConfigurations) -> null
+    success -> R.string.feedback_diagnostic_save_success
+    else -> R.string.feedback_diagnostic_save_failed
 }

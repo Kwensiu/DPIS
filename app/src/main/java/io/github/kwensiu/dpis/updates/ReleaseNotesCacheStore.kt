@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.updates
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -54,11 +55,9 @@ class ReleaseNotesCacheStore {
         }
     }
 
-    fun clear() {
-        prefs.edit(commit = true) {
-            clear()
-        }
-    }
+    // KTX edit(commit = true) discards the result needed to report a failed cache clear.
+    @SuppressLint("UseKtx")
+    fun clear(): Boolean = prefs.edit().clear().commit()
 
     fun estimateCacheBytes(): Long {
         var total = 0L

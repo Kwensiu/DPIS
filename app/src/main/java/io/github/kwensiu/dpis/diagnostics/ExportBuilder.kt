@@ -10,6 +10,7 @@ import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -91,21 +92,24 @@ class ExportBuilder {
         }
     }
 
-    class DiagnosticPackage(
+    class DiagnosticPackage internal constructor(
         @JvmField val result: Coordinator.Result?,
-        fileName: String?,
+        internal val selection: DiagnosticPackageCache.Selection,
         @JvmField val zipFile: File?,
         @JvmField val zipSizeBytes: Long,
         entries: List<EntrySummary>?,
     ) {
         @JvmField
-        val fileName: String = fileName.orEmpty()
+        val fileName: String = selection.fileName
 
         @JvmField
         val entries: List<EntrySummary> = if (entries != null) ArrayList(entries) else emptyList()
 
         fun deleteZipFile() {
-            zipFile?.delete()
+            val file = zipFile ?: return
+            DiagnosticPackageCache.withFileOperations {
+                if (selection.matches(file)) file.delete()
+            }
         }
     }
 
@@ -161,6 +165,16 @@ class ExportBuilder {
 
     @Throws(IOException::class)
     fun buildPackage(result: Coordinator.Result?): DiagnosticPackage {
+        // The exported trace is ours even if report preparation or ZIP creation fails.
+        val trace = result?.perfettoTraceFilePath?.let(::File)?.takeIf(File::isFile)
+        return try {
+            buildPackage(result, trace)
+        } finally {
+            trace?.delete()
+        }
+    }
+
+    private fun buildPackage(result: Coordinator.Result?, perfettoTraceFile: File?): DiagnosticPackage {
         val lsposedLog = readLsposedLog()
         val window = DiagnosticLogExcerpt.windowFor(result)
         val runtimeEvents = DiagnosticLogExcerpt.sortedRuntimeEvents(result, lsposedLog, window)
@@ -183,18 +197,18 @@ class ExportBuilder {
             result?.request,
         )
         val perfettoTrace = if (result != null) result.perfettoTraceBytes else ByteArray(0)
-        val perfettoTraceFile = result?.perfettoTraceFilePath
-            ?.let(::File)
-            ?.takeIf(File::isFile)
-        var zipFile = createZipFile(result)
+        // A deleted basename may be published again while a document picker is open.
+        val version = UUID.randomUUID().toString()
         DpisLog.i(
             "diagnostic package build started: traceEntryBytes=" +
                 (perfettoTraceFile?.length() ?: perfettoTrace.size.toLong())
         )
         val packagingStartedAt = System.currentTimeMillis()
+        val zipFile = createZipFile(result)
         try {
             FileOutputStream(zipFile, false).use { output ->
                 ZipOutputStream(output, StandardCharsets.UTF_8).use { zip ->
+                    zip.setComment(version)
                     checkNotInterrupted()
                     writeZipEntry(zip, DIAGNOSTIC_ENTRY_NAME, diagnostic)
                     afterZipEntryWritten?.invoke()
@@ -224,7 +238,6 @@ class ExportBuilder {
                     }
                 }
             }
-            zipFile = publishZipFile(zipFile, result)
             val entries = ArrayList(
                 listOf(
                     EntrySummary(DIAGNOSTIC_ENTRY_NAME, diagnostic),
@@ -247,21 +260,22 @@ class ExportBuilder {
                     )
                 )
             }
-            return DiagnosticPackage(
-                result,
-                zipFile.name,
-                zipFile,
-                zipFile.length(),
-                entries,
-            )
+            return DiagnosticPackageCache.withFileOperations {
+                val published = publishZipFile(zipFile, result)
+                DiagnosticPackage(
+                    result,
+                    DiagnosticPackageCache.Selection(published.name, version),
+                    published,
+                    published.length(),
+                    entries,
+                )
+            }
         } catch (error: IOException) {
             zipFile.delete()
             throw error
         } catch (error: RuntimeException) {
             zipFile.delete()
             throw error
-        } finally {
-            perfettoTraceFile?.delete()
         }
     }
 
@@ -284,7 +298,7 @@ class ExportBuilder {
             }
             // Keep the in-progress archive out of the cache's published-name filter. It is
             // moved to its final name only after ZipOutputStream has closed successfully.
-            return File.createTempFile(".dpis-diagnostic-", ".tmp", directory)
+            return DiagnosticPackageCache.newArchive(directory)
         }
         return File.createTempFile("dpis-diagnostic-", ".zip")
     }

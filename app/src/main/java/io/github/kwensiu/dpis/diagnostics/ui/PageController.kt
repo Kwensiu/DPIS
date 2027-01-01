@@ -74,13 +74,11 @@ class PageController(
             diagnosticPackage: ExportBuilder.DiagnosticPackage,
         )
 
-        fun shareDiagnosticPackage(
-            diagnosticPackage: ExportBuilder.DiagnosticPackage,
-        )
+        fun shareDiagnosticPackage(page: FeedbackDiagnosticPreparationPresentation)
 
         fun showLsposedExplanation(title: String, explanation: String)
 
-        fun copyDiagnosticPath(path: String?)
+        fun copyDiagnosticPath(request: FeedbackDiagnosticPreparationPresentation.PathCopyRequest)
 
         fun runOnUiThread(action: Runnable)
 
@@ -123,7 +121,6 @@ class PageController(
             DiagnosticPhase.PREPARING,
             "",
             "",
-            "",
             emptyList(),
             actionSettings.durationEnabled,
             actionSettings.durationSeconds,
@@ -145,9 +142,7 @@ class PageController(
             onSave = {
                 host.diagnosticPackage()?.let(host::saveDiagnosticPackage)
             },
-            onShare = {
-                host.diagnosticPackage()?.let(host::shareDiagnosticPackage)
-            },
+            onShare = host::shareDiagnosticPackage,
             onRefreshRootPermission = {
                 presentation?.let { current ->
                     refreshEnvironment(

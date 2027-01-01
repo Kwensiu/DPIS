@@ -109,6 +109,10 @@ class Session(context: Context) {
             host?.onRecordingStarted(recordingStartedAtElapsedMillis)
         }
 
+        override fun onTargetAppLaunchSucceeded() {
+            host?.onTargetAppLaunchSucceeded()
+        }
+
         override fun onFeedbackDiagnosticFinishing() {
             currentPhase = DiagnosticPhase.FINISHING
             host?.onFinishing()
@@ -180,10 +184,6 @@ class Session(context: Context) {
     fun attachHost(host: Host) {
         this.host = host
         replayCurrentState(host)
-    }
-
-    fun onTargetAppLaunchSucceeded() {
-        notifyHost { it.onTargetAppLaunchSucceeded() }
     }
 
     fun detachHost() {
@@ -299,7 +299,8 @@ class Session(context: Context) {
         if (built == null && Thread.currentThread().isInterrupted) return
         mainHandler.post {
             if (generation != sessionGeneration) {
-                built?.deleteZipFile()
+                // Rechecking ownership can wait behind a save to a document provider.
+                if (built != null) DiagnosticPackageCache.fileOperationsExecutor.execute { built.deleteZipFile() }
                 return@post
             }
             if (built == null) {

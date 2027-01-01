@@ -102,20 +102,12 @@
     <string name="feedback_diagnostic_start_recording_button">开始诊断录制</string>
     <string name="feedback_diagnostic_record_again">重新录制</string>
     <string name="feedback_diagnostic_cache_action">诊断包缓存</string>
-    <string name="feedback_diagnostic_cache_title">诊断包</string>
-    <string name="feedback_diagnostic_cache_current_app">当前应用</string>
-    <string name="feedback_diagnostic_cache_other_apps">其他诊断包</string>
-    <string name="feedback_diagnostic_cache_empty">没有缓存的诊断包</string>
-    <string name="feedback_diagnostic_cache_export">保存诊断包</string>
-    <string name="feedback_diagnostic_cache_share">分享诊断包</string>
-    <string name="feedback_diagnostic_cache_delete">删除诊断包</string>
     <string name="feedback_diagnostic_packaging_button">正在打包…</string>
     <string name="feedback_diagnostic_stop_before_leaving">离开前请先结束诊断</string>
     <string name="feedback_diagnostic_packaging_keep_foreground">打包中，保持 DPIS 位于前台</string>
     <string name="feedback_diagnostic_stop_recording_button">停止录制 · %1$s</string>
     <string name="feedback_diagnostic_save_config_first">请先保存配置</string>
     <string name="feedback_diagnostic_action">诊断</string>
-    <string name="feedback_diagnostic_confirm_message">将重启 %1$s\n请在复现问题后返回 DPIS 获取诊断包\n日志不会收集个人隐私</string>
     <string name="feedback_diagnostic_started">诊断采集已开始</string>
     <string name="feedback_diagnostic_auto_finished">诊断已自动结束，请返回 DPIS 获取报告</string>
     <string name="feedback_diagnostic_notification_channel">诊断</string>
@@ -134,12 +126,12 @@
         <item quantity="other">%1$d 行 · %2$s</item>
     </plurals>
     <string name="feedback_diagnostic_result_unknown">未知</string>
-    <string name="feedback_diagnostic_packaging_title">正在打包诊断</string>
     <string name="feedback_diagnostic_packaging_message">正在准备诊断包…</string>
     <string name="feedback_diagnostic_share_action">分享诊断</string>
     <string name="feedback_diagnostic_save_action">保存诊断</string>
     <string name="feedback_diagnostic_save_success">诊断已保存</string>
     <string name="feedback_diagnostic_save_failed">保存诊断失败</string>
+    <string name="feedback_diagnostic_share_preparation_failed">无法准备要分享的诊断包</string>
     <string name="feedback_diagnostic_share_failed">没有可用于分享诊断的应用</string>
     <string name="feedback_diagnostic_preparation_hint">录制应用运行时视口和字体的处理过程。</string>
     <string name="feedback_diagnostic_target_section">目标应用</string>
@@ -186,6 +178,7 @@
     <string name="feedback_diagnostic_ready_message">诊断包已准备完成</string>
     <string name="feedback_diagnostic_package_metadata">%1$s | %2$s</string>
     <string name="feedback_diagnostic_path_copied">已复制诊断路径</string>
+    <string name="feedback_diagnostic_path_copy_failed">复制诊断路径失败</string>
     <string name="workspace_app">应用</string>
     <string name="workspace_home">主页</string>
     <string name="workspace_template">模板</string>
@@ -787,8 +780,6 @@
     <string name="settings_hide_launcher_icon_confirm_title">隐藏桌面图标</string>
     <string name="settings_hide_launcher_icon_confirm_message">开启后将隐藏桌面图标，可从 LSPosed 的模块设置入口进入，确认继续？</string>
     <string name="settings_hide_launcher_icon_apply_failed">更新桌面图标状态失败，请重试</string>
-    <string name="settings_clear_cache_label">清理缓存</string>
-    <string name="settings_clear_cache_size">缓存占用：%1$s</string>
     <string name="settings_clear_cache_cleaning">正在清理缓存…</string>
     <string name="settings_clear_cache_done">缓存清理完成</string>
     <string name="settings_clear_cache_legacy_public_file_blocked">请手动删除 Download/DPIS 中的旧版调试文件</string>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.animation.AnimatedVisibility
@@ -82,7 +84,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -142,11 +143,11 @@ class FeedbackDiagnosticPreparationPresentation(
     private val onStart: () -> Unit,
     private val onStop: () -> Boolean,
     private val onSave: () -> Unit,
-    private val onShare: () -> Unit,
+    private val onShare: (FeedbackDiagnosticPreparationPresentation) -> Unit,
     private val onRefreshRootPermission: () -> Unit,
     private val onRefreshLsposedAvailability: () -> Unit,
     private val onExplainLsposedUnavailable: () -> Unit,
-    private val onCopyPackagePath: (String) -> Unit,
+    private val onCopyPackagePath: (PathCopyRequest) -> Unit,
     private val onRestartAppChanged: (Boolean) -> Unit,
     private val onBackToStopChanged: (Boolean) -> Unit,
     private val onDurationEnabledChanged: (Boolean) -> Unit,
@@ -159,6 +160,7 @@ class FeedbackDiagnosticPreparationPresentation(
         private set
 
     fun show(state: State) {
+        cancelPathCopy()
         this.state = state
     }
 
@@ -200,9 +202,14 @@ class FeedbackDiagnosticPreparationPresentation(
 
     fun save() = onSave()
 
-    fun share() = onShare()
+    fun share() {
+        if (state.phase == DiagnosticPhase.READY) onShare(this)
+    }
 
-    fun openCacheManagement() = onOpenCacheManagement()
+    fun openCacheManagement() {
+        cancelPathCopy()
+        onOpenCacheManagement()
+    }
 
     fun refreshRootPermission() = onRefreshRootPermission()
 
@@ -226,7 +233,24 @@ class FeedbackDiagnosticPreparationPresentation(
         state = state.copy(startEnabled = enabled)
     }
 
-    fun copyPackagePath(path: String) = onCopyPackagePath(path)
+    // Requests belong to the visible page, never to its retained State.
+    private var pendingPathCopy: PathCopyRequest? = null
+
+    class PathCopyRequest internal constructor(private val page: FeedbackDiagnosticPreparationPresentation) {
+        internal fun isCurrent(current: FeedbackDiagnosticPreparationPresentation?): Boolean =
+            current === page && page.pendingPathCopy === this && page.state.phase == DiagnosticPhase.READY
+    }
+
+    fun copyPackagePath() {
+        if (state.phase != DiagnosticPhase.READY) return
+        val request = PathCopyRequest(this)
+        pendingPathCopy = request
+        onCopyPackagePath(request)
+    }
+
+    internal fun cancelPathCopy() {
+        pendingPathCopy = null
+    }
 
     fun setRestartAppEnabled(enabled: Boolean) {
         state = state.copy(restartAppEnabled = enabled)
@@ -263,7 +287,6 @@ class FeedbackDiagnosticPreparationPresentation(
             phase = DiagnosticPhase.CAPTURING,
             recordingStartedAtMillis = startedAtElapsedMillis,
             packageFileName = "",
-            packagePath = "",
             packageMetadata = "",
             outputEntries = emptyList(),
         )
@@ -283,24 +306,23 @@ class FeedbackDiagnosticPreparationPresentation(
 
     fun showReady(
         fileName: String,
-        packagePath: String,
         metadata: String,
         outputEntries: List<OutputEntry>,
     ) {
+        cancelPathCopy()
         state = state.copy(
             phase = DiagnosticPhase.READY,
             packageFileName = fileName,
-            packagePath = packagePath,
             packageMetadata = metadata,
             outputEntries = outputEntries,
         )
     }
 
     fun resetForRestart() {
+        cancelPathCopy()
         state = state.copy(
             phase = DiagnosticPhase.PREPARING,
             packageFileName = "",
-            packagePath = "",
             packageMetadata = "",
             outputEntries = emptyList(),
         )
@@ -323,7 +345,6 @@ class FeedbackDiagnosticPreparationPresentation(
         val startEnabled: Boolean,
         val phase: DiagnosticPhase = DiagnosticPhase.PREPARING,
         val packageFileName: String = "",
-        val packagePath: String = "",
         val packageMetadata: String = "",
         val outputEntries: List<OutputEntry> = emptyList(),
         val durationEnabled: Boolean = false,
@@ -345,7 +366,24 @@ class FeedbackDiagnosticPreparationPresentation(
 fun FeedbackDiagnosticPreparationContent(
     presentation: FeedbackDiagnosticPreparationPresentation,
 ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The two 56 dp actions, gaps and gutters leave only 24 dp for Record Again at 200 dp.
+        DiagnosticPreparationPage(presentation, compactActions = maxWidth < 320.dp)
+    }
+}
+
+@Composable
+private fun DiagnosticPreparationPage(
+    presentation: FeedbackDiagnosticPreparationPresentation,
+    compactActions: Boolean,
+) {
     val state = presentation.state
+    val listState = rememberLazyListState()
+    val showTopActions = compactActions && state.phase == DiagnosticPhase.READY
+    LaunchedEffect(showTopActions) {
+        // A recording can finish while the user is scrolled down to the settings.
+        if (showTopActions) listState.scrollToItem(0)
+    }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
     Surface(
@@ -364,7 +402,7 @@ fun FeedbackDiagnosticPreparationContent(
                 )
             },
             bottomBar = {
-                val completed = state.phase == DiagnosticPhase.READY
+                val inlineActions = !compactActions && state.phase == DiagnosticPhase.READY
                 val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
                 val motionEffects = if (animationsEnabled) {
                     MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -387,7 +425,7 @@ fun FeedbackDiagnosticPreparationContent(
                                 ),
                             ),
                         )
-                        .padding(top = 20.dp),
+                        .padding(top = if (compactActions) 0.dp else 20.dp),
                 ) {
                     Row(
                         modifier = bottomModifier,
@@ -395,7 +433,7 @@ fun FeedbackDiagnosticPreparationContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AnimatedVisibility(
-                            visible = completed,
+                            visible = inlineActions,
                             enter = if (animationsEnabled) {
                                 fadeIn(motionEffects) +
                                     expandHorizontally(
@@ -440,7 +478,7 @@ fun FeedbackDiagnosticPreparationContent(
                             animationsEnabled = animationsEnabled,
                         )
                         AnimatedVisibility(
-                            visible = completed,
+                            visible = inlineActions,
                             enter = if (animationsEnabled) {
                                 fadeIn(motionEffects) +
                                     expandHorizontally(
@@ -479,7 +517,24 @@ fun FeedbackDiagnosticPreparationContent(
             },
             extraBottomPadding = bottomBarHeight + 24.dp,
             contentHorizontalPadding = 20.dp,
+            listState = listState,
         ) {
+            if (showTopActions) {
+                // Keep the primary action pinned without covering the list on short watch screens.
+                item(key = "diagnostic_package_actions") {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    ) {
+                        CacheRoundAction(
+                            R.drawable.ic_save_24, R.string.feedback_diagnostic_save_action, presentation::save,
+                        )
+                        CacheRoundAction(
+                            R.drawable.ic_share_24, R.string.feedback_diagnostic_share_action, presentation::share,
+                        )
+                    }
+                }
+            }
             diagnosticPageItems(state, presentation)
         }
     }
@@ -895,14 +950,13 @@ private fun DiagnosticSessionSection(
 ) {
     val locked = !state.startEnabled || state.phase == DiagnosticPhase.CAPTURING ||
         state.phase == DiagnosticPhase.FINISHING || state.phase == DiagnosticPhase.PACKAGING
-    val rowModifier = Modifier.alpha(if (locked) 0.5f else 1f)
     val durationItemCount = if (state.durationEnabled) 4 else 3
     DiagnosticSection(R.string.feedback_diagnostic_duration_section) {
         SegmentedListItem(
             onClick = rememberClickAction {
                 if (!locked) presentation.setRestartAppEnabled(!state.restartAppEnabled)
             },
-            modifier = rowModifier,
+            enabled = !locked,
             shapes = dpisSegmentedShapes(0, durationItemCount),
             colors = segmentedRowColors(),
             verticalAlignment = Alignment.CenterVertically,
@@ -921,7 +975,7 @@ private fun DiagnosticSessionSection(
             onClick = rememberClickAction {
                 if (!locked) presentation.setBackToStopEnabled(!state.backToStopEnabled)
             },
-            modifier = rowModifier,
+            enabled = !locked,
             shapes = dpisSegmentedShapes(1, durationItemCount),
             colors = segmentedRowColors(),
             verticalAlignment = Alignment.CenterVertically,
@@ -940,7 +994,7 @@ private fun DiagnosticSessionSection(
             onClick = rememberClickAction {
                 if (!locked) presentation.setDurationEnabled(!state.durationEnabled)
             },
-            modifier = rowModifier,
+            enabled = !locked,
             shapes = dpisSegmentedShapes(2, durationItemCount),
             colors = segmentedRowColors(),
             verticalAlignment = Alignment.CenterVertically,
@@ -958,7 +1012,7 @@ private fun DiagnosticSessionSection(
         AnimatedConditionalItem(visible = state.durationEnabled) {
             SegmentedListItem(
                 onClick = {},
-                modifier = rowModifier,
+                enabled = !locked,
                 shapes = dpisSegmentedShapes(3, durationItemCount),
                 colors = segmentedRowColors(),
                 content = {
@@ -986,7 +1040,7 @@ private fun DiagnosticPerfettoSection(
             onClick = rememberClickAction {
                 if (!locked) presentation.setPerfettoEnabled(!state.perfettoEnabled)
             },
-            modifier = Modifier.alpha(if (locked) 0.5f else 1f),
+            enabled = !locked,
             shapes = dpisSegmentedShapes(0, 1),
             colors = segmentedRowColors(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1209,7 +1263,7 @@ private fun DiagnosticOutputDetails(
                 text = state.packageFileName,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { presentation.copyPackagePath(state.packagePath) },
+                    .clickable(onClick = presentation::copyPackagePath),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
