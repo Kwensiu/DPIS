@@ -70,7 +70,11 @@ internal fun CacheManagementContent(
     compactUi: Boolean = false,
 ) {
     val spacing = LocalSpacing.current
-    val (entries, appLabels, usage) = state.snapshot
+    val (entries, appLabels, usageBytes) = state.snapshot
+    val locale = LocalConfiguration.current.locales[0]
+    val usage = remember(usageBytes, locale) {
+        usageBytes?.let { formatBytesForUi(it, locale) }.orEmpty()
+    }
     val groups = remember(entries) { groupDiagnosticPackages(entries) }
     var selectedPackageName by rememberSaveable { mutableStateOf<String?>(null) }
     val packagesLoaded = !state.loading && !state.loadFailed
@@ -363,6 +367,7 @@ internal fun CachedAppIcon(packageName: String, size: Dp) {
 }
 
 internal fun formatBytesForUi(bytes: Long, locale: Locale): String = when {
+    bytes < 1024 -> String.format(locale, "%d B", bytes)
     bytes < 1024 * 1024 -> String.format(locale, "%.1f KB", bytes / 1024.0)
     bytes < 1024L * 1024 * 1024 -> String.format(locale, "%.1f MB", bytes / (1024.0 * 1024.0))
     else -> String.format(locale, "%.1f GB", bytes / (1024.0 * 1024 * 1024))

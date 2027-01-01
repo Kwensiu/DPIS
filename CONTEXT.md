@@ -402,8 +402,9 @@ and READY result. A preparation-page request also belongs to that page. The
 result sheet dismisses itself before sharing and needs no preparation page.
 Cache management retains a pending share across Activity recreation
 and delivers the prepared result once to a resumed page. An already launched
-chooser belongs to the Activity Result callback. For history duration, prefer
-the diagnostic manifest's `durationMs` because local filename times can repeat.
+chooser belongs to the Activity Result callback. For recording history, prefer
+the diagnostic manifest's `startedAtEpochMs` and `durationMs` because local
+filename times can repeat. Fall back to filename times for missing fields.
 At cold start, group the original ZIP and its flat and v2 copies by filename
 and archive identity. Keep a group until all its files have expired. Age an
 orphan by its own modification time. Single-item deletion requires proof of

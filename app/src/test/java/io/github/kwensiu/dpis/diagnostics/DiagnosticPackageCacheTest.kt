@@ -205,13 +205,15 @@ class DiagnosticPackageCacheTest {
     }
 
     @Test
-    fun invalidOrUnrelatedManifestDurationFallsBackToFilename() {
+    fun manifestTimesFallBackToFilenameIndependently() {
         val directory = Files.createTempDirectory("diagnostic-cache-").toFile()
         try {
             val reports = listOf(
-                "[manifest]\ndurationMs: -1\n",
-                "[manifest]\ndurationMs: 999999999999999999999\n",
-                "[manifest]\npackage: example\n\n[events]\ndurationMs: 90000\n",
+                "[manifest]\nstartedAtEpochMs: -1\ndurationMs: -1\n",
+                "[manifest]\nstartedAtEpochMs: 999999999999999999999\ndurationMs: 999999999999999999999\n",
+                "[manifest]\npackage: example\n\n[events]\nstartedAtEpochMs: 1\ndurationMs: 90000\n",
+                "[manifest]\nstartedAtEpochMs: 1701392523123\n",
+                "[manifest]\ndurationMs: 15000\n",
             )
             reports.forEachIndexed { index, report ->
                 val file = File(directory, "dpis-diagnostic-app-20231201-010203-20231201-010208-$index.zip")
@@ -221,7 +223,13 @@ class DiagnosticPackageCacheTest {
                 }
             }
 
-            assertEquals(listOf(5L, 5L, 5L), DiagnosticPackageCache().list(directory).map { it.durationSeconds })
+            val entries = DiagnosticPackageCache().list(directory).sortedBy { it.file.name }
+            val fileStart = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).parse("20231201-010203")!!.time
+            assertEquals(
+                listOf(fileStart, fileStart, fileStart, 1_701_392_523_123L, fileStart),
+                entries.map { it.recordingDate },
+            )
+            assertEquals(listOf(5L, 5L, 5L, 5L, 15L), entries.map { it.durationSeconds })
         } finally {
             directory.deleteRecursively()
         }

@@ -16,15 +16,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Locale;
 
 public final class SafeCacheCleaner {
     private SafeCacheCleaner() {
-    }
-
-    public static String formatCacheUsage(Context context) {
-        long bytes = calculateCacheBytes(context);
-        return formatBytes(bytes);
     }
 
     public static boolean clearAll(Context context) {
@@ -57,7 +51,7 @@ public final class SafeCacheCleaner {
         return success;
     }
 
-    private static long calculateCacheBytes(Context context) {
+    public static long calculateCacheBytes(Context context) {
         long total = 0L;
         total += folderSize(context.getCacheDir());
         total += folderSize(context.getExternalCacheDir());
@@ -168,16 +162,5 @@ public final class SafeCacheCleaner {
         } catch (IOException failure) {
             return false;
         }
-    }
-
-    static String formatBytes(long bytes) {
-        if (bytes < 1024L) {
-            return bytes + " B";
-        }
-        double kb = bytes / 1024d;
-        if (kb < 1024d) {
-            return String.format(Locale.US, "%.1f KB", kb);
-        }
-        return String.format(Locale.US, "%.1f MB", kb / 1024d);
     }
 }

@@ -32,7 +32,7 @@ internal data class CacheManagementState(
 internal data class CacheSnapshot(
     val entries: List<DiagnosticPackageCache.Entry> = emptyList(),
     val appLabels: Map<String, String> = emptyMap(),
-    val usage: String = "",
+    val usageBytes: Long? = null,
 )
 
 internal class CacheManagementSession(
@@ -178,10 +178,10 @@ internal class CacheManagementSession(
     }
 
     private fun readSnapshot(): CacheSnapshot {
-        val (entries, usage) = DiagnosticPackageCache.withFileOperations {
-            cache.list(context.cacheDir) to SafeCacheCleaner.formatCacheUsage(context)
+        val (entries, usageBytes) = DiagnosticPackageCache.withFileOperations {
+            cache.list(context.cacheDir) to SafeCacheCleaner.calculateCacheBytes(context)
         }
-        return CacheSnapshot(entries, resolveAppLabels(entries), usage)
+        return CacheSnapshot(entries, resolveAppLabels(entries), usageBytes)
     }
 
     private fun resolveAppLabels(entries: List<DiagnosticPackageCache.Entry>): Map<String, String> {

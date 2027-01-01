@@ -20,7 +20,7 @@ import java.util.zip.ZipFile
 
 class ExportBuilderPackageTest {
     @Test
-    fun historyShowsElapsedSecondsAcrossTheRepeatedDaylightSavingHour() {
+    fun historyOrdersRecordingsAndShowsElapsedSecondsAcrossTheRepeatedDaylightSavingHour() {
         val builder = ExportBuilderFixtures.builder()
         val base = ExportBuilderFixtures.result()
         val directory = Files.createTempDirectory("dpis-export-fallback").toFile()
@@ -37,7 +37,19 @@ class ExportBuilderPackageTest {
             assertTrue(file.name.endsWith("-20241103-015955-20241103-010005.zip"))
             file.writeBytes(builder.buildZip(result))
 
-            assertEquals(10L, DiagnosticPackageCache().list(directory).single().durationSeconds)
+            val laterStart = Instant.parse("2024-11-03T06:05:00Z").toEpochMilli()
+            val later = Coordinator.Result(
+                base.request, laterStart, laterStart + 5_000, 5_000L, true, base.rootAccess,
+                true, base.summary, emptyList(),
+            )
+            val laterFile = File(directory, builder.buildFileName(later))
+            laterFile.writeBytes(builder.buildZip(later))
+
+            val group = groupDiagnosticPackages(DiagnosticPackageCache().list(directory)).single()
+            val history = group.recordingsByDay(TimeZone.getDefault().toZoneId()).values.single()
+            assertEquals(listOf(laterFile, file), history.map { it.file })
+            assertEquals(listOf(laterStart, startedAt), history.map { it.recordingDate })
+            assertEquals(listOf(5L, 10L), history.map { it.durationSeconds })
         } finally {
             TimeZone.setDefault(originalZone)
             directory.deleteRecursively()

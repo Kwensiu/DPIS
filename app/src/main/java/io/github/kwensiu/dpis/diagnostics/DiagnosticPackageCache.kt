@@ -22,7 +22,7 @@ class DiagnosticPackageCache {
 
         fun matches(file: File): Boolean =
             file.name == fileName && Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) &&
-                readArchive(file, readDuration = false).selectionVersion(file) == version
+                readArchive(file, readMetadata = false).selectionVersion(file) == version
 
         companion object {
             fun restore(state: Array<String>?): Selection? {
@@ -87,7 +87,7 @@ class DiagnosticPackageCache {
         val match = FILE_NAME.matchEntire(file.name) ?: return null
         if (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) return null
         val archive = readArchive(file)
-        val (recordingDate, durationSeconds) = parseRecordingMetadata(match, archive.durationSeconds)
+        val (recordingDate, durationSeconds) = parseRecordingMetadata(match, archive.manifest)
         return Entry(
             file = file,
             packageName = match.groupValues[1],
@@ -99,7 +99,13 @@ class DiagnosticPackageCache {
         )
     }
 
-    private fun parseRecordingMetadata(match: MatchResult, duration: Long?): Pair<Long?, Long?> {
+    private fun parseRecordingMetadata(match: MatchResult, manifest: String?): Pair<Long?, Long?> {
+        fun manifestMillis(field: Regex) = manifest?.let { field.find(it)?.groupValues?.get(1)?.toLongOrNull() }
+        val manifestStart = manifestMillis(MANIFEST_START)
+        val duration = manifestMillis(MANIFEST_DURATION)?.div(1_000L)
+        if (manifestStart != null && duration != null) return manifestStart to duration
+
+        // Legacy filenames have no offset. Use both filename times together for the duration fallback.
         val formatter = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).apply {
             isLenient = false
         }
@@ -108,16 +114,16 @@ class DiagnosticPackageCache {
         } catch (_: ParseException) {
             null
         }
-        val startedAt = parseTime(match.groupValues[2])
-        // Local filename timestamps can repeat when daylight saving time ends.
-        duration?.let { return startedAt to it }
-        val finishedAt = parseTime(match.groupValues[3])
-        val durationSeconds = if (startedAt != null && finishedAt != null && finishedAt >= startedAt) {
-            (finishedAt - startedAt) / 1_000L
+        val fileStart = parseTime(match.groupValues[2])
+        val recordingDate = manifestStart ?: fileStart
+        if (duration != null) return recordingDate to duration
+        val fileEnd = parseTime(match.groupValues[3])
+        val durationSeconds = if (fileStart != null && fileEnd != null && fileEnd >= fileStart) {
+            (fileEnd - fileStart) / 1_000L
         } else {
             null
         }
-        return startedAt to durationSeconds
+        return recordingDate to durationSeconds
     }
 
     internal fun prepareSharedCopy(cacheDirectory: File, selection: Selection): File? = withFileOperations {
@@ -155,7 +161,7 @@ class DiagnosticPackageCache {
         return directory
     }
 
-    private fun archiveKey(file: File, version: String? = readArchive(file, readDuration = false).version): String =
+    private fun archiveKey(file: File, version: String? = readArchive(file, readMetadata = false).version): String =
         when {
             version != null && ARCHIVE_ID.matches(version) -> "id-$version"
             version != null && CONTENT_KEY.matches(version) -> version
@@ -185,7 +191,7 @@ class DiagnosticPackageCache {
                 if (missing && !ARCHIVE_ID.matches(selection.version)) return@withFileOperations false
                 val regular = candidates.filter { Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) }
                 val copies = if (ARCHIVE_ID.matches(selection.version)) {
-                    regular.filter { readArchive(it, readDuration = false).version == selection.version }
+                    regular.filter { readArchive(it, readMetadata = false).version == selection.version }
                 } else {
                     val key by lazy { archiveKey(source, selection.version) }
                     regular.filter { it.length() == source.length() && archiveKey(it) == key }
@@ -426,6 +432,7 @@ class DiagnosticPackageCache {
         private const val SHARE_LAYOUT = "v2"
         private const val SHARE_TEMP_PREFIX = "diagnostic-share-"
         private const val SHARE_TEMP_SUFFIX = ".tmp"
+        private val MANIFEST_START = Regex("""\nstartedAtEpochMs: (\d+)\n""")
         private val MANIFEST_DURATION = Regex("""\ndurationMs: (\d+)\n""")
 
         private const val LEGACY_PREFIX = "legacy:"
@@ -445,7 +452,7 @@ class DiagnosticPackageCache {
         @JvmStatic
         fun isDiagnosticPackageFile(file: File): Boolean = isDiagnosticFileName(file.name)
 
-        private data class Archive(val version: String?, val durationSeconds: Long?) {
+        private data class Archive(val version: String?, val manifest: String?) {
             // A nonstandard comment cannot identify a selection. Bind it before the name can be reused.
             fun selectionVersion(file: File): String? = version ?: try {
                 contentKey(file)
@@ -469,7 +476,7 @@ class DiagnosticPackageCache {
             return "sha256-" + digest.digest().toHexString()
         }
 
-        private fun readArchive(file: File, readDuration: Boolean = true): Archive {
+        private fun readArchive(file: File, readMetadata: Boolean = true): Archive {
             // Pre-versioned archives have no comment. Keep them usable without scanning the trace.
             fun legacy(crc: Long?) = "$LEGACY_PREFIX${file.length()}:${file.lastModified()}:$crc"
             return try {
@@ -482,8 +489,8 @@ class DiagnosticPackageCache {
                         ""
                     }
                     val version = if (comment == null) legacy(entry?.crc) else comment.takeIf(ARCHIVE_ID::matches)
-                    val duration = if (readDuration && entry != null) readManifestDurationSeconds(zip, entry) else null
-                    Archive(version, duration)
+                    val manifest = if (readMetadata && entry != null) readManifest(zip, entry) else null
+                    Archive(version, manifest)
                 }
             } catch (_: IOException) {
                 Archive(legacy(null), null)
@@ -492,14 +499,12 @@ class DiagnosticPackageCache {
             }
         }
 
-        private fun readManifestDurationSeconds(zip: ZipFile, entry: ZipEntry): Long? = try {
+        private fun readManifest(zip: ZipFile, entry: ZipEntry): String? = try {
             // Only the leading manifest is needed, even for a very large report.
             val header = ByteArray(entry.size.coerceIn(0L, 4096L).toInt())
             DataInputStream(zip.getInputStream(entry)).use { it.readFully(header) }
             val text = header.toString(Charsets.UTF_8).substringBefore("\n\n")
-            if (text.startsWith("[manifest]\n")) {
-                MANIFEST_DURATION.find(text)?.groupValues?.get(1)?.toLongOrNull()?.div(1_000L)
-            } else null
+            text.takeIf { it.startsWith("[manifest]\n") }
         } catch (_: IOException) {
             null
         } catch (_: IllegalArgumentException) {
