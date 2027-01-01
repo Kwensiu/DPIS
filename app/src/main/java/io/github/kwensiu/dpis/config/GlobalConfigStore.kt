@@ -2,6 +2,8 @@ package io.github.kwensiu.dpis.config
 
 import android.content.SharedPreferences
 import io.github.kwensiu.dpis.BuildConfig
+import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache.Companion.DEFAULT_RETENTION_DAYS
+import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache.Companion.FOREVER
 import io.github.kwensiu.dpis.fonts.diagnostics.DebugStatsStore
 import io.github.kwensiu.dpis.settings.AppUiScaleManager
 
@@ -35,6 +37,49 @@ internal class GlobalConfigStore(
         getBoolean(ConfigPreferenceKeys.HOOK_RELOAD_NOTIFICATIONS_ENABLED, true)
     fun diagnosticForegroundNotificationEnabled(): Boolean =
         getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_FOREGROUND_NOTIFICATION_ENABLED, true)
+
+    fun diagnosticRestartAppEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_RESTART_APP_ENABLED, true)
+    fun setDiagnosticRestartAppEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DIAGNOSTIC_RESTART_APP_ENABLED, enabled)
+    }
+    fun diagnosticBackToStopEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_BACK_TO_STOP_ENABLED, true)
+    fun setDiagnosticBackToStopEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DIAGNOSTIC_BACK_TO_STOP_ENABLED, enabled)
+    }
+    fun diagnosticDurationEnabled(): Boolean =
+        getBoolean(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_ENABLED, false)
+    fun setDiagnosticDurationEnabled(enabled: Boolean) = commitPrimary {
+        putBoolean(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_ENABLED, enabled)
+    }
+    fun diagnosticDurationSeconds(): Int =
+        getInt(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_SECONDS, 30).coerceIn(1, 86_400)
+    fun setDiagnosticDurationSeconds(seconds: Int) = commitPrimary {
+        putInt(ConfigPreferenceKeys.DIAGNOSTIC_DURATION_SECONDS, seconds.coerceIn(1, 86_400))
+    }
+    fun diagnosticCacheRetentionDays(): Int {
+        val days = getInt(ConfigPreferenceKeys.DIAGNOSTIC_CACHE_RETENTION_DAYS, DEFAULT_RETENTION_DAYS)
+        return days.takeIf { it in DIAGNOSTIC_CACHE_RETENTION_OPTIONS } ?: DEFAULT_RETENTION_DAYS
+    }
+
+    fun setDiagnosticCacheRetentionDays(days: Int): Boolean {
+        if (days !in DIAGNOSTIC_CACHE_RETENTION_OPTIONS) return false
+        val key = ConfigPreferenceKeys.DIAGNOSTIC_CACHE_RETENTION_DAYS
+        val previous = if (containsPrimary(key)) getInt(key, DEFAULT_RETENTION_DAYS) else null
+        var saved = false
+        try {
+            saved = commitPrimary { putInt(key, days) }
+            return saved
+        } finally {
+            // SharedPreferences updates memory before disk. Restore absence too, so fallback still wins.
+            if (!saved && containsPrimary(key) && getInt(key, -1) == days) {
+                commitPrimary {
+                    if (previous == null) remove(key) else putInt(key, previous)
+                }
+            }
+        }
+    }
 
     fun setNotificationsEnabled(enabled: Boolean) = commitPrimary {
         putBoolean(ConfigPreferenceKeys.NOTIFICATIONS_ENABLED, enabled)
@@ -113,6 +158,8 @@ internal class GlobalConfigStore(
     fun setDebugInt(key: String?, value: Int): Boolean = key != null && commitPrimary { putInt(key, value) }
 
     companion object {
+        private val DIAGNOSTIC_CACHE_RETENTION_OPTIONS = setOf(FOREVER, 3, DEFAULT_RETENTION_DAYS, 30)
+
         const val KEY_INTERFACE_SCALE_PERCENT = "ui.interface_scale_percent"
         const val KEY_STARTUP_DISCLAIMER_ACCEPTED = "ui.startup_disclaimer_accepted"
         const val KEY_FONT_DEBUG_SELECTED_MODE = "font.debug.selected_mode"

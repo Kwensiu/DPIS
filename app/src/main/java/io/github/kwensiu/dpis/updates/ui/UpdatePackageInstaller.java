@@ -8,6 +8,8 @@ import android.os.Environment;
 import androidx.core.content.FileProvider;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 
 public final class UpdatePackageInstaller {
     public static final String APK_MIME_TYPE = "application/vnd.android.package-archive";
@@ -57,17 +59,15 @@ public final class UpdatePackageInstaller {
         return new DownloadState(downloadId, filePath, createdAtMs);
     }
 
-    public static void clearUpdateCache(Context context) {
+    public static boolean clearUpdateCache(Context context) {
         DownloadState state = readDownloadState(context);
         if (state != null) {
             removeDownloadRecord(context, state.downloadId);
         }
 
-        File updatesDir = resolveUpdatesDir(context);
-        if (updatesDir.exists()) {
-            deleteRecursively(updatesDir);
-        }
+        boolean deleted = deleteUpdateFiles(resolveUpdatesDir(context));
         clearDownloadState(context);
+        return deleted;
     }
 
     public static void clearStaleUpdateCache(Context context, long maxAgeMs) {
@@ -182,15 +182,27 @@ public final class UpdatePackageInstaller {
         return input.replaceAll("[^0-9A-Za-z._-]", "_");
     }
 
-    private static void deleteRecursively(File target) {
-        File[] children = target.listFiles();
-        if (children != null) {
+    static boolean deleteUpdateFiles(File target) {
+        if (Files.notExists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        if (Files.isSymbolicLink(target.toPath())) {
+            return false;
+        }
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children == null) {
+                return false;
+            }
+            boolean success = true;
             for (File child : children) {
-                deleteRecursively(child);
+                success = deleteUpdateFiles(child) && success;
+            }
+            if (!success) {
+                return false;
             }
         }
-        //noinspection ResultOfMethodCallIgnored
-        target.delete();
+        return target.delete();
     }
 
     public static final class DownloadState {

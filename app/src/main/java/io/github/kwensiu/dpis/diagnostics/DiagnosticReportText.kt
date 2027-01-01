@@ -44,6 +44,7 @@ internal object DiagnosticReportText {
 
     private fun appendManifest(builder: StringBuilder, result: Coordinator.Result) {
         builder.append("[manifest]\n")
+        builder.append("startedAtEpochMs: ").append(result.startedAtMillis).append('\n')
         builder.append("package: ")
             .append(DiagnosticTextFormat.valueOrUnknown(result.request.packageName))
             .append('\n')

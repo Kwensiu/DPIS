@@ -9,23 +9,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.diagnostics.ExportBuilder
 import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
@@ -33,8 +37,8 @@ import io.github.kwensiu.dpis.ui.design.LocalSpacing
 import io.github.kwensiu.dpis.ui.dialog.ComposeOverlay
 import io.github.kwensiu.dpis.ui.dialog.ConfirmDialogUiTokens
 import io.github.kwensiu.dpis.ui.dialog.DialogChrome
-import io.github.kwensiu.dpis.ui.dialog.ModalDialog
 import io.github.kwensiu.dpis.ui.dialog.ModalSheet
+import io.github.kwensiu.dpis.ui.design.rememberClickAction
 
 /** Compose-owned diagnostic result sheet; package creation and file actions remain host-owned. */
 class ResultSheet(
@@ -99,11 +103,44 @@ class ResultSheet(
 
     private fun valueOrUnknown(value: String?): String {
         return value?.trim()?.takeIf(String::isNotEmpty)
-            ?: activity!!.getString(R.string.feedback_diagnostic_result_unknown)
+            ?: activity?.getString(R.string.feedback_diagnostic_result_unknown).orEmpty()
     }
 }
 
 internal data class DiagnosticEntryUi(val name: String, val metadata: String)
+
+@Composable
+internal fun DiagnosticEntryRow(entry: DiagnosticEntryUi) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(diagnosticArtifactIcon(entry.name)),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = entry.name,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Text(
+            text = entry.metadata,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 128.dp),
+        )
+    }
+}
 
 @Composable
 internal fun FeedbackDiagnosticResultContent(
@@ -115,6 +152,8 @@ internal fun FeedbackDiagnosticResultContent(
     onShare: () -> Unit
 ) {
     val spacing = LocalSpacing.current
+    val saveWithHaptic = rememberClickAction(onSave)
+    val shareWithHaptic = rememberClickAction(onShare)
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
             start = DialogChrome.HorizontalPadding,
@@ -142,26 +181,11 @@ internal fun FeedbackDiagnosticResultContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            entries.forEach { entry ->
-                OutlinedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        Text(
-                            text = entry.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = entry.metadata,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+        Column {
+            entries.forEachIndexed { index, entry ->
+                DiagnosticEntryRow(entry)
+                if (index < entries.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -176,16 +200,20 @@ internal fun FeedbackDiagnosticResultContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
-                onClick = onSave,
+            Button(
+                onClick = saveWithHaptic,
                 modifier = Modifier.weight(1f).height(ConfirmDialogUiTokens.ActionHeight),
                 shape = ConfirmDialogUiTokens.ActionShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
             ) {
                 Text(stringResource(R.string.feedback_diagnostic_save_action))
             }
             Button(
-                onClick = onShare,
+                onClick = shareWithHaptic,
                 modifier = Modifier.weight(1f).height(ConfirmDialogUiTokens.ActionHeight),
                 shape = ConfirmDialogUiTokens.ActionShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
@@ -193,45 +221,6 @@ internal fun FeedbackDiagnosticResultContent(
                 Text(stringResource(R.string.feedback_diagnostic_share_action))
             }
         }
-    }
-}
-
-/** Shared Compose progress dialog used while the diagnostic ZIP is being built. */
-object PackagingDialog {
-    fun show(activity: Activity): ComposeOverlay = ComposeOverlay.show(activity) { _ ->
-        ModalDialog(
-            onDismissRequest = {},
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnBackPress = false,
-                dismissOnClickOutside = false,
-            ),
-        ) {
-            FeedbackDiagnosticPackagingContent()
-        }
-    }
-}
-
-@Composable
-internal fun FeedbackDiagnosticPackagingContent() {
-    val spacing = LocalSpacing.current
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(DialogChrome.SurfacePadding)
-    ) {
-        Text(
-            text = stringResource(R.string.feedback_diagnostic_packaging_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(spacing.md))
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        Spacer(Modifier.height(spacing.md))
-        Text(
-            text = stringResource(R.string.feedback_diagnostic_packaging_message),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -250,13 +239,5 @@ private fun FeedbackDiagnosticResultContentPreview() {
             onSave = {},
             onShare = {}
         )
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF121212)
-@Composable
-private fun FeedbackDiagnosticPackagingContentDarkPreview() {
-    ComposeDesignSystem(darkTheme = true, dynamicColor = false) {
-        FeedbackDiagnosticPackagingContent()
     }
 }

@@ -65,6 +65,9 @@
             android:name=".settings.NotificationSettingsActivity"
             android:exported="false" />
         <activity
+            android:name=".settings.CacheManagementActivity"
+            android:exported="false" />
+        <activity
             android:name=".about.AboutActivity"
             android:exported="false" />
         <activity

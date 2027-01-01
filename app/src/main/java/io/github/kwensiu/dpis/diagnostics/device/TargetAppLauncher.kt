@@ -8,4 +8,7 @@ class TargetAppLauncher(context: Context) {
 
     fun restartForDiagnostic(packageName: String?): Boolean =
         packageName != null && rootLauncher.restart(packageName).code() == 0
+
+    fun launchForDiagnostic(packageName: String?): Boolean =
+        packageName != null && rootLauncher.start(packageName).code() == 0
 }

@@ -1,5 +1,6 @@
 package io.github.kwensiu.dpis.settings;
 
+import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache;
 import io.github.kwensiu.dpis.fonts.diagnostics.DebugStatsFileBridge;
 import io.github.kwensiu.dpis.fonts.diagnostics.DebugStatsStore;
 
@@ -11,27 +12,25 @@ import android.content.Context;
 import android.os.Environment;
 
 import java.io.File;
-import java.util.Locale;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 
 public final class SafeCacheCleaner {
     private SafeCacheCleaner() {
     }
 
-    public static String formatCacheUsage(Context context) {
-        long bytes = calculateCacheBytes(context);
-        return formatBytes(bytes);
-    }
-
-    public static void clearAll(Context context) {
+    public static boolean clearAll(Context context) {
         if (context == null) {
-            return;
+            return false;
         }
-        deleteChildren(context.getCacheDir());
-        deleteChildren(context.getExternalCacheDir());
-        clearFontDebugCaches(context);
+        boolean success = deleteChildren(context.getCacheDir());
+        success = deleteChildren(context.getExternalCacheDir()) && success;
+        success = clearFontDebugCaches(context) && success;
         DebugStatsStore.clearStats(context);
-        clearUpdateCaches(context);
-        clearReleaseNotesCache(context);
+        success = UpdatePackageInstaller.clearUpdateCache(context) && success;
+        return new ReleaseNotesCacheStore(context).clear() && success;
     }
 
     public static boolean hasLegacyPublicFontDebugCache() {
@@ -39,28 +38,20 @@ public final class SafeCacheCleaner {
         return legacyFile != null && legacyFile.isFile();
     }
 
-    private static void clearFontDebugCaches(Context context) {
+    private static boolean clearFontDebugCaches(Context context) {
         File appSpecificDir = DebugStatsFileBridge.resolveAppSpecificStatsFile(
                 context.getExternalFilesDir(null));
-        deleteRecursively(appSpecificDir == null ? null : appSpecificDir.getParentFile());
+        boolean success = deleteRecursively(appSpecificDir == null ? null : appSpecificDir.getParentFile());
         File legacyFile = legacyFontDebugFile();
         File legacyDir = legacyFile == null ? null : legacyFile.getParentFile();
         if (legacyDir != null && legacyDir.exists() && legacyDir.list() != null
                 && legacyDir.list().length == 0) {
-            //noinspection ResultOfMethodCallIgnored
-            legacyDir.delete();
+            success = legacyDir.delete() && success;
         }
+        return success;
     }
 
-    private static void clearUpdateCaches(Context context) {
-        UpdatePackageInstaller.clearUpdateCache(context);
-    }
-
-    private static void clearReleaseNotesCache(Context context) {
-        new ReleaseNotesCacheStore(context).clear();
-    }
-
-    private static long calculateCacheBytes(Context context) {
+    public static long calculateCacheBytes(Context context) {
         long total = 0L;
         total += folderSize(context.getCacheDir());
         total += folderSize(context.getExternalCacheDir());
@@ -115,43 +106,61 @@ public final class SafeCacheCleaner {
         return file != null && file.isFile() ? file.length() : 0L;
     }
 
-    private static void deleteChildren(File dir) {
-        if (dir == null || !dir.exists() || !dir.isDirectory()) {
-            return;
+    static boolean deleteChildren(File dir) {
+        if (dir == null) {
+            return true;
         }
+        Path path = dir.toPath();
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        boolean success = new DiagnosticPackageCache().clearOwnedFiles(dir);
         File[] children = dir.listFiles();
         if (children == null) {
-            return;
+            return false;
         }
         for (File child : children) {
-            deleteRecursively(child);
+            if (DiagnosticPackageCache.isWorkingFile(child)
+                    || DiagnosticPackageCache.isDiagnosticShareDirectory(child)
+                    || DiagnosticPackageCache.isDiagnosticPackageFile(child)) {
+                if (DiagnosticPackageCache.isWorkingFile(child)) {
+                    success = false;
+                }
+                continue;
+            }
+            success = deleteRecursively(child) && success;
         }
+        return success;
     }
 
-    private static void deleteRecursively(File target) {
-        if (target == null || !target.exists()) {
-            return;
+    private static boolean deleteRecursively(File target) {
+        if (target == null) {
+            return true;
         }
-        if (target.isDirectory()) {
+        Path path = target.toPath();
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        if (Files.isSymbolicLink(path)) {
+            return false;
+        }
+        boolean success = true;
+        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
             File[] children = target.listFiles();
-            if (children != null) {
-                for (File child : children) {
-                    deleteRecursively(child);
-                }
+            if (children == null) {
+                return false;
+            }
+            for (File child : children) {
+                success = deleteRecursively(child) && success;
             }
         }
-        //noinspection ResultOfMethodCallIgnored
-        target.delete();
-    }
-
-    static String formatBytes(long bytes) {
-        if (bytes < 1024L) {
-            return bytes + " B";
+        try {
+            return Files.deleteIfExists(path) && success;
+        } catch (IOException failure) {
+            return false;
         }
-        double kb = bytes / 1024d;
-        if (kb < 1024d) {
-            return String.format(Locale.US, "%.1f KB", kb);
-        }
-        return String.format(Locale.US, "%.1f MB", kb / 1024d);
     }
 }

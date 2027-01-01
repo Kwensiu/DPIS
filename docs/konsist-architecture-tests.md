@@ -28,7 +28,7 @@ App 的 Android `namespace`、`applicationId` 和 Kotlin 源码包现统一为 `
 | --- | --- | --- | --- |
 | shared UI → feature UI | 3 / 3 | 0 / 0 | 已删除临时基线，直接禁止反向依赖 |
 | UI → runtime | 10 / 16 | 5 / 8 | 仅保留字体库、Quick Config、进程通知与主启动会话的 runtime 入口，由专属 workflow host 持有 |
-| feature UI → 其他 feature UI | 17 / 35 | 10 / 20 | 剩余为页面组合与宿主装配：app list、模板、onboarding、Quick Config、设置与更新；`WechatDpiHelp` 仍由 Main host 注入，不保留 appconfig UI → quirks UI |
+| feature UI → 其他 feature UI | 17 / 35 | 9 / 17 | 剩余为页面组合与宿主装配：app list、模板、onboarding、Quick Config、设置与更新；`WechatDpiHelp` 仍由 Main host 注入，不保留 appconfig UI → quirks UI |
 | runtime UI → feature UI | 2 / 3 | 1 / 2 | `RuntimeLaunchSession` 仍负责进程操作装配；该跨边界依赖按精确文件/import 基线锁定，runtime reload notice 留在 `runtime.ui`，shell 注入显示回调 |
 
 - 备份恢复由 `ConfigBackupFactory` 为 Settings 与 Onboarding 组装。提交成功后清理同一用户已删除的包属性，恢复失败或回滚时禁止发布快照。Settings 继续处理待授权 scope，安全模式和日志调试的同步独立治理。
@@ -98,7 +98,7 @@ Flavor 规则按 main、debug、modern、legacy 四个 source root 独立执行�
 | Settings、引导、备份与批量配置所有权 | 本批职责迁移完成 | 恢复发布、排队 readiness、回滚和批量操作由对应 coordinator 持有；相关行为测试随双 flavor 单测通过 |
 | 编译器警告清理与回归覆盖 | 本地验证通过，待评审及提交 | 双 flavor 单测全部通过；修复严格编译暴露的问题，并恢复 `VirtualDisplayOverrideTest` 中三处 scaled-density 断言。YukiHook 生成源码仍产生已记录的冗余可见性 warning |
 | Android Debug Lint 存量治理 | 本地门禁已通过 | 2026-12-19 最终双 flavor 检查中，Modern 与 Legacy Debug Lint 均为 0 issues；此前发现的资源、存储、runtime、Compose/API 问题已按边界修复。不得新增宽泛 suppress 或 baseline 来掩盖 |
-| Konsist UI 架构依赖治理 | 本轮 owner 迁移完成并通过验收 | 同步了启动通知、设置同步、Quick Config 运行时/进程动作、字体库与更新权限流程的归属；当前精确基线为 shared UI → feature UI 0/0、UI → runtime 3/6、feature UI → feature UI 10/20、runtime UI → feature UI 0/0。`architecture-tests:test`、`:app:testAllDebugUnitTests`、`:app:assembleModernDebug` 与 `:app:assembleLegacyDebug` 均通过。验收备注：复用 Gradle daemon 的首轮 KSP 编译报 `lookups.tab is already registered`；单独 KSP task 与最终全量检查在单次 daemon 模式通过，根因未确认，未增加生产代码抑制或缓存绕过 |
+| Konsist UI 架构依赖治理 | 本轮 owner 迁移完成并通过验收 | 同步了启动通知、设置同步、Quick Config 运行时/进程动作、字体库与更新权限流程的归属；当时的精确基线为 shared UI → feature UI 0/0、UI → runtime 3/6、feature UI → feature UI 10/20、runtime UI → feature UI 0/0。`architecture-tests:test`、`:app:testAllDebugUnitTests`、`:app:assembleModernDebug` 与 `:app:assembleLegacyDebug` 均通过。验收备注：复用 Gradle daemon 的首轮 KSP 编译报 `lookups.tab is already registered`；单独 KSP task 与最终全量检查在单次 daemon 模式通过，根因未确认，未增加生产代码抑制或缓存绕过 |
 | `runtime-install-policy` 删除 | 已完成：策略并入 `RuntimeInstallPlanner` | 独立模块仅有 app 一个消费者；策略和行为测试已归入 app，删除了 settings include、Gradle 依赖和子模块。`app/displaytool` 不承载该策略，未将其误作替代实现。 |
 | `runtime-probe` 合并 | 由 `app/displaytool` 承载 | 使用 Companion Display Tool 现有的 Runtime probe 面板；主工程不再构建独立探针 APK。测试目标改为 `io.github.kwensiu.dpis.displaytool`，迁移步骤见 [Runtime Probe](runtime-probe-apk.md)。 |
 | 共享对话框包合并 | 统一到 `ui.dialog` | 文本输入、消息与确认对话框共用一个目录；调用方、Compose 仪器测试和字体库源码冒烟测试使用同一路径。 |

@@ -15,6 +15,7 @@ import io.github.kwensiu.dpis.diagnostics.RuntimeBridgeEvents
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.Volatile
 
@@ -58,6 +59,13 @@ object RuntimeTransport {
     private var beforeRemoteRefreshLockHookForTest: (() -> Unit)? = null
     private val STATE_LOCK = Any()
     private val REMOTE_STATE_LOCK = Any()
+    // Each shell checks ownership and clears the marker/property in separate commands.
+    // Serialize those writes with publication without making local detach or readers wait for root.
+    private val SESSION_COMMAND_LOCK = Any()
+
+    private fun ShellRunner.runSessionCommand(command: String): ShellResult =
+        synchronized(SESSION_COMMAND_LOCK) { run(command) }
+
     @Volatile
     private var eventFileOwnerUidForTest: Int? = null
     private val CLOSED_EVENT_PATHS = ConcurrentHashMap.newKeySet<String>()
@@ -160,7 +168,7 @@ object RuntimeTransport {
             }
             return Status.unavailable(reason)
         }
-        val result = runner.run(
+        val result = runner.runSessionCommand(
             ("mkdir -p " + shellQuote(DIRECTORY)
                     + " && chmod 755 " + shellQuote(DIRECTORY)
                     + " && : > " + shellQuote(eventPath)
@@ -191,16 +199,14 @@ object RuntimeTransport {
         return Status.available(eventPath)
     }
 
-    @JvmStatic
-    fun stopSnapshot(shellRunner: ShellRunner?): Snapshot {
-        val session = beginClosing()
+    internal fun stopSnapshot(owner: Status, shellRunner: ShellRunner?): Snapshot {
+        // An older coordinator can finish after another has already published its session.
+        val session = beginClosing(owner)
+            ?: return Snapshot.unavailable("runtime transport unavailable: session no longer active")
         // Records that entered before the closing gate still belong to this
         // snapshot. Flush them before the path is marked closed and removed.
         eventWriter.flush()
         closeEventPath(session)
-        if (session == null) {
-            return Snapshot.unavailable("runtime transport unavailable: not started")
-        }
         if (!session.available) {
             return Snapshot.unavailable(session.reason)
         }
@@ -208,7 +214,7 @@ object RuntimeTransport {
             shellRunner
         else ShellRunner { command -> runSuCommand(command) }
         val fileMetrics = readFileMetrics(runner, session.eventPath)
-        val readResult = runner.run(
+        val readResult = runner.runSessionCommand(
             ("cat "
                     + shellQuote(session.eventPath)
                     + " 2>/dev/null | head -c "
@@ -267,19 +273,24 @@ object RuntimeTransport {
 
     @JvmStatic
     fun cancel(shellRunner: ShellRunner?) {
-        val session = beginClosing()
+        cancel(null, shellRunner) { it.run() }
+    }
+
+    internal fun cancel(owner: Status?, shellRunner: ShellRunner?, cleanup: Executor) {
+        // Detach now. A queued cleanup must never look up the next capture's active session.
+        val session = beginClosing(owner)
         closeEventPath(session)
         if (session == null || !session.available) {
             return
         }
-        val runner = if (shellRunner != null)
-            shellRunner
-        else ShellRunner { command -> runSuCommand(command) }
-        runner.run(
-            ("rm -f " + shellQuote(session.eventPath)
-                    + "; " + guardedMarkerCleanup(session.eventPath)
-                    + "; " + guardedPropertyCleanup(session.eventPath))
-        )
+        cleanup.execute {
+            val runner = shellRunner ?: ShellRunner(::runSuCommand)
+            runner.runSessionCommand(
+                "rm -f " + shellQuote(session.eventPath) +
+                    "; " + guardedMarkerCleanup(session.eventPath) +
+                    "; " + guardedPropertyCleanup(session.eventPath),
+            )
+        }
     }
 
     @JvmStatic
@@ -840,8 +851,9 @@ object RuntimeTransport {
         )
     }
 
-    private fun beginClosing(): Session? {
+    private fun beginClosing(owner: Status? = null): Session? {
         synchronized(STATE_LOCK) {
+            if (owner != null && activeSession?.eventPath != owner.path) return null
             transportClosing = true
             val session = activeSession
             activeSession = null

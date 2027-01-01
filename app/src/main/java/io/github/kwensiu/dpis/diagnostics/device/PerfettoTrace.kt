@@ -176,10 +176,11 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
                 "Perfetto trace export destination unavailable",
             )
         }
-        destination.parentFile?.mkdirs()
-        FileOutputStream(destination).use { }
+        var opened = false
         var exported = false
         try {
+            destination.parentFile?.mkdirs()
+            FileOutputStream(destination).use { opened = true }
             if (Thread.currentThread().isInterrupted) {
                 return StopResult.unavailable("cancelled")
             }
@@ -202,7 +203,7 @@ internal class PerfettoTrace private constructor(shellRunner: ShellRunner) {
         } catch (exception: IllegalArgumentException) {
             return StopResult.unavailable("Perfetto trace export was invalid")
         } finally {
-            if (!exported) {
+            if (opened && !exported) {
                 destination.delete()
             }
             shellRunner.run(removeTraceFilesCommand())

@@ -2,7 +2,9 @@ package io.github.kwensiu.dpis.diagnostics.ui
 
 import android.content.Context
 import io.github.kwensiu.dpis.R
+import io.github.kwensiu.dpis.diagnostics.DiagnosticFinishMode
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPhase
+import io.github.kwensiu.dpis.diagnostics.DiagnosticStartMode
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.diagnostics.ExportBuilder
@@ -22,19 +24,36 @@ class PageController(
     private var host: Host? = host
     private var presentation: FeedbackDiagnosticPreparationPresentation? = null
     private var currentVersionName: String = ""
+    private var startupPending = false
+    private var rootAvailable = false
+
+    data class DiagnosticActionSettings(
+        val restartAppEnabled: Boolean,
+        val backToStopEnabled: Boolean,
+        val durationEnabled: Boolean,
+        val durationSeconds: Int,
+    )
 
     interface Host {
-        fun canShowDiagnosticPage(): Boolean
-
         fun showDiagnosticPreparation(
             presentation: FeedbackDiagnosticPreparationPresentation,
         )
 
-        fun showFallbackConfirmation(item: AppListItem, draft: EditorDraft)
-
         fun onBackRequested()
 
-        fun saveAppConfig(item: AppListItem, draft: EditorDraft): Boolean
+        fun diagnosticActionSettings(): DiagnosticActionSettings
+
+        fun diagnosticPhase(): DiagnosticPhase
+
+        fun setDiagnosticRestartAppEnabled(enabled: Boolean)
+
+        fun setDiagnosticBackToStopEnabled(enabled: Boolean)
+
+        fun setDiagnosticDurationEnabled(enabled: Boolean)
+
+        fun setDiagnosticDurationSeconds(seconds: Int)
+
+        fun openCacheManagement()
 
         fun startDiagnostic(
             item: AppListItem,
@@ -43,7 +62,11 @@ class PageController(
             durationEnabled: Boolean,
             durationSeconds: Int,
             perfettoEnabled: Boolean,
+            startMode: DiagnosticStartMode,
+            finishMode: DiagnosticFinishMode,
         ): Boolean
+
+        fun stopDiagnostic(): Boolean
 
         fun diagnosticPackage(): ExportBuilder.DiagnosticPackage?
 
@@ -51,15 +74,11 @@ class PageController(
             diagnosticPackage: ExportBuilder.DiagnosticPackage,
         )
 
-        fun shareDiagnosticPackage(
-            diagnosticPackage: ExportBuilder.DiagnosticPackage,
-        )
-
-        fun discardDiagnostic()
+        fun shareDiagnosticPackage(page: FeedbackDiagnosticPreparationPresentation)
 
         fun showLsposedExplanation(title: String, explanation: String)
 
-        fun copyDiagnosticPath(path: String?)
+        fun copyDiagnosticPath(request: FeedbackDiagnosticPreparationPresentation.PathCopyRequest)
 
         fun runOnUiThread(action: Runnable)
 
@@ -84,11 +103,10 @@ class PageController(
         versionName: String,
     ): FeedbackDiagnosticPreparationPresentation? {
         val host = host ?: return null
-        if (!host.canShowDiagnosticPage()) {
-            host.showFallbackConfirmation(item, draft)
-            return null
-        }
         currentVersionName = versionName
+        val actionSettings = host.diagnosticActionSettings()
+        startupPending = host.diagnosticPhase() == DiagnosticPhase.PREPARING
+        rootAvailable = RootAccessProbe.cachedResult().status == RootAccessProbe.Status.AVAILABLE
         val initialState = FeedbackDiagnosticPreparationPresentation.State(
             item.label,
             item.packageName,
@@ -103,10 +121,12 @@ class PageController(
             DiagnosticPhase.PREPARING,
             "",
             "",
-            "",
             emptyList(),
+            actionSettings.durationEnabled,
+            actionSettings.durationSeconds,
             false,
-            30,
+            actionSettings.restartAppEnabled,
+            actionSettings.backToStopEnabled,
         )
         val created = FeedbackDiagnosticPreparationPresentation(
             initialState,
@@ -116,17 +136,13 @@ class PageController(
             onStart = {
                 startDiagnostic(item, draft)
             },
+            onStop = {
+                stopDiagnostic()
+            },
             onSave = {
                 host.diagnosticPackage()?.let(host::saveDiagnosticPackage)
             },
-            onShare = {
-                host.diagnosticPackage()?.let(host::shareDiagnosticPackage)
-            },
-            onDiscardAndRestart = {
-                host.discardDiagnostic()
-                presentation?.resetForRestart()
-                startDiagnostic(item, draft)
-            },
+            onShare = host::shareDiagnosticPackage,
             onRefreshRootPermission = {
                 presentation?.let { current ->
                     refreshEnvironment(
@@ -148,8 +164,14 @@ class PageController(
                 }
             },
             onCopyPackagePath = host::copyDiagnosticPath,
+            onRestartAppChanged = host::setDiagnosticRestartAppEnabled,
+            onBackToStopChanged = host::setDiagnosticBackToStopEnabled,
+            onDurationEnabledChanged = host::setDiagnosticDurationEnabled,
+            onDurationSecondsChanged = host::setDiagnosticDurationSeconds,
+            onOpenCacheManagement = host::openCacheManagement,
         )
         presentation = created
+        created.setStartEnabled(rootAvailable && !startupPending)
         host.showDiagnosticPreparation(created)
         refreshEnvironment(created, refreshLsposed = true)
         return created
@@ -217,13 +239,14 @@ class PageController(
                     if (presentation !== target) {
                         return@runOnUiThread
                     }
+                    rootAvailable = rootAccess.status == RootAccessProbe.Status.AVAILABLE
                     target.updateEnvironment(
                         feedbackDiagnosticRootStatus(),
                         logStatus,
                         context.getString(feedbackDiagnosticLsposedStatusRes(availability)),
                         availability.ordinal + 1,
                         feedbackDiagnosticLsposedExplanation(availability),
-                        rootAccess.status == RootAccessProbe.Status.AVAILABLE,
+                        rootAvailable && !startupPending,
                     )
                 }
             }
@@ -275,24 +298,56 @@ class PageController(
         }
     }
 
-    private fun startDiagnostic(item: AppListItem, draft: EditorDraft) {
+    private fun startDiagnostic(
+        item: AppListItem,
+        draft: EditorDraft,
+    ) {
         val host = host ?: return
-        if (!host.saveAppConfig(item, draft)) {
-            return
-        }
         val current = presentation
+        if (startupPending) return
+        val displayed = current ?: return
+        startupPending = true
         val started = host.startDiagnostic(
             item,
             draft,
             currentVersionName,
-            current?.isDurationEnabled() ?: false,
-            current?.selectedDurationSeconds() ?: 30,
-            current?.isPerfettoEnabled() ?: false,
+            displayed.state.durationEnabled,
+            displayed.state.durationSeconds,
+            displayed.isPerfettoEnabled(),
+            if (displayed.state.restartAppEnabled) {
+                DiagnosticStartMode.RESTART_TARGET
+            } else {
+                DiagnosticStartMode.CURRENT_PROCESS
+            },
+            if (!displayed.state.backToStopEnabled) {
+                DiagnosticFinishMode.MANUAL
+            } else {
+                DiagnosticFinishMode.ON_RETURN
+            },
         )
         if (!started) {
-            current?.markStartFailed()
+            startupPending = false
+            displayed.setStartEnabled(rootAvailable)
+            displayed.markStartFailed()
             host.showToast(R.string.feedback_diagnostic_unavailable)
         }
+    }
+
+    fun markStartupSucceeded() {
+        startupPending = false
+        presentation?.setStartEnabled(rootAvailable)
+    }
+
+    fun markStartupFailed() {
+        startupPending = false
+        presentation?.setStartEnabled(rootAvailable)
+    }
+
+    private fun stopDiagnostic(): Boolean {
+        val host = host ?: return false
+        if (!host.stopDiagnostic()) return false
+        presentation?.markStopping()
+        return true
     }
 
     private fun feedbackDiagnosticRootStatus(): String {

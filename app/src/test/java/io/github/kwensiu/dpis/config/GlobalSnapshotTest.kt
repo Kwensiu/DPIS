@@ -100,6 +100,88 @@ class GlobalSnapshotTest {
     }
 
     @Test
+    fun diagnosticActionSettingsDefaultGloballyAndPersistAfterReload() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+
+        assertTrue(store.diagnosticRestartAppEnabled)
+        assertTrue(store.diagnosticBackToStopEnabled)
+        assertFalse(store.diagnosticDurationEnabled)
+        assertEquals(30, store.diagnosticDurationSeconds)
+
+        assertTrue(store.setDiagnosticRestartAppEnabled(false))
+        assertTrue(store.setDiagnosticBackToStopEnabled(false))
+        assertTrue(store.setDiagnosticDurationEnabled(true))
+        assertTrue(store.setDiagnosticDurationSeconds(120))
+
+        val reloaded = DpisConfigStore(preferences)
+        assertFalse(reloaded.diagnosticRestartAppEnabled)
+        assertFalse(reloaded.diagnosticBackToStopEnabled)
+        assertTrue(reloaded.diagnosticDurationEnabled)
+        assertEquals(120, reloaded.diagnosticDurationSeconds)
+    }
+
+    @Test
+    fun diagnosticCacheRetentionPersistsEachSupportedOption() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+
+        assertEquals(7, store.diagnosticCacheRetentionDays)
+        for (days in listOf(0, 3, 7, 30)) {
+            assertTrue(store.setDiagnosticCacheRetentionDays(days))
+            assertEquals(days, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+        }
+    }
+
+    @Test
+    fun failedRetentionWriteRestoresTheLastSavedValueBeforeAnotherSettingCommits() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+        assertTrue(store.setDiagnosticCacheRetentionDays(3))
+        preferences.setCommitResultsApplyingBeforeFailure(false, false)
+
+        assertFalse(store.setDiagnosticCacheRetentionDays(30))
+        assertEquals(3, store.diagnosticCacheRetentionDays)
+        assertTrue(store.setDiagnosticDurationEnabled(true))
+        assertEquals(3, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+    }
+
+    @Test
+    fun rejectedRetentionDoesNotOverrideTheDefaultOrFallbackOnReopen() {
+        val preferences = FakePrefs()
+        val fallback = FakePrefs()
+        val store = DpisConfigStore(preferences, fallback)
+        preferences.setCommitResultsApplyingBeforeFailure(false, true)
+
+        assertFalse(store.setDiagnosticCacheRetentionDays(30))
+        assertEquals(7, store.diagnosticCacheRetentionDays)
+        assertTrue(DpisConfigStore(fallback).setDiagnosticCacheRetentionDays(0))
+        assertEquals(0, DpisConfigStore(preferences, fallback).diagnosticCacheRetentionDays)
+        assertTrue(store.setDiagnosticCacheRetentionDays(30))
+        assertEquals(30, store.diagnosticCacheRetentionDays)
+    }
+
+    @Test
+    fun unsupportedDiagnosticCacheRetentionDoesNotReplaceSavedValue() {
+        val preferences = FakePrefs()
+        val store = DpisConfigStore(preferences)
+        assertTrue(store.setDiagnosticCacheRetentionDays(3))
+
+        for (days in listOf(14, -1, 31)) {
+            assertFalse("Unsupported retention: $days", store.setDiagnosticCacheRetentionDays(days))
+            assertEquals(3, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+        }
+    }
+
+    @Test
+    fun diagnosticCacheRetentionFallsBackWhenStoredValueIsUnsupported() {
+        val preferences = FakePrefs()
+        preferences.edit().putInt(ConfigPreferenceKeys.DIAGNOSTIC_CACHE_RETENTION_DAYS, 14).commit()
+
+        assertEquals(7, DpisConfigStore(preferences).diagnosticCacheRetentionDays)
+    }
+
+    @Test
     fun startupDisclaimerRequiresExplicitAcceptance() {
         val store = DpisConfigStore(FakePrefs())
 

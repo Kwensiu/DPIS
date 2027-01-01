@@ -1,14 +1,23 @@
 package io.github.kwensiu.dpis.diagnostics.ui
 
+import android.app.Activity
+import android.app.Application
 import android.content.Intent
+import android.os.Bundle
 import android.text.format.Formatter
+import androidx.lifecycle.Lifecycle
 import io.github.kwensiu.dpis.MainActivity
 import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
 import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.Coordinator
+import io.github.kwensiu.dpis.diagnostics.DiagnosticActivityVisibility
+import io.github.kwensiu.dpis.diagnostics.DiagnosticFinishMode
+import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
 import io.github.kwensiu.dpis.diagnostics.DiagnosticPhase
+import io.github.kwensiu.dpis.diagnostics.DiagnosticSavePicker
+import io.github.kwensiu.dpis.diagnostics.DiagnosticStartMode
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.ExportBuilder
 import io.github.kwensiu.dpis.diagnostics.FeedbackDiagnosticDuration
@@ -18,6 +27,7 @@ import io.github.kwensiu.dpis.diagnostics.Session
 import io.github.kwensiu.dpis.diagnostics.device.TargetAppLauncher
 import io.github.kwensiu.dpis.hooks.FontMode
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
+import io.github.kwensiu.dpis.ui.SecondaryDestination
 import java.util.concurrent.Executors
 
 /**
@@ -28,35 +38,87 @@ import java.util.concurrent.Executors
 class FeedbackDiagnosticActivitySession(
     private val activity: MainActivity,
     retained: State? = null,
+    savedState: Bundle? = null,
 ) {
+    companion object {
+        private const val STATE_PENDING_SAVE = "feedback_diagnostic.pending_save"
+        const val SAVE_REQUEST = 10024
+
+        private val diagnosticPreferenceExecutor = Executors.newSingleThreadExecutor()
+        private val environmentExecutor = Executors.newSingleThreadExecutor()
+    }
+
     class State internal constructor(
         internal val session: Session,
         internal val pageRequest: FeedbackDiagnosticPageRequest?,
         internal val presentation: FeedbackDiagnosticPreparationPresentation.State?,
+        internal val pendingSave: DiagnosticPackageCache.Selection?,
     )
 
-    private val exportExecutor = Executors.newSingleThreadExecutor()
     private val session = retained?.session ?: Session(activity.applicationContext)
-    private val launcher = TargetAppLauncher(activity)
-    private val packageActions = PackageActions(activity, exportExecutor) { intent ->
+    private val visibilityCallbacks = object : Application.ActivityLifecycleCallbacks {
+        private val visibility = DiagnosticActivityVisibility<Activity>()
+
+        override fun onActivityStarted(activity: Activity) = visibility.onStarted(activity)
+
+        override fun onActivityStopped(activity: Activity) {
+            if (visibility.onStopped(activity, activity.isChangingConfigurations)) session.onDpisBackgrounded()
+        }
+
+        override fun onActivityResumed(activity: Activity) {
+            if (session.isRunning()) session.onDpisResumed()
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityPaused(activity: Activity) {
+            if (activity === this@FeedbackDiagnosticActivitySession.activity) {
+                share.cancel()
+                pageController.presentation()?.cancelPathCopy()
+            }
+        }
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+    private val launcher = TargetAppLauncher(activity.applicationContext)
+    private val packageActions = PackageActions(activity, DiagnosticPackageCache.fileOperationsExecutor) { intent ->
         activity.launchActivityForResult(intent, SAVE_REQUEST)
     }
-    private val confirm = FeedbackDiagnosticConfirm(
-        activity,
-        { activity.mainWorkspaceSession.composeShell() },
-        { session },
-    )
+    private val confirm = FeedbackDiagnosticConfirm(activity) {
+        activity.mainWorkspaceSession.composeShell()
+    }
     private val host = Host()
     private val pageController = PageController(
         activity.applicationContext,
-        exportExecutor,
+        environmentExecutor,
         host,
+    )
+    private val share = MainDiagnosticShare(
+        currentPage = pageController::presentation,
+        readyPackage = ::resumedPackage,
+        prepare = packageActions::prepareCachedDiagnosticShare,
+        launch = { intent -> packageActions.launchPreparedShare(intent) { activity.startActivity(it) } },
     )
     private var pageRequest = retained?.pageRequest
     private var pendingPresentation = retained?.presentation
+    private val savePicker = DiagnosticSavePicker(
+        SAVE_REQUEST,
+        retained?.pendingSave ?: DiagnosticPackageCache.Selection.restore(savedState?.getStringArray(STATE_PENDING_SAVE)),
+        packageActions::launchSaveCachedDiagnosticPackage,
+    )
+
+    fun saveInstanceState(outState: Bundle) {
+        outState.putStringArray(STATE_PENDING_SAVE, savePicker.pending?.savedState())
+    }
 
     fun attachHost() {
+        // Do not replay a retained result whose ZIP was removed while replacing the Activity.
+        val completed = session.diagnosticPackage()
+        if (completed != null && completed.zipFile?.isFile != true) {
+            discardCompletedPackage(completed)
+        }
         session.attachHost(host)
+        activity.application.registerActivityLifecycleCallbacks(visibilityCallbacks)
     }
 
     fun restorePage() {
@@ -68,6 +130,7 @@ class FeedbackDiagnosticActivitySession(
     }
 
     fun showPreparation(item: AppListItem, draft: EditorDraft) {
+        if (activity.mainWorkspaceSession.composeShell() == null) return
         activity.requestDiagnosticNotificationPermissionIfNeeded()
         pageRequest = FeedbackDiagnosticPageRequest(
             item,
@@ -85,60 +148,67 @@ class FeedbackDiagnosticActivitySession(
     }
 
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != SAVE_REQUEST
-            || resultCode != android.app.Activity.RESULT_OK
-            || data?.data == null
-        ) {
-            return false
+        return savePicker.handleResult(requestCode) { selection ->
+            if (resultCode == Activity.RESULT_OK) {
+                packageActions.saveCachedDiagnosticPackage(data?.data, selection)
+            }
         }
-        packageActions.saveFeedbackDiagnosticZip(data.data, session.diagnosticPackage())
-        return true
     }
 
     fun onDestroy(changingConfigurations: Boolean) {
+        share.cancel()
+        activity.application.unregisterActivityLifecycleCallbacks(visibilityCallbacks)
         pageController.detachHost()
         if (changingConfigurations) {
             session.detachHost()
         } else {
             session.shutdown()
-            exportExecutor.shutdownNow()
         }
     }
 
-    fun onDpisForegroundResumed() {
-        if (session.isRunning()) {
-            session.onDpisResumed()
+    fun onMainResumed() {
+        val completed = session.diagnosticPackage() ?: return
+        // A user can leave cache management before a queued deletion finishes.
+        DiagnosticPackageCache.fileOperationsExecutor.execute {
+            if (completed.zipFile?.let(completed.selection::matches) == true) return@execute
+            activity.runOnUiThread {
+                if (!activity.isFinishing && !activity.isDestroyed) discardCompletedPackage(completed)
+            }
         }
+    }
+
+    private fun discardCompletedPackage(completed: ExportBuilder.DiagnosticPackage) {
+        if (session.diagnosticPackage() !== completed) return
+        session.clearCompletedPackage()
+        pageController.presentation()?.resetForRestart()
     }
 
     fun retainedState() = State(
         session,
         pageRequest,
-        pageController.presentation()?.state?.let { state ->
-            state.copy(phase = presentationPhase(session.phase()))
-        },
+        pageController.presentation()?.state?.copy(phase = presentationPhase(session.phase())),
+        savePicker.pending,
     )
+
+    private fun launchSavePicker(diagnosticPackage: ExportBuilder.DiagnosticPackage) {
+        savePicker.launch(diagnosticPackage.selection)
+    }
+
+    private fun resumedPackage(): ExportBuilder.DiagnosticPackage? {
+        if (activity.isFinishing || activity.isDestroyed || activity.isChangingConfigurations ||
+            activity.lifecycle.currentState != Lifecycle.State.RESUMED || session.phase() != DiagnosticPhase.READY
+        ) return null
+        return session.diagnosticPackage()
+    }
 
     private fun requireHookConfigStore(): DpisConfigStore =
         checkNotNull(activity.hookConfigStore)
 
-    private fun persistComposeEditor(item: AppListItem, draft: EditorDraft): Boolean {
-        val workflow = activity.hostWiringSession.composeAppEditorSaveWorkflow ?: return false
-        if (!workflow.save(item, draft)) {
-            return false
-        }
-        activity.hostWiringSession.composeAppEditorController?.markSaved(draft)
-        return true
-    }
-
-    private fun hasStateToClear(): Boolean =
-        session.phase() != DiagnosticPhase.IDLE ||
-            session.diagnosticPackage() != null
 
     private fun presentationPhase(phase: DiagnosticPhase): DiagnosticPhase =
         when (phase) {
             DiagnosticPhase.CAPTURING -> DiagnosticPhase.CAPTURING
-            DiagnosticPhase.FINISHING,
+            DiagnosticPhase.FINISHING -> DiagnosticPhase.FINISHING
             DiagnosticPhase.PACKAGING -> DiagnosticPhase.PACKAGING
             DiagnosticPhase.READY -> DiagnosticPhase.READY
             DiagnosticPhase.FAILED -> DiagnosticPhase.FAILED
@@ -149,6 +219,7 @@ class FeedbackDiagnosticActivitySession(
 
     private fun dismissPage() {
         pageController.clear()
+        session.clearCompletedPackage()
         pageRequest = null
         activity.mainWorkspaceSession.composeShell()?.dismissDiagnosticPreparation()
     }
@@ -162,7 +233,6 @@ class FeedbackDiagnosticActivitySession(
         }
         presentation.showReady(
             diagnosticPackage.fileName,
-            packageActions.feedbackDiagnosticSharedCachePath(diagnosticPackage),
             activity.getString(
                 R.string.feedback_diagnostic_package_metadata,
                 FeedbackDiagnosticDuration.format(diagnosticPackage.result!!.durationMs),
@@ -193,11 +263,16 @@ class FeedbackDiagnosticActivitySession(
                 DpisLog.w("Feedback diagnostic restart skipped for $packageName: $syncError")
                 return false
             }
-            val launched = launcher.restartForDiagnostic(packageName)
-            if (launched) {
-                activity.hostWiringSession.composeAppEditorController?.close()
+            return launcher.restartForDiagnostic(packageName)
+        }
+
+        override fun launchTargetAppForDiagnostic(packageName: String): Boolean {
+            val syncError = activity.runtimeLaunchSession.syncPendingRuntimePropertiesForTargetLaunch(packageName)
+            if (syncError != null) {
+                DpisLog.w("Feedback diagnostic launch skipped for $packageName: $syncError")
+                return false
             }
-            return launched
+            return launcher.launchForDiagnostic(packageName)
         }
 
         override fun systemHooksEnabled(): Boolean =
@@ -223,12 +298,24 @@ class FeedbackDiagnosticActivitySession(
             )
         }
 
-        override fun onRecordingStarted() {
-            pageController.presentation()?.markRecording()
-            activity.showToast(R.string.feedback_diagnostic_started)
+        override fun onTargetAppLaunchSucceeded() {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                activity.hostWiringSession.composeAppEditorController?.close()
+            }
         }
 
+        override fun onRecordingStarted(startedAtElapsedMillis: Long) {
+            pageController.markStartupSucceeded()
+            pageController.presentation()?.markRecording(startedAtElapsedMillis)
+            activity.showToast(R.string.feedback_diagnostic_started)
+        }
+        override fun onFinishing() {
+            pageController.presentation()?.markStopping()
+        }
+
+
         override fun onStartUnavailable(rootRequired: Boolean) {
+            pageController.markStartupFailed()
             pageController.presentation()?.markStartFailed()
             activity.showToast(
                 if (rootRequired) {
@@ -248,11 +335,13 @@ class FeedbackDiagnosticActivitySession(
         }
 
         override fun onPackagingFailed() {
-            pageController.presentation()?.showPackagingFailed()
+            pageController.markStartupFailed()
+            pageController.presentation()?.resetForRestart()
             activity.showToast(R.string.feedback_diagnostic_save_failed)
         }
 
         override fun onDiagnosticCancelled() {
+            pageController.markStartupFailed()
             pageController.presentation()?.resetForRestart()
         }
 
@@ -260,35 +349,75 @@ class FeedbackDiagnosticActivitySession(
             activity.showToast(R.string.feedback_diagnostic_auto_finished)
         }
 
-        override fun canShowDiagnosticPage(): Boolean =
-            activity.mainWorkspaceSession.composeShell() != null
-
         override fun showDiagnosticPreparation(
             presentation: FeedbackDiagnosticPreparationPresentation,
         ) {
             activity.mainWorkspaceSession.composeShell()?.showDiagnosticPreparation(presentation)
         }
 
-        override fun showFallbackConfirmation(item: AppListItem, draft: EditorDraft) {
-            confirm.startFromComposeEditor(
-                item,
-                { persistComposeEditor(item, draft) },
-                draft,
-                activity.resolvePackageVersionName(item.packageName),
-                requireHookConfigStore(),
-            )
-        }
-
         override fun onBackRequested() {
-            confirm.onPageBack(
-                hasStateToClear(),
-                { dismissPage() },
-                { session.cancel() },
+            when (session.phase()) {
+                DiagnosticPhase.CAPTURING -> {
+                    pageController.presentation()?.rejectBackWhileRecording()
+                    activity.showToast(R.string.feedback_diagnostic_stop_before_leaving)
+                }
+                DiagnosticPhase.FINISHING,
+                DiagnosticPhase.PACKAGING -> {
+                    // Keep the originating page attached until its package is ready; otherwise
+                    // a newly opened page could display the previous request's result.
+                    activity.showToast(R.string.feedback_diagnostic_packaging_keep_foreground)
+                }
+                DiagnosticPhase.PREPARING -> {
+                    // Startup is asynchronous. Keep the page so the stop action remains reachable.
+                }
+                else -> confirm.onPageBack { dismissPage() }
+            }
+        }
+
+        override fun diagnosticPhase(): DiagnosticPhase = session.phase()
+
+        override fun diagnosticActionSettings(): PageController.DiagnosticActionSettings {
+            val config = requireHookConfigStore()
+            return PageController.DiagnosticActionSettings(
+                restartAppEnabled = config.diagnosticRestartAppEnabled,
+                backToStopEnabled = config.diagnosticBackToStopEnabled,
+                durationEnabled = config.diagnosticDurationEnabled,
+                durationSeconds = config.diagnosticDurationSeconds,
             )
         }
 
-        override fun saveAppConfig(item: AppListItem, draft: EditorDraft): Boolean =
-            persistComposeEditor(item, draft)
+        override fun setDiagnosticRestartAppEnabled(enabled: Boolean) {
+            val store = requireHookConfigStore()
+            diagnosticPreferenceExecutor.execute {
+                if (!store.setDiagnosticRestartAppEnabled(enabled)) activity.runOnUiThread { activity.showToast(R.string.feedback_diagnostic_save_failed) }
+            }
+        }
+
+        override fun setDiagnosticBackToStopEnabled(enabled: Boolean) {
+            val store = requireHookConfigStore()
+            diagnosticPreferenceExecutor.execute {
+                if (!store.setDiagnosticBackToStopEnabled(enabled)) activity.runOnUiThread { activity.showToast(R.string.feedback_diagnostic_save_failed) }
+            }
+        }
+
+        override fun setDiagnosticDurationEnabled(enabled: Boolean) {
+            val store = requireHookConfigStore()
+            diagnosticPreferenceExecutor.execute {
+                if (!store.setDiagnosticDurationEnabled(enabled)) activity.runOnUiThread { activity.showToast(R.string.feedback_diagnostic_save_failed) }
+            }
+        }
+
+        override fun setDiagnosticDurationSeconds(seconds: Int) {
+            val store = requireHookConfigStore()
+            diagnosticPreferenceExecutor.execute {
+                if (!store.setDiagnosticDurationSeconds(seconds)) activity.runOnUiThread { activity.showToast(R.string.feedback_diagnostic_save_failed) }
+            }
+        }
+
+        override fun openCacheManagement() {
+            share.cancel()
+            activity.secondaryNavigation.open(SecondaryDestination.CacheManagement)
+        }
 
         override fun startDiagnostic(
             item: AppListItem,
@@ -297,6 +426,8 @@ class FeedbackDiagnosticActivitySession(
             durationEnabled: Boolean,
             durationSeconds: Int,
             perfettoEnabled: Boolean,
+            startMode: DiagnosticStartMode,
+            finishMode: DiagnosticFinishMode,
         ): Boolean = session.start(
             Coordinator.Request.fromPersisted(
                 item,
@@ -307,7 +438,12 @@ class FeedbackDiagnosticActivitySession(
             durationEnabled,
             durationSeconds,
             perfettoEnabled,
+            startMode,
+            finishMode,
         )
+
+        override fun stopDiagnostic(): Boolean = session.finishForManualStop()
+
 
         override fun diagnosticPackage(): ExportBuilder.DiagnosticPackage? =
             session.diagnosticPackage()
@@ -315,25 +451,24 @@ class FeedbackDiagnosticActivitySession(
         override fun saveDiagnosticPackage(
             diagnosticPackage: ExportBuilder.DiagnosticPackage,
         ) {
-            packageActions.launchSaveFeedbackDiagnosticPicker(diagnosticPackage)
+            launchSavePicker(diagnosticPackage)
         }
 
-        override fun shareDiagnosticPackage(
-            diagnosticPackage: ExportBuilder.DiagnosticPackage,
-        ) {
-            packageActions.shareFeedbackDiagnostic(diagnosticPackage)
+        override fun shareDiagnosticPackage(page: FeedbackDiagnosticPreparationPresentation) {
+            share.start(page, session.diagnosticPackage() ?: return)
         }
 
-        override fun discardDiagnostic() {
-            session.cancel()
-        }
 
         override fun showLsposedExplanation(title: String, explanation: String) {
             confirm.showLsposedExplanation(title, explanation)
         }
 
-        override fun copyDiagnosticPath(path: String?) {
-            packageActions.copyFeedbackDiagnosticPath(path)
+        override fun copyDiagnosticPath(request: FeedbackDiagnosticPreparationPresentation.PathCopyRequest) {
+            val completed = session.diagnosticPackage() ?: return
+            fun isCurrent(): Boolean =
+                request.isCurrent(pageController.presentation()) && resumedPackage() === completed
+
+            if (isCurrent()) packageActions.copyFeedbackDiagnosticPath(completed.selection, ::isCurrent)
         }
 
         override fun runOnUiThread(action: Runnable) = activity.runOnUiThread(action)
@@ -343,17 +478,54 @@ class FeedbackDiagnosticActivitySession(
         override fun shareFeedbackDiagnostic(
             diagnosticPackage: ExportBuilder.DiagnosticPackage,
         ) {
-            packageActions.shareFeedbackDiagnostic(diagnosticPackage)
+            share.start(null, diagnosticPackage)
         }
 
         override fun saveFeedbackDiagnostic(
             diagnosticPackage: ExportBuilder.DiagnosticPackage,
         ) {
-            packageActions.launchSaveFeedbackDiagnosticPicker(diagnosticPackage)
+            launchSavePicker(diagnosticPackage)
         }
     }
 
-    companion object {
-        const val SAVE_REQUEST = 10024
+}
+
+/** Main-thread delivery belongs to this Activity only. The result sheet dismisses itself before sharing. */
+internal class MainDiagnosticShare(
+    private val currentPage: () -> FeedbackDiagnosticPreparationPresentation?,
+    private val readyPackage: () -> ExportBuilder.DiagnosticPackage?,
+    private val prepare: (DiagnosticPackageCache.Selection, (Intent?) -> Unit) -> Unit,
+    private val launch: (Intent?) -> Boolean,
+) {
+    private inner class Request(
+        private val page: FeedbackDiagnosticPreparationPresentation?,
+        private val completed: ExportBuilder.DiagnosticPackage,
+    ) {
+        var launched = false
+
+        fun isCurrent(): Boolean = page === currentPage() &&
+            (page == null || page.state.phase == DiagnosticPhase.READY) && readyPackage() === completed
+    }
+
+    private var pending: Request? = null
+
+    fun start(page: FeedbackDiagnosticPreparationPresentation?, completed: ExportBuilder.DiagnosticPackage) {
+        if (pending?.isCurrent() == true) return
+        val request = Request(page, completed)
+        if (!request.isCurrent()) return
+        pending = request
+        prepare(completed.selection) { intent ->
+            if (pending !== request || request.launched) return@prepare
+            // A second tap can arrive between startActivity and the chooser pausing its host.
+            if (request.isCurrent() && launch(intent)) {
+                request.launched = true
+            } else {
+                pending = null
+            }
+        }
+    }
+
+    fun cancel() {
+        pending = null
     }
 }
