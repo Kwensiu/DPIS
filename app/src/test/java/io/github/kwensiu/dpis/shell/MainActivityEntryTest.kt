@@ -34,6 +34,7 @@ class MainActivityEntryTest {
     fun notificationAndOtherIntentsAreNotDuplicateEntries() {
         assertFalse(isDuplicateMainEntry(null, null, false) { main })
         assertFalse(isDuplicateMainEntry(Intent.ACTION_VIEW, launcher, false) { main })
+        assertFalse(isDuplicateMainEntry(Intent.ACTION_MAIN, null, false) { main })
         assertFalse(isDuplicateMainEntry(Intent.ACTION_MAIN, setOf(Intent.CATEGORY_DEFAULT), false) { main })
     }
 }

@@ -156,7 +156,12 @@ class MainActivity :
         val manager = getSystemService(ActivityManager::class.java) ?: return null
         val currentId = taskId
         for (task in manager.appTasks) {
-            val info = task.taskInfo ?: continue
+            val info = try {
+                task.taskInfo
+            } catch (_: IllegalArgumentException) {
+                // A task can disappear after appTasks returns its handle.
+                null
+            } ?: continue
             @Suppress("DEPRECATION")
             val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.taskId else info.id
             if (id == currentId) {
