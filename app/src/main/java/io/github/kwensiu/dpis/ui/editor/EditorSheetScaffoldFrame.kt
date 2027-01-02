@@ -10,10 +10,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.BottomSheetScaffoldState
 import androidx.compose.material3.MaterialTheme
@@ -24,10 +28,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.kwensiu.dpis.ui.design.ComposeMotionTokens
+import io.github.kwensiu.dpis.ui.workspace.pageHorizontalSafeInsets
+
+/** BottomSheetScaffold centers the capped sheet, leaving any odd pixel at the end. */
+internal fun Density.editorSheetMargins(windowWidthPx: Int, sheetMaxWidth: Dp): PaddingValues {
+    val outside = (windowWidthPx - sheetMaxWidth.roundToPx()).coerceAtLeast(0)
+    val start = outside / 2
+    return PaddingValues(start = start.toDp(), end = (outside - start).toDp())
+}
 
 /**
  * Stable interaction frame shared by app and template editor sheets.
@@ -102,10 +116,10 @@ private fun EditorSheetScaffoldContent(
     val sheetExpanded = bottomSheetState.currentValue == SheetValue.Expanded &&
             bottomSheetState.targetValue == SheetValue.Expanded
 
-    Box(
-        Modifier
-            .fillMaxSize(),
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sheetMargins = with(LocalDensity.current) {
+            editorSheetMargins(constraints.maxWidth, BottomSheetDefaults.SheetMaxWidth)
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -133,6 +147,8 @@ private fun EditorSheetScaffoldContent(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = sheetViewportHeight)
+                        .consumeWindowInsets(sheetMargins)
+                        .windowInsetsPadding(pageHorizontalSafeInsets())
                 ) {
                     Column {
                         Box(
