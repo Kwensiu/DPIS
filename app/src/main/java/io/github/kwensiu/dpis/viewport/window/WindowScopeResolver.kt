@@ -1,28 +1,30 @@
 package io.github.kwensiu.dpis.viewport.window
 
 import android.content.res.Configuration
+import kotlin.concurrent.Volatile
 
 /** Ordered window classification. Explicit actual bounds are authoritative only when they prove a scope. */
 object WindowScopeResolver {
-    private val detectors = mutableListOf<WindowScopeDetector>(
+    private val builtIns = arrayOf<WindowScopeDetector>(
         ColorOsWindowScopeDetector,
         GenericWindowScopeDetector,
     )
 
+    // Published arrays are never mutated. Custom detectors always precede the built-ins.
+    @Volatile
+    private var detectors = builtIns
 
     /** Adds vendor or framework evidence without changing the common resolver contract. */
     @JvmStatic
     @Synchronized
     fun register(detector: WindowScopeDetector) {
-        if (detector !in detectors) detectors.add(0, detector)
+        if (detector !in detectors) detectors = arrayOf(detector) + detectors
     }
 
     @JvmStatic
     @Synchronized
     fun resetForTest() {
-        detectors.clear()
-        detectors.add(ColorOsWindowScopeDetector)
-        detectors.add(GenericWindowScopeDetector)
+        detectors = builtIns
     }
 
     @JvmStatic
@@ -37,12 +39,10 @@ object WindowScopeResolver {
         actualWindowBounds: android.graphics.Rect?,
     ): WindowScopeDecision {
         val input = WindowScopeInput(configuration, taskInfo, actualWindowBounds)
-        val snapshot = synchronized(this) { detectors.toList() }
-        val customDecision = snapshot
-            .filter { it !== ColorOsWindowScopeDetector && it !== GenericWindowScopeDetector }
-            .firstNotNullOfOrNull { it.detect(input) }
-        if (customDecision != null) {
-            return customDecision
+        val snapshot = detectors
+        val customCount = snapshot.size - builtIns.size
+        for (index in 0 until customCount) {
+            snapshot[index].detect(input)?.let { return it }
         }
         val boundsDecision = actualWindowBoundsDecision(configuration, actualWindowBounds)
             ?: actualWindowBounds?.let {

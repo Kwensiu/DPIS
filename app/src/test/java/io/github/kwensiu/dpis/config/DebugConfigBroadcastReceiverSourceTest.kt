@@ -1,6 +1,7 @@
 package io.github.kwensiu.dpis.config
 
 import io.github.kwensiu.dpis.SourceSmokeTestPaths
+import javax.xml.parsers.DocumentBuilderFactory
 
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,6 +17,19 @@ class DebugConfigBroadcastReceiverSourceTest {
         for (name in listOf("DebugConfigActivity", "DebugConfigBroadcastReceiver")) {
             assertTrue(debug.contains(name))
             assertFalse(main.contains(name))
+        }
+    }
+
+    @Test
+    fun bothExportedConfigEntrypointsRequireDumpPermission() {
+        val manifest = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(read("src/debug/AndroidManifest.xml").byteInputStream())
+        for ((tag, name) in listOf("activity" to ".DebugConfigActivity", "receiver" to ".DebugConfigBroadcastReceiver")) {
+            val components = manifest.getElementsByTagName(tag)
+            val entry = (0 until components.length).map { components.item(it).attributes }
+                .single { it.getNamedItem("android:name").nodeValue == name }
+            assertEquals(name, "true", entry.getNamedItem("android:exported")?.nodeValue)
+            assertEquals(name, "android.permission.DUMP", entry.getNamedItem("android:permission")?.nodeValue)
         }
     }
 

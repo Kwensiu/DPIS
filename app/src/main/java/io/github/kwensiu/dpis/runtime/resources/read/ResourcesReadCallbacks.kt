@@ -1,25 +1,30 @@
 package io.github.kwensiu.dpis.runtime.resources.read
 
-
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
-import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
+import io.github.kwensiu.dpis.hooks.ResourcesReadHookPolicy
 import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
 import io.github.kwensiu.dpis.runtime.font.ResourcesFontScheduler
 import io.github.kwensiu.dpis.runtime.hooks.HookBackend
-import io.github.kwensiu.dpis.runtime.resources.FontMetricsRead
-import io.github.kwensiu.dpis.hooks.ResourcesReadHookPolicy
+import io.github.kwensiu.dpis.runtime.probe.RuntimeClock
 import io.github.kwensiu.dpis.runtime.resources.AppProcessDensityProjection
-import io.github.kwensiu.dpis.viewport.ViewportConfigurationScope
-import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
-import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
+import io.github.kwensiu.dpis.runtime.resources.FontMetricsRead
 import io.github.kwensiu.dpis.runtime.resources.ResourceProjectionApplier
+import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
+import io.github.kwensiu.dpis.viewport.DensityOverride
+import io.github.kwensiu.dpis.viewport.RelativeViewportOwnership
+import io.github.kwensiu.dpis.viewport.ViewportApplyMode
+import io.github.kwensiu.dpis.viewport.ViewportConfigurationScope
+import io.github.kwensiu.dpis.viewport.ViewportRuntimeMarkerBridge
+import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
+import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
 import io.github.kwensiu.dpis.viewport.state.ResourcesMetricsReadReuse
+import io.github.kwensiu.dpis.viewport.state.SettledResourceState
 import io.github.kwensiu.dpis.viewport.state.VirtualDisplayState
 import io.github.kwensiu.dpis.viewport.window.WindowScopeKind
 
@@ -29,12 +34,22 @@ internal class ResourcesReadCallbacks(
     private val runtimePolicy: HookRuntimePolicy?,
     policy: ResourcesReadHookPolicy,
     private val frozenRoute: AppProcessDensityProjection.ViewportRouteContext?,
+    private val isolation: DisplayMetricsReadIsolation? = if (policy.viewportHandlingEnabled &&
+        policy.displayViewportHandlingEnabled && store != null && frozenRoute != null
+    ) DisplayMetricsReadIsolation() else null,
 ) {
     private val viewportReadHandlingEnabled = policy.viewportHandlingEnabled
     private val configurationFontOverrideEnabled = policy.configurationFontOverrideEnabled
     private val metricsTargetFontOverrideEnabled = policy.metricsTargetFontOverrideEnabled
     private val displayViewportHandlingEnabled = policy.displayViewportHandlingEnabled
     private val internalUpdate = ThreadLocal<Boolean>()
+
+    @Volatile
+    private var nextMarkerCheckNs = 0L
+
+    // A getter confirms geometry for this binding, not a package-wide display projection.
+    @Volatile
+    private var recoveredDisplay: RelativeViewportOwnership.OwnershipContext? = null
 
     fun configuration(chain: HookBackend.Chain): Any? {
         val result = chain.proceed()
@@ -148,56 +163,37 @@ internal class ResourcesReadCallbacks(
         if (thisObject !is Resources) {
             return result
         }
+        val beforeDpi = result.densityDpi
+        val beforeDensity = result.density
+
+        fun displayResult(config: Configuration, decision: ResourceProjectionDecision? = null): DisplayMetrics {
+            val route = frozenRoute ?: return result
+            return isolation?.afterRead(
+                thisObject, result, config, beforeDpi, beforeDensity, route.packageName, route.generation, decision,
+                settledDisplayRead = decision == null,
+            ) ?: result
+        }
+
         if (viewportReadHandlingEnabled) {
             val decision = ResourcesReadHooker.projectionDecisionFor(thisObject, packageName)
             ResourcesReadDiagnostics.recordDecisionProbe("metrics", decision)
             if (decision != null) {
-                val fontScale = thisObject.configuration.fontScale
-                val targetDensity = decision.metricsDensityDpi()
+                val config = thisObject.configuration
+                val fontScale = config.fontScale
                 if (ResourceProjectionApplier.metricsAlreadyMatch(decision, result, fontScale)) {
-                    return result
+                    return displayResult(config, decision)
                 }
-                val storedMetrics = ResourcesImplStoredMetrics.peek(thisObject)
-                val storedIdentity = storedMetrics?.let(System::identityHashCode)
-                val resultIdentity = System.identityHashCode(result)
-                val liveStoredMetrics = storedIdentity != null && storedIdentity == resultIdentity
-                val beforeDensity = result.densityDpi
-                val shouldRecordLiveWriter = RuntimeTransport.isCaptureActive &&
-                        (targetDensity == 441 || beforeDensity == 441 || liveStoredMetrics)
-                if (shouldRecordLiveWriter) {
-                    RuntimeHotPathEvents.event(
-                        packageName,
-                        "viewport",
-                        "resources_read.metrics_live_writer",
-                        "before_apply",
-                        "resultIdentity=" + resultIdentity + " , storedIdentity=" + storedIdentity +
-                                ", liveStoredMetrics=" + liveStoredMetrics + " , beforeDpi=" + beforeDensity +
-                                ", beforePixels=" + result.widthPixels + "x" + result.heightPixels +
-                                ", config=" + thisObject.configuration.screenWidthDp + "x" +
-                                thisObject.configuration.screenHeightDp + "/sw" +
-                                thisObject.configuration.smallestScreenWidthDp + "@" +
-                                thisObject.configuration.densityDpi +
-                                ", targetDpi=" + targetDensity + " , scope=" + decision.scope + " , reason=" + decision.reason,
-                    )
-                }
+                val writer = ResourcesReadDiagnostics.recordBeforeMetricsWrite(
+                    packageName, thisObject, result, config, decision,
+                )
                 val changed = ResourceProjectionApplier.applyMetrics(decision, result, fontScale)
-                if (shouldRecordLiveWriter) {
+                if (writer != null) {
                     RuntimeHotPathEvents.event(
-                        packageName,
-                        "viewport",
-                        "resources_read.metrics_live_writer",
-                        "after_apply",
-                        "resultIdentity=" + resultIdentity + " , storedIdentity=" + storedIdentity +
-                                ", liveStoredMetrics=" + liveStoredMetrics + " , beforeDpi=" + beforeDensity +
-                                ", beforePixels=" + result.widthPixels + "x" + result.heightPixels +
-                                ", config=" + thisObject.configuration.screenWidthDp + "x" +
-                                thisObject.configuration.screenHeightDp + "/sw" +
-                                thisObject.configuration.smallestScreenWidthDp + "@" +
-                                thisObject.configuration.densityDpi +
-                                ", afterDpi=" + result.densityDpi + " , targetDpi=" + targetDensity + " , changed=" + changed,
+                        packageName, "viewport", "resources_read.metrics_live_writer", "after_apply",
+                        "$writer, afterDpi=${result.densityDpi}, targetDpi=${decision.metricsDensityDpi()}, changed=$changed",
                     )
                 }
-                return result
+                return displayResult(config, decision)
             }
         }
         ResourcesReadDiagnostics.recordDiagnosticCorrelation(packageName, "entered")
@@ -210,8 +206,9 @@ internal class ResourcesReadCallbacks(
         if (!viewportReadHandlingEnabled && !metricsTargetFontOverrideEnabled) {
             return result
         }
+        val config = thisObject.configuration
         val resolvedScope =
-            when (ViewportConfigurationScope.resolveKind(thisObject.configuration)) {
+            when (ViewportConfigurationScope.resolveKind(config)) {
                 WindowScopeKind.DISPLAY -> ViewportSourceSnapshot.SCOPE_DISPLAY
                 WindowScopeKind.WINDOW -> ViewportSourceSnapshot.SCOPE_WINDOW
                 WindowScopeKind.UNKNOWN -> ViewportSourceSnapshot.SCOPE_UNKNOWN
@@ -219,20 +216,20 @@ internal class ResourcesReadCallbacks(
         if (viewportReadHandlingEnabled &&
             !ResourcesMetricsReadReuse.isValidViewportSource(result)
         ) {
+            isolation?.forget(result)
             ResourcesReadDiagnostics.recordInvalidMetrics(
                 packageName,
                 result,
                 thisObject,
                 resolvedScope,
             )
-            val configuration = thisObject.configuration
             val storedFallback = ResourcesImplStoredMetrics.peek(thisObject)?.takeIf { stored ->
                 ResourcesMetricsReadReuse.matchesKnownCurrentMetrics(
                     thisObject,
                     stored,
-                    configuration.screenWidthDp,
-                    configuration.screenHeightDp,
-                    configuration.smallestScreenWidthDp,
+                    config.screenWidthDp,
+                    config.screenHeightDp,
+                    config.smallestScreenWidthDp,
                     resolvedScope,
                     System.nanoTime(),
                 )
@@ -247,7 +244,15 @@ internal class ResourcesReadCallbacks(
                         ", metrics=${storedFallback.widthPixels}x${storedFallback.heightPixels}@${storedFallback.densityDpi}" +
                         ", scope=$resolvedScope",
                 )
-                return storedFallback
+                // The invalid scratch object was never repaired. Only carry forward isolation
+                // already earned by the live display object that is about to escape.
+                val route = frozenRoute ?: return storedFallback
+                return isolation?.afterRead(
+                    thisObject, storedFallback, config, storedFallback.densityDpi, storedFallback.density,
+                    route.packageName, route.generation, decision = null,
+                    settledDisplayRead = resolvedScope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                            recoveredDisplay?.matchesDisplay(config, storedFallback) == true,
+                ) ?: storedFallback
             }
             ResourcesReadDiagnostics.recordMetricsSkip(
                 packageName,
@@ -258,6 +263,7 @@ internal class ResourcesReadCallbacks(
             // same-scope cache entry proves that the stored value is still current.
             return result
         }
+        if (resolvedScope != ViewportSourceSnapshot.SCOPE_DISPLAY) isolation?.forget(result)
         if (viewportReadHandlingEnabled && resolvedScope == ViewportSourceSnapshot.SCOPE_UNKNOWN) {
             ResourcesReadDiagnostics.recordMetricsSkip(
                 packageName,
@@ -282,23 +288,19 @@ internal class ResourcesReadCallbacks(
                 it.appProcessProjectionCandidate
             }
             val settledTarget = settledRoute?.let { route ->
-                io.github.kwensiu.dpis.viewport.state.SettledResourceState.settledTargetFor(
-                    packageName,
-                    route.generation
-                )
+                SettledResourceState.settledTargetFor(packageName, route.generation)
             }
             val publishedDisplay = settledTarget?.let {
-                val routePackage = frozenRoute.packageName
-                val targetSpec = frozenRoute.targetSpec
-                val generation = frozenRoute.generation
-                VirtualDisplayState.getForTarget(routePackage, targetSpec, null, generation)
+                VirtualDisplayState.getForTarget(
+                    frozenRoute.packageName, frozenRoute.targetSpec, null, frozenRoute.generation,
+                )
             }
             if (settledTarget != null && publishedDisplay != null &&
                 ResourcesReadHooker.canSkipSettledDisplayMetricsRead(
-                    result, thisObject.configuration, settledTarget, publishedDisplay,
+                    result, config, settledTarget, publishedDisplay,
                 )
             ) {
-                return result
+                return displayResult(config)
             }
         }
         if (!viewportReadHandlingEnabled &&
@@ -351,7 +353,7 @@ internal class ResourcesReadCallbacks(
             val settled = ResourcesReadFallback.applySettledOnly(
                 thisObject,
                 result,
-                thisObject.configuration,
+                config,
                 packageName,
                 windowScoped = false,
                 store = store,
@@ -360,23 +362,19 @@ internal class ResourcesReadCallbacks(
                 policy = runtimePolicy,
                 viewportScope = ViewportSourceSnapshot.SCOPE_DISPLAY,
             )
-            if (!settled && metricsTargetFontOverrideEnabled) {
+            if (settled || recoverSystemDisplay(thisObject, result, config)) return displayResult(config)
+
+            isolation?.forget(result)
+            if (metricsTargetFontOverrideEnabled) {
                 FontMetricsRead.apply(
-                    thisObject,
-                    result,
-                    thisObject.configuration,
-                    packageName,
-                    store,
-                    metricsTargetFontOverrideEnabled,
+                    thisObject, result, config, packageName, store, metricsTargetFontOverrideEnabled,
                 )
             }
-            if (!settled) {
-                ResourcesReadDiagnostics.recordMetricsSkip(
-                    packageName,
-                    "display_decision_miss_passthrough",
-                    "source=ResourcesRead(getDisplayMetrics), reason=display_decision_miss_passthrough",
-                )
-            }
+            ResourcesReadDiagnostics.recordMetricsSkip(
+                packageName,
+                "display_decision_miss_passthrough",
+                "source=ResourcesRead(getDisplayMetrics), reason=display_decision_miss_passthrough",
+            )
             return result
         }
         internalUpdate.set(true)
@@ -396,6 +394,58 @@ internal class ResourcesReadCallbacks(
             internalUpdate.set(false)
         }
         return result
+    }
+
+    // A replay clears loader-local projections, but an already running Activity may never
+    // receive another configuration callback. Use the system result only while its
+    // configuration and pixels still match. Independently published targets take priority.
+    private fun recoverSystemDisplay(
+        resources: Resources,
+        metrics: DisplayMetrics,
+        config: Configuration,
+    ): Boolean {
+        val route = frozenRoute ?: return false
+        if (isolation == null || store == null || route.mode != ViewportApplyMode.SYSTEM ||
+            !route.targetSpec.isRelativeScale ||
+            ProcessRuntimeSnapshotRegistry.forPackage(route.packageName)?.generation != route.generation
+        ) return false
+        val recovered = recoveredDisplay?.matchesDisplay(config, metrics) == true
+        if (!recovered && metrics.densityDpi == config.densityDpi &&
+            metrics.density == DensityOverride.densityFromDpi(config.densityDpi)
+        ) return false
+        if (!isolation.isLiveDisplay(resources, metrics, config, route.packageName)) return false
+        if (!recovered) {
+            val now = System.nanoTime()
+            if (now < nextMarkerCheckNs) return false
+            // A missing marker must not turn a hot getter into a property polling loop.
+            nextMarkerCheckNs = now + 1_000_000_000L
+            val marker = ViewportRuntimeMarkerBridge.read(
+                route.packageName, route.targetSpec.fingerprint(), RuntimeClock.crossProcessMarkerMillis(),
+            )
+            if (!marker.hit || marker.record?.sourceSignature == null) return false
+            val context = RelativeViewportOwnership.OwnershipContext(marker.record)
+            if (!context.matchesDisplay(config, metrics)) return false
+            recoveredDisplay = context
+        }
+        SettledMetricsRead.apply(
+            resources, metrics, config, route.packageName, store, config.densityDpi,
+            displayResult = null, preserveOwnPixels = true,
+            metricsTargetFontOverrideEnabled = metricsTargetFontOverrideEnabled, compatRead = false,
+        )
+        return true
+    }
+
+    private fun RelativeViewportOwnership.OwnershipContext.matchesDisplay(
+        config: Configuration,
+        metrics: DisplayMetrics,
+    ): Boolean {
+        val marker = record ?: return false
+        return marker.scope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+            marker.resultWidthDp == config.screenWidthDp && marker.resultHeightDp == config.screenHeightDp &&
+            marker.resultSmallestWidthDp == config.smallestScreenWidthDp &&
+            RelativeViewportOwnership.metricsCarryRelativeResult(
+                this, config.densityDpi, metrics.widthPixels, metrics.heightPixels,
+            )
     }
 
     fun system(chain: HookBackend.Chain): Any? {

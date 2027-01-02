@@ -52,6 +52,13 @@ preparation is required before restarting a configured candidate app. A metadata
 query failure is reported and cancels the restart; a confirmed non-candidate or an
 app without active stored configuration does not require preparation.
 
+Both debug configuration entry points require `android.permission.DUMP`.
+Debug viewport and font-scale edits sync properties from the committed store
+without reopening the Legacy XML mirror. A requested automatic restart needs
+a successful save and property sync. Legacy requires no Modern remote snapshot.
+Sync failure keeps the local edit and logs the failed stage. A restart-only
+request requires no publication.
+
 ### Imported Typeface File Fallback
 
 Legacy Typeface hooks share the Java file fallback with Modern: after Provider
@@ -144,6 +151,11 @@ ColorOS `FlexibleWindowUtils.isSupportFlexibleWindow` must not be treated as
 proof that the current task is a small window. A future system_server adapter
 may supply task state and geometry through this contract without making common
 app-process code depend on vendor controller classes.
+
+Each call evaluates current evidence against one snapshot of detector order.
+New custom detectors take priority. Re-registering a detector keeps its place.
+If custom detectors and actual bounds are inconclusive, the same snapshot
+runs in full (custom, ColorOS, generic), with `UNKNOWN` as the final fallback.
 
 ```text
 Viewport mode
@@ -315,6 +327,23 @@ The shared app-process resource route uses the same terminal gate: a rejected vi
 cannot publish or write a viewport result, while font-only work remains independent. QQ COMPAT is
 package-aware and keeps the viewport `ResourcesRead` hook disabled because `ResourcesImpl` owns the
 projection.
+Legacy keeps repeated-write isolation on the current `ReadRoute` binding.
+Its Xposed82 after-hook replaces the getter result only after a repeated
+correction of the same live stored metrics under a current DISPLAY decision
+or a confirmed settled or published target. Either the same foreign DPI or
+the same float `density` at unchanged DPI must recur. Font and pixel changes
+alone do not count. Eligible stable reads and later corrections from other
+densities then return fresh copies while the generation, target and geometry
+remain valid. System resources, windows, unknown scopes and font-only routes
+retain their original objects. Rebinding drops the repair history while the
+process registration remains installed. Modern reload and marker recovery
+stay outside this callback.
+
+The Legacy `getSystem` after-hook handles a disabled viewport directly
+through its font policy. When viewport handling is enabled it still uses
+the shared viewport-enabled metrics path. The Modern callback's explicit
+viewport opt-out for system resources does not change this Legacy choice.
+
 The rejected state must still reach the `ResourcesImpl.updateConfiguration` after-hook when a
 system-marker mismatch clears the selected result; otherwise a cached decision can restore viewport
 metrics after the framework update.

@@ -1,6 +1,5 @@
 package io.github.kwensiu.dpis.viewport.state
 
-
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import io.github.kwensiu.dpis.viewport.model.ConfigurationDensityPolicy
@@ -10,11 +9,6 @@ import io.github.kwensiu.dpis.viewport.model.ResourceProjectionDecision
 import io.github.kwensiu.dpis.viewport.model.ResourceProjectionScope
 import io.github.kwensiu.dpis.viewport.model.ResourceProjectionTarget
 import io.github.kwensiu.dpis.viewport.model.ResourceSourceBaseline
-import java.lang.ref.ReferenceQueue
-import java.lang.ref.WeakReference
-import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
-import kotlin.concurrent.write
 
 /** Keeps one immutable source baseline for each live resource implementation. */
 object ResourceProjectionRegistry {
@@ -292,69 +286,6 @@ object ResourceProjectionRegistry {
 
     private fun logicalExtentDp(pixels: Int, densityDpi: Int): Int =
         (pixels.toLong() * DisplayMetrics.DENSITY_DEFAULT / densityDpi).toInt() + 1
-
-    private class IdentityWeakMap<V> {
-        private val queue = ReferenceQueue<Any>()
-        private val values = HashMap<IdentityKey, V>()
-        private val lock = ReentrantReadWriteLock()
-
-        operator fun get(identity: Any): V? = lock.read {
-            return@read values[LookupKey(identity)]
-        }
-
-        operator fun set(identity: Any, value: V) = lock.write {
-            expunge()
-            values.remove(LookupKey(identity))
-            values[WeakKey(identity, queue)] = value
-        }
-
-        fun remove(identity: Any): V? = lock.write {
-            expunge()
-            return@write values.remove(LookupKey(identity))
-        }
-
-        fun clear() = lock.write {
-            values.clear()
-            while (queue.poll() != null) {
-            }
-        }
-
-        private fun expunge() {
-            while (true) {
-                val collected = queue.poll() as WeakKey? ?: return
-                val iterator = values.keys.iterator()
-                while (iterator.hasNext()) {
-                    if (iterator.next() === collected) {
-                        iterator.remove()
-                        break
-                    }
-                }
-            }
-        }
-
-        private interface IdentityKey {
-            val referent: Any?
-            val identityHash: Int
-        }
-
-        private class LookupKey(override val referent: Any) : IdentityKey {
-            override val identityHash = System.identityHashCode(referent)
-            override fun hashCode(): Int = identityHash
-            override fun equals(other: Any?): Boolean =
-                other is IdentityKey && identityHash == other.identityHash && referent === other.referent
-        }
-
-        private class WeakKey(
-            referent: Any,
-            queue: ReferenceQueue<Any>,
-        ) : WeakReference<Any>(referent, queue), IdentityKey {
-            override val referent: Any? get() = get()
-            override val identityHash = System.identityHashCode(referent)
-            override fun hashCode(): Int = identityHash
-            override fun equals(other: Any?): Boolean =
-                other is IdentityKey && identityHash == other.identityHash && referent != null && referent === other.referent
-        }
-    }
 
     private data class EpisodeEntry(
         val packageName: String,

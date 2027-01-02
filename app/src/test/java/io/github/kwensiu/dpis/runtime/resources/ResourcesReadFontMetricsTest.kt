@@ -2,24 +2,26 @@ package io.github.kwensiu.dpis.runtime.resources
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
-import io.github.kwensiu.dpis.readScaledDensity
-import io.github.kwensiu.dpis.writeScaledDensity
 import io.github.kwensiu.dpis.FakePrefs
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.RuntimeEvents
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
-import io.github.kwensiu.dpis.diagnostics.RuntimeBridgeEvents
-import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
-import io.github.kwensiu.dpis.root.RootAppProcessLauncher.ShellResult
-import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
-import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.fonts.hookdomain.Arbitration
+import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
+import io.github.kwensiu.dpis.readScaledDensity
 import io.github.kwensiu.dpis.runtime.font.ComposeResourcesFontEvidence
+import io.github.kwensiu.dpis.runtime.font.FontScaleOverride
 import io.github.kwensiu.dpis.runtime.font.ResourcesFontScheduler
 import io.github.kwensiu.dpis.runtime.resources.ResourcesReadHookTestSupport.PACKAGE_NAME
 import io.github.kwensiu.dpis.runtime.resources.ResourcesReadHookTestSupport.putCompatViewport
+import io.github.kwensiu.dpis.runtime.resources.ResourcesReadHookTestSupport.recordStoredTarget
+import io.github.kwensiu.dpis.runtime.resources.ResourcesReadHookTestSupport.resetDiagnosticCapture
+import io.github.kwensiu.dpis.runtime.resources.ResourcesReadHookTestSupport.startDiagnosticCapture
+import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
+import io.github.kwensiu.dpis.runtime.resources.read.ResourcesReadFallback
+import io.github.kwensiu.dpis.runtime.resources.read.ResourcesReadHooker
 import io.github.kwensiu.dpis.runtime.webapk.WebApkRuntimeOwnerBridge
 import io.github.kwensiu.dpis.viewport.TargetViewportWidthResolver
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
@@ -29,12 +31,10 @@ import io.github.kwensiu.dpis.viewport.ViewportRuntimeRecord
 import io.github.kwensiu.dpis.viewport.ViewportSourceSnapshot
 import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
 import io.github.kwensiu.dpis.viewport.VirtualDisplayOverride
-import io.github.kwensiu.dpis.runtime.resources.impl.ResourcesImplStoredMetrics
-import io.github.kwensiu.dpis.runtime.resources.read.ResourcesReadFallback
-import io.github.kwensiu.dpis.runtime.resources.read.ResourcesReadHooker
 import io.github.kwensiu.dpis.viewport.state.ResourcesMetricsReadReuse
 import io.github.kwensiu.dpis.viewport.state.SettledResourceState
 import io.github.kwensiu.dpis.viewport.state.VirtualDisplayState
+import io.github.kwensiu.dpis.writeScaledDensity
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +56,7 @@ class ResourcesReadFontMetricsTest {
         null,
         currentRouteGeneration(packageName),
     )
+
     @Test
     fun storedMetricsNormalizeDensityWithoutReplacingTheirOwnerPixels() {
         val prefs = FakePrefs()
@@ -139,26 +140,6 @@ class ResourcesReadFontMetricsTest {
         }
     }
 
-    private fun recordStoredTarget(
-        targetFontPercent: Int? = null,
-        fontMode: String = FontApplyMode.OFF,
-    ) {
-        val generation = ProcessRuntimeSnapshotRegistry.installLegacy(
-            PACKAGE_NAME,
-            ViewportTargetSpec.absoluteDp(800),
-            ViewportApplyMode.COMPAT,
-            targetFontPercent,
-            fontMode,
-            viewportEnabled = true,
-            systemHooksEnabled = false,
-        )!!.generation
-        SettledResourceState.recordSettledTarget(
-            PACKAGE_NAME,
-            generation,
-            ViewportOverride.Result(428, 874, 428, 404),
-        )
-    }
-
     private class StoredResources(val mResourcesImpl: StoredImplementation)
 
     private class StoredImplementation(val mMetrics: DisplayMetrics)
@@ -193,6 +174,7 @@ class ResourcesReadFontMetricsTest {
     @After
     fun tearDown() {
         RuntimeEvents.cancel()
+        ProcessRuntimeSnapshotRegistry.clearForTest()
         RuntimeHotPathEvents.resetForTest()
         ResourcesReadHooker.resetHotPathSamplerForTest()
         TargetViewportWidthResolver.resetResolveCacheForTest()
@@ -672,25 +654,5 @@ class ResourcesReadFontMetricsTest {
         } finally {
             resetDiagnosticCapture()
         }
-    }
-
-    private fun startDiagnosticCapture() {
-        resetDiagnosticCapture()
-        RuntimeTransport.start(
-            PACKAGE_NAME,
-            RuntimeTransport.ShellRunner { ShellResult(0, "") },
-        )
-    }
-
-    private fun resetDiagnosticCapture() {
-        RuntimeEvents.cancel()
-        RuntimeTransport.cancel { _ -> ShellResult(0, "") }
-        RuntimeBridgeEvents.setBridgeSink(null)
-        RuntimeTransport.flushForTest()
-        RuntimeBridgeEvents.flushForTest()
-        RuntimeHotPathEvents.resetForTest()
-        ProcessRuntimeSnapshotRegistry.clearForTest()
-        ResourcesFontScheduler.clearForTest()
-        ResourcesMetricsReadReuse.clearForTest()
     }
 }

@@ -3,9 +3,13 @@ package io.github.kwensiu.dpis
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import io.github.kwensiu.dpis.appconfig.XposedConfigReadiness
+import io.github.kwensiu.dpis.config.DpisConfigStore
+import io.github.kwensiu.dpis.config.RuntimeConfigSnapshotPublisher
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.root.RootAppProcessLauncher
+import io.github.kwensiu.dpis.runtime.ConfigStoreFactory
 import io.github.kwensiu.dpis.runtime.delivery.PackageRuntimeProperties
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
@@ -93,16 +97,22 @@ internal object DebugConfigApplier {
         }
         val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
         val appContext = context.applicationContext
-        when {
-            editViewport -> PackageRuntimeProperties.shared.syncAfterSaveAsync(packageName, store) {
-                if (restart) restartTarget(appContext, packageName)
+        deliverAfterSave(
+            packageName, store, saved, editViewport, editFontScale,
+            properties = PackageRuntimeProperties.shared,
+            remoteStore = {
+                if (DpisApplication.isOnboardingCompleted()) {
+                    ConfigStoreFactory.createRuntimeDeliveryModuleConfigStore(DpisApplication.xposedService)
+                } else null
+            },
+        ) { failure ->
+            if (failure != null) {
+                Log.w(TAG, "package=$packageName, deliveryFailed=$failure, restartCancelled=$restart")
+            } else if (restart) {
+                Thread({ restartTarget(appContext, packageName) }, "DPIS-debug-config-runtime").apply {
+                    isDaemon = true
+                }.start()
             }
-            editFontScale -> PackageRuntimeProperties.shared.syncFontScaleAsync(packageName, store) {
-                if (restart) restartTarget(appContext, packageName)
-            }
-            restart -> Thread({ restartTarget(appContext, packageName) }, "DPIS-debug-config-runtime").apply {
-                isDaemon = true
-            }.start()
         }
         Log.i(
             TAG,
@@ -114,8 +124,46 @@ internal object DebugConfigApplier {
                     ", systemServerSafeMode=${store.isSystemServerSafeModeEnabled()}" +
                     ", logEnabled=${store.isGlobalLogEnabled()}" +
                     ", fontDebugOverlayEnabled=${store.isFontDebugOverlayEnabled}" +
-                    ", restart=$restart",
+                    ", restartRequested=$restart",
         )
+    }
+
+    internal enum class Failure { LOCAL_SAVE, REMOTE_SNAPSHOT, PACKAGE_PROPERTIES }
+
+    internal fun deliverAfterSave(
+        packageName: String,
+        store: DpisConfigStore,
+        saved: Boolean,
+        editViewport: Boolean,
+        editFontScale: Boolean,
+        properties: PackageRuntimeProperties,
+        remoteStore: () -> DpisConfigStore?,
+        onComplete: (Failure?) -> Unit,
+    ) {
+        if (!saved) return onComplete(Failure.LOCAL_SAVE)
+        if (!editViewport && !editFontScale) return onComplete(null)
+
+        // Publish the committed store directly. Reopening Legacy can import a stale XML mirror.
+        // Modern may fall back to its remote snapshot after the last property is cleared.
+        val published = BuildConfig.FLAVOR == XposedConfigReadiness.LEGACY_FLAVOR || try {
+            RuntimeConfigSnapshotPublisher.publish(store, remoteStore())
+        } catch (_: Exception) {
+            false
+        }
+        val synced: (Boolean) -> Unit = { success ->
+            onComplete(
+                when {
+                    !published -> Failure.REMOTE_SNAPSHOT
+                    !success -> Failure.PACKAGE_PROPERTIES
+                    else -> null
+                },
+            )
+        }
+        if (editViewport) {
+            properties.syncAfterSaveAsync(packageName, store, synced)
+        } else {
+            properties.syncFontScaleAsync(packageName, store, synced)
+        }
     }
 
     private fun restartTarget(context: Context, packageName: String) {

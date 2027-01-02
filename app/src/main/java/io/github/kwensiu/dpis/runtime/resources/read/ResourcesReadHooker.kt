@@ -9,6 +9,7 @@ import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.RuntimeEvents
 import io.github.kwensiu.dpis.diagnostics.RuntimeHotPathEvents
+import io.github.kwensiu.dpis.diagnostics.device.RuntimeTransport
 import io.github.kwensiu.dpis.hooks.HookRuntimePolicy
 import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.runtime.hooks.HookBackend
@@ -304,7 +305,7 @@ object ResourcesReadHooker {
     ) {
         applyMetricsOverride(
             resourceScope, metrics, config, packageName,
-            isWindowScoped(packageName, config), store, true, false
+            windowScoped = null, store, true, false
         )
     }
 
@@ -321,7 +322,7 @@ object ResourcesReadHooker {
     ) {
         applyMetricsOverride(
             resourceScope, metrics, config, packageName,
-            isWindowScoped(packageName, config), store, viewportHandlingEnabled,
+            windowScoped = null, store, viewportHandlingEnabled,
             metricsTargetFontOverrideEnabled, policy, viewportScope
         )
     }
@@ -459,14 +460,18 @@ object ResourcesReadHooker {
         metrics: DisplayMetrics?,
         config: Configuration?,
         packageName: String?,
-        windowScoped: Boolean,
+        windowScoped: Boolean?,
         store: DpisConfigStore? = null,
         viewportHandlingEnabled: Boolean = true,
         metricsTargetFontOverrideEnabled: Boolean = false,
         policy: HookRuntimePolicy? = null,
         viewportScope: String? = null,
     ) {
-        val perfettoSection = ResourcesReadDiagnostics.shouldBeginPerfettoRouteSection()
+        val captureActive = RuntimeTransport.isCaptureActive
+        val resolvedWindowScoped = windowScoped ?: isWindowScopedForMetrics(
+            packageName, config, viewportHandlingEnabled, captureActive,
+        )
+        val perfettoSection = ResourcesReadDiagnostics.shouldBeginPerfettoRouteSection(captureActive)
         var sectionStarted = false
         try {
             if (perfettoSection) {
@@ -478,7 +483,7 @@ object ResourcesReadHooker {
                 metrics,
                 config,
                 packageName,
-                windowScoped,
+                resolvedWindowScoped,
                 store,
                 viewportHandlingEnabled,
                 metricsTargetFontOverrideEnabled,
@@ -492,7 +497,17 @@ object ResourcesReadHooker {
         }
     }
 
-    private fun isWindowScoped(packageName: String?, config: Configuration?): Boolean {
+    internal fun isWindowScopedForMetrics(
+        packageName: String?,
+        config: Configuration?,
+        viewportHandlingEnabled: Boolean,
+        captureActive: Boolean,
+    ): Boolean {
+        if (!viewportHandlingEnabled) {
+            // Preserve window_scope miss counters during capture without looking up app bounds.
+            if (captureActive) ViewportConfigurationScope.resolveKind(config)
+            return false
+        }
         return ViewportConfigurationScope.isWindowScoped(config)
                 || WindowBoundsState.isWindowScopedForConfiguration(packageName, config)
     }

@@ -29,6 +29,8 @@ internal object SettledMetricsRead {
         val publishedRecord: VirtualDisplayOverride.Result? = null,
     )
 
+    private val noViewport = Authority(handled = false)
+
     // This route reads and writes Android's actual framework metric field.
     @Suppress("DEPRECATION")
     fun applyPublishedOrStored(
@@ -43,6 +45,9 @@ internal object SettledMetricsRead {
         policy: HookRuntimePolicy? = null,
         viewportScope: String? = null,
     ): Authority {
+        // Global system resources and font-only reads cannot consume an app projection.
+        if (!viewportHandlingEnabled) return noViewport
+
         /**
          * Looks up the settled target before entering the Resources read resolver.
          *
@@ -50,7 +55,7 @@ internal object SettledMetricsRead {
          * repeating ownership, marker, lane, and baseline resolution on every getter call.
          *
          * WHY IT IS ONLY A CANDIDATE. The slot stores a target, not callback authority. The
-         * viewport gate, store, and resolved DISPLAY/WINDOW/UNKNOWN scope below decide whether
+         * viewport gate, store, and resolved DISPLAY/WINDOW/UNKNOWN scope decide whether
          * this particular metrics object may consume it; font scaling is then resolved on the
          * same read path.
          *
@@ -72,7 +77,7 @@ internal object SettledMetricsRead {
         }
         // ResourcesImpl.mMetrics is authoritative after creation/update. A read callback
         // must consume it instead of deriving a second projection from a stale getter object.
-        if (viewportHandlingEnabled && resourceScope != null && metrics != null && fastPath != null) {
+        if (resourceScope != null && metrics != null && fastPath != null) {
             val stored = ResourcesImplStoredMetrics.peek(resourceScope)
             if (stored != null && stored.densityDpi == fastPath.densityDpi) {
 
@@ -99,7 +104,12 @@ internal object SettledMetricsRead {
                             metrics.densityDpi == stored.densityDpi &&
                             metrics.density.toBits() == stored.density.toBits() &&
                             metrics.scaledDensity.toBits() == stored.scaledDensity.toBits()
-                if (alreadyMatches) {
+                // A live getter can alias the stored object. Comparing it to itself
+                // cannot detect a density-only write at the settled DPI.
+                val liveDensityDrift = metrics === stored && store != null && !windowScoped &&
+                        viewportScope == ViewportSourceSnapshot.SCOPE_DISPLAY &&
+                        stored.density != DensityOverride.densityFromDpi(fastPath.densityDpi)
+                if (alreadyMatches && !liveDensityDrift) {
                     // The steady state: the getter object already carries the stored projection,
                     // so returning without any write or font resolution keeps this read free.
                     return Authority(handled = true)
@@ -209,7 +219,7 @@ internal object SettledMetricsRead {
             else -> publishedRecord != null &&
                     (config == null || config.smallestScreenWidthDp == publishedRecord.smallestWidthDp)
         }
-        val enforcementAllowed = viewportHandlingEnabled && store != null && displayScopeMatches &&
+        val enforcementAllowed = store != null && displayScopeMatches &&
                 (fastPath != null || publishedRecord != null)
         val enforcedDensityDpi = if (!enforcementAllowed) {
             null

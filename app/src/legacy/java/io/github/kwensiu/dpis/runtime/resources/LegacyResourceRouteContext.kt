@@ -5,6 +5,7 @@ import io.github.kwensiu.dpis.hooks.ProcessRuntimeSnapshotRegistry
 import io.github.kwensiu.dpis.hooks.ResourcesReadHookPolicy
 import io.github.kwensiu.dpis.runtime.legacy.ResourceHost
 import io.github.kwensiu.dpis.runtime.legacy.XposedHookLog
+import io.github.kwensiu.dpis.runtime.resources.read.DisplayMetricsReadIsolation
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -38,7 +39,12 @@ internal object LegacyResourceRouteContext {
         val packageName: String,
         val store: DpisConfigStore?,
         val policy: ResourcesReadHookPolicy,
-    )
+    ) {
+        // The Xposed82 registration outlives this store/policy binding.
+        val isolation = if (store != null && policy.viewportHandlingEnabled &&
+            policy.displayViewportHandlingEnabled
+        ) DisplayMetricsReadIsolation() else null
+    }
 
     private val writeBindings =
         ConcurrentHashMap<Group, ConcurrentHashMap<String, WriteRoute>>()
