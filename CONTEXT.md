@@ -288,6 +288,19 @@ tested against unrelated-store loss.
 
 ## App Config Sheet
 
+Only the main app supplies the editor's diagnostic action. The single-pane
+sheet places it in the top bar, the landscape detail pane beside the app
+details, and Wear below Save. Show one entry on the selected app's main page
+and none on child pages or in an empty detail pane. Check the current package
+and require a saved draft before opening the diagnostic preparation page.
+
+Quick Config uses the shared editor without a diagnostic action or recording
+session. Keep its inline draft status, editing, save feedback and process
+actions independent of diagnostics.
+
+The root sheet and app list must use the same available width after side
+navigation when deciding whether the detail pane owns the editor.
+
 The app config sheet stores viewport scale and width drafts independently. The
 active target type decides which draft is effective; the inactive draft must not
 be cleared by saving the other mode.
@@ -305,8 +318,9 @@ evidence for support without asking users to export unrelated LSPosed logs.
 Diagnostic performance evidence is owned by the process where the runtime route
 executes. The DPIS UI process owns the diagnostic session boundary and export,
 but must not be treated as proof of target-process hook execution. A diagnostic
-session starts runtime evidence and Perfetto together and ends both when the
-user returns to DPIS; no second continuation or stop action is required.
+session collects runtime evidence and optionally a Perfetto trace. In the
+default mode, a return requires leaving DPIS first. Switching between DPIS
+activities, including opening diagnostic history, keeps the app in the foreground.
 
 Runtime evidence distinguishes hook installation, callback entry, route
 decision, and actual mutation. Missing cross-process snapshots are transport
@@ -334,10 +348,76 @@ Global log output is the feature gate for both the log page and feedback
 diagnostics. If log output is disabled, the UI should offer an enable path
 instead of silently producing empty diagnostics.
 
-Feedback diagnostics start by restarting the target app. The user reproduces the
-issue, returns to DPIS, and DPIS ends collection immediately. Packaging should
-happen at that return point, before the result sheet appears. Save and share
-actions should use the already-built package bytes instead of rebuilding.
+Feedback diagnostics prepare capture before opening the target app. The primary
+start action follows the global **Restart the app before recording** setting,
+which is on by default: when enabled, it force-stops and starts the target app;
+when disabled, it launches the target without force-stopping its existing
+process. Target launch strategy and capture finish policy are independent
+session inputs. The default return policy ends collection when the user comes
+back to DPIS after leaving it. A configured recording duration also ends
+collection after its selected interval, including when the return policy is
+manual. Arm the deadline when capture starts. If the target launch is still
+unconfirmed at expiry, stop collection and report startup failure without
+publishing a package. If a stop is accepted while launch is in flight, stop
+collection first. Wait for the launch result before announcing a report or
+handing off to packaging. On failure, discard the exported trace and report
+startup failure. Cancellation suppresses both success and failure callbacks.
+Bind delivery and foreground-service cleanup to the owning capture attempt.
+
+Bind snapshot reads and cancellation to the transport returned at startup.
+A late request must leave a replacement session attached and its files intact.
+Detach the owning transport before queuing its root cleanup. In the DPIS
+process, serialize marker and property publication with the complete shell
+commands for snapshot cleanup and cancellation. Each command removes only
+its own event file and checks the marker path and property ID separately
+before clearing them. Never wait for root cleanup on the UI thread or under
+the coordinator lock. This lock does not synchronize other processes.
+
+Packaging happens at the finish point, before the result appears. Save and share
+actions use the already-built package bytes instead of rebuilding.
+
+Keep in-progress traces and ZIPs out of explicit cache cleanup. Serialize ZIP
+publication, copying and deletion in the app process. A basename can be reused
+after cleanup. Give each new archive a random ID in its ZIP comment and retain
+the selected name and ID across document picker recreation. Only a canonical
+lowercase UUID comment is an ID. For older archives without a comment, use
+size, modification time and the diagnostic report CRC when available. For a
+nonstandard comment, bind the full ZIP digest when listing the original and
+verify it again before use, even when the report and file metadata match.
+Check the selection before saving, preparing a share or deleting a
+package. Once a save result is accepted, resolve and copy the file in one
+operation that survives Activity destruction. If the selected package is gone
+or replaced, fail before opening the destination stream.
+Prepare a shared ZIP on the file queue only when sharing or copying the path.
+Publish under `shared-feedback-diagnostics/v2/<archive-key>/<filename>` without
+overwriting. Use `id-<canonical UUID>` or, for pre-ID archives, `sha256-<full ZIP digest>`.
+Reuse and refresh only a matching copy. Leave existing flat shares at their
+original paths until cleanup. Never republish to a flat path.
+Copy the absolute path only after preparation succeeds, while the latest tap
+still belongs to the same resumed page and completed package. Discard pending
+copies on restart, dismissal, pause or Activity recreation.
+In the main app, coalesce share taps until preparation fails or the chooser
+pauses the host. Deliver success and failure only to the same resumed Activity
+and READY result. A preparation-page request also belongs to that page. The
+result sheet dismisses itself before sharing and needs no preparation page.
+Cache management retains a pending share across Activity recreation
+and delivers the prepared result once to a resumed page. An already launched
+chooser belongs to the Activity Result callback. For recording history, prefer
+the diagnostic manifest's `startedAtEpochMs` and `durationMs` because local
+filename times can repeat. Fall back to filename times for missing fields.
+At cold start, group the original ZIP and its flat and v2 copies by filename
+and archive identity. Keep a group until all its files have expired. Age an
+orphan by its own modification time. Single-item deletion requires proof of
+ownership. Leave unverifiable legacy orphans for expiry or explicit cache clearing.
+A retention change saves the setting for the next cold start. If the write fails, restore the previous
+preference or its absence before the next queued read. Explicit cache cleanup
+can still remove the files immediately. Order cache page snapshots after queued maintenance.
+Report a failed cache listing as a read error. Explicit clearing must report
+failure if update files cannot be deleted or the release notes reset cannot
+be persisted. During expiry, a failed copy deletion protects the matching
+original. Continue with other archives that reuse the filename.
+When feedback diagnostics return to the foreground, check the completed ZIP
+after queued deletions and discard the result if its ZIP is gone or replaced.
 
 Diagnostic package file roles are distinct:
 

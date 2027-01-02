@@ -116,8 +116,8 @@ class SettingsWorkspaceSession(
         ensureComposeController().dismissImportFromPresentation()
     }
 
-    override fun clearCache() {
-        ensureComposeController().clearCacheFromPresentation()
+    override fun openCacheManagement() {
+        secondaryNavigation.open(SecondaryDestination.CacheManagement)
     }
 
     override fun restartOnboarding() {

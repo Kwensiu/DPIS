@@ -463,8 +463,6 @@
     <string name="settings_hide_launcher_icon_confirm_title">Скрыть значок программы запуска?</string>
     <string name="settings_hide_launcher_icon_confirm_message">Значок скрыт, но по-прежнему доступен через LSPosed. Продолжить?</string>
     <string name="settings_hide_launcher_icon_apply_failed">Не удалось скрыть значок панели запуска.</string>
-    <string name="settings_clear_cache_label">Очистить кэш</string>
-    <string name="settings_clear_cache_size">Использованный кэш: %1$s</string>
     <string name="settings_clear_cache_cleaning">Очистка кэша…</string>
     <string name="settings_clear_cache_done">Кэш очищен</string>
     <string name="settings_clear_cache_legacy_public_file_blocked">Отладочные файлы из старых версий остаются в папке Download/DPIS и должны быть удалены вручную.</string>

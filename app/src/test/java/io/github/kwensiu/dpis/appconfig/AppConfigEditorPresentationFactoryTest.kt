@@ -224,7 +224,7 @@ class AppConfigEditorPresentationFactoryTest {
             override fun startProcess() {}
             override fun restartProcess() {}
             override fun stopProcess() {}
-            override fun startFeedbackDiagnostic() {}
+            override val startFeedbackDiagnostic = null
             override fun save() {}
             override fun close() {}
         }

@@ -97,9 +97,7 @@ Mini Programs はまだサポートされていません。</string>
     <string name="home_donate_title">作者を支援</string>
     <string name="home_donate_summary">今後の更新を支援するため、開発者に寄付します。</string>
     <string name="dialog_confirm_button">確認</string>
-    <string name="feedback_diagnostic_save_and_start_button">保存して開始</string>
     <string name="feedback_diagnostic_action">フィードバック診断</string>
-    <string name="feedback_diagnostic_confirm_message">保存して %1$s を再起動します。\n問題を再現した後、DPIS に戻って診断パッケージを取得してください。\nログは個人情報を収集しません。</string>
     <string name="feedback_diagnostic_started">診断セッションを開始しました</string>
     <string name="feedback_diagnostic_unavailable">診断セッションを開始できません</string>
     <string name="feedback_diagnostic_root_required">root 権限が必要です</string>
@@ -111,7 +109,6 @@ Mini Programs はまだサポートされていません。</string>
     <item quantity="other">%1$d 行 · %2$s</item>
 </plurals>
     <string name="feedback_diagnostic_result_unknown">不明</string>
-    <string name="feedback_diagnostic_packaging_title">診断をパッケージ中</string>
     <string name="feedback_diagnostic_packaging_message">診断パッケージを準備しています…</string>
     <string name="feedback_diagnostic_share_action">診断を共有</string>
     <string name="feedback_diagnostic_save_action">診断を保存</string>
@@ -412,8 +409,6 @@ Mini Programs はまだサポートされていません。</string>
     <string name="settings_hide_launcher_icon_confirm_title">ランチャーアイコンを非表示</string>
     <string name="settings_hide_launcher_icon_confirm_message">アイコンは非表示になりますが、LSPosed から引き続きアクセスできます。続行しますか?</string>
     <string name="settings_hide_launcher_icon_apply_failed">ランチャーアイコンの非表示に失敗しました。</string>
-    <string name="settings_clear_cache_label">キャッシュをクリア</string>
-    <string name="settings_clear_cache_size">使用中のキャッシュ: %1$s</string>
     <string name="settings_clear_cache_cleaning">キャッシュをクリア中…</string>
     <string name="settings_clear_cache_done">キャッシュをクリアしました</string>
     <string name="settings_clear_cache_legacy_public_file_blocked">古いバージョンのデバッグファイルが Download/DPIS に残っており、手動で削除する必要があります。</string>

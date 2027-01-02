@@ -8,6 +8,7 @@ import android.os.Looper
 import io.github.kwensiu.dpis.appconfig.XposedConfigReadiness
 import io.github.kwensiu.dpis.config.DpisConfigStore
 import io.github.kwensiu.dpis.config.RuntimeConfigSnapshotPublisher
+import io.github.kwensiu.dpis.diagnostics.DiagnosticPackageCache
 import io.github.kwensiu.dpis.diagnostics.DpisAppLogStore
 import io.github.kwensiu.dpis.diagnostics.DpisLog
 import io.github.kwensiu.dpis.diagnostics.DpisLog.AppLogSink
@@ -52,7 +53,6 @@ class DpisApplication : Application(), OnServiceListener {
 
     override fun onCreate() {
         super.onCreate()
-        RestartActionNotifications.clearStaleScopeStopProgressNotification(this)
         instance = this
         prewarmThemePalette()
         RuntimePropertyRecoveryCoordinator.initialize(this)
@@ -92,7 +92,45 @@ class DpisApplication : Application(), OnServiceListener {
             }
         }
         XposedServiceHelper.registerListener(this)
-        UpdatePackageInstaller.clearStaleUpdateCache(this, UPDATE_CACHE_STARTUP_MAX_AGE_MS)
+        runStartupCacheMaintenance(initializedStore?.diagnosticCacheRetentionDays)
+    }
+
+    private fun runStartupCacheMaintenance(diagnosticRetentionDays: Int?) {
+        // Clear stale notification/download state before an Activity can start a new action.
+        runStartupCacheTask("scope_notification") {
+            RestartActionNotifications.clearStaleScopeStopProgressNotification(this)
+            null
+        }
+        runStartupCacheTask("update") {
+            UpdatePackageInstaller.clearStaleUpdateCache(this, UPDATE_CACHE_STARTUP_MAX_AGE_MS)
+            null
+        }
+        // Queue expiry before any cache page snapshot can read the old entries.
+        DiagnosticPackageCache.fileOperationsExecutor.execute {
+            when (diagnosticRetentionDays) {
+                null -> DpisLog.w("startup_cache task=diagnostic status=skipped reason=config_unavailable")
+                DiagnosticPackageCache.FOREVER ->
+                    DpisLog.i("startup_cache task=diagnostic status=skipped reason=forever")
+                else -> runStartupCacheTask("diagnostic") {
+                    val deleted = DiagnosticPackageCache().deleteExpired(cacheDir, diagnosticRetentionDays)
+                    "retention_days=$diagnosticRetentionDays deleted=$deleted"
+                }
+            }
+        }
+    }
+
+    private inline fun runStartupCacheTask(
+        task: String,
+        check: () -> String?,
+    ) {
+        DpisLog.i("startup_cache task=$task status=started")
+        try {
+            val detail = check()
+            val result = "startup_cache task=$task status=checked"
+            DpisLog.i(if (detail == null) result else "$result $detail")
+        } catch (failure: RuntimeException) {
+            DpisLog.e("startup_cache task=$task status=failed", failure)
+        }
     }
 
     private fun prewarmThemePalette() {

@@ -34,7 +34,6 @@ import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.InterfaceScaleStore
 import io.github.kwensiu.dpis.settings.LauncherIconVisibilityStore
 import io.github.kwensiu.dpis.settings.PageSettingsStore
-import io.github.kwensiu.dpis.settings.SafeCacheCleaner
 import io.github.kwensiu.dpis.settings.SettingsPresentationController
 import io.github.kwensiu.dpis.settings.SettingsRuntimeCoordinator
 import io.github.kwensiu.dpis.settings.SettingsUiState
@@ -47,7 +46,6 @@ import io.github.kwensiu.dpis.settings.ui.SettingsComposeDialogs.showBackupActio
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.concurrent.Volatile
 
 /** Java-facing settings workflow controller used by the Compose presentation. */
 class SystemServerSettingsPageController(
@@ -58,9 +56,6 @@ class SystemServerSettingsPageController(
     private val presentationController: SettingsPresentationController
     private var store: DpisConfigStore? = null
 
-    @Volatile
-    private var clearCacheInProgress = false
-    private var lastCacheUsage = "0 B"
     private var statsPreferences: SharedPreferences? = null
     private var selectedMode = DebugStatsStore.MODE_CHAIN
     private var selectedWindow = DebugStatsStore.WINDOW_ALL
@@ -137,7 +132,6 @@ class SystemServerSettingsPageController(
             available && store!!.isGlobalLogEnabled(),
             PageSettingsStore.isHomeActivationDetectionEnabled(activity),
             launcherIconVisibilityStore.isHidden(), interfaceScaleStore.percent,
-            clearCacheInProgress, lastCacheUsage,
             getString(AppLocaleManager.selectedLabelResId(activity)),
             null,
         )
@@ -151,7 +145,6 @@ class SystemServerSettingsPageController(
     fun startComposePresentation(onStateChanged: () -> Unit) {
         refreshComposeStoreState()
         statsPreferences = DebugStatsStore.getPreferences(activity)
-        updateCacheEntrySubtitle()
         composePresentationListener = SettingsPresentationController.Listener {
             onStateChanged()
         }
@@ -207,10 +200,6 @@ class SystemServerSettingsPageController(
 
     fun dismissImportFromPresentation() {
         backupHost.dismissPendingImport()
-    }
-
-    fun clearCacheFromPresentation() {
-        clearCache(null)
     }
 
     fun onStart() {
@@ -314,67 +303,6 @@ class SystemServerSettingsPageController(
             // visible dialog receives the new localized Resources context, not only the shell.
             recreate()
         }
-    }
-
-    private fun updateCacheEntrySubtitle() {
-        val appContext = this.applicationContext
-        Thread({
-            val usage = SafeCacheCleaner.formatCacheUsage(appContext)
-            runOnUiThread {
-                if (!this.isFinishing && !this.isDestroyed && !clearCacheInProgress) {
-                    setCacheEntrySubtitle(usage)
-                    publishPresentationState()
-                }
-            }
-        }, "dpis-cache-size").start()
-    }
-
-    private fun clearCache(anchor: Any?) {
-        if (clearCacheInProgress) {
-            return
-        }
-        clearCacheInProgress = true
-        setCacheEntrySubtitle(getString(R.string.settings_clear_cache_cleaning))
-        publishPresentationState()
-        val appContext = this.applicationContext
-        Thread({
-            val startedAt = System.currentTimeMillis()
-            var legacyCacheStillNeedsManualDelete = false
-            var failed = false
-            try {
-                SafeCacheCleaner.clearAll(appContext)
-                legacyCacheStillNeedsManualDelete = SafeCacheCleaner.hasLegacyPublicFontDebugCache()
-            } catch (exception: RuntimeException) {
-                failed = true
-                DpisLog.e("clear cache failed", exception)
-            } finally {
-                sleepUntilMinDisabledElapsed(startedAt)
-                val finalLegacyCacheStillNeedsManualDelete = legacyCacheStillNeedsManualDelete
-                val finalFailed = failed
-                runOnUiThread {
-                    if (this.isFinishing || this.isDestroyed) {
-                        return@runOnUiThread
-                    }
-                    clearCacheInProgress = false
-                    updateCacheEntrySubtitle()
-                    publishPresentationState()
-                    if (finalLegacyCacheStillNeedsManualDelete) {
-                        showToast(R.string.settings_clear_cache_legacy_public_file_blocked)
-                        return@runOnUiThread
-                    }
-                    showToast(
-                        if (finalFailed)
-                            R.string.system_settings_save_failed
-                        else
-                            R.string.settings_clear_cache_done
-                    )
-                }
-            }
-        }, "dpis-clear-cache").start()
-    }
-
-    private fun setCacheEntrySubtitle(usage: String?) {
-        lastCacheUsage = usage ?: ""
     }
 
     private fun showConfigBackupDialog(anchor: Any?) {
@@ -756,19 +684,5 @@ class SystemServerSettingsPageController(
 
     companion object {
         private const val STATS_REFRESH_INTERVAL_MS = 500L
-        private const val CLEAR_CACHE_MIN_DISABLED_MS = 300L
-
-        private fun sleepUntilMinDisabledElapsed(startedAt: Long) {
-            val elapsed = System.currentTimeMillis() - startedAt
-            val remaining: Long = CLEAR_CACHE_MIN_DISABLED_MS - elapsed
-            if (remaining <= 0L) {
-                return
-            }
-            try {
-                Thread.sleep(remaining)
-            } catch (exception: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
     }
 }

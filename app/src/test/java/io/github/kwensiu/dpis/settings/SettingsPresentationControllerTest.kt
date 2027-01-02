@@ -39,8 +39,6 @@ class SettingsPresentationControllerTest {
             true,
             false,
             100,
-            false,
-            "0 B",
             "Follow system",
             null,
         )

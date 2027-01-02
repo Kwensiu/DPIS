@@ -16,6 +16,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import android.animation.ValueAnimator
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
@@ -75,10 +82,10 @@ import io.github.kwensiu.dpis.viewport.ViewportTargetType
 @Composable
 fun AppConfigEditorContent(
     state: EditorPresentation.State,
+    showInlineHeaderControls: Boolean,
     contentPadding: PaddingValues = EditorUiTokens.ContentPadding,
     onAdvancedAnchorMeasured: ((androidx.compose.ui.unit.Dp) -> Unit)? = null,
-    showInlineUnsavedBadge: Boolean = true,
-    extraTopPadding: androidx.compose.ui.unit.Dp = 0.dp
+    extraTopPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val draft = state.draft
     val appIcon = rememberInstalledAppIcon(state.item.packageName, state.item.icon)
@@ -156,14 +163,18 @@ fun AppConfigEditorContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (showInlineUnsavedBadge) {
+                        if (showInlineHeaderControls) {
                             AppConfigEditorSessionChip(
                                 chip = state.chip,
                                 compact = true,
                                 modifier = Modifier.padding(start = 8.dp),
+                                unsavedFeedbackRequest = state.unsavedFeedbackRequest,
                             )
                         }
                     }
+                }
+                if (showInlineHeaderControls) {
+                    AppConfigDiagnosticButton(state, Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -497,11 +508,65 @@ fun AppConfigEditorContent(
 }
 
 @Composable
+internal fun AppConfigDiagnosticButton(
+    state: EditorPresentation.State,
+    modifier: Modifier = Modifier,
+) {
+    // AnimatedContent may retain the main page while a child page is entering.
+    if (state.destination.isChildPage) return
+    val onClick = state.actions.startFeedbackDiagnostic ?: return
+    Box(
+        modifier = modifier
+            .size(EditorUiTokens.FeedbackActionSize)
+            .clip(EditorUiTokens.FeedbackActionShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, EditorUiTokens.FeedbackActionShape)
+            .dpisClickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_bug_report_24),
+            contentDescription = stringResource(R.string.feedback_diagnostic_action),
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
+@Composable
 fun AppConfigEditorSessionChip(
     chip: AppConfigEditorChip,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    unsavedFeedbackRequest: Int = 0,
 ) {
+    val shakeOffset = remember { Animatable(0f) }
+    val handledFeedbackRequest = remember { mutableIntStateOf(0) }
+    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+    LaunchedEffect(chip, unsavedFeedbackRequest, animationsEnabled) {
+        shakeOffset.snapTo(0f)
+        if (unsavedFeedbackRequest <= 0) {
+            handledFeedbackRequest.intValue = 0
+            return@LaunchedEffect
+        }
+        if (unsavedFeedbackRequest <= handledFeedbackRequest.intValue) return@LaunchedEffect
+        handledFeedbackRequest.intValue = unsavedFeedbackRequest
+        if (chip == AppConfigEditorChip.UNSAVED && animationsEnabled) {
+            shakeOffset.animateTo(
+                0f,
+                animationSpec = keyframes {
+                    durationMillis = 260
+                    0f at 0
+                    (-9f) at 35
+                    8f at 75
+                    (-6f) at 115
+                    4f at 155
+                    (-2f) at 195
+                    0f at 235
+                    0f at 260
+                },
+            )
+        }
+    }
     val visibleChip = if (chip == AppConfigEditorChip.NONE) {
         AppConfigEditorChip.UNSAVED
     } else {
@@ -524,7 +589,9 @@ fun AppConfigEditorSessionChip(
         MaterialTheme.colorScheme.primary
     }
     Surface(
-        modifier = modifier.alpha(if (chip == AppConfigEditorChip.NONE) 0f else 1f),
+        modifier = modifier
+            .alpha(if (chip == AppConfigEditorChip.NONE) 0f else 1f)
+            .graphicsLayer { translationX = shakeOffset.value },
         shape = EditorUiTokens.UnsavedBadgeShape,
         color = container,
         contentColor = content,

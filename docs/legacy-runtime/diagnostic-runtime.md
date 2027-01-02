@@ -10,6 +10,31 @@
 - Event dates are not treated as document update dates unless the source states that explicitly.
 - Code/JVM evidence does not establish device or performance verification.
 
+## Feedback recording and transport ownership
+
+The shared DPIS coordinator arms the configured timer at capture start. An
+unconfirmed launch at the deadline fails startup. If an earlier stop wins
+while the target is starting, collection stops before the worker waits for
+the launch result. Only a successful launch can trigger the automatic report
+notice or hand a result to the ZIP builder. On failure the worker deletes
+the exported trace. A cancelled attempt delivers neither outcome.
+
+The debug automation host records `start_unavailable` before releasing the
+session and screen wake lock. To verify on a device, stop a capture while
+the target is launching, let the launch fail, then start another capture
+in the same DPIS process. The second run must get a new session ID.
+
+Snapshot and cancellation both check the transport path from startup before
+detaching. A stale snapshot returns unavailable without reading or deleting
+the replacement file. Cancellation queues root cleanup after detaching. Within
+the DPIS process, `RuntimeTransport` serializes publication with the entire
+snapshot or cancellation shell command. This prevents a new publication
+between an ownership check and the corresponding removal. Cleanup targets
+the old event path and clears `active-session` and `debug.dpis.diag.session`
+only when the path and session ID respectively still match. The next
+background start may wait for that command. This is a process-local
+guarantee. Verify cross-process visibility and root latency on a device.
+
 ## 2026-11-29 Shared app-process lifecycle retry contract
 
 Status: active shared contract; no independent Legacy device route conclusion is claimed by this

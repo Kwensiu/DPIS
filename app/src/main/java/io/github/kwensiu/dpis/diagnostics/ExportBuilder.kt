@@ -8,6 +8,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -89,21 +92,24 @@ class ExportBuilder {
         }
     }
 
-    class DiagnosticPackage(
+    class DiagnosticPackage internal constructor(
         @JvmField val result: Coordinator.Result?,
-        fileName: String?,
+        internal val selection: DiagnosticPackageCache.Selection,
         @JvmField val zipFile: File?,
         @JvmField val zipSizeBytes: Long,
         entries: List<EntrySummary>?,
     ) {
         @JvmField
-        val fileName: String = fileName.orEmpty()
+        val fileName: String = selection.fileName
 
         @JvmField
         val entries: List<EntrySummary> = if (entries != null) ArrayList(entries) else emptyList()
 
         fun deleteZipFile() {
-            zipFile?.delete()
+            val file = zipFile ?: return
+            DiagnosticPackageCache.withFileOperations {
+                if (selection.matches(file)) file.delete()
+            }
         }
     }
 
@@ -111,6 +117,7 @@ class ExportBuilder {
     private val lsposedLogReader: RawLogReader
     private val markerStreamReader: MarkerStreamReader
     private val context: Context?
+    private val afterZipEntryWritten: (() -> Unit)?
 
     constructor(context: Context) : this(
         DpisLogReader { DpisAppLogStore(context).readRecentEntries() },
@@ -130,11 +137,12 @@ class ExportBuilder {
         markerStreamReader: MarkerStreamReader?,
     ) : this(dpisLogReader, lsposedLogReader, markerStreamReader, null)
 
-    private constructor(
+    internal constructor(
         dpisLogReader: DpisLogReader?,
         lsposedLogReader: RawLogReader?,
         markerStreamReader: MarkerStreamReader?,
         context: Context?,
+        afterZipEntryWritten: (() -> Unit)? = null,
     ) {
         this.dpisLogReader = dpisLogReader ?: DpisLogReader { emptyList() }
         this.lsposedLogReader = lsposedLogReader ?: RawLogReader {
@@ -142,6 +150,7 @@ class ExportBuilder {
         }
         this.markerStreamReader = markerStreamReader ?: MarkerStreamReader { "" }
         this.context = context
+        this.afterZipEntryWritten = afterZipEntryWritten
     }
 
     @Throws(IOException::class)
@@ -156,6 +165,16 @@ class ExportBuilder {
 
     @Throws(IOException::class)
     fun buildPackage(result: Coordinator.Result?): DiagnosticPackage {
+        // The exported trace is ours even if report preparation or ZIP creation fails.
+        val trace = result?.perfettoTraceFilePath?.let(::File)?.takeIf(File::isFile)
+        return try {
+            buildPackage(result, trace)
+        } finally {
+            trace?.delete()
+        }
+    }
+
+    private fun buildPackage(result: Coordinator.Result?, perfettoTraceFile: File?): DiagnosticPackage {
         val lsposedLog = readLsposedLog()
         val window = DiagnosticLogExcerpt.windowFor(result)
         val runtimeEvents = DiagnosticLogExcerpt.sortedRuntimeEvents(result, lsposedLog, window)
@@ -178,20 +197,21 @@ class ExportBuilder {
             result?.request,
         )
         val perfettoTrace = if (result != null) result.perfettoTraceBytes else ByteArray(0)
-        val perfettoTraceFile = result?.perfettoTraceFilePath
-            ?.let(::File)
-            ?.takeIf(File::isFile)
-        val zipFile = createZipFile(result)
+        // A deleted basename may be published again while a document picker is open.
+        val version = UUID.randomUUID().toString()
         DpisLog.i(
             "diagnostic package build started: traceEntryBytes=" +
                 (perfettoTraceFile?.length() ?: perfettoTrace.size.toLong())
         )
         val packagingStartedAt = System.currentTimeMillis()
+        val zipFile = createZipFile(result)
         try {
             FileOutputStream(zipFile, false).use { output ->
                 ZipOutputStream(output, StandardCharsets.UTF_8).use { zip ->
+                    zip.setComment(version)
                     checkNotInterrupted()
                     writeZipEntry(zip, DIAGNOSTIC_ENTRY_NAME, diagnostic)
+                    afterZipEntryWritten?.invoke()
                     checkNotInterrupted()
                     writeZipEntry(zip, TIMELINE_ENTRY_NAME, timeline)
                     checkNotInterrupted()
@@ -240,21 +260,22 @@ class ExportBuilder {
                     )
                 )
             }
-            return DiagnosticPackage(
-                result,
-                buildFileName(result),
-                zipFile,
-                zipFile.length(),
-                entries,
-            )
+            return DiagnosticPackageCache.withFileOperations {
+                val published = publishZipFile(zipFile, result)
+                DiagnosticPackage(
+                    result,
+                    DiagnosticPackageCache.Selection(published.name, version),
+                    published,
+                    published.length(),
+                    entries,
+                )
+            }
         } catch (error: IOException) {
             zipFile.delete()
             throw error
         } catch (error: RuntimeException) {
             zipFile.delete()
             throw error
-        } finally {
-            perfettoTraceFile?.delete()
         }
     }
 
@@ -275,9 +296,28 @@ class ExportBuilder {
             if (!directory.isDirectory && !directory.mkdirs()) {
                 throw IOException("Unable to create diagnostic cache directory")
             }
-            return File(directory, buildFileName(result))
+            // Keep the in-progress archive out of the cache's published-name filter. It is
+            // moved to its final name only after ZipOutputStream has closed successfully.
+            return DiagnosticPackageCache.newArchive(directory)
         }
         return File.createTempFile("dpis-diagnostic-", ".zip")
+    }
+
+    private fun publishZipFile(tempFile: File, result: Coordinator.Result?): File {
+        val directory = context?.cacheDir ?: return tempFile
+        val baseName = buildFileName(result)
+        val stem = baseName.removeSuffix(".zip")
+        var suffix = 0
+        while (true) {
+            val candidateName = if (suffix == 0) baseName else "$stem-$suffix.zip"
+            val candidate = File(directory, candidateName)
+            try {
+                Files.move(tempFile.toPath(), candidate.toPath())
+                return candidate
+            } catch (_: FileAlreadyExistsException) {
+                suffix++
+            }
+        }
     }
 
     fun buildDiagnosticText(result: Coordinator.Result?): String {

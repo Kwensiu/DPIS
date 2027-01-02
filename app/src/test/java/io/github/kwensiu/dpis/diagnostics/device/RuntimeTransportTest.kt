@@ -10,7 +10,9 @@ import org.junit.Before
 import org.junit.Test
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -68,6 +70,119 @@ class RuntimeTransportTest {
     }
 
     @Test
+    fun queuedCancellationDetachesImmediatelyAndCleansOnlyTheOldSession() {
+        val shell = FakeShell("")
+        val old = RuntimeTransport.start("com.example.old", shell::run)
+        val cleanup = ArrayDeque<Runnable>()
+        shell.commands.clear()
+        RuntimeTransport.cancel(old, shell::run) { cleanup.addLast(it) }
+        assertFalse(RuntimeTransport.statusForTest().available)
+        assertTrue(shell.commands.isEmpty())
+
+        val replacement = RuntimeTransport.start("com.example.new", shell::run)
+        shell.commands.clear()
+        cleanup.removeFirst().run()
+        assertTrue(shell.commands.single().contains(old.path))
+        assertFalse(shell.commands.single().contains(replacement.path))
+        assertEquals(replacement.path, RuntimeTransport.statusForTest().path)
+    }
+
+    @Test
+    fun aNewCaptureKeepsItsFileAndAdvertisementsDuringCancellationCleanup() {
+        assertReplacementSurvivesCleanup(snapshot = false)
+    }
+
+    @Test
+    fun aNewCaptureKeepsItsFileAndAdvertisementsDuringSnapshotCleanup() {
+        assertReplacementSurvivesCleanup(snapshot = true)
+    }
+
+    private fun assertReplacementSurvivesCleanup(snapshot: Boolean) {
+        val ownershipChecked = CountDownLatch(1)
+        val releaseCleanup = CountDownLatch(1)
+        val publishing = CountDownLatch(1)
+        val started = CountDownLatch(1)
+        val marker = AtomicReference("")
+        val property = AtomicReference("")
+        val eventFiles = ConcurrentHashMap.newKeySet<String>()
+        val shell = RuntimeTransport.ShellRunner { command ->
+            if (command.startsWith("mkdir ")) {
+                val path = command.substringAfter("printf %s '").substringBefore("'")
+                eventFiles.add(path)
+                marker.set(path)
+                property.set(command.substringBeforeLast("'").substringAfterLast("'"))
+                if (ownershipChecked.count == 0L) publishing.countDown()
+            } else if ("rm -f " in command) {
+                eventFiles.remove(command.substringAfter("rm -f '").substringBefore("'"))
+                val ownsMarker = "= '${marker.get()}'" in command
+                val ownsProperty = "= '${property.get()}'" in command
+                ownershipChecked.countDown()
+                check(releaseCleanup.await(5, TimeUnit.SECONDS))
+                assertTrue("cleanup must check both session identifiers", ownsMarker && ownsProperty)
+                marker.set("")
+                property.set("")
+            }
+            RootAppProcessLauncher.ShellResult(0, "")
+        }
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            val old = RuntimeTransport.start("com.example.old", shell)
+            val cleanup = if (snapshot) {
+                workers.submit { assertTrue(RuntimeTransport.stopSnapshot(old, shell).available) }
+            } else {
+                val queued = ArrayDeque<Runnable>()
+                RuntimeTransport.cancel(old, shell) { queued.addLast(it) }
+                workers.submit(queued.removeFirst())
+            }
+            assertTrue(ownershipChecked.await(5, TimeUnit.SECONDS))
+            assertFalse(RuntimeTransport.statusForTest().available)
+            assertFalse(old.path in eventFiles)
+            val next = workers.submit<RuntimeTransport.Status> {
+                started.countDown()
+                RuntimeTransport.start("com.example.new", shell)
+            }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            assertFalse(publishing.await(150, TimeUnit.MILLISECONDS))
+            releaseCleanup.countDown()
+            cleanup.get(5, TimeUnit.SECONDS)
+            val replacement = next.get(5, TimeUnit.SECONDS)
+            assertTrue(replacement.available)
+            assertEquals(setOf(replacement.path), eventFiles)
+            assertEquals(replacement.path, RuntimeTransport.statusForTest().path)
+            assertEquals(replacement.path, marker.get())
+            assertEquals(RuntimeTransport.activeCorrelationId(), property.get())
+        } finally {
+            releaseCleanup.countDown()
+            workers.shutdown()
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test
+    fun lateCancellationCannotDetachAReplacementSession() {
+        val shell = FakeShell("")
+        val old = RuntimeTransport.start("com.example.old", shell::run)
+        val replacement = RuntimeTransport.start("com.example.new", shell::run)
+        RuntimeTransport.cancel(old, shell::run) { error("Unexpected replacement cleanup") }
+        assertEquals(replacement.path, RuntimeTransport.statusForTest().path)
+    }
+
+    @Test
+    fun lateSnapshotCannotReadOrRemoveAReplacementSession() {
+        val shell = FakeShell("")
+        val old = RuntimeTransport.start("com.example.old", shell::run)
+        val replacement = RuntimeTransport.start("com.example.new", shell::run)
+        shell.commands.clear()
+
+        val stale = RuntimeTransport.stopSnapshot(old, shell::run)
+
+        assertFalse(stale.available)
+        assertTrue(shell.commands.isEmpty())
+        assertEquals(replacement.path, RuntimeTransport.statusForTest().path)
+        assertTrue(RuntimeTransport.stopSnapshot(replacement, shell::run).available)
+    }
+
+    @Test
     fun invalidStartDoesNotDiscardAnActiveSession() {
         val shell = FakeShell("")
         val started = RuntimeTransport.start("com.example.app", shell::run)
@@ -122,7 +237,7 @@ class RuntimeTransportTest {
         )
 
         val status = RuntimeTransport.start("com.example.app", shell::run)
-        val snapshot = RuntimeTransport.stopSnapshot(shell::run)
+        val snapshot = RuntimeTransport.stopSnapshot(status, shell::run)
 
         assertTrue(status.available)
         assertTrue(shell.commands[0].contains("chown 12000"))
@@ -175,7 +290,7 @@ class RuntimeTransportTest {
             "com.example.app",
             "accepted before stop",
         )
-        val snapshot = RuntimeTransport.stopSnapshot(shell)
+        val snapshot = RuntimeTransport.stopSnapshot(RuntimeTransport.statusForTest(), shell)
 
         assertTrue(snapshot.available)
         assertTrue(snapshot.events.single().orEmpty().contains("accepted before stop"))
@@ -521,8 +636,9 @@ class RuntimeTransportTest {
         val allowCleanup = CountDownLatch(1)
         try {
             RuntimeTransport.installLocalSessionForTest(eventPath.toString())
+            val owner = RuntimeTransport.statusForTest()
             val snapshotThread = Thread {
-                RuntimeTransport.stopSnapshot { command ->
+                RuntimeTransport.stopSnapshot(owner) { command ->
                     if (command.contains("; rm -f")) {
                         cleanupEntered.countDown()
                         allowCleanup.await(2L, TimeUnit.SECONDS)
@@ -573,8 +689,8 @@ class RuntimeTransportTest {
             }
         }
 
-        RuntimeTransport.start("com.example.app", shell)
-        val snapshot = RuntimeTransport.stopSnapshot(shell)
+        val owner = RuntimeTransport.start("com.example.app", shell)
+        val snapshot = RuntimeTransport.stopSnapshot(owner, shell)
 
         assertTrue(snapshot.available)
         assertTrue(snapshot.exportTruncated)

@@ -1,10 +1,13 @@
 package io.github.kwensiu.dpis.diagnostics
 
+import android.content.ContextWrapper
+import android.content.pm.ApplicationInfo
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.root.RootAccessProbe
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -22,6 +25,18 @@ internal object ExportBuilderFixtures {
         ExportBuilder.DpisLogReader { appLogs },
         ExportBuilder.RawLogReader { LogReadResult(0, "test-source", rawLog, "") },
         ExportBuilder.MarkerStreamReader { markerStream },
+    )
+
+    fun cacheBuilder(directory: File, afterZipEntryWritten: (() -> Unit)? = null) = ExportBuilder(
+        ExportBuilder.DpisLogReader { emptyList() },
+        ExportBuilder.RawLogReader { LogReadResult(0, "test", "", "") },
+        ExportBuilder.MarkerStreamReader { "" },
+        object : ContextWrapper(null) {
+            override fun getCacheDir(): File = directory
+            override fun getPackageName(): String = "io.github.kwensiu.dpis"
+            override fun getApplicationInfo() = ApplicationInfo()
+        },
+        afterZipEntryWritten,
     )
 
     fun appLog(message: String, timestampMillis: Long): DpisLogEntry = DpisLogEntry(
@@ -43,6 +58,7 @@ internal object ExportBuilderFixtures {
         hookPlanDiagnostics: Coordinator.Host.HookPlanDiagnostics? = null,
         probeHooksEnabled: Boolean = false,
         performanceSnapshot: PerformanceSnapshot? = null,
+        perfettoTrace: File? = null,
     ): Coordinator.Result {
         val request = Coordinator.Request(
             packageName,
@@ -73,11 +89,12 @@ internal object ExportBuilderFixtures {
             "summary",
             timelineEvents,
             performanceSnapshot,
-            false,
-            0L,
+            perfettoTrace != null,
+            perfettoTrace?.length() ?: 0L,
             false,
             "",
             ByteArray(0),
+            perfettoTraceFilePath = perfettoTrace?.absolutePath,
             hookPlanDiagnostics = hookPlanDiagnostics,
             probeHooksEnabled = probeHooksEnabled,
         )

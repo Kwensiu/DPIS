@@ -2,10 +2,8 @@ package io.github.kwensiu.dpis.appconfig
 
 import io.github.kwensiu.dpis.appconfig.editor.EditorActions
 import io.github.kwensiu.dpis.appconfig.editor.EditorDraft
-import io.github.kwensiu.dpis.applist.AppListItem
 import io.github.kwensiu.dpis.fonts.runtime.FontApplyMode
 import io.github.kwensiu.dpis.viewport.ViewportApplyMode
-import io.github.kwensiu.dpis.viewport.ViewportTargetSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,7 +18,7 @@ class AppConfigEditorPresentationControllerTest {
         val host = RecordingHost()
         val draft = draft(false)
 
-        EditorActions.create(host, app(), draft)
+        EditorActions.create(host, draft)
             .updateViewportInput("125")
 
         assertEquals("125", host.updatedDraft!!.viewportScaleInput)
@@ -29,7 +27,7 @@ class AppConfigEditorPresentationControllerTest {
     @Test
     fun scopeAndDpisActionsUseHostSideEffectsBeforePublishingDraft() {
         val host = RecordingHost()
-        val actions = EditorActions.create(host, app(), draft(false))
+        val actions = EditorActions.create(host, draft(false))
 
         actions.toggleScope()
         assertFalse(host.scopeSelectedBeforeCallback)
@@ -47,7 +45,7 @@ class AppConfigEditorPresentationControllerTest {
         host.dpisChangeSucceeds = false
         val draft = draft(false)
 
-        EditorActions.create(host, app(), draft)
+        EditorActions.create(host, draft)
             .toggleDpisEnabled()
 
         assertTrue(host.requestedDpisEnabled)
@@ -55,22 +53,22 @@ class AppConfigEditorPresentationControllerTest {
     }
 
     @Test
-    fun delegatesProcessDiagnosticSaveAndCloseWithCurrentSnapshot() {
+    fun editorWithoutDiagnosticsStillSupportsProcessActionsSaveResetAndClose() {
         val host = RecordingHost()
         val draft = draft(true)
-        val item = app()
-        val actions = EditorActions.create(host, item, draft)
+        val actions = EditorActions.create(host, draft)
 
+        assertNull(actions.startFeedbackDiagnostic)
         actions.startProcess()
+        assertEquals(AppConfigProcessAction.START, host.processAction)
         actions.restartProcess()
+        assertEquals(AppConfigProcessAction.RESTART, host.processAction)
         actions.stopProcess()
-        actions.startFeedbackDiagnostic()
+        assertEquals(AppConfigProcessAction.STOP, host.processAction)
         actions.save()
         actions.reset()
         actions.close()
 
-        assertEquals(AppConfigProcessAction.STOP, host.processAction)
-        assertSame(draft, host.diagnosticDraft)
         assertSame(draft, host.savedDraft)
         assertTrue(host.resetCalled)
         assertTrue(host.closed)
@@ -80,7 +78,7 @@ class AppConfigEditorPresentationControllerTest {
     fun remainingDraftActionsRewriteTheCurrentSnapshotThroughTheHost() {
         val host = RecordingHost()
         val draft = draft(true)
-        val actions = EditorActions.create(host, app(), draft)
+        val actions = EditorActions.create(host, draft)
 
         actions.changeViewportMode("absolute_dp")
         assertEquals("absolute_dp", host.updatedDraft!!.viewportMode)
@@ -116,7 +114,6 @@ class AppConfigEditorPresentationControllerTest {
         var requestedDpisEnabled = false
         var dpisChangeSucceeds = true
         var processAction: AppConfigProcessAction? = null
-        var diagnosticDraft: EditorDraft? = null
         var savedDraft: EditorDraft? = null
         var closed = false
         var resetCalled = false
@@ -158,10 +155,6 @@ class AppConfigEditorPresentationControllerTest {
             processAction = action
         }
 
-        override fun startFeedbackDiagnostic(draft: EditorDraft) {
-            diagnosticDraft = draft
-        }
-
         override fun save(draft: EditorDraft) {
             savedDraft = draft
         }
@@ -176,13 +169,6 @@ class AppConfigEditorPresentationControllerTest {
             "com.example.app", "100", "100", "", "relative_scale", "100",
             FontApplyMode.SYSTEM_EMULATION, null, null, ViewportApplyMode.OFF,
             false, false, "", false, enabled,
-        )
-
-        fun app() = AppListItem(
-            "Example", "com.example.app", false, true, null, null,
-            ViewportApplyMode.OFF, null, ViewportTargetSpec.off(), null,
-            FontApplyMode.OFF, null, false, null, true, false, true, false,
-            false, null,
         )
     }
 }

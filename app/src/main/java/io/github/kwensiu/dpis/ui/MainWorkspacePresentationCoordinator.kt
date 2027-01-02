@@ -7,16 +7,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,15 +31,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.appconfig.AppConfigWizardStore
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorChip
 import io.github.kwensiu.dpis.appconfig.editor.EditorPresentation
+import io.github.kwensiu.dpis.appconfig.ui.AppConfigDiagnosticButton
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorOverlay
 import io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorSessionChip
@@ -67,7 +61,6 @@ import io.github.kwensiu.dpis.tools.ui.ToolsWorkspaceContent
 import io.github.kwensiu.dpis.ui.ConfigEditorDestination
 import io.github.kwensiu.dpis.ui.MainUiState
 import io.github.kwensiu.dpis.ui.design.ComposeMotionTokens
-import io.github.kwensiu.dpis.ui.design.dpisClickable
 import io.github.kwensiu.dpis.ui.editor.rememberEditorControlHeight
 import io.github.kwensiu.dpis.ui.wear.WearAppConfigEditorContent
 import io.github.kwensiu.dpis.ui.wear.WearAppListContent
@@ -212,7 +205,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                         settings::openTheme,
                         settings::setLanguage,
                         settings::openBackup,
-                        settings::clearCache,
+                        settings::openCacheManagement,
                         settings::restartOnboarding,
                         settings::openAbout,
                         settings::openDonate,
@@ -271,7 +264,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                 settings::openTheme,
                 settings::openLanguage,
                 settings::openBackup,
-                settings::clearCache,
+                settings::openCacheManagement,
                 settings::openAbout
             )
             true
@@ -331,9 +324,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                 editorState.actions.navigate(editorState.destination.backDestination())
             },
             topChrome = {
-                // This is deliberately visual-only chrome. The sheet owns its drag gesture;
-                // the short bar switches to the legacy unsaved badge without becoming an
-                // interactive state control.
+                // Only the diagnostic button is interactive. The sheet owns the drag gesture.
                 Box(
                     modifier = androidx.compose.ui.Modifier
                         .fillMaxWidth()
@@ -344,6 +335,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                             chip = editorState.chip,
                             compact = false,
                             modifier = androidx.compose.ui.Modifier.align(Alignment.Center),
+                            unsavedFeedbackRequest = editorState.unsavedFeedbackRequest,
                         )
                     } else {
                         Box(
@@ -355,32 +347,12 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                                 .background(MaterialTheme.colorScheme.onSurfaceVariant)
                         )
                     }
-                    if (!editorState.destination.isChildPage) Box(
+                    AppConfigDiagnosticButton(
+                        state = editorState,
                         modifier = androidx.compose.ui.Modifier
-                            // Keep the diagnostic action on the same center line as the
-                            // visual white bar; it is not independently top-aligned chrome.
                             .align(Alignment.CenterEnd)
-                            .padding(end = 20.dp)
-                            .size(EditorUiTokens.FeedbackActionSize)
-                            .clip(EditorUiTokens.FeedbackActionShape)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant,
-                                EditorUiTokens.FeedbackActionShape
-                            )
-                            .dpisClickable(
-                                role = Role.Button,
-                                onClick = editorState.actions::startFeedbackDiagnostic,
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_bug_report_24),
-                            contentDescription = stringResource(R.string.feedback_diagnostic_action),
-                            modifier = androidx.compose.ui.Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
+                            .padding(end = 20.dp),
+                    )
                 }
             },
             content = { onAdvancedAnchorMeasured, isExpanded, onReturnFromChild ->
@@ -403,6 +375,7 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                     mainContent = {
                         AppConfigEditorContent(
                             editorState,
+                            showInlineHeaderControls = false,
                             onAdvancedAnchorMeasured = { measuredAnchor ->
                                 // The main page can remain composed while a child page enters.
                                 // Only MAIN may establish the collapsed editor anchor.
@@ -418,7 +391,6 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
                                     )
                                 }
                             },
-                            showInlineUnsavedBadge = false,
                         )
                     },
                     hookContent = {

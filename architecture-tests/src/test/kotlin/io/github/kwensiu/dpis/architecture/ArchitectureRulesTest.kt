@@ -92,14 +92,6 @@ class ArchitectureRulesTest {
             "io.github.kwensiu.dpis.appconfig.ui.AppConfigEditorContent",
             "io.github.kwensiu.dpis.fonts.ui.AppHookChainEditorPage",
         ),
-        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigDiagnosticHost.kt" to setOf(
-            "io.github.kwensiu.dpis.diagnostics.ui.LogGate",
-        ),
-        "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigDiagnosticSession.kt" to setOf(
-            "io.github.kwensiu.dpis.diagnostics.ui.LogGate",
-            "io.github.kwensiu.dpis.diagnostics.ui.PackagingDialog",
-            "io.github.kwensiu.dpis.diagnostics.ui.ResultSheet",
-        ),
         "main/java/io/github/kwensiu/dpis/quickconfig/ui/QuickConfigProcessActionHost.kt" to setOf(
             "io.github.kwensiu.dpis.process.ui.ProcessActionHandler",
         ),

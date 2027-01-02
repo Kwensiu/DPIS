@@ -22,10 +22,8 @@ import java.util.UUID
 /**
  * Debug-only automatic diagnostic host.
  *
- * This is neither the Quick Config page nor the feedback-diagnostic page. It exists so a
- * device-side automation can run one complete capture without a confirmation dialog or a manual
- * tap. It owns no collection logic: it builds the same [Coordinator.Request] the normal page
- * builds from [DpisConfigStore], then drives the existing [Session].
+ * Runs one automated capture without opening the diagnostic preparation page.
+ * Builds the same [Coordinator.Request] from [DpisConfigStore] and drives the existing [Session].
  *
  * Admitted only when [BuildConfig.DEBUG], the explicit [ACTION_RUN] action, and [EXTRA_TOKEN]
  * all match. No normal user-facing entry point reaches it.
@@ -90,8 +88,7 @@ class DiagnosticAutomationActivity : ComponentActivity() {
         )
         if (!started) {
             writeStatus("start_unavailable", mapOf("reason" to "Session.start returned false"))
-            DiagnosticAutomationSessionRegistry.clear(activeSession)
-            finish()
+            finishAutomation()
         }
     }
 
@@ -315,6 +312,10 @@ class DiagnosticAutomationActivity : ComponentActivity() {
             writeStatus("restart_target", mapOf("targetPackage" to packageName))
             return launcher.restartForDiagnostic(packageName)
         }
+        override fun launchTargetAppForDiagnostic(packageName: String): Boolean {
+            writeStatus("launch_target", mapOf("targetPackage" to packageName))
+            return launcher.launchForDiagnostic(packageName)
+        }
 
         override fun systemHooksEnabled(): Boolean =
             store?.isSystemServerHooksEnabled() ?: true
@@ -330,12 +331,13 @@ class DiagnosticAutomationActivity : ComponentActivity() {
             return hookPlanDiagnosticsCache
         }
 
-        override fun onRecordingStarted() {
+        override fun onRecordingStarted(startedAtElapsedMillis: Long) {
             writeStatus("recording")
         }
 
         override fun onStartUnavailable(rootRequired: Boolean) {
             writeStatus("start_unavailable", mapOf("rootRequired" to rootRequired.toString()))
+            finishAutomation()
         }
 
         override fun onPackagingStarted() {

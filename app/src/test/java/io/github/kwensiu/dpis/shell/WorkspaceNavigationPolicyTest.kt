@@ -104,6 +104,8 @@ class DpisWorkspaceNavigationPolicyTest {
         }
 
         assertEquals(true, showsOverlay(620.dp))
+        assertEquals(true, showsOverlay(640.dp))
+        assertEquals(true, showsOverlay(679.dp))
         assertEquals(false, showsOverlay(680.dp))
         assertEquals(true, showsOverlay(680.dp, start = 24.dp))
         assertEquals(true, showsOverlay(680.dp, end = 24.dp))
@@ -139,5 +141,14 @@ class DpisWorkspaceNavigationPolicyTest {
         assertEquals(false, shouldUseAppListTwoPane(true, 599.dp))
         assertEquals(true, shouldUseAppListTwoPane(true, WorkspaceTwoPaneMinWidth))
         assertEquals(false, shouldUseAppListTwoPane(false, 800.dp))
+    }
+
+    @Test
+    fun fractionalDensityUsesTheSameRemainingPixelsAsTheMeasuredList() {
+        val density = Density(2.332f)
+        val layout = WorkspaceHorizontalLayout(WorkspaceNavigationLayout.NAVIGATION_RAIL, 0.dp, 0.dp)
+        // At this density the rail rounds to 187 px and the list needs at least 1400 px.
+        assertEquals(false, shouldUseAppListTwoPane(true, layout.contentWidth(1586, density)))
+        assertEquals(true, shouldUseAppListTwoPane(true, layout.contentWidth(1587, density)))
     }
 }
