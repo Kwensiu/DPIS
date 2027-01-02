@@ -275,7 +275,7 @@ class MainStartupSession(
     fun onDestroy() {
         feedbackDiagnostic?.onDestroy(activity.isChangingConfigurations)
         updateSession.shutdown()
-        ensureWorkspaceSession().onDestroy()
+        workspaceSession?.onDestroy()
         hostWiringSession.settingsWorkspaceSession?.onDestroy()
         activity.installedAppsLoadSession.shutdown()
     }
