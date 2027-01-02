@@ -26,12 +26,22 @@ internal object ColorSchemeFactory {
         requestedSpecification: String,
     ): ColorScheme? = schemes[key(seedColor, darkTheme, paletteStyle, requestedSpecification)]
 
+    /** Creates a requested scheme on the caller thread while retaining the shared cache. */
+    fun prewarm(
+        seedColor: Color,
+        darkTheme: Boolean,
+        paletteStyle: String,
+        requestedSpecification: String,
+    ) {
+        create(seedColor, darkTheme, paletteStyle, requestedSpecification)
+    }
     fun create(
         seedColor: Color,
         darkTheme: Boolean,
         paletteStyle: String,
         requestedSpecification: String,
     ): ColorScheme {
+        // ConcurrentMap.getOrPut lets the first frame compute rather than wait for prewarming.
         return schemes.getOrPut(key(seedColor, darkTheme, paletteStyle, requestedSpecification)) {
             dynamicColorScheme(
                 seedColor = seedColor,

@@ -8,6 +8,7 @@ class OpenSourceLicenseItem(
     val summary: String,
     val detail: String,
     val website: String,
+    internal val listKey: String? = null,
 )
 
 internal class OpenSourceLicenseCatalogLabels(
@@ -33,7 +34,7 @@ internal object OpenSourceLicenseCatalog {
         val items = mutableListOf<OpenSourceLicenseItem>()
         for (i in 0 until libraries.length()) {
             val library = libraries.optJSONObject(i) ?: continue
-            items.add(parseLibrary(library, licenseCatalog, labels))
+            items.add(parseLibrary(library, licenseCatalog, labels, i))
         }
         items.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         return items
@@ -43,6 +44,7 @@ internal object OpenSourceLicenseCatalog {
         library: JSONObject,
         licenseCatalog: JSONObject?,
         labels: OpenSourceLicenseCatalogLabels,
+        libraryIndex: Int,
     ): OpenSourceLicenseItem {
         val name = firstNonEmpty(
             library.optString("name"),
@@ -85,7 +87,17 @@ internal object OpenSourceLicenseCatalog {
             detailBuilder.append('\n')
         }
         detailBuilder.append(licenseDetail.ifEmpty { licenseNames })
-        return OpenSourceLicenseItem(name, licenseNames, detailBuilder.toString(), website)
+        val artifactId = firstNonEmpty(
+            library.optString("uniqueId"),
+            library.optString("artifactId"),
+            "",
+        )
+        val listKey = if (artifactId.isNotEmpty()) {
+            "library:$artifactId:$version"
+        } else {
+            "library:fallback:$libraryIndex:$library"
+        }
+        return OpenSourceLicenseItem(name, licenseNames, detailBuilder.toString(), website, listKey)
     }
 
     private fun resolveLicenses(

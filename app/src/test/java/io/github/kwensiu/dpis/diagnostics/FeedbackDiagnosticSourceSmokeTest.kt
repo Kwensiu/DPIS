@@ -82,6 +82,14 @@ class FeedbackDiagnosticSourceSmokeTest {
     }
 
     @Test
+    fun finishedNotificationRequestsReuseOfTheActivityHoldingTheResult() {
+        val service = read("src/main/java/io/github/kwensiu/dpis/diagnostics/device/DiagnosticForegroundService.kt")
+        val launch = service.substringAfter("fun postFinishedNotification").substringBefore("PendingIntent.getActivity(")
+        assertTrue(launch.contains("Intent.FLAG_ACTIVITY_CLEAR_TOP"))
+        assertTrue(launch.contains("Intent.FLAG_ACTIVITY_SINGLE_TOP"))
+    }
+
+    @Test
     fun diagnosticNotifiesOnlyAfterSuccessfulPackaging() {
         val session = read("src/main/java/io/github/kwensiu/dpis/diagnostics/Session.kt")
         val buildPackage = session.substringAfter("private fun buildPackage(").substringBefore("private fun appendFinishedNotificationEvent")

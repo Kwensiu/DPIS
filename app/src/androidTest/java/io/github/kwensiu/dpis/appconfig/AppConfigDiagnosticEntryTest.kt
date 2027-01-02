@@ -104,8 +104,9 @@ class AppConfigDiagnosticEntryTest {
         )
         compose.setContent {
             ComposeDesignSystem(darkTheme = false) {
-                Box(Modifier.width(360.dp)) {
-                    workspace.RenderAppEditorOverlay(MainUiState.WorkspaceMode.APP)
+                val contentWidth = 360.dp
+                Box(Modifier.width(contentWidth)) {
+                    workspace.RenderAppEditorOverlay(MainUiState.WorkspaceMode.APP, contentWidth)
                 }
             }
         }

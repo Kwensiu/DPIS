@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -107,34 +109,39 @@ internal val LocalWearWorkspaceContentPadding = compositionLocalOf { PaddingValu
 fun resolveWorkspaceNavigationLayout(
     maxWidth: Dp,
     maxHeight: Dp,
-    isCompactUi: Boolean
+    isCompactUi: Boolean,
+    startInset: Dp = 0.dp,
+    endInset: Dp = 0.dp,
 ): WorkspaceNavigationLayout = when {
     // WatchUiMode owns classification. Its compact decision must win over width.
     isCompactUi -> WorkspaceNavigationLayout.COMPACT_RADIAL
-    // Landscape keeps navigation on the side even when scaled density makes the reported width
-    // look narrow. App/Template use the physical orientation to keep their detail pane visible.
-    maxWidth > maxHeight && maxWidth < WorkspaceRailMinWindowWidth ->
+    // The drawer contains its start inset; the rail reserves it outside the icon slot.
+    maxWidth >= WorkspaceDrawerMinWindowWidth + endInset -> WorkspaceNavigationLayout.NAVIGATION_DRAWER
+    // Narrow landscape keeps the rail even when the remaining width only fits a single pane.
+    maxWidth > maxHeight || maxWidth >= WorkspaceRailMinWindowWidth + startInset + endInset ->
         WorkspaceNavigationLayout.NAVIGATION_RAIL
-    maxWidth < WorkspaceRailMinWindowWidth -> WorkspaceNavigationLayout.BOTTOM_BAR
-    maxWidth < WorkspaceDrawerMinWindowWidth -> WorkspaceNavigationLayout.NAVIGATION_RAIL
-    else -> WorkspaceNavigationLayout.NAVIGATION_DRAWER
+    else -> WorkspaceNavigationLayout.BOTTOM_BAR
 }
 
-@Composable
-internal fun workspaceStartInset(): Dp =
-    safeDrawingInsets().asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
-
-private fun railWidthWithInset(startInset: Dp) = WorkspaceRailWidth + startInset
-
-// The root sheet spans the window, but the list is measured after side navigation.
-// Match the Row's pixel rounding before comparing its remaining width with the pane breakpoint.
-internal fun Density.workspaceContentWidth(windowWidth: Dp, windowHeight: Dp, startInset: Dp): Dp {
-    val navigationWidth = when (resolveWorkspaceNavigationLayout(windowWidth, windowHeight, isCompactUi = false)) {
-        WorkspaceNavigationLayout.NAVIGATION_RAIL -> railWidthWithInset(startInset)
+internal class WorkspaceHorizontalLayout(
+    navigation: WorkspaceNavigationLayout,
+    startInset: Dp,
+    endInset: Dp,
+) {
+    val sideNavigationWidth = when (navigation) {
+        WorkspaceNavigationLayout.NAVIGATION_RAIL -> WorkspaceRailWidth + startInset
         WorkspaceNavigationLayout.NAVIGATION_DRAWER -> WorkspaceDrawerWidth
         WorkspaceNavigationLayout.BOTTOM_BAR, WorkspaceNavigationLayout.COMPACT_RADIAL -> 0.dp
     }
-    return (windowWidth.roundToPx() - navigationWidth.roundToPx()).coerceAtLeast(0).toDp()
+    val contentStart = if (navigation == WorkspaceNavigationLayout.BOTTOM_BAR) startInset else 0.dp
+    val contentEnd = if (navigation == WorkspaceNavigationLayout.COMPACT_RADIAL) 0.dp else endInset
+
+    // Match the separate pixel rounding of the navigation surface and each padding edge.
+    fun contentWidth(windowWidthPx: Int, density: Density): Dp = with(density) {
+        val available = windowWidthPx - sideNavigationWidth.roundToPx() -
+            contentStart.roundToPx() - contentEnd.roundToPx()
+        available.coerceAtLeast(0).toDp()
+    }
 }
 
 /**
@@ -143,6 +150,8 @@ internal fun Density.workspaceContentWidth(windowWidth: Dp, windowHeight: Dp, st
  * [selectedDestination] and [onDestinationSelected] are supplied by the main
  * UI-state boundary. This keeps MainViewModel/MainUiAction authoritative while
  * each later migration can replace only its workspace content.
+ * [overlay] covers both content and navigation, and receives the remaining content width
+ * for adaptive presentation decisions without shrinking its own viewport.
  */
 @Composable
 fun WorkspaceShell(
@@ -152,6 +161,7 @@ fun WorkspaceShell(
     modifier: Modifier = Modifier,
     showCompactNavigation: Boolean = true,
     destinations: List<WorkspaceDestination> = WorkspaceDestination.entries,
+    overlay: (@Composable (contentWidth: Dp) -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
     BoxWithConstraints(
@@ -162,7 +172,26 @@ fun WorkspaceShell(
         // Persistent navigation uses the brightest neutral surface role so it remains
         // visually distinct from the page container without introducing an accent color.
         val navigationContainerColor = MaterialTheme.colorScheme.surfaceBright
-        when (resolveWorkspaceNavigationLayout(maxWidth, maxHeight, isCompactUi)) {
+        val horizontalInsets = pageHorizontalSafeInsets()
+        val safePadding = horizontalInsets.asPaddingValues()
+        val direction = LocalLayoutDirection.current
+        val startInset = safePadding.calculateStartPadding(direction)
+        val endInset = safePadding.calculateEndPadding(direction)
+        val navigationLayout = resolveWorkspaceNavigationLayout(
+            maxWidth, maxHeight, isCompactUi, startInset, endInset,
+        )
+        val horizontal = WorkspaceHorizontalLayout(navigationLayout, startInset, endInset)
+        val workspaceContent: @Composable (Dp) -> Unit = { bottom ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = horizontal.contentStart, end = horizontal.contentEnd)
+                    .consumeWindowInsets(horizontalInsets),
+            ) {
+                content(PaddingValues(bottom = bottom))
+            }
+        }
+        when (navigationLayout) {
             WorkspaceNavigationLayout.COMPACT_RADIAL -> CompactWearWorkspaceNavigation(
                 selectedDestination = selectedDestination,
                 onDestinationSelected = onDestinationSelected,
@@ -204,28 +233,26 @@ fun WorkspaceShell(
                             }
                     }
                 },
-                // The legacy workspace root still owns all system-bar and cutout
-                // handling. Compose reserves only the bottom navigation it adds.
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 content = { scaffoldPadding ->
-                    content(legacyBottomNavigationPadding(scaffoldPadding))
+                    workspaceContent(scaffoldPadding.calculateBottomPadding())
                 }
             )
 
             WorkspaceNavigationLayout.NAVIGATION_RAIL -> {
-                val startCutout = workspaceStartInset()
                 Row(Modifier.fillMaxSize()) {
                     // Keep the cutout outside the rail's fixed content width. Applying it as
                     // NavigationRail windowInsets shrinks the icon slot and clips the camera-side
                     // navigation icons on landscape devices.
                     Box(
                         modifier = Modifier
-                            .width(railWidthWithInset(startCutout))
+                            .width(horizontal.sideNavigationWidth)
                             .fillMaxHeight()
                             .background(navigationContainerColor)
                     ) {
                         NavigationRail(
                             modifier = Modifier
-                                .padding(start = startCutout)
+                                .padding(start = startInset)
                                 .width(WorkspaceRailWidth),
                             containerColor = Color.Transparent,
                             windowInsets = verticalNavigationSurfaceInsets()
@@ -258,16 +285,14 @@ fun WorkspaceShell(
                             }
                         }
                     }
-                    Box(Modifier.weight(1f)) {
-                        content(legacyWorkspaceInsetsFor(selectedDestination))
-                    }
+                    workspaceContent(workspaceBottomInset(selectedDestination))
                 }
             }
 
             WorkspaceNavigationLayout.NAVIGATION_DRAWER -> PermanentNavigationDrawer(
                 drawerContent = {
                     PermanentDrawerSheet(
-                        modifier = Modifier.width(WorkspaceDrawerWidth),
+                        modifier = Modifier.width(horizontal.sideNavigationWidth),
                         drawerContainerColor = navigationContainerColor,
                         windowInsets = navigationSurfaceInsets()
                     ) {
@@ -307,10 +332,11 @@ fun WorkspaceShell(
                     }
                 }
             ) {
-                Box(Modifier.fillMaxSize()) {
-                    content(legacyWorkspaceInsetsFor(selectedDestination))
-                }
+                workspaceContent(workspaceBottomInset(selectedDestination))
             }
+        }
+        if (overlay != null) {
+            overlay(horizontal.contentWidth(constraints.maxWidth, LocalDensity.current))
         }
     }
 }
@@ -402,7 +428,13 @@ private fun CompactWearWorkspaceNavigation(
                 }
             } else {
                 Box(Modifier.fillMaxSize()) {
-                    content(legacyWorkspaceInsetsFor(selectedDestination))
+                    content(
+                        PaddingValues(
+                            end = safeDrawingInsets().asPaddingValues()
+                                .calculateEndPadding(LocalLayoutDirection.current),
+                            bottom = workspaceBottomInset(selectedDestination),
+                        ),
+                    )
                     if (showNavigation) {
                         val openNavigation = rememberClickAction { expanded = true }
                         WearCompactButton(
@@ -447,31 +479,13 @@ private fun bottomNavigationSurfaceInsets(): WindowInsets = safeDrawingInsets().
     WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
 )
 
-/**
- * The navigation rail/drawer owns the start-side cutout. Content only consumes
- * the end side so a left camera cutout cannot create a second empty gutter.
- * Every legacy workspace owns its own top system-bar inset; Compose only keeps
- * App and Template clear of the bottom gesture/navigation boundary. Compose
- * workspaces use the same end-side rule; compact Watch keeps its View route.
- */
+/** App and Template apply the gesture inset inside their scrollable content. */
 @Composable
-private fun legacyWorkspaceInsetsFor(destination: WorkspaceDestination): PaddingValues {
-    val safePadding = safeDrawingInsets().asPaddingValues()
-    val layoutDirection = LocalLayoutDirection.current
-    val endPadding = safePadding.calculateEndPadding(layoutDirection)
-    return when (destination) {
-        WorkspaceDestination.APP,
-        WorkspaceDestination.TEMPLATE -> PaddingValues(
-            end = endPadding,
-            bottom = safePadding.calculateBottomPadding()
-        )
+private fun workspaceBottomInset(destination: WorkspaceDestination): Dp = when (destination) {
+    WorkspaceDestination.APP,
+    WorkspaceDestination.TEMPLATE -> safeDrawingInsets().asPaddingValues().calculateBottomPadding()
 
-        WorkspaceDestination.HOME,
-        WorkspaceDestination.TOOLS,
-        WorkspaceDestination.SETTINGS -> PaddingValues(end = endPadding)
-    }
+    WorkspaceDestination.HOME,
+    WorkspaceDestination.TOOLS,
+    WorkspaceDestination.SETTINGS -> 0.dp
 }
-
-/** Keeps legacy content above the Compose NavigationBar without claiming status-bar ownership. */
-private fun legacyBottomNavigationPadding(scaffoldPadding: PaddingValues): PaddingValues =
-    PaddingValues(bottom = scaffoldPadding.calculateBottomPadding())

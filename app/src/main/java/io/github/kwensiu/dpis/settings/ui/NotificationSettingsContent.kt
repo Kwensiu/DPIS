@@ -47,61 +47,59 @@ fun NotificationSettingsActivityContent(
         titleRes = R.string.settings_notifications_title,
         onBack = onBack,
     ) {
-        item {
-            SettingsGroup(R.string.settings_notifications_options) {
-                SettingsSwitchRow(
-                    null,
-                    R.string.settings_notifications_enabled,
-                    null,
-                    notifications,
-                    true,
-                    index = 0,
-                    total = 1,
-                    onChanged = { enabled ->
-                        if (onNotificationsChanged(enabled)) notifications = enabled
-                    },
-                )
-                Spacer(Modifier.height(PageChromeTokens.SectionBlockGap))
-                SettingsSwitchRow(
-                    null,
-                    R.string.settings_scope_stop_notifications,
-                    null,
-                    scopeStop,
-                    notifications,
-                    index = 0,
-                    total = 3,
-                    onChanged = { enabled ->
-                        if (onScopeStopChanged(enabled)) scopeStop = enabled
-                    },
-                )
-                SettingsSwitchRow(
-                    null,
-                    R.string.settings_hook_reload_notifications,
-                    null,
-                    hookReload,
-                    notifications,
-                    index = 1,
-                    total = 3,
-                    onChanged = { enabled ->
-                        if (onHookReloadChanged(enabled)) hookReload = enabled
-                    },
-                )
-                SettingsSwitchRow(
-                    null,
-                    R.string.settings_diagnostic_foreground_notification,
-                    R.string.settings_diagnostic_foreground_notification_hint,
+        SettingsGroup(R.string.settings_notifications_options) {
+            SettingsSwitchRow(
+                null,
+                R.string.settings_notifications_enabled,
+                null,
+                notifications,
+                true,
+                index = 0,
+                total = 1,
+                onChanged = { enabled ->
+                    if (onNotificationsChanged(enabled)) notifications = enabled
+                },
+            )
+            Spacer(Modifier.height(PageChromeTokens.SectionBlockGap))
+            SettingsSwitchRow(
+                null,
+                R.string.settings_scope_stop_notifications,
+                null,
+                scopeStop,
+                notifications,
+                index = 0,
+                total = 3,
+                onChanged = { enabled ->
+                    if (onScopeStopChanged(enabled)) scopeStop = enabled
+                },
+            )
+            SettingsSwitchRow(
+                null,
+                R.string.settings_hook_reload_notifications,
+                null,
+                hookReload,
+                notifications,
+                index = 1,
+                total = 3,
+                onChanged = { enabled ->
+                    if (onHookReloadChanged(enabled)) hookReload = enabled
+                },
+            )
+            SettingsSwitchRow(
+                null,
+                R.string.settings_diagnostic_foreground_notification,
+                R.string.settings_diagnostic_foreground_notification_hint,
 
-                    diagnosticForegroundNotification,
-                    true,
-                    index = 2,
-                    total = 3,
-                    onChanged = { enabled ->
-                        if (onDiagnosticForegroundNotificationChanged(enabled)) {
-                            diagnosticForegroundNotification = enabled
-                        }
-                    },
-                )
-            }
+                diagnosticForegroundNotification,
+                true,
+                index = 2,
+                total = 3,
+                onChanged = { enabled ->
+                    if (onDiagnosticForegroundNotificationChanged(enabled)) {
+                        diagnosticForegroundNotification = enabled
+                    }
+                },
+            )
         }
     }
 }

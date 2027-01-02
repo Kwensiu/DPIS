@@ -8,7 +8,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.IOException
+import javax.xml.parsers.DocumentBuilderFactory
 
 class ModuleManifestMetadataTest {
     @Test
@@ -48,6 +50,21 @@ class ModuleManifestMetadataTest {
         assertTrue(manifest.contains("android:targetActivity=\".MainActivity\""))
         assertTrue(manifest.contains("de.robv.android.xposed.category.MODULE_SETTINGS"))
         assertTrue(manifest.contains("android.permission.QUERY_ALL_PACKAGES"))
+    }
+
+    @Test
+    @Throws(IOException::class)
+    fun mainActivityRetainsTheTaskWithoutClearingSecondaryPagesOnLauncherReentry() {
+        val android = "http://schemas.android.com/apk/res/android"
+        val manifest = DocumentBuilderFactory.newNSInstance().newDocumentBuilder()
+            .parse(read("src/main/AndroidManifest.xml").byteInputStream())
+        val activities = manifest.getElementsByTagName("activity")
+        val main = (0 until activities.length)
+            .map { activities.item(it) as Element }
+            .single { it.getAttributeNS(android, "name") == ".MainActivity" }
+
+        assertEquals("true", main.getAttributeNS(android, "alwaysRetainTaskState"))
+        assertTrue(main.getAttributeNS(android, "launchMode") in listOf("", "standard", "singleTop"))
     }
 
     @Test

@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kwensiu.dpis.appconfig.AppConfigWizardStore
 import io.github.kwensiu.dpis.appconfig.editor.AppConfigEditorChip
@@ -71,8 +70,12 @@ import io.github.kwensiu.dpis.ui.wear.WearTemplateWorkspaceContent
 import io.github.kwensiu.dpis.ui.wear.WearToolsWorkspaceContent
 import io.github.kwensiu.dpis.ui.workspace.LocalWearWorkspaceContentPadding
 import io.github.kwensiu.dpis.ui.workspace.PageScrollPositionStore
-import io.github.kwensiu.dpis.ui.workspace.workspaceContentWidth
-import io.github.kwensiu.dpis.ui.workspace.workspaceStartInset
+
+internal fun shouldShowAppEditorOverlay(
+    mode: MainUiState.WorkspaceMode,
+    isLandscape: Boolean,
+    contentWidth: Dp,
+): Boolean = mode == MainUiState.WorkspaceMode.APP && !shouldUseAppListTwoPane(isLandscape, contentWidth)
 
 /** Compose workspace presentation boundary; domain actions remain in MainActivity. */
 class MainWorkspacePresentationCoordinator(private val content: Content) {
@@ -293,21 +296,18 @@ class MainWorkspacePresentationCoordinator(private val content: Content) {
         }
         else -> false
     }
-    @Composable fun RenderAppEditorOverlay(mode: MainUiState.WorkspaceMode, wear: Boolean = false) {
+    @Composable
+    fun RenderAppEditorOverlay(mode: MainUiState.WorkspaceMode, contentWidth: Dp) {
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (!shouldShowAppEditorOverlay(mode, isLandscape, contentWidth)) return
+        val editorState = readAppEditorState() ?: return
+        RenderPhoneAppEditor(editorState)
+    }
+
+    @Composable
+    fun RenderWearAppEditorOverlay(mode: MainUiState.WorkspaceMode) {
         if (mode != MainUiState.WorkspaceMode.APP) return
-        if (wear) {
-            readAppEditorState()?.let { WearAppConfigEditorContent(it) }
-        } else {
-            BoxWithConstraints(androidx.compose.ui.Modifier.fillMaxSize()) {
-                val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-                val contentWidth = LocalDensity.current.workspaceContentWidth(
-                    maxWidth, maxHeight, workspaceStartInset(),
-                )
-                if (shouldUseAppListTwoPane(isLandscape, contentWidth)) return@BoxWithConstraints
-                val editorState = readAppEditorState() ?: return@BoxWithConstraints
-                RenderPhoneAppEditor(editorState)
-            }
-        }
+        readAppEditorState()?.let { WearAppConfigEditorContent(it) }
     }
 
     @Composable

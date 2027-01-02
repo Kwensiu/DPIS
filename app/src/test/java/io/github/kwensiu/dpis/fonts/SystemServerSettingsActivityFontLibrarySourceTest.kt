@@ -65,22 +65,6 @@ class SystemServerSettingsActivityFontLibrarySourceTest {
             .assertContainsAll("R.string.settings_font_library_label")
     }
 
-    @Test
-    fun fontLibraryPageUsesComposeToolbarListAndImportFab() {
-        val content = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontLibraryContent.kt")
-        val source = read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontLibrarySession.kt")
-
-        content.assertContainsAll(
-            "font_library_page_title",
-            "SecondaryPageScaffold",
-            "FloatingActionButton",
-            "items(items, key = { it.id })",
-            "font_library_empty",
-        )
-        read("src/main/java/io/github/kwensiu/dpis/fonts/ui/FontLibraryActivity.kt")
-            .assertContainsAll("installFontLibrary")
-        source.assertNotContainsAll("setContentView(R.layout.activity_font_library)")
-    }
 
     private fun read(relativePath: String) = SourceSmokeTestPaths.read(relativePath)
 

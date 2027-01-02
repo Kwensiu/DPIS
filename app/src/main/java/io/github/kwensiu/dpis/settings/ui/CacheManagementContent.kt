@@ -53,7 +53,7 @@ import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.workspace.PageSectionLabel
-import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
+import io.github.kwensiu.dpis.ui.workspace.LazySecondaryPageScaffold
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
 import io.github.kwensiu.dpis.ui.workspace.segmentedRowColors
 import java.util.Locale
@@ -87,7 +87,7 @@ internal fun CacheManagementContent(
         LaunchedEffect(selectedPackageName) { selectedPackageName = null }
     }
 
-    SecondaryPageScaffold(
+    LazySecondaryPageScaffold(
         titleRes = R.string.cache_management_title,
         onBack = onBack,
         modifier = Modifier.fillMaxSize(),

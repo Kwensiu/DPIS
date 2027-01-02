@@ -27,9 +27,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +48,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.PlainTooltip
@@ -122,7 +120,7 @@ import io.github.kwensiu.dpis.ui.editor.reportTextInputFocusBounds
 import io.github.kwensiu.dpis.ui.editor.textInputFocusBehavior
 import io.github.kwensiu.dpis.ui.workspace.AnimatedConditionalItem
 import io.github.kwensiu.dpis.ui.workspace.PageSectionLabel
-import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
+import io.github.kwensiu.dpis.ui.workspace.LazySecondaryPageScaffold
 import io.github.kwensiu.dpis.ui.workspace.ToolbarIconButton
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
 import io.github.kwensiu.dpis.ui.workspace.pageTitleStart
@@ -391,7 +389,7 @@ private fun DiagnosticPreparationPage(
             // Keep diagnostics on the same page surface as the other secondary pages.
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
-        SecondaryPageScaffold(
+        LazySecondaryPageScaffold(
             titleRes = R.string.feedback_diagnostic_action,
             onBack = presentation::back,
             actions = {
@@ -758,19 +756,19 @@ private fun LazyListScope.diagnosticPageItems(
     state: FeedbackDiagnosticPreparationPresentation.State,
     presentation: FeedbackDiagnosticPreparationPresentation,
 ) {
-        item {
-            Text(
-                text = stringResource(R.string.feedback_diagnostic_preparation_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.pageTitleStart(),
-            )
-        }
-        item { DiagnosticSection(R.string.feedback_diagnostic_target_section) { TargetRow(state) } }
-        item { EnvironmentSection(state, presentation) }
-        item { DiagnosticSessionSection(state, presentation) }
+    item {
+        Text(
+            text = stringResource(R.string.feedback_diagnostic_preparation_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.pageTitleStart(),
+        )
+    }
+    item { DiagnosticSection(R.string.feedback_diagnostic_target_section) { TargetRow(state) } }
+    item { EnvironmentSection(state, presentation) }
+    item { DiagnosticSessionSection(state, presentation) }
     item { DiagnosticPerfettoSection(state, presentation) }
-        item { DiagnosticPhaseSection(state, presentation) }
+    item { DiagnosticPhaseSection(state, presentation) }
 }
 
 @Composable

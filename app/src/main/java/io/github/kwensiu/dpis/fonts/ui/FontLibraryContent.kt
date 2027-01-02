@@ -47,7 +47,7 @@ import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 import io.github.kwensiu.dpis.ui.design.dpisClickable
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.dialog.TextInputDialog
-import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
+import io.github.kwensiu.dpis.ui.workspace.LazySecondaryPageScaffold
 import io.github.kwensiu.dpis.ui.workspace.ToolbarIconButton
 import io.github.kwensiu.dpis.ui.workspace.ToolbarOverflowMenu
 import io.github.kwensiu.dpis.ui.workspace.ToolbarOverflowMenuItem
@@ -158,7 +158,7 @@ fun FontLibraryContent(
         onLargeConfirm = onLargeConfirm,
         onRepairConfirm = onRepairConfirm,
     )
-    SecondaryPageScaffold(
+    LazySecondaryPageScaffold(
         onBack = onBack,
         titleRes = R.string.font_library_page_title,
         actions = {
@@ -289,7 +289,7 @@ fun FontDetailContent(
         onDeleteConfirm = onDeleteConfirm,
         onRestoreConfirm = onRestoreConfirm,
     )
-    SecondaryPageScaffold(
+    LazySecondaryPageScaffold(
         onBack = onBack,
         titleRes = R.string.font_library_detail_page_title,
         actions = {

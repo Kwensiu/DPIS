@@ -19,6 +19,7 @@ object OpenSourceLicenseItems {
             reason,
             reason,
             "",
+            listKey = "empty",
         )
     }
 
@@ -87,6 +88,7 @@ object OpenSourceLicenseItems {
             licenseNames,
             detail,
             website,
+            listKey = "library:${library.uniqueId}:${library.artifactVersion.orEmpty()}",
         )
     }
 
@@ -149,6 +151,7 @@ object OpenSourceLicenseItems {
             context.getString(R.string.open_source_license_project_summary),
             detailBuilder.toString(),
             sourceUrl,
+            listKey = "project",
         )
     }
 

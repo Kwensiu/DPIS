@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis
 
 import android.content.Intent
 import android.Manifest
+import android.app.ActivityManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -144,7 +145,30 @@ class MainActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isDuplicateMainEntry(intent.action, intent.categories, isTaskRoot, ::currentTaskRootClass)) {
+            finish()
+            return
+        }
         startupSession.launch(savedInstanceState)
+    }
+
+    private fun currentTaskRootClass(): String? {
+        val manager = getSystemService(ActivityManager::class.java) ?: return null
+        val currentId = taskId
+        for (task in manager.appTasks) {
+            val info = try {
+                task.taskInfo
+            } catch (_: IllegalArgumentException) {
+                // A task can disappear after appTasks returns its handle.
+                null
+            } ?: continue
+            @Suppress("DEPRECATION")
+            val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.taskId else info.id
+            if (id == currentId) {
+                return info.baseActivity?.takeIf { it.packageName == packageName }?.className
+            }
+        }
+        return null
     }
 
     override fun onStart() {
@@ -266,4 +290,21 @@ class MainActivity :
     private companion object {
         const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "post_notifications_requested"
     }
+}
+
+internal fun isDuplicateMainEntry(
+    action: String?,
+    categories: Set<String>?,
+    isTaskRoot: Boolean,
+    currentTaskRootClass: () -> String?,
+): Boolean {
+    if (isTaskRoot || action != Intent.ACTION_MAIN || categories == null) return false
+    if (Intent.CATEGORY_LAUNCHER !in categories &&
+        "de.robv.android.xposed.category.MODULE_SETTINGS" !in categories
+    ) return false
+
+    // A manager can launch us inside its own task. Only yield to an existing DPIS root.
+    val root = currentTaskRootClass()
+    val main = MainActivity::class.java.name
+    return root == main || root == "${main}Launcher"
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import io.github.kwensiu.dpis.settings.PageSettingsStore
 import io.github.kwensiu.dpis.ui.workspace.WorkspaceDestination
 import io.github.kwensiu.dpis.ui.workspace.WorkspaceShell
@@ -26,6 +27,7 @@ internal fun MainComposeWorkspaceShell(
     dispatch: (MainUiAction) -> Unit,
     modifier: Modifier = Modifier,
     showCompactNavigation: Boolean = true,
+    overlay: (@Composable (contentWidth: Dp) -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val (destinations, homeDestination) = rememberWorkspaceNavigation()
@@ -51,6 +53,7 @@ internal fun MainComposeWorkspaceShell(
         showCompactNavigation = showCompactNavigation,
         destinations = destinations,
         modifier = modifier,
+        overlay = overlay,
         content = content
     )
 }

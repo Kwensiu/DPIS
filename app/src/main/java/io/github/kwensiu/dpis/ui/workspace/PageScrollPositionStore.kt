@@ -2,6 +2,8 @@ package io.github.kwensiu.dpis.ui.workspace
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -69,7 +71,9 @@ internal fun rememberRestorableLazyListState(
     val initial = remember(key, store, enabled) {
         if (enabled) store.positionFor(key) else PageScrollPositionStore.Position()
     }
-    val state = rememberLazyListState(initial.index, initial.offset)
+    val state = androidx.compose.runtime.key(key, store, enabled) {
+        rememberLazyListState(initial.index, initial.offset)
+    }
     LaunchedEffect(key, store, enabled, state) {
         if (!enabled) {
             store.reset(key)
@@ -79,6 +83,31 @@ internal fun rememberRestorableLazyListState(
         snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
             .distinctUntilChanged()
             .collect { (index, offset) -> store.update(key, index, offset) }
+    }
+    return state
+}
+
+@Composable
+internal fun rememberRestorableScrollState(
+    key: String,
+    store: PageScrollPositionStore,
+    enabled: Boolean = true,
+): ScrollState {
+    val initial = remember(key, store, enabled) {
+        if (enabled) store.positionFor(key).offset else 0
+    }
+    val state = androidx.compose.runtime.key(key, store, enabled) {
+        rememberScrollState(initial)
+    }
+    LaunchedEffect(key, store, enabled, state) {
+        if (!enabled) {
+            store.reset(key)
+            state.scrollTo(0)
+            return@LaunchedEffect
+        }
+        snapshotFlow { state.value }
+            .distinctUntilChanged()
+            .collect { offset -> store.update(key, 0, offset) }
     }
     return state
 }

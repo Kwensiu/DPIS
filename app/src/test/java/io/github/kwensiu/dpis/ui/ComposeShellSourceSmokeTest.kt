@@ -49,6 +49,8 @@ class ComposeShellSourceSmokeTest {
         assertTrue(localized.contains("applyComposeWindowBackground()"))
         assertTrue(shell.contains("WorkspaceDestination"))
         assertTrue(shell.contains("onDestinationSelected"))
+        // The full-window editor is outside the padded workspace content.
+        assertTrue(shell.contains("pageHorizontalSafeInsets()"))
         assertTrue(adapter.contains("MainUiState.WorkspaceMode"))
         assertTrue(mainShell.contains("MainUiAction.workspaceModeChanged"))
         assertTrue(mainShell.contains("BackHandler(enabled = homeDestination != null && selectedDestination != homeDestination)"))
@@ -208,6 +210,7 @@ class ComposeShellSourceSmokeTest {
 
     @Test
     fun themeSettingsExpandsStaticColorOptionsWhenDynamicColorIsDisabled() {
+        val settings = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsWorkspaceContent.kt")
         val theme = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeSettingsContent.kt")
         val themeRows = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeRows.kt")
         val host = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeHost.kt")
@@ -220,6 +223,8 @@ class ComposeShellSourceSmokeTest {
         assertTrue(theme.contains("R.string.settings_theme_palette_style_label"))
         assertTrue(theme.contains("R.string.settings_theme_color_spec_label"))
         assertTrue(themeRows.contains("ThemeColorOption(ThemeModeStore.DEFAULT_STATIC_THEME_COLOR)"))
+        // JVM cache tests cannot enter the settings composition before the theme row is visible.
+        assertTrue(settings.contains("ThemeSwatchPreviewCache.prefetch("))
         assertTrue(themeRows.contains("ThemeSwatchPreviewCache.prefetch("))
         assertTrue(themeRows.contains("ThemeSwatchPreviewCache.peek("))
         assertFalse(themeRows.contains("ThemeSwatchPreviewCache.get("))
@@ -419,7 +424,6 @@ class ComposeShellSourceSmokeTest {
         assertTrue(overlay.contains("fun AppConfigEditorOverlay("))
         assertTrue(coordinator.contains("AppConfigWizardStore.shouldShowAdvancedHint(context)"))
         assertTrue(coordinator.contains("AppConfigEditorOverlay("))
-        assertTrue(coordinator.contains("RenderAppEditorOverlay(mode: MainUiState.WorkspaceMode, wear: Boolean = false)"))
         assertTrue(coordinator.contains("WearAppConfigEditorContent(it)"))
         assertTrue(coordinator.contains("appRevision"))
         assertTrue(coordinator.contains("if (mode != MainUiState.WorkspaceMode.APP) return"))
@@ -466,6 +470,7 @@ class ComposeShellSourceSmokeTest {
         assertTrue(sheetFrame.contains(
                 ".clearTextInputFocusOutside(focusManager, inputFocusBoundary)"))
         assertTrue(sheetFrame.contains("sheetSwipeEnabled = sheetSwipeEnabled"))
+        assertTrue(sheetFrame.contains(".windowInsetsPadding(pageHorizontalSafeInsets())"))
         assertFalse(appEditor.contains(".clearTextInputFocusOutside(focusManager, inputFocusBoundary)"))
         assertTrue(appEditor.contains(".reportTextInputFocusBounds(inputFocusBoundary, \"viewport\")"))
         assertTrue(appEditor.contains(".reportTextInputFocusBounds(inputFocusBoundary, \"font\")"))

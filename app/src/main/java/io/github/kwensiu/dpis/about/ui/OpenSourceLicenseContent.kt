@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
@@ -24,7 +23,7 @@ import io.github.kwensiu.dpis.ui.design.ComposeDesignSystem
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.design.setFeatureContent
 import io.github.kwensiu.dpis.ui.wear.WearOpenSourceLicenseContent
-import io.github.kwensiu.dpis.ui.workspace.SecondaryPageScaffold
+import io.github.kwensiu.dpis.ui.workspace.LazySecondaryPageScaffold
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
 import io.github.kwensiu.dpis.ui.workspace.segmentedRowColors
 import com.mikepenz.aboutlibraries.Libs
@@ -64,22 +63,33 @@ fun OpenSourceLicenseContent(
             onDismiss = { selectedItem = null },
         )
     }
-    SecondaryPageScaffold(
+    val total = items.size
+    val firstShapes = dpisSegmentedShapes(index = 0, count = total)
+    val middleShapes = dpisSegmentedShapes(index = 1.coerceAtMost(total - 1), count = total)
+    val lastShapes = dpisSegmentedShapes(index = (total - 1).coerceAtLeast(0), count = total)
+    val rowColors = segmentedRowColors()
+    LazySecondaryPageScaffold(
         modifier = modifier.fillMaxSize(),
         titleRes = R.string.open_source_license,
         onBack = onBack,
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         items(
-            count = items.size,
-            key = { index -> "${items[index].name}\u0000${items[index].website}" },
+            count = total,
+            key = { index -> items[index].listKey ?: index },
+            contentType = { "license_entry" },
         ) { index ->
             val item = items[index]
             val select = rememberClickAction { selectedItem = item }
             LicenseEntry(
                 item = item,
-                index = index,
-                total = items.size,
+                shapes = when {
+                    total == 1 -> firstShapes
+                    index == 0 -> firstShapes
+                    index == total - 1 -> lastShapes
+                    else -> middleShapes
+                },
+                colors = rowColors,
                 onClick = select,
             )
         }
@@ -87,18 +97,17 @@ fun OpenSourceLicenseContent(
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun LicenseEntry(
     item: OpenSourceLicenseItem,
-    index: Int,
-    total: Int,
+    shapes: androidx.compose.material3.ListItemShapes,
+    colors: androidx.compose.material3.ListItemColors,
     onClick: () -> Unit,
 ) {
     SegmentedListItem(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        shapes = dpisSegmentedShapes(index, total),
-        colors = segmentedRowColors(),
+        shapes = shapes,
+        colors = colors,
         supportingContent = { Text(item.summary) },
         content = { Text(item.name) },
     )

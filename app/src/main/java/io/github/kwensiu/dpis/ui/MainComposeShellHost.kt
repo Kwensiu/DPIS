@@ -222,6 +222,9 @@ class MainComposeShellHost(
             isCompactUi = isCompactUi,
             showCompactNavigation = !isCompactUi || !workspacePresentation.hasWearDetail(mode),
             dispatch = dispatch,
+            overlay = { contentWidth ->
+                if (!isCompactUi) workspacePresentation.RenderAppEditorOverlay(mode, contentWidth)
+            },
         ) { padding ->
             if (isCompactUi) {
                 workspacePresentation.renderWear(mode, padding)
@@ -229,7 +232,9 @@ class MainComposeShellHost(
                 workspacePresentation.render(mode, padding)
             }
         }
-        workspacePresentation.RenderAppEditorOverlay(mode, isCompactUi)
+        if (isCompactUi) {
+            workspacePresentation.RenderWearAppEditorOverlay(mode)
+        }
         workspacePresentation.RenderTemplateEditorOverlay(mode, isCompactUi)
     }
 

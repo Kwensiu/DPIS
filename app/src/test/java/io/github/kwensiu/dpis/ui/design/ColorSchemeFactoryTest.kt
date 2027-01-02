@@ -37,6 +37,7 @@ class ColorSchemeFactoryTest {
         )
     }
 
+
     @Test
     fun differentSeedsGenerateDifferentCompleteSchemes() {
         val purple = ColorSchemeFactory.create(
@@ -59,6 +60,7 @@ class ColorSchemeFactoryTest {
         assertNotEquals(purple.surfaceContainer, green.surfaceContainer)
     }
 
+
     @Test
     fun defaultStaticThemeColorUsesPurpleSeed() {
         assertEquals(
@@ -68,20 +70,27 @@ class ColorSchemeFactoryTest {
     }
 
     @Test
-    fun createReusesTheSchemeForTheSameInputs() {
-        val first = ColorSchemeFactory.create(
-            seedColor = ColorSchemeFactory.seedColor(ThemeModeStore.COLOR_GREEN),
+    fun firstRenderReusesThePrewarmedScheme() {
+        val seed = ColorSchemeFactory.seedColor(ThemeModeStore.COLOR_GREEN)
+        ColorSchemeFactory.prewarm(
+            seedColor = seed,
             darkTheme = true,
             paletteStyle = ThemeModeStore.STYLE_TONAL_SPOT,
             requestedSpecification = ThemeModeStore.SPEC_2025,
         )
-        val second = ColorSchemeFactory.create(
-            seedColor = ColorSchemeFactory.seedColor(ThemeModeStore.COLOR_GREEN),
+        val prewarmed = ColorSchemeFactory.peek(
+            seedColor = seed,
             darkTheme = true,
             paletteStyle = ThemeModeStore.STYLE_TONAL_SPOT,
             requestedSpecification = ThemeModeStore.SPEC_2025,
         )
-        assertSame(first, second)
+        val rendered = ColorSchemeFactory.create(
+            seedColor = seed,
+            darkTheme = true,
+            paletteStyle = ThemeModeStore.STYLE_TONAL_SPOT,
+            requestedSpecification = ThemeModeStore.SPEC_2025,
+        )
+        assertSame(prewarmed, rendered)
     }
 
     @Test

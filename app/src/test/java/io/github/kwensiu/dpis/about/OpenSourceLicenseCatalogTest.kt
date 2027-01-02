@@ -32,6 +32,41 @@ class OpenSourceLicenseCatalogTest {
     }
 
     @Test
+    fun sameNameAndWebsiteLibrariesWithDifferentArtifactIdsHaveDistinctKeys() {
+        val items = OpenSourceLicenseCatalog.parseLibraryItems(
+            """
+            {
+              "libraries": [
+                {"name":"Shared","artifactId":"group:first","artifactVersion":"1.0","website":"https://same.example"},
+                {"name":"Shared","artifactId":"group:second","artifactVersion":"1.0","website":"https://same.example"}
+              ]
+            }
+            """.trimIndent(),
+            labels,
+        )
+
+        assertEquals(2, items.size)
+        assertTrue(items.all { !it.listKey.isNullOrBlank() })
+        assertTrue(items[0].listKey != items[1].listKey)
+    }
+
+    @Test
+    fun missingArtifactIdsUseDistinctStableFallbackKeys() {
+        val json = """
+            {"libraries":[
+              {"name":"Shared","website":"https://same.example","description":"same"},
+              {"name":"Shared","website":"https://same.example","description":"same"}
+            ]}
+        """.trimIndent()
+
+        val first = OpenSourceLicenseCatalog.parseLibraryItems(json, labels)
+        val second = OpenSourceLicenseCatalog.parseLibraryItems(json, labels)
+
+        assertEquals(first.map { it.listKey }, second.map { it.listKey })
+        assertTrue(first.all { !it.listKey.isNullOrBlank() })
+        assertTrue(first[0].listKey != first[1].listKey)
+    }
+    @Test
     fun stringLicenseReferenceResolvesNameUrlAndContentFromCatalog() {
         val items = OpenSourceLicenseCatalog.parseLibraryItems(
             """

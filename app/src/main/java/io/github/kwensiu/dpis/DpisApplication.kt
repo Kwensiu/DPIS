@@ -2,6 +2,7 @@ package io.github.kwensiu.dpis
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import io.github.kwensiu.dpis.appconfig.XposedConfigReadiness
@@ -23,7 +24,10 @@ import io.github.kwensiu.dpis.runtime.delivery.RuntimePropertyInstallCleanup
 import io.github.kwensiu.dpis.runtime.delivery.RuntimePropertyRecoveryCoordinator
 import io.github.kwensiu.dpis.runtime.hyperos.HyperOsNativeProxyAssetExporter
 import io.github.kwensiu.dpis.updates.ui.UpdatePackageInstaller
+import io.github.kwensiu.dpis.settings.ThemeModeStore
+import io.github.kwensiu.dpis.ui.design.ColorSchemeFactory
 import com.google.android.material.color.DynamicColors
+import androidx.compose.ui.graphics.Color
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.libxposed.service.XposedServiceHelper.OnServiceListener
@@ -37,6 +41,7 @@ class DpisApplication : Application(), OnServiceListener {
     }
 
     var xposedSelfLoadedByLegacyConstructorHook: Boolean = false
+
 
     private val rootStateListener = Consumer<RootAccessProbe.Result> { result ->
         if (result.status == RootAccessProbe.Status.AVAILABLE) {
@@ -59,6 +64,7 @@ class DpisApplication : Application(), OnServiceListener {
             )
         })
         DpisLog.i("app process started")
+        prewarmThemePalette()
         DynamicColors.applyToActivitiesIfAvailable(this)
         HyperOsNativeProxyAssetExporter.exportBundledNativeProxyLibrary(
             this,
@@ -124,6 +130,36 @@ class DpisApplication : Application(), OnServiceListener {
             DpisLog.i(if (detail == null) result else "$result $detail")
         } catch (failure: RuntimeException) {
             DpisLog.e("startup_cache task=$task status=failed", failure)
+        }
+    }
+
+    private fun prewarmThemePalette() {
+        Thread({
+            runCatching {
+                val appearance = ThemeModeStore.getAppearance(this)
+                val seedColor = if (
+                    appearance.dynamicColorEnabled &&
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                ) {
+                    Color(getColor(android.R.color.system_accent1_500))
+                } else {
+                    ColorSchemeFactory.seedColor(appearance.themeColor)
+                }
+                val systemDarkTheme =
+                    resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                        Configuration.UI_MODE_NIGHT_YES
+                ColorSchemeFactory.prewarm(
+                    seedColor = seedColor,
+                    darkTheme = ThemeModeStore.isDarkTheme(this, systemDarkTheme),
+                    paletteStyle = appearance.paletteStyle,
+                    requestedSpecification = appearance.colorSpecification,
+                )
+            }.onFailure {
+                DpisLog.w("Theme palette prewarm failed: $it")
+            }
+        }, "dpis-theme-palette").apply {
+            isDaemon = true
+            start()
         }
     }
 

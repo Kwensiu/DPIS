@@ -35,7 +35,7 @@ import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.workspace.PageBarBehavior
 import io.github.kwensiu.dpis.ui.workspace.PageScaffold
 import io.github.kwensiu.dpis.ui.workspace.PageScrollPositionStore
-import io.github.kwensiu.dpis.ui.workspace.rememberRestorableLazyListState
+import io.github.kwensiu.dpis.ui.workspace.rememberRestorableScrollState
 
 @Composable
 fun ToolsWorkspaceContent(
@@ -49,7 +49,7 @@ fun ToolsWorkspaceContent(
     onRequestPermission: () -> Unit,
     scrollStore: PageScrollPositionStore,
 ) {
-    val listState = rememberRestorableLazyListState("tools", scrollStore)
+    val scrollState = rememberRestorableScrollState("tools", scrollStore)
     PageScaffold(
         pageBar = PageBarBehavior.Collapsing,
         onBack = null,
@@ -57,11 +57,10 @@ fun ToolsWorkspaceContent(
         scrollStore = scrollStore,
         scrollKey = "tools",
         bodyInsets = padding,
-        listState = listState,
+        scrollState = scrollState,
         extraBottomPadding = LocalSpacing.current.xl,
-    ) {
-            item {
-                Card(
+        columnContent = {
+            Card(
                 onClick = rememberClickAction(onExpandedChanged),
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
@@ -169,8 +168,8 @@ fun ToolsWorkspaceContent(
                     }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable

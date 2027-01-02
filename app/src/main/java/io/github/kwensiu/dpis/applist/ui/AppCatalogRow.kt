@@ -47,7 +47,6 @@ internal fun AppCatalogRow(
     selected: Boolean,
     selecting: Boolean,
     iconSizePx: Int,
-    loadIcons: () -> Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -100,7 +99,6 @@ internal fun AppCatalogRow(
             packageName = item.packageName,
             initialIcon = item.icon,
             sizePx = iconSizePx,
-            loadIcons = loadIcons,
             modifier = modifier,
         )
         Column(
@@ -160,15 +158,12 @@ private fun AppCatalogRowIcon(
     packageName: String,
     initialIcon: Drawable?,
     sizePx: Int,
-    loadIcons: () -> Boolean,
     modifier: Modifier,
 ) {
-    // Only the icon leaf observes the drag-time loading policy.
     val icon = rememberInstalledAppIconBitmap(
         packageName = packageName,
         initialIcon = initialIcon,
         sizePx = sizePx,
-        load = loadIcons(),
     )
     if (icon == null) {
         Box(

@@ -95,11 +95,11 @@
             android:finishOnTaskLaunch="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Dpis.QuickConfig" />
+        <!-- Do not use singleTask: launcher re-entry must not finish a secondary page above MainActivity. -->
         <activity
             android:name=".MainActivity"
             android:alwaysRetainTaskState="true"
-            android:exported="true"
-            android:launchMode="singleTask">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

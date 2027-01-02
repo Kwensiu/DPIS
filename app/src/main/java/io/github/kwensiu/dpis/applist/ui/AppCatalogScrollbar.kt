@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -32,7 +31,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.channels.Channel
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val ThumbHeight = 36.dp
@@ -42,7 +40,6 @@ private val ThumbTouchWidth = 24.dp
 internal fun AppCatalogScrollbar(
     listState: LazyListState,
     itemCount: Int,
-    onIconLoadingDeferredChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (itemCount <= 0) return
@@ -50,8 +47,6 @@ internal fun AppCatalogScrollbar(
     val density = LocalDensity.current
     val thumbHeightPx = with(density) { ThumbHeight.roundToPx() }
     val minRowHeightPx = with(density) { AppCatalogRowMinHeight.toPx() }
-    val slowDragThresholdPx = with(density) { 1.dp.toPx() }
-    val onIconLoadingDeferred by rememberUpdatedState(onIconLoadingDeferredChanged)
     var trackHeightPx by remember { mutableIntStateOf(0) }
     val thumbRangePx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0).toFloat()
     var pressed by remember(listState) { mutableStateOf(false) }
@@ -99,17 +94,9 @@ internal fun AppCatalogScrollbar(
                     }
                     .width(ThumbTouchWidth)
                     .height(ThumbHeight)
-                    .pointerInput(fractions, thumbRangePx, minRowHeightPx, slowDragThresholdPx) {
-                        var iconsDeferred = false
-                        fun deferIcons(defer: Boolean) {
-                            if (iconsDeferred != defer) {
-                                iconsDeferred = defer
-                                onIconLoadingDeferred(defer)
-                            }
-                        }
+                    .pointerInput(fractions, thumbRangePx, minRowHeightPx) {
                         fun finishDrag() {
                             pressed = false
-                            deferIcons(false)
                         }
                         fun moveThumbBy(deltaY: Float) {
                             val top = (dragThumbTopPx + deltaY).coerceIn(0f, thumbRangePx)
@@ -127,7 +114,6 @@ internal fun AppCatalogScrollbar(
                                     val slop = trigger.position.y - down.position.y - overSlop.y
                                     dragThumbTopPx = listState.thumbTop(thumbRangePx, minRowHeightPx) + slop
                                     pressed = true
-                                    deferIcons(true)
                                 },
                                 onDragEnd = { up ->
                                     // The release can carry a newer position than the last move.
@@ -135,10 +121,7 @@ internal fun AppCatalogScrollbar(
                                     finishDrag()
                                 },
                                 onDragCancel = ::finishDrag,
-                                onDrag = { _, amount ->
-                                    moveThumbBy(amount.y)
-                                    deferIcons(abs(amount.y) > slowDragThresholdPx)
-                                },
+                                onDrag = { _, amount -> moveThumbBy(amount.y) },
                             )
                         } finally {
                             finishDrag()

@@ -194,79 +194,75 @@ fun ThemeSettingsContent(
         titleRes = R.string.settings_theme_settings_title,
         onBack = onBack,
     ) {
-        item {
-            ThemeAppearanceSettingsSection(
-                mode = mode,
-                dynamicColorEnabled = dynamicColorEnabled,
-                themeColor = themeColor,
-                paletteStyle = paletteStyle,
-                colorSpecification = colorSpecification,
-                interfaceScalePercent = interfaceScalePercent,
-                onModeSelected = onModeSelected,
-                onDynamicColorChanged = onDynamicColorChanged,
-                onThemeColorSelected = onThemeColorSelected,
-                onPaletteStyleSelected = onPaletteStyleSelected,
-                onColorSpecificationSelected = onColorSpecificationSelected,
-                onInterfaceScaleChanged = onInterfaceScaleChanged,
-            )
-        }
-        item {
-            ThemeSettingsSection(R.string.settings_theme_section_page) {
-                val predictiveBackAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                val pageItemCount = if (predictiveBackAvailable) 3 else 2
-                if (predictiveBackAvailable) {
-                    ThemePredictiveBackRow(
-                        checked = predictiveBackEnabled,
-                        onCheckedChange = onPredictiveBackChanged,
-                        index = 0,
-                        total = pageItemCount,
-                    )
-                }
-                val changeHomeEditButton = rememberClickValueAction(onShowHomeEditButtonChanged)
-                ThemeSegmentedSurfaceRow(
-                    onClick = { changeHomeEditButton(!showHomeEditButton) },
-                    index = if (predictiveBackAvailable) 1 else 0,
+        ThemeAppearanceSettingsSection(
+            mode = mode,
+            dynamicColorEnabled = dynamicColorEnabled,
+            themeColor = themeColor,
+            paletteStyle = paletteStyle,
+            colorSpecification = colorSpecification,
+            interfaceScalePercent = interfaceScalePercent,
+            onModeSelected = onModeSelected,
+            onDynamicColorChanged = onDynamicColorChanged,
+            onThemeColorSelected = onThemeColorSelected,
+            onPaletteStyleSelected = onPaletteStyleSelected,
+            onColorSpecificationSelected = onColorSpecificationSelected,
+            onInterfaceScaleChanged = onInterfaceScaleChanged,
+        )
+        ThemeSettingsSection(R.string.settings_theme_section_page) {
+            val predictiveBackAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            val pageItemCount = if (predictiveBackAvailable) 3 else 2
+            if (predictiveBackAvailable) {
+                ThemePredictiveBackRow(
+                    checked = predictiveBackEnabled,
+                    onCheckedChange = onPredictiveBackChanged,
+                    index = 0,
                     total = pageItemCount,
-                    leadingContent = { Icon(painterResource(R.drawable.ic_edit_24), null) },
-                    content = {
-                        Text(
-                            stringResource(R.string.settings_page_home_edit_button),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    },
-                    trailingContent = {
-                        DpisSwitch(
-                            checked = showHomeEditButton,
-                            onCheckedChange = changeHomeEditButton,
-                        )
-                    },
-                )
-                ThemeSegmentedSurfaceRow(
-                    onClick = { showStartupPageDialog = true },
-                    index = if (predictiveBackAvailable) 2 else 1,
-                    total = pageItemCount,
-                    leadingContent = { Icon(painterResource(R.drawable.ic_home_24), null) },
-                    content = {
-                        Text(
-                            stringResource(R.string.settings_page_default_startup),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            stringResource(R.string.settings_page_default_startup_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    trailingContent = {
-                        Text(
-                            stringResource(startupPageLabel(defaultStartupPage)),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    },
                 )
             }
+            val changeHomeEditButton = rememberClickValueAction(onShowHomeEditButtonChanged)
+            ThemeSegmentedSurfaceRow(
+                onClick = { changeHomeEditButton(!showHomeEditButton) },
+                index = if (predictiveBackAvailable) 1 else 0,
+                total = pageItemCount,
+                leadingContent = { Icon(painterResource(R.drawable.ic_edit_24), null) },
+                content = {
+                    Text(
+                        stringResource(R.string.settings_page_home_edit_button),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                },
+                trailingContent = {
+                    DpisSwitch(
+                        checked = showHomeEditButton,
+                        onCheckedChange = changeHomeEditButton,
+                    )
+                },
+            )
+            ThemeSegmentedSurfaceRow(
+                onClick = { showStartupPageDialog = true },
+                index = if (predictiveBackAvailable) 2 else 1,
+                total = pageItemCount,
+                leadingContent = { Icon(painterResource(R.drawable.ic_home_24), null) },
+                content = {
+                    Text(
+                        stringResource(R.string.settings_page_default_startup),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        stringResource(R.string.settings_page_default_startup_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                trailingContent = {
+                    Text(
+                        stringResource(startupPageLabel(defaultStartupPage)),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                },
+            )
         }
     }
     if (showStartupPageDialog) {

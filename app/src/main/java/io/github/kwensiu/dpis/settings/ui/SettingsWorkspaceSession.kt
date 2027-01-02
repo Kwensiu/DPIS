@@ -96,9 +96,8 @@ class SettingsWorkspaceSession(
         secondaryNavigation.open(SecondaryDestination.Theme)
     }
 
-    override fun setLanguage(tag: String) {
+    override fun setLanguage(tag: String): Boolean =
         ensureComposeController().setLanguageFromPresentation(tag)
-    }
 
     override fun openLanguage() {
         ensureComposeController().showLanguageFromPresentation()
