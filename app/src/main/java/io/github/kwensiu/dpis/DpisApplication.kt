@@ -54,7 +54,6 @@ class DpisApplication : Application(), OnServiceListener {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        prewarmThemePalette()
         RuntimePropertyRecoveryCoordinator.initialize(this)
         RootAccessProbe.addStateListener(rootStateListener)
         val appLogStore = DpisAppLogStore(this)
@@ -65,6 +64,7 @@ class DpisApplication : Application(), OnServiceListener {
             )
         })
         DpisLog.i("app process started")
+        prewarmThemePalette()
         DynamicColors.applyToActivitiesIfAvailable(this)
         HyperOsNativeProxyAssetExporter.exportBundledNativeProxyLibrary(
             this,
@@ -154,6 +154,8 @@ class DpisApplication : Application(), OnServiceListener {
                     paletteStyle = appearance.paletteStyle,
                     requestedSpecification = appearance.colorSpecification,
                 )
+            }.onFailure {
+                DpisLog.w("Theme palette prewarm failed: $it")
             }
         }, "dpis-theme-palette").apply {
             isDaemon = true

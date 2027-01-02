@@ -14,7 +14,8 @@ interface SettingsActions {
     fun openFontLibrary()
     fun openExperimental()
     fun openTheme()
-    fun setLanguage(tag: String)
+    /** True only when a new language was saved and Activity recreation was requested. */
+    fun setLanguage(tag: String): Boolean
     fun openLanguage()
     fun openBackup()
     fun openCacheManagement()

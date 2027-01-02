@@ -12,12 +12,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -26,9 +29,11 @@ import io.github.kwensiu.dpis.R
 import io.github.kwensiu.dpis.about.TranslationContributorCatalog
 import io.github.kwensiu.dpis.settings.AppLocaleManager
 import io.github.kwensiu.dpis.settings.SettingsUiState
+import io.github.kwensiu.dpis.settings.ThemeModeStore
 import io.github.kwensiu.dpis.ui.design.ChoiceMenu
 import io.github.kwensiu.dpis.ui.design.ChoiceOption
 import io.github.kwensiu.dpis.ui.design.LocalSpacing
+import io.github.kwensiu.dpis.ui.design.ThemeSwatchPreviewCache
 import io.github.kwensiu.dpis.ui.design.rememberClickAction
 import io.github.kwensiu.dpis.ui.design.rememberClickValueAction
 import io.github.kwensiu.dpis.ui.editor.DpisSwitch
@@ -41,6 +46,9 @@ import io.github.kwensiu.dpis.ui.workspace.PageSectionLabel
 import io.github.kwensiu.dpis.ui.workspace.dpisSegmentedShapes
 import io.github.kwensiu.dpis.ui.workspace.rememberRestorableScrollState
 import io.github.kwensiu.dpis.ui.workspace.segmentedRowColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** Compose rendering only; all settings workflows execute through Java-owned actions. */
 @Composable
@@ -58,7 +66,7 @@ fun SettingsWorkspaceContent(
     onFontLibrary: () -> Unit,
     onExperimental: () -> Unit,
     onThemeSettings: () -> Unit,
-    onLanguageSelected: (String) -> Unit,
+    onLanguageSelected: (String) -> Boolean,
     onBackup: () -> Unit,
     onCacheManagement: () -> Unit,
     onRestartOnboarding: () -> Unit,
@@ -70,6 +78,16 @@ fun SettingsWorkspaceContent(
     var hideLauncherVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val systemContext = context.applicationContext
+    LaunchedEffect(systemContext) {
+        withContext(Dispatchers.Default) {
+            if (!ThemeModeStore.isDynamicColorEnabled(systemContext)) {
+                ThemeSwatchPreviewCache.prefetch(
+                    ThemeModeStore.getPaletteStyle(systemContext),
+                    ThemeModeStore.getColorSpecification(systemContext),
+                )
+            }
+        }
+    }
     val languageOptions = AppLocaleManager.supportedLanguages().map {
         val label = if (it.tag == AppLocaleManager.TAG_FOLLOW_SYSTEM) {
             // The activity context is wrapped in the selected app language; the
@@ -94,6 +112,7 @@ fun SettingsWorkspaceContent(
     val systemHooksOffset = 1 + (if (systemHooksVisible) 1 else 0)
     val safeModeOffset = if (debugSettingsVisible) 1 else 0
     val scrollState = rememberRestorableScrollState("settings", scrollStore)
+    val languageAnchor = rememberLanguageRowAnchor(scrollState)
     PageScaffold(
         pageBar = PageBarBehavior.Collapsing,
         onBack = null,
@@ -220,12 +239,17 @@ fun SettingsWorkspaceContent(
                     onDismiss = { showLanguageMenu = false },
                     onSelected = { selectedTag ->
                         showLanguageMenu = false
-                        onLanguageSelected(selectedTag)
+                        if (onLanguageSelected(selectedTag)) {
+                            languageAnchor.saveForRecreation(scrollState.viewportSize)
+                        }
                     },
                 ) {
                     SettingsChoiceRow(
                         iconRes = R.drawable.ic_language_24,
                         title = R.string.settings_language_label,
+                        modifier = Modifier.onGloballyPositioned { coordinates ->
+                            languageAnchor.top = coordinates.positionInRoot().y.roundToInt()
+                        },
                         value = selectedLanguageLabel,
                         enabled = state?.storeAvailable == true,
                         index = 2,
@@ -364,11 +388,13 @@ internal fun SettingsChoiceRow(
     enabled: Boolean,
     index: Int,
     total: Int,
+    modifier: Modifier = Modifier,
     @androidx.annotation.StringRes supportingText: Int? = null,
     onClick: () -> Unit,
 ) {
     val hapticClick = rememberClickAction(onClick)
     SegmentedListItem(
+        modifier = modifier,
         onClick = hapticClick,
         enabled = enabled,
         shapes = dpisSegmentedShapes(index, total),

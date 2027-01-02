@@ -210,6 +210,7 @@ class ComposeShellSourceSmokeTest {
 
     @Test
     fun themeSettingsExpandsStaticColorOptionsWhenDynamicColorIsDisabled() {
+        val settings = read("src/main/java/io/github/kwensiu/dpis/settings/ui/SettingsWorkspaceContent.kt")
         val theme = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeSettingsContent.kt")
         val themeRows = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeRows.kt")
         val host = read("src/main/java/io/github/kwensiu/dpis/settings/ui/ThemeHost.kt")
@@ -222,6 +223,8 @@ class ComposeShellSourceSmokeTest {
         assertTrue(theme.contains("R.string.settings_theme_palette_style_label"))
         assertTrue(theme.contains("R.string.settings_theme_color_spec_label"))
         assertTrue(themeRows.contains("ThemeColorOption(ThemeModeStore.DEFAULT_STATIC_THEME_COLOR)"))
+        // JVM cache tests cannot enter the settings composition before the theme row is visible.
+        assertTrue(settings.contains("ThemeSwatchPreviewCache.prefetch("))
         assertTrue(themeRows.contains("ThemeSwatchPreviewCache.prefetch("))
         assertTrue(themeRows.contains("ThemeSwatchPreviewCache.peek("))
         assertFalse(themeRows.contains("ThemeSwatchPreviewCache.get("))

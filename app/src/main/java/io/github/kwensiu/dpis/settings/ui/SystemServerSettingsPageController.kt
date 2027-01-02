@@ -186,9 +186,8 @@ class SystemServerSettingsPageController(
         showLanguageDialog(null)
     }
 
-    fun setLanguageFromPresentation(selectedTag: String) {
+    fun setLanguageFromPresentation(selectedTag: String): Boolean =
         applyLanguageSelection(selectedTag)
-    }
 
     fun showConfigBackupFromPresentation() {
         showConfigBackupDialog(null)
@@ -292,17 +291,17 @@ class SystemServerSettingsPageController(
         ) { selectedTag: String? -> applyLanguageSelection(selectedTag!!) }
     }
 
-    private fun applyLanguageSelection(selectedTag: String) {
+    private fun applyLanguageSelection(selectedTag: String): Boolean {
         val previousTag = AppLocaleManager.getLanguageTag(activity)
         if (!AppLocaleManager.setLanguageTag(activity, selectedTag)) {
             showToast(R.string.system_settings_save_failed)
-            return
+            return false
         }
-        if (selectedTag != previousTag) {
-            // Compose overlays are independent Activity-root compositions. Recreate so every
-            // visible dialog receives the new localized Resources context, not only the shell.
-            recreate()
-        }
+        if (selectedTag == previousTag) return false
+        // Compose overlays are independent Activity-root compositions. Recreate so every
+        // visible dialog receives the new localized Resources context, not only the shell.
+        recreate()
+        return true
     }
 
     private fun showConfigBackupDialog(anchor: Any?) {

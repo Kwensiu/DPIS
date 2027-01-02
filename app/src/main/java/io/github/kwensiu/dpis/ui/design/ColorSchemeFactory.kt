@@ -41,9 +41,8 @@ internal object ColorSchemeFactory {
         paletteStyle: String,
         requestedSpecification: String,
     ): ColorScheme {
-        return schemes.computeIfAbsent(
-            key(seedColor, darkTheme, paletteStyle, requestedSpecification)
-        ) {
+        // ConcurrentMap.getOrPut lets the first frame compute rather than wait for prewarming.
+        return schemes.getOrPut(key(seedColor, darkTheme, paletteStyle, requestedSpecification)) {
             dynamicColorScheme(
                 seedColor = seedColor,
                 isDark = darkTheme,
